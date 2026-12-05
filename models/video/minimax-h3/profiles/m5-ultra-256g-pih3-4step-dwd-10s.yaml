@@ -8,7 +8,7 @@ quantization: BF16 + Online Rank-8 AdaLN Fold + pi-H3 1.5 4-step DWD
 disk_gb: 142.0
 mode: distilled
 recommended: false
-contributor: '@pomavia-team'
+contributor: '@hiddendevj'
 verified_date: '2026-12-05'
 metrics:
   resolution: 1344x768

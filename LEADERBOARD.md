@@ -62,7 +62,7 @@ Sorted by model and wall-clock generation time. Includes both ultra-fast distill
 
 | Contributor | Verified Profiles |
 | :--- | ---: |
-| `@pomavia-team` | 25 |
+| `@hiddendevj` | 25 |
 
 ---
 

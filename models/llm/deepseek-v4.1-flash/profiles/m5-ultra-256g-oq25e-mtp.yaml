@@ -8,7 +8,7 @@ quantization: oQ2.5e-MTP (~2.5-bit)
 disk_gb: 319.0
 mode: table-offload
 recommended: true
-contributor: '@pomavia-team'
+contributor: '@hiddendevj'
 verified_date: '2026-12-05'
 metrics:
   pp_1k_tok_s: 822.0

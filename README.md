@@ -149,4 +149,4 @@ Model2Metal/
 ## License & Acknowledgments
 
 Licensed under **Apache 2.0**.  
-Initial M5 Ultra 256 GB hardware verification and original MPS patches contributed by the **Pomavia (果园云)** engineering team. All benchmarks are strictly reproducible on standard off-the-shelf Apple Silicon Macs.
+Initial M5 Ultra 256 GB hardware verification and original MPS patches contributed by [**@hiddendevj**](https://github.com/hiddendevj). All benchmarks are strictly reproducible on standard off-the-shelf Apple Silicon Macs.

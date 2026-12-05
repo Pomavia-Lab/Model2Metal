@@ -8,7 +8,7 @@ quantization: MLX 8-bit (Turbo 8-step)
 disk_gb: 31.0
 mode: distilled
 recommended: false
-contributor: '@pomavia-team'
+contributor: '@hiddendevj'
 verified_date: '2026-12-05'
 metrics:
   resolution: 2048x2048

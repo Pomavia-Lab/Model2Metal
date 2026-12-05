@@ -8,7 +8,7 @@ quantization: BF16 DiT + FP32 VAE (TaylorSeerCache w/ blocks.* fix)
 disk_gb: 126.2
 mode: training-free-cache
 recommended: false
-contributor: '@pomavia-team'
+contributor: '@hiddendevj'
 verified_date: '2026-12-05'
 metrics:
   resolution: 832x480

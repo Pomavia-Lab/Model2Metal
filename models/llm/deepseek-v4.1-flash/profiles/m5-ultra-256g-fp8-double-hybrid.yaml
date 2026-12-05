@@ -8,7 +8,7 @@ quantization: Official Unquantized FP8 (510.3 GB)
 disk_gb: 510.3
 mode: double-hybrid
 recommended: false
-contributor: '@pomavia-team'
+contributor: '@hiddendevj'
 verified_date: '2026-12-05'
 metrics:
   pp_1k_tok_s: 67.1

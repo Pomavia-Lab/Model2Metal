@@ -83,4 +83,4 @@ m2m sys-tune --ram 256             # 生成对应内存档位的系统级调优�
 ---
 
 ## 协议与致谢
-本项目基于 **Apache 2.0** 开源。首批 M5 Ultra 256 GB 全量实测数据与原创 MPS 补丁由 **Pomavia（果园云）** 工程团队实机验证贡献。
+本项目基于 **Apache 2.0** 开源。首批 M5 Ultra 256 GB 全量实测数据与原创 MPS 补丁由 [**@hiddendevj**](https://github.com/hiddendevj) 实机验证贡献，欢迎全球 Mac 开发者共同完善。
