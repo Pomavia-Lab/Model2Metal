@@ -4,3 +4,7 @@
 *.yaml text eol=lf
 *.yml text eol=lf
 *.md text eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+

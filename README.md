@@ -1,5 +1,9 @@
 <div align="center">
 
+<a href="https://model2metal.dev">
+  <img src="site_src/assets/og-banner.jpg" alt="Model2Metal — Find the Exact Mac for Local AI" width="840" />
+</a>
+
 # ⚡ Model2Metal
 
 ### Pushing Frontier AI Models to the Bare Metal on Apple Silicon

@@ -1,5 +1,9 @@
 <div align="center">
 
+<a href="https://model2metal.dev/zh-cn/">
+  <img src="site_src/assets/og-banner.jpg" alt="Model2Metal — Apple Silicon 真机实测与选机社区" width="840" />
+</a>
+
 # ⚡ Model2Metal
 
 ### 将前沿大模型、文生图与视频生成压榨到 Apple Silicon 裸金属极限
