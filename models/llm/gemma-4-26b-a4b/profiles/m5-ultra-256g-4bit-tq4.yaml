@@ -7,7 +7,7 @@ engine: oMLX 0.8.3
 quantization: MLX 4-bit
 disk_gb: 15.4
 mode: pure-ram
-recommended: true
+recommended: false
 contributor: '@hiddendevj'
 verified_date: '2026-12-05'
 metrics:

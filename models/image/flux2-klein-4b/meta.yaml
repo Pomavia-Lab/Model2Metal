@@ -1,0 +1,12 @@
+slug: flux2-klein-4b
+name: FLUX.2-klein-4B
+category: image
+family: FLUX
+params: 4B DiT (4-step distilled)
+source_repo: black-forest-labs/FLUX.2-klein-4B
+license: Apache-2.0
+min_ram_gb: 16
+summary: 'Ultra-fast 16 GB Mac image tier: 2.04s warm 1K (10.12s @ 2K) in just 11.76 GB MLX memory on M5 Ultra.'
+aa_score: 838
+aa_metric: AA Image Elo
+aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image

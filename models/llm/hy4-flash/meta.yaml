@@ -7,3 +7,6 @@ source_repo: mlx-community/Hy4-flash-oQ4h-mtp
 license: Open Weights
 min_ram_gb: 192
 summary: 'Pure-RAM 132 GB MoE+Engram flagship: 2,558 tok/s PP@16K, 77.2 tok/s peak decode, 66.3 tok/s at 128K.'
+aa_score: 24
+aa_metric: AA Intelligence v5
+aa_url: https://artificialanalysis.ai/leaderboards/models

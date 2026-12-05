@@ -8,3 +8,6 @@ license: MIT
 min_ram_gb: 256
 summary: 418.3 GB 753B flagship pushed to >95% of Apple NVMe physical bandwidth via oMLX block expert offload (resident_fraction=0.47
   + TQ4).
+aa_score: 32
+aa_metric: AA Intelligence v5
+aa_url: https://artificialanalysis.ai/leaderboards/models

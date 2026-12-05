@@ -6,5 +6,8 @@ params: 35B MoE (3B active, Hybrid GDN)
 source_repo: mlx-community/Qwen3.6-35B-A3B-4bit
 license: Apache-2.0
 min_ram_gb: 32
-summary: 'Speed demon 35B sparse MoE: 11,086.6 tok/s PP@2K (+38% vs Dual-ANE), 181.1 tok/s single-stream TG, 473.9 tok/s Batch-4
-  throughput.'
+summary: 'Speed demon 35B sparse MoE: 11,086.6 tok/s PP@2K (+38% vs Dual-ANE), 181.1 tok/s single-stream TG, 473.9
+  tok/s Batch-4 throughput.'
+aa_score: 19
+aa_metric: AA Intelligence v5
+aa_url: https://artificialanalysis.ai/leaderboards/models

@@ -4,7 +4,12 @@ category: llm
 family: Gemma
 params: 26B MoE (4B active, GQA)
 source_repo: mlx-community/gemma-4-26b-a4b-it-4bit
+alt_repos:
+- z-lab/gemma-4-26B-A4B-it-DFlash
+- google/gemma-4-26B-A4B-it-qat-q4_0-unquantized-assistant
 license: Gemma License
 min_ram_gb: 24
-summary: '15.4 GB sparse MoE built for 24 GB–256 GB Macs: 7,072 tok/s PP@4K, 147.0 tok/s TG, and +56% faster 64K decode with
-  TQ4 KV.'
+summary: '16.3 GB sparse MoE + DFlash adaptive drafter: 7,245 tok/s PP@4K, 275.0 tok/s speculative decode (196 tok/s w/ Google VLM-MTP), and 122.3 tok/s @ 64K in 23 GB Wired.'
+aa_score: 4
+aa_metric: AA Intelligence v5
+aa_url: https://artificialanalysis.ai/leaderboards/models

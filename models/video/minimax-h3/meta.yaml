@@ -9,5 +9,8 @@ alt_repos:
 - multimodalart/MiniMax-H3-Pruned (95KB adaln_affine.safetensors)
 license: MiniMax Community
 min_ram_gb: 192
-summary: '#1 open video+audio flagship accelerated 13.8x–27.0x on macOS MPS via Model2Metal''s 16K-chunked SolH3SwiGLU patch
-  & 95KB online AdaLN folding (-26 GB RAM).'
+summary: '#1 open video+audio flagship accelerated 13.8x–27.0x on macOS MPS via Model2Metal''s 16K-chunked SolH3SwiGLU
+  patch & 95KB online AdaLN folding (-26 GB RAM).'
+aa_score: 1155
+aa_metric: AA Video Elo
+aa_url: https://artificialanalysis.ai/video/leaderboard/text-to-video

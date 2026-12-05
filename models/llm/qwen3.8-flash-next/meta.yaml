@@ -6,5 +6,8 @@ params: 180B Hybrid (125B MoE + 51B N-gram + 4B MTP, 6B active)
 source_repo: mlx-community/Qwen3.8-Flash-Next-oQ8e-mtp
 license: Apache-2.0
 min_ram_gb: 128
-summary: Near-lossless 8-bit (`oQ8e`, gs=64) unlocks M5 Q8A8 + WideProj to hit 5,700 tok/s PP@32K, 5,390 tok/s PP@128K, and
-  138.5 tok/s TG.
+summary: Near-lossless 8-bit (`oQ8e`, gs=64) unlocks M5 Q8A8 + WideProj to hit 5,700 tok/s PP@32K, 5,390 tok/s PP@128K,
+  and 138.5 tok/s TG.
+aa_score: 28
+aa_metric: AA Intelligence v5
+aa_url: https://artificialanalysis.ai/leaderboards/models

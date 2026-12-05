@@ -6,5 +6,8 @@ params: 9B DiT (4-step distilled)
 source_repo: black-forest-labs/FLUX.2-klein-9B
 license: Apache-2.0
 min_ram_gb: 24
-summary: 'Fastest 1K model tested: 3.45s warm MPS / 5.7s cold MLX 8-bit in only 20 GB RAM (fits 24 GB Mac mini!). English
-  typography rock-solid; weak on CJK.'
+summary: 'Fastest 1K model tested: 3.45s warm MPS / 5.7s cold MLX 8-bit in only 20 GB RAM (fits 24 GB Mac mini!).
+  English typography rock-solid; weak on CJK.'
+aa_score: 931
+aa_metric: AA Image Elo
+aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image

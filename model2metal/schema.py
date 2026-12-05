@@ -35,6 +35,8 @@ def validate_meta(meta: dict[str, Any], path: Path) -> list[str]:
     min_ram = meta.get("min_ram_gb")
     if not isinstance(min_ram, int) or min_ram < 8:
         errs.append(f"{path}: min_ram_gb must be an int >= 8")
+    if "aa_score" in meta and not isinstance(meta["aa_score"], (int, float)):
+        errs.append(f"{path}: aa_score must be numeric")
     raw = str(meta).lower()
     for term in FORBIDDEN_INTERNAL_TERMS:
         if term in raw:

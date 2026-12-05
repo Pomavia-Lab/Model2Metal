@@ -6,5 +6,8 @@ params: 6B DiT (31 GB total, 8–9 steps)
 source_repo: Tongyi-MAI/Z-Image-Turbo
 license: Apache-2.0
 min_ram_gb: 32
-summary: 'Mid-RAM photorealistic bilingual champion: 7.9–8.9s @ 1024², 10.8s @ 1536x864, only 31–36 GB RAM, accurate CJK+EN
-  signage.'
+summary: 'Mid-RAM photorealistic bilingual champion: 7.9–8.9s @ 1024², 10.8s @ 1536x864, only 31–36 GB RAM, accurate
+  CJK+EN signage.'
+aa_score: 936
+aa_metric: AA Image Elo
+aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image

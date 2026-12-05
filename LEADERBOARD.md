@@ -3,8 +3,8 @@
 > Auto-generated from `models/*/*/profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`).
 > Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.
 
-- **Tracked Models**: `16` (`llm`, `image`, `video`)
-- **Verified Hardware Profiles**: `25` (100% quality-checked, real `vm_stat` wired memory)
+- **Tracked Models**: `17` (`llm`, `image`, `video`)
+- **Verified Hardware Profiles**: `27` (100% quality-checked, real `vm_stat` wired memory)
 - **Verified Hardware Platforms**: `Apple M5 Ultra (80-core GPU) (256 GB)`
 - **Want your Mac on this board?** See [CONTRIBUTING.md](CONTRIBUTING.md) — submit M1 / M2 / M3 / M4 / M5 profiles via a 1-file YAML PR!
 
@@ -14,9 +14,10 @@ Sorted by peak decode throughput (`tok/s`). `⭐` marks the recommended default 
 
 | Model | Hardware | Mode | Engine & Quant | Peak Prefill (tok/s) | Peak Decode (tok/s) | Peak Wired | Speedup | Profile |
 | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 (DFlash Speculative + TQ4) · `MLX 4-bit + DFlash Drafter (0.86 GB)` | **5,907.5** (@32K) | **275.0** | 23.0 GB | **1.87x** | ⭐ [`m5-ultra-256g-4bit-dflash-tq4`](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) |
 | [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 · `MLX 4-bit (gs=64)` | **8,802.0** (@32K) | **181.1** | 42.5 GB | **2.49x** | ⭐ [`m5-ultra-256g-4bit-q4a8`](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8.yaml) |
 | [**GLM-5.3-Flash**](models/llm/glm-5.3-flash/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 · `MLX 4-bit + MTP` | **2,364.0** (@32K) | **168.1** | 195.9 GB | **2.36x** | ⭐ [`m5-ultra-256g-4bit-mtp`](models/llm/glm-5.3-flash/profiles/m5-ultra-256g-4bit-mtp.yaml) |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 · `MLX 4-bit` | **5,652.0** (@32K) | **147.0** | 39.1 GB | **1.56x** | ⭐ [`m5-ultra-256g-4bit-tq4`](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-tq4.yaml) |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 · `MLX 4-bit` | **5,652.0** (@32K) | **147.0** | 39.1 GB | **1.56x** | [`m5-ultra-256g-4bit-tq4`](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-tq4.yaml) |
 | [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 · `oQ8e-MTP (8-bit gs=64)` | **5,693.0** (@32K) | **138.5** | 212.9 GB | **3.31x** | ⭐ [`m5-ultra-256g-oq8e-mtp`](models/llm/qwen3.8-flash-next/profiles/m5-ultra-256g-oq8e-mtp.yaml) |
 | [**DeepSeek-V4.1-Flash**](models/llm/deepseek-v4.1-flash/) | M5 Ultra / 256GB | `table-offload` | oMLX 0.8.3 · `oQ2.5e-MTP (~2.5-bit)` | **3,252.0** (@32K) | **108.2** | 223.0 GB | **1.98x** | ⭐ [`m5-ultra-256g-oq25e-mtp`](models/llm/deepseek-v4.1-flash/profiles/m5-ultra-256g-oq25e-mtp.yaml) |
 | [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 · `oQ4e-MTP (4-bit)` | **3,381.0** (@32K) | **102.8** | 46.5 GB | **2.21x** | ⭐ [`m5-ultra-256g-oq4e-mtp`](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) |
@@ -32,8 +33,9 @@ Sorted by primary generation latency (seconds). All outputs visually inspected f
 
 | Model | Hardware | Engine & Quant | Target | Gen Time | Peak Memory | Additional Resolutions | Profile |
 | :--- | :--- | :--- | :--- | ---: | ---: | :--- | :--- |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | M5 Ultra / 256GB | mflux 0.24.0 Resident Warm (MLX 0.32.5) · `MLX 8-bit` | `1024x1024` (4 steps) | **2.04s** | 25.0 GB | 2K: 10.12s | ⭐ [`m5-ultra-256g-mflux-warm-8bit`](models/image/flux2-klein-4b/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) |
 | [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | M5 Ultra / 256GB | diffusers 0.43.0 + torch 2.15.0 (MPS) · `BF16` | `1024x1024` (4 steps) | **3.45s** | 50.0 GB | 2K: 17.46s, 16:9: 4.69s | [`m5-ultra-256g-mps-warm-bf16`](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mps-warm-bf16.yaml) |
-| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | M5 Ultra / 256GB | mflux 0.24.0 (MLX 0.32.5) · `MLX 8-bit` | `1024x1024` (4 steps) | **5.70s** | 30.0 GB | — | ⭐ [`m5-ultra-256g-mflux-8bit`](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mflux-8bit.yaml) |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | M5 Ultra / 256GB | mflux 0.24.0 Resident Warm (MLX 0.32.5) · `MLX 8-bit` | `1024x1024` (4 steps) | **3.66s** | 30.0 GB | 2K: 17.9s | ⭐ [`m5-ultra-256g-mflux-8bit`](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mflux-8bit.yaml) |
 | [**Z-Image-Turbo**](models/image/z-image-turbo/) | M5 Ultra / 256GB | mflux 0.24.0 (MLX 0.32.5) · `MLX 8-bit / BF16` | `1024x1024` (8 steps) | **7.90s** | 36.8 GB | — | ⭐ [`m5-ultra-256g-mflux-8bit`](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-8bit.yaml) |
 | [**MiniMax H3-Image**](models/image/minimax-h3-image/) | M5 Ultra / 256GB | diffusers 0.43.0 + torch 2.15.0 (MPS) · `BF16` | `2048x2048` (6 steps) | **14.60s** | 145.6 GB | 1K: 3.6s, 4K: 70.8s | ⭐ [`m5-ultra-256g-mps-bf16-2k`](models/image/minimax-h3-image/profiles/m5-ultra-256g-mps-bf16-2k.yaml) |
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M5 Ultra / 256GB | mflux 0.24.0 (MLX 0.32.5) · `MLX 8-bit` | `1024x1024` (30 steps) | **21.10s** | 38.0 GB | — | ⭐ [`m5-ultra-256g-mflux-8bit`](models/image/qwen-image-2.1/profiles/m5-ultra-256g-mflux-8bit.yaml) |
@@ -58,11 +60,11 @@ Sorted by model and wall-clock generation time. Includes both ultra-fast distill
 
 | Hardware Platform | Unified Memory | Verified Profiles |
 | :--- | ---: | ---: |
-| Apple M5 Ultra (80-core GPU) | 256 GB | 25 |
+| Apple M5 Ultra (80-core GPU) | 256 GB | 27 |
 
 | Contributor | Verified Profiles |
 | :--- | ---: |
-| `@hiddendevj` | 25 |
+| `@hiddendevj` | 27 |
 
 ---
 
