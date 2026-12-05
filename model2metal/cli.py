@@ -154,6 +154,29 @@ def cmd_leaderboard(args: argparse.Namespace) -> int:
     return build_leaderboard.main(["--check"] if args.check else [])
 
 
+def cmd_deploy(args: argparse.Namespace) -> int:
+    from .mcp_server import call_tool_impl
+
+    dl_res = call_tool_impl(
+        "m2m_download_model",
+        {
+            "slug": args.slug,
+            "dest_dir": args.dest,
+            "use_cn_mirror": args.cn,
+            "execute": not args.dry_run,
+        },
+    )
+    print(json.dumps(dl_res, indent=2, ensure_ascii=False))
+    dest_dir = dl_res.get("dest_dir") or args.dest or f"~/Models/{args.slug}"
+    if not args.dry_run:
+        setup_res = call_tool_impl(
+            "m2m_setup_optimized_runner",
+            {"slug": args.slug, "model_dir": dest_dir},
+        )
+        print(json.dumps(setup_res, indent=2, ensure_ascii=False))
+    return 0
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="m2m", description="Model2Metal — Apple Silicon AI model optimization registry CLI.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -180,7 +203,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     lb = sub.add_parser("leaderboard", help="Regenerate or check LEADERBOARD.md from profiles.")
     lb.add_argument("--check", action="store_true", help="Exit non-zero if LEADERBOARD.md is out of date.")
 
-    sub.add_parser("mcp", help="Start the Model2Metal MCP stdio server for local AI agents (Claude, Cursor, Windsurf, etc.).")
+    sub.add_parser("mcp", help="Start the Model2Metal MCP stdio server for local AI agents (WorkBuddy, Claude, Cursor, Trae, etc.).")
+
+    dp = sub.add_parser("deploy", help="One-step download from Hugging Face + Spotlight guard + generate optimal Apple Silicon runner.")
+    dp.add_argument("slug", help="Model slug to download and optimize (e.g. qwen3.6-35b-a3b, deepseek-v4.1-flash, flux2-klein-9b).")
+    dp.add_argument("--dest", default="", help="Destination directory (defaults to ~/Models/<slug>).")
+    dp.add_argument("--cn", action="store_true", help="Use Mainland China high-speed Hugging Face mirror (hf-mirror.com).")
+    dp.add_argument("--dry-run", action="store_true", help="Preview download & optimization plan without downloading weights.")
 
     a = ap.parse_args(argv)
     if a.cmd == "mcp":
@@ -194,6 +223,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "show": cmd_show,
         "validate": cmd_validate,
         "leaderboard": cmd_leaderboard,
+        "deploy": cmd_deploy,
     }
     return dispatch[a.cmd](a)
 

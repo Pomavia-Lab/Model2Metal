@@ -83,6 +83,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                 "slug": {"type": "string", "description": "Model2Metal model slug to download."},
                 "dest_dir": {"type": "string", "description": "Target local folder (defaults to ~/Models/<slug>)."},
                 "hf_repo": {"type": "string", "description": "Optional explicit Hugging Face repo override (e.g. for an alternate quantization)."},
+                "use_cn_mirror": {"type": "boolean", "default": False, "description": "Set true in Mainland China to download via https://hf-mirror.com at full speed."},
                 "execute": {"type": "boolean", "default": False, "description": "Set true to perform actual download; false returns a safe dry-run plan."},
             },
             "required": ["slug"],
@@ -210,10 +211,13 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         if not rec:
             raise ValueError(f"Unknown model slug '{args.get('slug')}'.")
         hf_repo = str(args.get("hf_repo") or rec.meta["source_repo"]).strip()
+        use_cn = bool(args.get("use_cn_mirror", False)) or bool(os.environ.get("HF_ENDPOINT"))
+        endpoint = os.environ.get("HF_ENDPOINT", "https://hf-mirror.com" if use_cn else "https://huggingface.co")
         base_dest = Path(os.path.expanduser(str(args.get("dest_dir") or f"~/Models/{rec.slug}"))).resolve()
         best_p = rec.recommended_profiles()[0]
         disk_need = best_p.get("disk_gb")
-        cli_cmd = f'huggingface-cli download "{hf_repo}" --local-dir "{base_dest}"'
+        env_prefix = "HF_ENDPOINT=https://hf-mirror.com " if use_cn else ""
+        cli_cmd = f'{env_prefix}huggingface-cli download "{hf_repo}" --local-dir "{base_dest}"'
 
         if not args.get("execute", False):
             return {
@@ -221,6 +225,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "slug": rec.slug,
                 "hf_repo": hf_repo,
                 "huggingface_url": hf_url_for_repo(hf_repo),
+                "endpoint": endpoint,
                 "dest_dir": str(base_dest),
                 "estimated_disk_gb": disk_need,
                 "spotlight_guard": str(base_dest / ".metadata_never_index"),
@@ -230,12 +235,15 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
         base_dest.mkdir(parents=True, exist_ok=True)
         (base_dest / ".metadata_never_index").touch()
+        env = dict(os.environ)
+        if use_cn:
+            env.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 
         # Prefer huggingface_hub Python API if installed, else fallback to hf / huggingface-cli
         try:
             from huggingface_hub import snapshot_download  # type: ignore
 
-            snapshot_download(repo_id=hf_repo, local_dir=str(base_dest))
+            snapshot_download(repo_id=hf_repo, local_dir=str(base_dest), endpoint=env.get("HF_ENDPOINT"))
             method = "huggingface_hub.snapshot_download"
         except ImportError:
             exe = shutil.which("huggingface-cli") or shutil.which("hf")
@@ -244,11 +252,11 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "executed": False,
                     "dest_dir": str(base_dest),
                     "spotlight_guard_created": True,
-                    "error": "Neither `huggingface_hub` nor `huggingface-cli` is installed. Run: `pip install huggingface_hub` and retry.",
+                    "error": "Neither `huggingface_hub` nor `huggingface-cli` is installed. Run: `pip install -U huggingface_hub` and retry.",
                     "manual_command": cli_cmd,
                 }
             cmd_list = [exe, "download", hf_repo, "--local-dir", str(base_dest)]
-            subprocess.check_call(cmd_list)
+            subprocess.check_call(cmd_list, env=env)
             method = exe
 
         return {

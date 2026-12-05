@@ -113,6 +113,10 @@ def test_cli_subcommands(capsys) -> None:
     assert cli.main(["leaderboard", "--check"]) == 0
     capsys.readouterr()
 
+    assert cli.main(["deploy", "qwen3.6-35b-a3b", "--cn", "--dry-run"]) == 0
+    dp_out = capsys.readouterr().out
+    assert "hf-mirror.com" in dp_out
+
 
 def test_quality_checks_and_wav_inspector(tmp_path: Path) -> None:
     assert len(STANDARD_LLM_CHECKS) == 3
@@ -167,6 +171,8 @@ def test_multilingual_seo_site_builder(tmp_path: Path) -> None:
     assert (out / "laws" / "index.html").is_file()
     assert (out / "zh-cn" / "index.html").is_file()
     assert (out / "zh-cn" / "models" / "index.html").is_file()
+    assert "WorkBuddy" in (out / "zh-cn" / "mcp" / "index.html").read_text(encoding="utf-8")
+    assert (out / "ai").is_file()
     assert (out / "ja" / "index.html").is_file()
     assert (out / "ar" / "index.html").is_file()
     assert (out / "models" / "deepseek-v4.1-flash" / "index.html").is_file()
