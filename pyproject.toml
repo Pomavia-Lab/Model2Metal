@@ -36,6 +36,7 @@ Issues = "https://github.com/hiddendevj/Model2Metal/issues"
 
 [project.scripts]
 m2m = "model2metal.cli:main"
+m2m-mcp = "model2metal.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["model2metal*"]

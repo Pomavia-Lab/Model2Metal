@@ -160,14 +160,56 @@ def test_multilingual_seo_site_builder(tmp_path: Path) -> None:
     build_site.build_site(out)
 
     assert (out / "index.html").is_file()
+    assert (out / "models" / "index.html").is_file()
+    assert (out / "mac" / "index.html").is_file()
+    assert (out / "mcp" / "index.html").is_file()
+    assert (out / "curves" / "index.html").is_file()
+    assert (out / "laws" / "index.html").is_file()
     assert (out / "zh-cn" / "index.html").is_file()
+    assert (out / "zh-cn" / "models" / "index.html").is_file()
     assert (out / "ja" / "index.html").is_file()
     assert (out / "ar" / "index.html").is_file()
     assert (out / "models" / "deepseek-v4.1-flash" / "index.html").is_file()
     assert (out / "mac" / "mac-studio-m5-ultra-256gb" / "index.html").is_file()
+    assert "https://huggingface.co/mlx-community/DeepSeek-V4.1-Flash-1017-oQ2.5e-mtp" in (out / "models" / "index.html").read_text(encoding="utf-8")
     assert (out / "api" / "registry.json").is_file()
     assert (out / "sitemap.xml").is_file()
     assert (out / "robots.txt").is_file()
     assert (out / "llms.txt").is_file()
     assert (out / "tune.sh").is_file()
+
+
+def test_mcp_server_jsonrpc_and_tools(tmp_path: Path) -> None:
+    from model2metal.mcp_server import handle_jsonrpc_message
+
+    init_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
+    assert init_resp and init_resp["result"]["serverInfo"]["name"] == "model2metal-mcp"
+
+    tools_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert tools_resp and len(tools_resp["result"]["tools"]) == 6
+
+    rec_resp = handle_jsonrpc_message({
+        "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+        "params": {"name": "m2m_recommend_models", "arguments": {"ram_gb": 128}},
+    })
+    assert rec_resp and rec_resp["result"]["isError"] is False
+    rec_data = json.loads(rec_resp["result"]["content"][0]["text"])
+    assert rec_data["runnable_count"] >= 8
+    assert all(m["huggingface_url"].startswith("https://huggingface.co/") for m in rec_data["models"])
+
+    dl_dry = handle_jsonrpc_message({
+        "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+        "params": {"name": "m2m_download_model", "arguments": {"slug": "qwen3.6-35b-a3b", "dest_dir": str(tmp_path / "qwen"), "execute": False}},
+    })
+    assert dl_dry and dl_dry["result"]["isError"] is False
+
+    setup_resp = handle_jsonrpc_message({
+        "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+        "params": {"name": "m2m_setup_optimized_runner", "arguments": {"slug": "deepseek-v4.1-flash", "model_dir": str(tmp_path / "ds")}},
+    })
+    assert setup_resp and setup_resp["result"]["isError"] is False
+    assert (tmp_path / "ds" / ".metadata_never_index").is_file()
+    assert (tmp_path / "ds" / "m2m_omlx_recipe.txt").is_file()
+    assert (tmp_path / "ds" / "run_m2m_optimized.sh").is_file()
+
 

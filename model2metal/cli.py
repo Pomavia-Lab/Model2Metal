@@ -115,7 +115,7 @@ def cmd_show(args: argparse.Namespace) -> int:
         print(f"Model '{args.slug}' not found. Run `m2m list` to see available slugs.", file=sys.stderr)
         return 1
     print(f"# {match.name} ({match.category}/{match.slug})")
-    print(f"Source  : {match.meta['source_repo']}")
+    print(f"Source  : {match.meta['source_repo']} (https://huggingface.co/{match.meta['source_repo']})")
     print(f"License : {match.meta['license']} | Min RAM: {match.min_ram_gb} GB")
     print(f"Summary : {match.meta['summary']}\n")
     for p in match.profiles:
@@ -180,7 +180,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     lb = sub.add_parser("leaderboard", help="Regenerate or check LEADERBOARD.md from profiles.")
     lb.add_argument("--check", action="store_true", help="Exit non-zero if LEADERBOARD.md is out of date.")
 
+    sub.add_parser("mcp", help="Start the Model2Metal MCP stdio server for local AI agents (Claude, Cursor, Windsurf, etc.).")
+
     a = ap.parse_args(argv)
+    if a.cmd == "mcp":
+        from .mcp_server import main as mcp_main
+        return mcp_main()
     dispatch = {
         "detect": cmd_detect,
         "sys-tune": cmd_sys_tune,
