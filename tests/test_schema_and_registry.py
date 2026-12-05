@@ -177,7 +177,22 @@ def test_multilingual_seo_site_builder(tmp_path: Path) -> None:
     assert (out / "ar" / "index.html").is_file()
     assert (out / "models" / "deepseek-v4.1-flash" / "index.html").is_file()
     assert (out / "mac" / "mac-studio-m5-ultra-256gb" / "index.html").is_file()
-    assert "https://huggingface.co/mlx-community/DeepSeek-V4.1-Flash-1017-oQ2.5e-mtp" in (out / "models" / "index.html").read_text(encoding="utf-8")
+    models_html = (out / "models" / "index.html").read_text(encoding="utf-8")
+    assert "https://huggingface.co/mlx-community/DeepSeek-V4.1-Flash-1017-oQ2.5e-mtp" in models_html
+    assert 'id="bench-llm"' in models_html
+    assert 'id="bench-image"' in models_html
+    assert 'id="bench-video"' in models_html
+    assert 'data-cat="all"' not in models_html
+    assert 'data-sort="pp"' in models_html
+    assert 'data-sort="tg"' in models_html
+    assert 'data-sort="gens"' in models_html
+
+    mac_seo_html = (out / "mac" / "mac-studio-m5-ultra-256gb" / "index.html").read_text(encoding="utf-8")
+    assert "Large Language Models (LLM)" in mac_seo_html
+    assert "Image Generation" in mac_seo_html
+    assert "Video Generation" in mac_seo_html
+    assert 'data-sort="pp"' in mac_seo_html
+    assert 'data-sort="tg"' in mac_seo_html
     assert (out / "api" / "registry.json").is_file()
     assert (out / "sitemap.xml").is_file()
     assert (out / "robots.txt").is_file()
