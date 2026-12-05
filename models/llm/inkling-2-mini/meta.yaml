@@ -1,0 +1,9 @@
+slug: inkling-2-mini
+name: Inkling-2-Mini
+category: llm
+family: Inkling
+params: Loop Transformer + MTP
+source_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
+license: Open Weights
+min_ram_gb: 24
+summary: 'Compact Loop Transformer with MTP speculative heads: 3,714 tok/s PP@4K (+121%) and 102.8 tok/s TG (+85%).'

@@ -1,0 +1,88 @@
+"""Strict schema validation for Model2Metal model metadata and hardware profiles."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+VALID_CATEGORIES = {"llm", "vlm", "image", "video"}
+VALID_MODES = {"pure-ram", "table-offload", "moe-offload", "double-hybrid", "distilled", "training-free-cache", "baseline"}
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+# Keep customer/public OSS repository free of private internal cluster names.
+FORBIDDEN_INTERNAL_TERMS = ("z1_relpath", "pomavia-pg-gz-01", "pomavia-worker-gz-01", "10.61.12.2")
+
+
+def validate_meta(meta: dict[str, Any], path: Path) -> list[str]:
+    errs: list[str] = []
+    if not isinstance(meta, dict):
+        return [f"{path}: root must be a YAML mapping"]
+    for key in ("slug", "name", "category", "family", "source_repo", "license", "min_ram_gb", "summary"):
+        if key not in meta or meta[key] in (None, ""):
+            errs.append(f"{path}: missing required key '{key}'")
+    slug = str(meta.get("slug", ""))
+    if slug and not SLUG_RE.match(slug):
+        errs.append(f"{path}: invalid slug '{slug}'")
+    if slug and path.parent.name != slug:
+        errs.append(f"{path}: slug '{slug}' must match directory name '{path.parent.name}'")
+    cat = str(meta.get("category", ""))
+    if cat and cat not in VALID_CATEGORIES:
+        errs.append(f"{path}: invalid category '{cat}' (valid: {sorted(VALID_CATEGORIES)})")
+    if cat and path.parent.parent.name != cat:
+        errs.append(f"{path}: category '{cat}' must match parent folder '{path.parent.parent.name}'")
+    min_ram = meta.get("min_ram_gb")
+    if not isinstance(min_ram, int) or min_ram < 8:
+        errs.append(f"{path}: min_ram_gb must be an int >= 8")
+    raw = str(meta).lower()
+    for term in FORBIDDEN_INTERNAL_TERMS:
+        if term in raw:
+            errs.append(f"{path}: contains forbidden internal identifier '{term}'")
+    return errs
+
+
+def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list[str]:
+    errs: list[str] = []
+    if not isinstance(profile, dict):
+        return [f"{path}: root must be a YAML mapping"]
+    for key in ("profile_id", "chip", "ram_gb", "engine", "quantization", "mode", "metrics", "quality_check", "recipe"):
+        if key not in profile or profile[key] in (None, ""):
+            errs.append(f"{path}: missing required key '{key}'")
+    pid = str(profile.get("profile_id", ""))
+    if pid and not SLUG_RE.match(pid):
+        errs.append(f"{path}: invalid profile_id '{pid}'")
+    if pid and path.stem != pid:
+        errs.append(f"{path}: profile_id '{pid}' must match filename stem '{path.stem}'")
+    if not isinstance(profile.get("ram_gb"), int) or profile["ram_gb"] < 8:
+        errs.append(f"{path}: ram_gb must be an int >= 8")
+    mode = str(profile.get("mode", ""))
+    if mode and mode not in VALID_MODES:
+        errs.append(f"{path}: invalid mode '{mode}' (valid: {sorted(VALID_MODES)})")
+    vdate = str(profile.get("verified_date", ""))
+    if vdate and not DATE_RE.match(vdate):
+        errs.append(f"{path}: verified_date '{vdate}' must be YYYY-MM-DD")
+
+    metrics = profile.get("metrics")
+    if isinstance(metrics, dict):
+        if category in ("llm", "vlm"):
+            if not any(k.startswith("pp_") for k in metrics) or not any(k.startswith("tg_") for k in metrics):
+                errs.append(f"{path}: LLM/VLM profile metrics must include at least one pp_* and one tg_* key")
+        elif category in ("image", "video"):
+            if "gen_s" not in metrics and "total_s" not in metrics:
+                errs.append(f"{path}: Image/Video profile metrics must include gen_s or total_s")
+    else:
+        errs.append(f"{path}: metrics must be a mapping")
+
+    qc = profile.get("quality_check")
+    if not isinstance(qc, dict) or not isinstance(qc.get("passed"), bool) or not qc.get("summary"):
+        errs.append(f"{path}: quality_check must contain boolean 'passed' and non-empty 'summary'")
+
+    recipe = profile.get("recipe")
+    if not isinstance(recipe, dict) or not any(k in recipe for k in ("omlx_recipe", "launch_cmd", "script", "flags")):
+        errs.append(f"{path}: recipe must provide at least one of omlx_recipe, launch_cmd, script, or flags")
+
+    raw = str(profile).lower()
+    for term in FORBIDDEN_INTERNAL_TERMS:
+        if term in raw:
+            errs.append(f"{path}: contains forbidden internal identifier '{term}'")
+    return errs

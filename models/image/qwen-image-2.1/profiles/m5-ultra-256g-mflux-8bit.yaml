@@ -1,0 +1,28 @@
+profile_id: m5-ultra-256g-mflux-8bit
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 48
+macos: '27.2'
+engine: mflux 0.24.0 (MLX 0.32.5)
+quantization: MLX 8-bit
+disk_gb: 31.0
+mode: pure-ram
+recommended: true
+contributor: '@pomavia-team'
+verified_date: '2026-12-05'
+metrics:
+  resolution: 1024x1024
+  steps: 30
+  total_s: 21.1
+  total_2k_s: 106.1
+  peak_wired_gb: 38.0
+  speedup_vs_baseline: 1.26
+quality_check:
+  passed: true
+  summary: Matches BF16 quality; exact Chinese/English typography at 1K & 2K
+notes: Beats diffusers MPS BF16 (26.6s) by +22% and mflux BF16 (24.2s) by +15%. Avoid 4-bit (21.2s — zero speedup and garbles
+  signage).
+recipe:
+  launch_cmd: mflux-generate-qwen-2.1 --model /path/to/Qwen-Image-2.1 -q 8 --steps 30 --width 1024 --height 1024 --seed 42
+    --prompt '...'
+  script: models/image/qwen-image-2.1/run.sh

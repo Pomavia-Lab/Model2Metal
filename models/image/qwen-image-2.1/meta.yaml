@@ -1,0 +1,12 @@
+slug: qwen-image-2.1
+name: Qwen-Image-2.1 & Turbo
+category: image
+family: Qwen
+params: 7B DiT + 17.5 GB Text Encoder (33 GB)
+source_repo: Qwen/Qwen-Image-2.1
+alt_repos:
+- Qwen/Qwen-Image-2.1-Turbo
+license: Apache-2.0
+min_ram_gb: 48
+summary: '#2 open-weights image model; native MLX (mflux) 8-bit beats PyTorch MPS by +22% (21.1s), while Turbo 8-step cuts
+  2K latency 3x (35.2s).'

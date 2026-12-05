@@ -1,0 +1,30 @@
+profile_id: m5-ultra-256g-fbcache-480p
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 128
+macos: '27.2'
+engine: diffusers 0.43.0 + torch 2.15.0 (MPS)
+quantization: BF16 DiT + FP32 VAE (Zero-Training FirstBlockCache)
+disk_gb: 126.2
+mode: training-free-cache
+recommended: false
+contributor: '@pomavia-team'
+verified_date: '2026-12-05'
+metrics:
+  resolution: 832x480
+  frames: 81
+  fps: 16
+  duration_s: 5.06
+  steps: 40
+  load_s: 14.4
+  gen_s: 819.4
+  peak_wired_gb: 105.0
+  speedup_vs_baseline: 2.15
+quality_check:
+  passed: true
+  summary: Visually indistinguishable from 40-step baseline (1,765.3s) while skipping 22 of 40 steps
+notes: 'Best zero-LoRA option: works out of the box on WanTransformer3DModel (cached steps run in ~1.0s vs 42s).'
+recipe:
+  script: models/video/wan2.2-t2v-a14b/run.py
+  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --mode fbcache --steps
+    40

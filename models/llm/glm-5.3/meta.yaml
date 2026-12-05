@@ -1,0 +1,10 @@
+slug: glm-5.3
+name: GLM-5.3 (753B MoE)
+category: llm
+family: GLM
+params: 753B MoE (78L, 256 experts, 40B active)
+source_repo: mlx-community/GLM-5.3-4bit
+license: MIT
+min_ram_gb: 256
+summary: 418.3 GB 753B flagship pushed to >95% of Apple NVMe physical bandwidth via oMLX block expert offload (resident_fraction=0.47
+  + TQ4).

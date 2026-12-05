@@ -1,0 +1,13 @@
+slug: minimax-h3
+name: MiniMax H3 (+ Lakonik/pi-H3 1.5)
+category: video
+family: MiniMax
+params: 33B Video-Audio DiT + 32 kHz Stereo Audio (1344x768 @ 24fps)
+source_repo: MiniMaxAI/MiniMax-H3
+alt_repos:
+- Lakonik/pi-H3
+- multimodalart/MiniMax-H3-Pruned (95KB adaln_affine.safetensors)
+license: MiniMax Community
+min_ram_gb: 192
+summary: '#1 open video+audio flagship accelerated 13.8x–27.0x on macOS MPS via Model2Metal''s 16K-chunked SolH3SwiGLU patch
+  & 95KB online AdaLN folding (-26 GB RAM).'

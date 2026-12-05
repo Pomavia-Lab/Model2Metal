@@ -1,0 +1,12 @@
+slug: wan2.2-t2v-a14b
+name: Wan2.2-T2V-A14B
+category: video
+family: Wan
+params: Dual 14B MoE Video DiT (28B total, 81f @ 16fps)
+source_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+alt_repos:
+- lightx2v/Wan2.2-Distill-Loras
+license: Apache-2.0
+min_ram_gb: 96
+summary: 21.4x speedup at 480p (82.5s, 90 GB Wired) and 128 GB-friendly 720p HD (357.3s, 109.8 GB Wired) via lightx2v 4-step
+  dual-LoRA + BF16 VAE; plus 2.15x training-free FirstBlockCache.

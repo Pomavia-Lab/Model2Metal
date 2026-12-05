@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+venv/
+.DS_Store
+*.safetensors
+*.gguf
+*.mp4
+*.wav
+gen_out/
+bench_out/
+site_dist/

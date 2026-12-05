@@ -1,0 +1,35 @@
+name: Request a Model Optimization Recipe
+description: Ask the community to benchmark and optimize a frontier model on Apple Silicon
+title: "[Model Request] <Model Name>"
+labels: ["model-request"]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Model Name & HuggingFace / ModelScope URL
+      placeholder: "e.g. Lightricks/LTX-2.5"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - llm
+        - vlm
+        - image
+        - video
+    validations:
+      required: true
+  - type: input
+    id: target_ram
+    attributes:
+      label: Target Mac Hardware / RAM Tier
+      placeholder: "e.g. M4 24GB / M4 Max 128GB / M5 Ultra 256GB"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Known Bottlenecks or Distillation Adapters (Optional)
+      placeholder: "e.g. 4-step LoRA, MPS crash, quantization trade-off..."

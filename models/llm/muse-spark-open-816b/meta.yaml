@@ -1,0 +1,10 @@
+slug: muse-spark-open-816b
+name: Muse-Spark-Open-816B-A42B
+category: llm
+family: Muse
+params: 820B MoE (42B active)
+source_repo: unsloth/Muse-Spark-Open-816B-A42B-GGUF
+license: Open Weights
+min_ram_gb: 256
+summary: '820B MoE fit 100% into 256 GB unified memory via Unsloth UD-IQ2_XXS (210 GiB) on llama.cpp Metal 4: 711.9 PP / 30.5
+  TG / 80K zero-swap.'

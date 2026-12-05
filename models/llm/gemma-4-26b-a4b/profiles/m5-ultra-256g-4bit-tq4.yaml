@@ -1,0 +1,31 @@
+profile_id: m5-ultra-256g-4bit-tq4
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 24
+macos: '27.2'
+engine: oMLX 0.8.3
+quantization: MLX 4-bit
+disk_gb: 15.4
+mode: pure-ram
+recommended: true
+contributor: '@pomavia-team'
+verified_date: '2026-12-05'
+metrics:
+  pp_1k_tok_s: 5733.0
+  pp_4k_tok_s: 7072.0
+  pp_16k_tok_s: 6588.0
+  pp_32k_tok_s: 5652.0
+  pp_64k_tok_s: 4454.0
+  tg_peak_tok_s: 147.0
+  tg_64k_tok_s: 118.6
+  tg_batch4_tok_s: 344.6
+  peak_wired_gb: 39.1
+  speedup_vs_baseline: 1.56
+quality_check:
+  passed: true
+  summary: 2/3 no-CoT deterministic checks (mental-math off by 38 without CoT; code & logic pass)
+notes: Because Gemma-4 uses standard GQA, enabling TurboQuant 4-bit KV boosts 64K decode by +56.3% (75.9 -> 118.6 tok/s).
+recipe:
+  omlx_recipe: omlx-recipe:1:eNqNU-1uwjAMfJf8nibKCmJ9Gcs0Ds2aJiEfwDTt3ecCY3RtEf8i-3w5n-0vgRvwgZQ2BjptIbmWbBRVsdy8CKyTPmDSzoLyxRrI4taQFJVCE-lFSCIfiVo4lAUndwE7iFGCU8o4vMMpg7EZlSsXaoKInTfa7m7h5rN8RNY5Ajp5Cuk3NSKegASKWpJNoELflbOiWrwuV4xNflS_P5J9WwFaunlT-wzSHe2gfjELfZLxnqx4W83idvLZj2ODgc7tuszuiiqFPP9_agKh5HFvJiEyo-kDD1ieaFTlyIp68x6huMUH3_w3YDWL6vAEBj8pcFfldFv3kHU5CYm0z2R5Ow1vYmpEtVzMkF0N_xNXzEwnoTbgUUre9cGpXeHlWb6k2kmCIy8rV7qPgWUleEOTRxE91XMjSdTxKWDKga7qUqNt28vYZrmjNK5wHtqLN_3T946_s-VMsXX7jHxG7QG2OvUenwkHiRvdZZzDZKwb6ljIXVgMMLHVnscT02_9wXQwvtLvH0TkvI4
+  flags:
+    turboquant_kv: tq4

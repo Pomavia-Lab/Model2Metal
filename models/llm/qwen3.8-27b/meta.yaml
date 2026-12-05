@@ -1,0 +1,10 @@
+slug: qwen3.8-27b
+name: Qwen3.8-27B
+category: llm
+family: Qwen
+params: 27B Dense (Native Multimodal)
+source_repo: mlx-community/Qwen3.8-27B-4bit
+license: Apache-2.0
+min_ram_gb: 24
+summary: Dense 27B multimodal workhorse fitting 24 GB Macs; on M5 Ultra, Q4A8(m64) beats tuned Dual-ANE by +57.1% (2,768.6
+  tok/s PP@2K).

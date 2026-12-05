@@ -1,0 +1,10 @@
+slug: gemma-4-26b-a4b
+name: Gemma-4-26B-A4B
+category: llm
+family: Gemma
+params: 26B MoE (4B active, GQA)
+source_repo: mlx-community/gemma-4-26b-a4b-it-4bit
+license: Gemma License
+min_ram_gb: 24
+summary: '15.4 GB sparse MoE built for 24 GB–256 GB Macs: 7,072 tok/s PP@4K, 147.0 tok/s TG, and +56% faster 64K decode with
+  TQ4 KV.'

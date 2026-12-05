@@ -1,0 +1,42 @@
+name: Validate Registry, Leaderboard & Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install model2metal with dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Validate model metadata & profiles (CLI)
+        run: m2m validate
+
+      - name: Run full repository integrity & leak checks
+        run: python scripts/validate_repo.py
+
+      - name: Verify LEADERBOARD.md is up to date
+        run: m2m leaderboard --check
+
+      - name: Build static website & JSON API
+        run: python scripts/build_site.py
+
+      - name: Run unit tests
+        run: pytest -v

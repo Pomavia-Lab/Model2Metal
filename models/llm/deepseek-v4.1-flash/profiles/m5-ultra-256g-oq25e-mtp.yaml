@@ -1,0 +1,35 @@
+profile_id: m5-ultra-256g-oq25e-mtp
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 256
+macos: '27.2'
+engine: oMLX 0.8.3
+quantization: oQ2.5e-MTP (~2.5-bit)
+disk_gb: 319.0
+mode: table-offload
+recommended: true
+contributor: '@pomavia-team'
+verified_date: '2026-12-05'
+metrics:
+  pp_1k_tok_s: 822.0
+  pp_4k_tok_s: 1547.0
+  pp_16k_tok_s: 2405.0
+  pp_32k_tok_s: 3252.0
+  pp_64k_tok_s: 2153.0
+  tg_peak_tok_s: 108.2
+  tg_batch4_tok_s: 99.3
+  peak_wired_gb: 223.0
+  speedup_vs_baseline: 1.98
+quality_check:
+  passed: true
+  summary: 3/3 deterministic checks passed (math=34196, fib, logic=18)
+notes: Enable CED + M5 Q4A8(min64) + Engram SSD offload + MTP5; keep TurboQuant OFF (MLA KV is tiny; disabling TQ adds +10-15%).
+recipe:
+  omlx_recipe: omlx-recipe:1:eNqNU9lywjAM_Jc8dzqEBqaTn9GIWCZuHNv44JhO_70yDYVAQvtoa3XsSvtZ4Ds4T1JpDWRwo0kUdfSJXm4jvTIQbUcmFPW64lAT1R6jsgakK9fXTIk6cKogcoGog31VQkNirsUIR2brsYcQBFgptcUrTGoM7UOXnzfEVplOme0FLa1vCAL2Tp9_B3R7qiZbDOEej9BYE-kY4aCMsIeiXq6XZcV0e0tAR0c-XtIeZpmAeApKkIkgfdbLmqJevC5XjI0OUKBjDQlyX0EutkU9hO402h3IvK0ADf2q2LgEPKAZVV7MQu9nnYHdFivfVrO4rfhv49Cip7MQNvFO_mAUW08o-MLeJyEioc4fT6r8g6hMgSfK4j1DMcUnbe4FWM2i8nI1nsgzq2qa1i0kW2sCEmiXyPBNa77ffCjLxUyxQfDrcOXMdiIqDQ6FYIeM3D3Aq_P4ghoriO0gcqb9GElWgWPzTVkpOGrmVnIxK2yS2FJ8jCe_sbuEbJtuDxsV8z1kEuPA87TQtNTzodx8FyNM6JRj1UO8bHmvexh571z36xuD--PM
+  flags:
+    a8_prefill_enabled: true
+    a8_prefill_min_tokens: 64
+    ced_prefill: true
+    deepseek_v41_engram_ssd_offload: true
+    turboquant_kv: false
+    mtp_adaptive_max_depth: 5

@@ -1,0 +1,47 @@
+name: Submit a Hardware Benchmark Profile
+description: Share verified Mac optimization results for an existing or new model
+title: "[Benchmark] <Model Name> on <Chip + RAM>"
+labels: ["benchmark", "community-profile"]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Model Name & Source Repo
+      placeholder: "e.g. DeepSeek-V4.1-Flash (mlx-community/DeepSeek-V4.1-Flash-1017-oQ2.5e-mtp)"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Mac Chip, RAM, SSD & macOS Version
+      placeholder: "e.g. Apple M4 Max, 128 GB RAM, 2 TB SSD, macOS 15.4"
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: Inference Engine & Version
+      placeholder: "e.g. oMLX 0.8.3 / llama.cpp b12991 / mflux 0.24.0 / diffusers 0.43.0"
+    validations:
+      required: true
+  - type: textarea
+    id: metrics
+    attributes:
+      label: Measured Metrics & Peak Wired Memory
+      description: Include cold-cache prefill/decode (LLM) or load_s + gen_s (Image/Video) plus peak wired GB.
+    validations:
+      required: true
+  - type: textarea
+    id: quality
+    attributes:
+      label: Quality Verification Evidence
+      description: Confirm deterministic LLM checks (math/code/logic) or attach generated image/video keyframes.
+    validations:
+      required: true
+  - type: textarea
+    id: recipe
+    attributes:
+      label: Exact Flags / omlx-recipe / Command
+      render: shell
+    validations:
+      required: true

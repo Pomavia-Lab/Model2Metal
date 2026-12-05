@@ -1,0 +1,12 @@
+slug: deepseek-v4.1-flash
+name: DeepSeek-V4.1-Flash
+category: llm
+family: DeepSeek
+params: 552B MoE (MLA + Engram + MTP)
+source_repo: mlx-community/DeepSeek-V4.1-Flash-1017-oQ2.5e-mtp
+alt_repos:
+- deepseek-ai/DeepSeek-V4.1-Flash-1017 (510 GB official FP8)
+license: MIT
+min_ram_gb: 256
+summary: 552B MoE flagship with MLA, Engram lookup tables, and MTP heads. Runs at 3,252 PP / 108.2 TG in oQ2.5e or 1,031 PP
+  / 31.2 TG in unquantized 510 GB FP8 double-hybrid on 256 GB M5 Ultra.

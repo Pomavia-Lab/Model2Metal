@@ -1,0 +1,33 @@
+profile_id: m5-ultra-256g-4bit-q4a8
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 24
+macos: '27.2'
+engine: oMLX 0.8.3
+quantization: MLX 4-bit (gs=64)
+disk_gb: 16.1
+mode: pure-ram
+recommended: true
+contributor: '@pomavia-team'
+verified_date: '2026-12-05'
+metrics:
+  pp_2k_tok_s: 2768.6
+  pp_4k_tok_s: 2557.0
+  pp_16k_tok_s: 2630.0
+  pp_32k_tok_s: 2417.0
+  tg_peak_tok_s: 52.1
+  tg_64k_tok_s: 41.6
+  tg_batch4_tok_s: 156.5
+  peak_wired_gb: 43.8
+  speedup_vs_baseline: 1.68
+quality_check:
+  passed: true
+  summary: 3/3 deterministic checks passed
+notes: Disable Dual-ANE on M5 (`ane-tune` max 1,762.5 vs M5 Q4A8 2,768.6 tok/s = +57.1%). Keep BF16 KV lossless.
+recipe:
+  omlx_recipe: omlx-recipe:1:eNqNU9lygzAM_BeeO50khUyan9EoWAYXYzs-ckyn_16R5oACmbwx1u6iXUnfGW7AeZJKayCDO00i20af6K1faZWBaBsyIduucy6VUR0wKmtAuuX6wZSoA1MFkQtEDRzyJRcrjy2EIMBKqS32cFJjqEd0aX1JELB1Wpnq_lyf82dirSWgkyMfb6WR8ATEU1CCTATpO1fWZNvF-6pgbHQj_v5I5qMANHSPpnQJhD2aAX8xC31RsS-2_ChmcZV49cehRk8XuzZxurchz6Bj7QkFT3szCREJdffwROUFozIF7qgL7xmKLT75zf8AillUiyfQeCbPrvJpW31It-YTkED7RIa3U_MmxjrbrhYzYtfAH80tZ6YTUWlwKATv-uDSrvD80r6g0gqCIy8rM-3XILIcnKbJowiOyrmRRGr5FDAmT9fuYq1M07WxS6KiOGZYB03n-e_TdYl_cuQssbP7hHxGzQF2KnabcxEcFEZyg2ooa2q5k95zNsCERjmeT4i3fTjoFsZn-vMLYxPGHg
+  flags:
+    a8_prefill_enabled: true
+    a8_prefill_min_tokens: 64
+    qwen35_ane_prefill_enabled: false
+    turboquant_kv: false

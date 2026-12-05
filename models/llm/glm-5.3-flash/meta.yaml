@@ -1,0 +1,10 @@
+slug: glm-5.3-flash
+name: GLM-5.3-Flash
+category: llm
+family: GLM
+params: 320B MoE (18B active, KDA + MTP)
+source_repo: mlx-community/GLM-5.3-Flash-MLX-4bit-MTP
+license: MIT
+min_ram_gb: 256
+summary: '320B MoE long-context monster: 168.1 tok/s peak decode and an astonishing 155.9 tok/s at 128K context on 256 GB
+  M5 Ultra.'

@@ -1,0 +1,26 @@
+profile_id: m5-ultra-256g-turbo-8bit
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 48
+macos: '27.2'
+engine: mflux 0.24.0 (MLX 0.32.5)
+quantization: MLX 8-bit (Turbo 8-step)
+disk_gb: 31.0
+mode: distilled
+recommended: false
+contributor: '@pomavia-team'
+verified_date: '2026-12-05'
+metrics:
+  resolution: 2048x2048
+  steps: 8
+  total_s: 35.2
+  total_1k_s: 11.4
+  peak_wired_gb: 39.0
+  speedup_vs_baseline: 3.01
+quality_check:
+  passed: true
+  summary: 3x faster at 2K; crisp CJK & composition, occasional minor English typo
+notes: Symlink base text_encoder/tokenizer into Qwen-Image-2.1-Turbo to avoid duplicating 17.5 GB on disk.
+recipe:
+  launch_cmd: mflux-generate-qwen-2.1 --model /path/to/Qwen-Image-2.1-Turbo --base-model qwen-image-2.1-turbo -q 8 --steps
+    8 --width 2048 --height 2048 --prompt '...'

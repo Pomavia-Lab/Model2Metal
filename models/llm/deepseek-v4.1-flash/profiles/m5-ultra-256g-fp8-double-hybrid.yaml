@@ -1,0 +1,36 @@
+profile_id: m5-ultra-256g-fp8-double-hybrid
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 256
+macos: '27.2'
+engine: oMLX 0.8.3
+quantization: Official Unquantized FP8 (510.3 GB)
+disk_gb: 510.3
+mode: double-hybrid
+recommended: false
+contributor: '@pomavia-team'
+verified_date: '2026-12-05'
+metrics:
+  pp_1k_tok_s: 67.1
+  pp_4k_tok_s: 602.8
+  pp_16k_tok_s: 920.7
+  pp_32k_tok_s: 1023.8
+  tg_peak_tok_s: 31.2
+  tg_32k_tok_s: 26.3
+  peak_wired_gb: 220.8
+  ssd_peak_gb_s: 8.56
+  speedup_vs_baseline: 3.95
+quality_check:
+  passed: true
+  summary: 3/3 deterministic checks passed (12.8s / 17.3s / 6.0s)
+notes: 'CRITICAL: Enable Engram SSD offload FIRST (-212.86 GB), lifting MoE resident_fraction ceiling from 5% to 75%. Optimal
+  safe setting: resident_fraction=0.70 + A8(m64) + CED + MTP5 + lossless BF16 KV (0.72+TQ4 hits 1,031.1 PP@32K).'
+recipe:
+  flags:
+    deepseek_v41_engram_ssd_offload: true
+    moe_resident_fraction: 0.7
+    a8_prefill_enabled: true
+    a8_prefill_min_tokens: 64
+    ced_prefill: true
+    mtp_adaptive_max_depth: 5
+    turboquant_kv: false

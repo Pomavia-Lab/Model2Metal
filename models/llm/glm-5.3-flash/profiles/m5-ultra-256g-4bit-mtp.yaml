@@ -1,0 +1,32 @@
+profile_id: m5-ultra-256g-4bit-mtp
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 256
+macos: '27.2'
+engine: oMLX 0.8.3
+quantization: MLX 4-bit + MTP
+disk_gb: 182.0
+mode: pure-ram
+recommended: true
+contributor: '@pomavia-team'
+verified_date: '2026-12-05'
+metrics:
+  pp_1k_tok_s: 1610.0
+  pp_4k_tok_s: 2374.0
+  pp_16k_tok_s: 2374.0
+  pp_32k_tok_s: 2364.0
+  pp_128k_tok_s: 2287.0
+  tg_peak_tok_s: 168.1
+  tg_128k_tok_s: 155.9
+  tg_batch4_tok_s: 88.4
+  peak_wired_gb: 195.9
+  speedup_vs_baseline: 2.36
+quality_check:
+  passed: true
+  summary: 3/3 deterministic checks passed
+notes: Pure RAM + MTP depth=5 + TurboQuant 8-bit KV keeps 128K decode nearly flat (168.1 -> 155.9 tok/s).
+recipe:
+  omlx_recipe: omlx-recipe:1:eNqNU1tywjAMvEu-mQ6BhKG5jEbEMnHj2MYPHtPp3aswQAkklF9rtdautN8ZrsF5kkpr6JSBaFsyIavyxXqWYR3VHqOyBqTLV0AGN5pEVknUgWaZIHKBqIV9kXNx67GDEARYKbXFO5zUGJqndml9TRCwc1qZ7e25ORWvyDpLQEdHPl5LT8QjEE9BCTIRpO9VWZNV849FydjoAAU6VkrQ4REEudhk1aV0o44-MfPuQGZZAhq6uVa7BMIezIB5Pgl9nHUCdk-WL8tJ3Fa8-3Fo0NPZCJvY938UxcYTCj6E9ShEJNT9wwuWN4TKFHii3rxXKJb44ptHA8pJVL9cjSfyrKoYl3UPWRWjkEC7RIbvVvON9oeymE-QXQz_Gy6f2E5EpcGhEJyCQQgv8OI8vqDaCoIDnzF32q-BZQU4TaNxCY7qqZVE6jgkGJOny3SxUabtx9gksaX43GEduN7mT_aZ-zZ2l5BT1e5ho2J_LmeWQeEhQsNiqBvq-Pe752yACa1yvJMQr_173cEgmefRfn4BizHDDA
+  flags:
+    mtp_adaptive_max_depth: 5
+    turboquant_kv: tq8

@@ -1,0 +1,149 @@
+"""Tests for Model2Metal schema validation, registry loading, CLI commands, and quality utils."""
+from __future__ import annotations
+
+import json
+import math
+import struct
+import wave
+from pathlib import Path
+
+from model2metal import cli
+from model2metal.bench.quality import STANDARD_LLM_CHECKS, inspect_wav_stats
+from model2metal.hardware import WIRED_TABLE_MB, recommend_wired_limits_mb
+from model2metal.registry import find_repo_root, load_registry, validate_repository
+from model2metal.schema import validate_meta, validate_profile
+
+
+def test_repository_validates_cleanly() -> None:
+    repo = find_repo_root()
+    records, errs = validate_repository(repo)
+    assert errs == [], f"Unexpected validation errors: {errs}"
+    assert len(records) >= 16
+    assert sum(len(r.profiles) for r in records) >= 25
+
+
+def test_all_referenced_scripts_exist() -> None:
+    repo = find_repo_root()
+    for rec in load_registry(repo):
+        for prof in rec.profiles:
+            script_rel = prof.get("recipe", {}).get("script")
+            if script_rel:
+                assert (repo / script_rel).is_file(), f"Missing script {script_rel} in {prof['_file']}"
+
+
+def test_schema_rejects_invalid_meta_and_profile() -> None:
+    bad_meta = {
+        "slug": "wrong-slug",
+        "name": "Test Model",
+        "category": "invalid-cat",
+        "family": "Test",
+        "source_repo": "org/model",
+        "license": "Apache-2.0",
+        "min_ram_gb": 4,
+        "summary": "leaks z1_relpath internal field",
+    }
+    errs = validate_meta(bad_meta, Path("models/llm/demo-model/meta.yaml"))
+    assert any("match directory name" in e for e in errs)
+    assert any("invalid category" in e for e in errs)
+    assert any("min_ram_gb" in e for e in errs)
+    assert any("forbidden internal identifier" in e for e in errs)
+
+    bad_profile = {
+        "profile_id": "mismatch-id",
+        "chip": "Apple M4 Max",
+        "ram_gb": 128,
+        "engine": "oMLX",
+        "quantization": "4-bit",
+        "mode": "unknown-mode",
+        "verified_date": "2026/12/05",
+        "metrics": {"peak_wired_gb": 50.0},
+        "quality_check": {"passed": "yes", "summary": ""},
+        "recipe": {},
+        "notes": "connect to 10.61.12.2",
+    }
+    perrs = validate_profile(bad_profile, "llm", Path("models/llm/demo/profiles/m4-max-128g.yaml"))
+    assert any("match filename stem" in e for e in perrs)
+    assert any("invalid mode" in e for e in perrs)
+    assert any("YYYY-MM-DD" in e for e in perrs)
+    assert any("pp_*" in e for e in perrs)
+    assert any("quality_check" in e for e in perrs)
+    assert any("recipe must provide" in e for e in perrs)
+    assert any("forbidden internal identifier" in e for e in perrs)
+
+
+def test_hardware_wired_limits_table_and_fallback() -> None:
+    for ram_gb, (lim, lwm) in WIRED_TABLE_MB.items():
+        assert 0 < lwm < lim < ram_gb * 1024
+        assert recommend_wired_limits_mb(ram_gb) == (lim, lwm)
+    # Non-table RAM tier uses conservative fallback
+    lim80, lwm80 = recommend_wired_limits_mb(80)
+    assert 0 < lwm80 < lim80 < 80 * 1024
+
+
+def test_cli_subcommands(capsys) -> None:
+    assert cli.main(["validate"]) == 0
+    assert "VALIDATION OK" in capsys.readouterr().out
+
+    assert cli.main(["list", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert len(data) >= 16
+    assert any(item["slug"] == "minimax-h3" for item in data)
+
+    assert cli.main(["recommend", "--ram", "256"]) == 0
+    rec_out = capsys.readouterr().out
+    assert "deepseek-v4.1-flash" in rec_out
+
+    assert cli.main(["recommend", "--ram", "32", "--show-all"]) == 0
+    rec32_out = capsys.readouterr().out
+    assert "Requires more Unified Memory" in rec32_out
+
+    assert cli.main(["show", "minimax-h3"]) == 0
+    show_out = capsys.readouterr().out
+    assert "MiniMax-H3" in show_out
+    assert "models/video/minimax-h3/run.py" in show_out
+
+    assert cli.main(["show", "does-not-exist"]) == 1
+    capsys.readouterr()
+
+    assert cli.main(["sys-tune", "--ram", "256"]) == 0
+    tune_out = capsys.readouterr().out
+    assert "iogpu.wired_limit_mb=249036" in tune_out
+    assert "iogpu.wired_lwm_mb=240844" in tune_out
+
+    assert cli.main(["leaderboard", "--check"]) == 0
+    capsys.readouterr()
+
+
+def test_quality_checks_and_wav_inspector(tmp_path: Path) -> None:
+    assert len(STANDARD_LLM_CHECKS) == 3
+
+    clean_wav = tmp_path / "clean.wav"
+    sr = 32000
+    nframes = sr  # 1.0s stereo
+    samples = []
+    for i in range(nframes):
+        val = int(round(0.2 * 32767 * math.sin(2.0 * math.pi * 440.0 * i / sr)))
+        samples.extend((val, val))
+    with wave.open(str(clean_wav), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+
+    stats = inspect_wav_stats(str(clean_wav))
+    assert stats["sample_rate"] == 32000
+    assert stats["channels"] == 2
+    assert stats["duration_s"] == 1.0
+    assert 0.10 < float(stats["rms"]) < 0.20
+    assert stats["clipped"] is False
+
+    clipped_wav = tmp_path / "clipped.wav"
+    loud = [32767 if (i % 2 == 0) else -32767 for i in range(sr)]
+    with wave.open(str(clipped_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(struct.pack(f"<{len(loud)}h", *loud))
+
+    cstats = inspect_wav_stats(str(clipped_wav))
+    assert cstats["clipped"] is True

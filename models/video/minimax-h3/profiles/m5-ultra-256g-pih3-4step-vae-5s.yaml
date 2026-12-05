@@ -1,0 +1,32 @@
+profile_id: m5-ultra-256g-pih3-4step-vae-5s
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 192
+macos: '27.2'
+engine: diffusers 0.43.0 + LakonLab + Model2Metal MPS patches
+quantization: BF16 + Online Rank-8 AdaLN Fold + pi-H3 1.5 4-step Native VAE
+disk_gb: 142.0
+mode: distilled
+recommended: false
+contributor: '@pomavia-team'
+verified_date: '2026-12-05'
+metrics:
+  resolution: 1344x768
+  frames: 124
+  fps: 24
+  duration_s: 5.17
+  steps: 4
+  load_s: 36.5
+  gen_s: 197.0
+  peak_wired_gb: 136.8
+  audio_sr_hz: 32000
+  audio_rms: 0.1322
+  speedup_vs_baseline: 11.33
+quality_check:
+  passed: true
+  summary: Lowest peak wired (136.8 GB) and marginally crisper far-background lattice vs DWD
+notes: Use MiniMaxH3BlocksMod (not raw ModularPipeline) when running non-DWD pi-H3 adapters.
+recipe:
+  script: models/video/minimax-h3/run.py
+  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir /path/to/pi-H3 --adapter pi_h3_1_5_4step_adapter
+    --steps 4 --frames 124
