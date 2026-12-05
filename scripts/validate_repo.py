@@ -2,6 +2,7 @@
 """Full repository integrity check for Model2Metal CI."""
 from __future__ import annotations
 
+import ast
 import py_compile
 import sys
 from pathlib import Path
@@ -25,14 +26,19 @@ def main() -> int:
     repo = find_repo_root(REPO_ROOT)
     records, errs = validate_repository(repo)
 
-    # 1. Verify every recipe.script path referenced in any profile exists on disk.
+    # 1. Verify every recipe.script and recipe.patches[].path referenced in any profile exists on disk.
     for rec in records:
         for prof in rec.profiles:
-            script_rel = prof.get("recipe", {}).get("script")
+            recipe = prof.get("recipe", {})
+            script_rel = recipe.get("script")
             if script_rel and not (repo / script_rel).is_file():
                 errs.append(f"{prof['_file']}: recipe.script '{script_rel}' does not exist")
+            for pt in recipe.get("patches") or []:
+                if isinstance(pt, dict) and pt.get("path") and not (repo / pt["path"]).is_file():
+                    errs.append(f"{prof['_file']}: recipe.patches path '{pt['path']}' does not exist")
 
-    # 2. Verify every Python file in the repository compiles cleanly.
+    # 2. Verify every Python file compiles cleanly + AST security scan on community patch/model scripts.
+    BANNED_CALLS = {"eval", "exec", "compile"}
     for py_file in sorted(repo.rglob("*.py")):
         rel = py_file.relative_to(repo).as_posix()
         if any(part.startswith(".") or part == "__pycache__" or part.endswith(".egg-info") for part in py_file.parts):
@@ -41,6 +47,12 @@ def main() -> int:
             py_compile.compile(str(py_file), doraise=True)
         except py_compile.PyCompileError as exc:
             errs.append(f"{rel}: syntax error: {exc}")
+            continue
+        if rel.startswith(("models/", "model2metal/patches/")):
+            tree = ast.parse(py_file.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in BANNED_CALLS:
+                    errs.append(f"{rel}:{node.lineno}: forbidden dynamic code execution '{node.func.id}()' in patch/model script")
 
     # 3. Verify no forbidden internal infrastructure strings appear anywhere in public repo files.
     for path in sorted(repo.rglob("*")):

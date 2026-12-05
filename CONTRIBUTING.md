@@ -69,9 +69,29 @@ Place new models under `models/<llm|vlm|image|video>/<model-slug>/`:
 - `profiles/*.yaml` — At least 1 verified hardware profile
 - `run.sh` or `run.py` — One-command reproducible runner (optional but strongly encouraged)
 
-## Contributing an Apple Silicon Patch
+## Contributing Heavy Code, Kernel & Weight-Surgery Patches
 
-Found a bug or bottleneck in `MPSGraph`, `diffusers`, `mflux`, `oMLX`, or `llama.cpp` on macOS (like our 16K-chunked `SolH3SwiGLU` `INT_MAX` fix or 95 KB online AdaLN folding)?
-1. Put a clean, self-contained, monkey-patchable module in `model2metal/patches/`.
-2. Add a unit test under `tests/` proving numerical equivalence against the unpatched op.
-3. Reference it directly from the affected model's `run.py` and `README.md`.
+Many of the biggest Apple Silicon speedups go far beyond CLI flags. Model2Metal supports **4 tiers of optimizations**, kept self-contained inside each model's directory (`models/<cat>/<slug>/patches/`) or shared in `model2metal/patches/` when reusable across families:
+
+| Tier | `recipe.patches[].kind` | Where It Lives | Example |
+| :--- | :--- | :--- | :--- |
+| **1. Engine Recipe** | *(no patch file)* | `profiles/*.yaml` | `omlx-recipe`, `llama-cli -b 8192 -ctk f16`, `mflux -q 8` |
+| **2. Runtime Hook** | `python-hook` | `models/<cat>/<slug>/patches/*.py` | Monkey-patching `SolH3SwiGLU` 16K chunking (`< MPSGraph INT_MAX`), regex fixes |
+| **3. Weight Surgery** | `weight-surgery` | `models/<cat>/<slug>/patches/*.py` | Online rank-8 AdaLN subspace folding `(W @ basis.T) @ c + (b + W @ mean)` |
+| **4. Engine Diff / Metal Kernel** | `git-diff` / `metal-kernel` | `models/<cat>/<slug>/patches/*.patch` or `*.metal` | Custom `mx.fast.metal_kernel` shader or `llama.cpp` / `mlx-lm` C++/Metal diff pinned to `base_commit` |
+
+### Declaring Patches in `profiles/*.yaml`
+```yaml
+recipe:
+  script: models/video/minimax-h3/run.py
+  patches:
+    - path: models/video/minimax-h3/patches/custom_kernel.py
+      kind: python-hook          # python-hook | git-diff | metal-kernel | weight-surgery
+      target_pkg: diffusers==0.43.0
+      description: Fuse RoPE + RMSNorm on MPS to eliminate 3 intermediate copies
+```
+
+### Mandatory 3-Layer Verification for Code Patches
+1. **Synthetic Small-Tensor Equivalence Test (`tests/`)**: Every `python-hook`, `weight-surgery`, or `metal-kernel` PR **must** include a fast unit test on toy dimensions (e.g. `hidden=32, seq=64` — zero multi-GB weight download needed!) asserting `max_abs_err` / `cosine_similarity >= 0.999` against the unpatched reference op. This runs automatically on both `ubuntu-latest` and Apple Silicon `macos-15` (arm64 Metal/MPS) in CI.
+2. **Static AST Security Gate (`scripts/validate_repo.py`)**: Patch scripts must not contain dynamic `eval()`, `exec()`, `compile()`, or arbitrary network exfiltration.
+3. **Full-Weight Quality Proof**: Attach your real hardware `quality_check` result (3/3 deterministic LLM prompts, typography visual check for images, or `f0/fmid/flast` keyframes + WAV RMS for video) in the PR description.

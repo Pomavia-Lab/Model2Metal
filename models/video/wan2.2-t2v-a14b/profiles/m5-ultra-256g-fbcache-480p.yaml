@@ -22,9 +22,17 @@ metrics:
   speedup_vs_baseline: 2.15
 quality_check:
   passed: true
-  summary: Visually indistinguishable from 40-step baseline (1,765.3s) while skipping 22 of 40 steps
-notes: 'Best zero-LoRA option: works out of the box on WanTransformer3DModel (cached steps run in ~1.0s vs 42s).'
+  summary: Visually indistinguishable from 40-step baseline (1,765.3s) while skipping
+    22 of 40 steps
+notes: 'Best zero-LoRA option: works out of the box on WanTransformer3DModel (cached
+  steps run in ~1.0s vs 42s).'
 recipe:
   script: models/video/wan2.2-t2v-a14b/run.py
-  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --mode fbcache --steps
-    40
+  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers
+    --mode fbcache --steps 40
+  patches:
+  - path: model2metal/patches/wan22_mps.py
+    kind: python-hook
+    target_pkg: diffusers>=0.43
+    description: Dual-LoRA weight-delta fusion guard + TaylorSeer blocks.\d+/proj_out
+      regex fix + FirstBlockCache helper

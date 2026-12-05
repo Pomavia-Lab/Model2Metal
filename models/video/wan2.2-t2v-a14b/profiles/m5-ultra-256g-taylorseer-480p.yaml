@@ -22,9 +22,17 @@ metrics:
   speedup_vs_baseline: 2.09
 quality_check:
   passed: true
-  summary: Film-grade 35mm look verified; requires explicit skip=blocks.* + cache=proj_out regex
-notes: 'PITFALL: Default Diffusers 0.43 TaylorSeerCache matches 0 modules on Wan2.2 and runs 0% cached! Always use model2metal.patches.wan22_mps.apply_wan22_taylorseer_cache().'
+  summary: Film-grade 35mm look verified; requires explicit skip=blocks.* + cache=proj_out
+    regex
+notes: 'PITFALL: Default Diffusers 0.43 TaylorSeerCache matches 0 modules on Wan2.2
+  and runs 0% cached! Always use model2metal.patches.wan22_mps.apply_wan22_taylorseer_cache().'
 recipe:
   script: models/video/wan2.2-t2v-a14b/run.py
-  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --mode taylorseer --steps
-    40
+  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers
+    --mode taylorseer --steps 40
+  patches:
+  - path: model2metal/patches/wan22_mps.py
+    kind: python-hook
+    target_pkg: diffusers>=0.43
+    description: Dual-LoRA weight-delta fusion guard + TaylorSeer blocks.\d+/proj_out
+      regex fix + FirstBlockCache helper

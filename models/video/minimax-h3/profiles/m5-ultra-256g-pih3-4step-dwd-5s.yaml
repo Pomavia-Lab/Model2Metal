@@ -24,10 +24,18 @@ metrics:
   speedup_vs_baseline: 13.76
 quality_check:
   passed: true
-  summary: Cinema-grade f0/fmid verified; exact CJK plaque, kettle steam & 32kHz stereo audio (RMS 0.1368 / Peak 0.7769)
-notes: 'Sweet spot for quality & speed: 13.8x faster than 50-step baseline (2,232s) and 21.5% faster than 4-step native 3D
-  VAE (197.0s). Requires model2metal.patches.minimax_h3_mps.'
+  summary: Cinema-grade f0/fmid verified; exact CJK plaque, kettle steam & 32kHz stereo
+    audio (RMS 0.1368 / Peak 0.7769)
+notes: 'Sweet spot for quality & speed: 13.8x faster than 50-step baseline (2,232s)
+  and 21.5% faster than 4-step native 3D VAE (197.0s). Requires model2metal.patches.minimax_h3_mps.'
 recipe:
   script: models/video/minimax-h3/run.py
-  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir /path/to/pi-H3 --adapter pi_h3_1_5_4step_dwd_adapter
-    --steps 4 --dwd --frames 124
+  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir
+    /path/to/pi-H3 --adapter pi_h3_1_5_4step_dwd_adapter --steps 4 --dwd --frames
+    124
+  patches:
+  - path: model2metal/patches/minimax_h3_mps.py
+    kind: python-hook
+    target_pkg: lakonlab + diffusers>=0.43
+    description: 16K-token SolH3SwiGLU chunking (< MPSGraph INT_MAX) + 95KB online
+      rank-8 AdaLN folding + arm64 mmcv shim

@@ -24,9 +24,18 @@ metrics:
   speedup_vs_baseline: 26.96
 quality_check:
   passed: true
-  summary: 'Visually verified: sharp CJK signage, natural motion & stereo audio even in 2 steps'
-notes: 27.0x faster than official 50-step baseline! Only 82.8s for 5.17s 768p 24fps + 32kHz stereo audio.
+  summary: 'Visually verified: sharp CJK signage, natural motion & stereo audio even
+    in 2 steps'
+notes: 27.0x faster than official 50-step baseline! Only 82.8s for 5.17s 768p 24fps
+  + 32kHz stereo audio.
 recipe:
   script: models/video/minimax-h3/run.py
-  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir /path/to/pi-H3 --adapter pi_h3_1_5_2step_dwd_adapter
-    --steps 2 --dwd --frames 124
+  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir
+    /path/to/pi-H3 --adapter pi_h3_1_5_2step_dwd_adapter --steps 2 --dwd --frames
+    124
+  patches:
+  - path: model2metal/patches/minimax_h3_mps.py
+    kind: python-hook
+    target_pkg: lakonlab + diffusers>=0.43
+    description: 16K-token SolH3SwiGLU chunking (< MPSGraph INT_MAX) + 95KB online
+      rank-8 AdaLN folding + arm64 mmcv shim

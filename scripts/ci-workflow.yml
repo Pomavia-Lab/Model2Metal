@@ -40,3 +40,23 @@ jobs:
 
       - name: Run unit tests
         run: pytest -v
+
+  apple-silicon-mps-smoke:
+    name: Apple Silicon (arm64 Metal/MPS) Patch Equivalence
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (arm64)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install model2metal + PyTorch MPS
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" torch
+
+      - name: Run MPS/Metal mathematical equivalence & schema tests
+        run: pytest -v

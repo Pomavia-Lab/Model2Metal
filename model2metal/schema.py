@@ -7,6 +7,7 @@ from typing import Any
 
 VALID_CATEGORIES = {"llm", "vlm", "image", "video"}
 VALID_MODES = {"pure-ram", "table-offload", "moe-offload", "double-hybrid", "distilled", "training-free-cache", "baseline"}
+VALID_PATCH_KINDS = {"python-hook", "git-diff", "metal-kernel", "weight-surgery"}
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -78,8 +79,18 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
         errs.append(f"{path}: quality_check must contain boolean 'passed' and non-empty 'summary'")
 
     recipe = profile.get("recipe")
-    if not isinstance(recipe, dict) or not any(k in recipe for k in ("omlx_recipe", "launch_cmd", "script", "flags")):
-        errs.append(f"{path}: recipe must provide at least one of omlx_recipe, launch_cmd, script, or flags")
+    if not isinstance(recipe, dict) or not any(k in recipe for k in ("omlx_recipe", "launch_cmd", "script", "flags", "patches")):
+        errs.append(f"{path}: recipe must provide at least one of omlx_recipe, launch_cmd, script, flags, or patches")
+    elif isinstance(recipe.get("patches"), list):
+        for idx, pt in enumerate(recipe["patches"]):
+            if not isinstance(pt, dict):
+                errs.append(f"{path}: recipe.patches[{idx}] must be a mapping")
+                continue
+            for req_k in ("path", "kind", "description"):
+                if not pt.get(req_k):
+                    errs.append(f"{path}: recipe.patches[{idx}] missing '{req_k}'")
+            if pt.get("kind") and pt["kind"] not in VALID_PATCH_KINDS:
+                errs.append(f"{path}: recipe.patches[{idx}] invalid kind '{pt['kind']}' (valid: {sorted(VALID_PATCH_KINDS)})")
 
     raw = str(profile).lower()
     for term in FORBIDDEN_INTERNAL_TERMS:

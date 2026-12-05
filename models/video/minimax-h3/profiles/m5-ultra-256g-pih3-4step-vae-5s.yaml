@@ -24,9 +24,17 @@ metrics:
   speedup_vs_baseline: 11.33
 quality_check:
   passed: true
-  summary: Lowest peak wired (136.8 GB) and marginally crisper far-background lattice vs DWD
-notes: Use MiniMaxH3BlocksMod (not raw ModularPipeline) when running non-DWD pi-H3 adapters.
+  summary: Lowest peak wired (136.8 GB) and marginally crisper far-background lattice
+    vs DWD
+notes: Use MiniMaxH3BlocksMod (not raw ModularPipeline) when running non-DWD pi-H3
+  adapters.
 recipe:
   script: models/video/minimax-h3/run.py
-  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir /path/to/pi-H3 --adapter pi_h3_1_5_4step_adapter
-    --steps 4 --frames 124
+  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir
+    /path/to/pi-H3 --adapter pi_h3_1_5_4step_adapter --steps 4 --frames 124
+  patches:
+  - path: model2metal/patches/minimax_h3_mps.py
+    kind: python-hook
+    target_pkg: lakonlab + diffusers>=0.43
+    description: 16K-token SolH3SwiGLU chunking (< MPSGraph INT_MAX) + 95KB online
+      rank-8 AdaLN folding + arm64 mmcv shim

@@ -23,10 +23,18 @@ metrics:
   audio_rms: 0.1279
 quality_check:
   passed: true
-  summary: f0/fmid/flast 10.12s single-take dolly-in verified; zero text drift & rich stereo audio
-notes: Demonstrates quadratic O(N^2) dense attention scaling (2x frames -> 3.6x step time) and proves our 16K SwiGLU chunking
-  handles 243 frames cleanly.
+  summary: f0/fmid/flast 10.12s single-take dolly-in verified; zero text drift & rich
+    stereo audio
+notes: Demonstrates quadratic O(N^2) dense attention scaling (2x frames -> 3.6x step
+  time) and proves our 16K SwiGLU chunking handles 243 frames cleanly.
 recipe:
   script: models/video/minimax-h3/run.py
-  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir /path/to/pi-H3 --adapter pi_h3_1_5_4step_dwd_adapter
-    --steps 4 --dwd --frames 243
+  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir
+    /path/to/pi-H3 --adapter pi_h3_1_5_4step_dwd_adapter --steps 4 --dwd --frames
+    243
+  patches:
+  - path: model2metal/patches/minimax_h3_mps.py
+    kind: python-hook
+    target_pkg: lakonlab + diffusers>=0.43
+    description: 16K-token SolH3SwiGLU chunking (< MPSGraph INT_MAX) + 95KB online
+      rank-8 AdaLN folding + arm64 mmcv shim
