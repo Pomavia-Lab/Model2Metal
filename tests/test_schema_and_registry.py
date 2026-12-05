@@ -186,6 +186,25 @@ def test_multilingual_seo_site_builder(tmp_path: Path) -> None:
     assert 'data-sort="pp"' in models_html
     assert 'data-sort="tg"' in models_html
     assert 'data-sort="gens"' in models_html
+    assert 'id="chipStrip"' in models_html
+    assert 'id="variantStrip"' in models_html
+    assert 'data-mchip="m5-ultra"' in models_html
+    assert 'data-ram="36"' in models_html
+    assert "enforceHwConstraints" in models_html
+
+    mac_index_html = (out / "mac" / "index.html").read_text(encoding="utf-8")
+    assert 'class="lab-badge"' in mac_index_html
+    assert 'id="chipFilterRow"' in mac_index_html
+    assert 'id="chipArchNote"' in mac_index_html
+
+    from site_src.catalog_data import CHIP_SPECS
+    spec_map = {v["id"]: v["valid_rams"] for c in CHIP_SPECS for v in c["variants"]}
+    assert spec_map["m4max-32c"] == [36]
+    assert spec_map["m5max-32c"] == [36]
+    assert 512 not in spec_map["m5u-64c"] and 512 in spec_map["m5u-80c"]
+    assert 512 not in spec_map["m3u-60c"] and 512 in spec_map["m3u-80c"]
+    assert 32 not in spec_map["m4-8c-air"] and 32 in spec_map["m4-10c-mini"]
+    assert 192 in spec_map["m2u-76c"] and 192 not in spec_map["m5u-80c"]
 
     mac_seo_html = (out / "mac" / "mac-studio-m5-ultra-256gb" / "index.html").read_text(encoding="utf-8")
     assert "Large Language Models (LLM)" in mac_seo_html
@@ -194,7 +213,6 @@ def test_multilingual_seo_site_builder(tmp_path: Path) -> None:
     assert 'data-sort="pp"' in mac_seo_html
     assert 'data-sort="tg"' in mac_seo_html
     assert 'class="lab-badge' in mac_seo_html
-    assert 'class="lab-badge"' in (out / "mac" / "index.html").read_text(encoding="utf-8")
     assert (out / "api" / "registry.json").is_file()
     assert (out / "sitemap.xml").is_file()
     assert (out / "robots.txt").is_file()
