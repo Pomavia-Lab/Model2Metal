@@ -147,3 +147,27 @@ def test_quality_checks_and_wav_inspector(tmp_path: Path) -> None:
 
     cstats = inspect_wav_stats(str(clipped_wav))
     assert cstats["clipped"] is True
+
+
+def test_multilingual_seo_site_builder(tmp_path: Path) -> None:
+    import sys
+    repo = find_repo_root()
+    if str(repo / "scripts") not in sys.path:
+        sys.path.insert(0, str(repo / "scripts"))
+    import build_site  # type: ignore
+
+    out = tmp_path / "site"
+    build_site.build_site(out)
+
+    assert (out / "index.html").is_file()
+    assert (out / "zh-cn" / "index.html").is_file()
+    assert (out / "ja" / "index.html").is_file()
+    assert (out / "ar" / "index.html").is_file()
+    assert (out / "models" / "deepseek-v4.1-flash" / "index.html").is_file()
+    assert (out / "mac" / "mac-studio-m5-ultra-256gb" / "index.html").is_file()
+    assert (out / "api" / "registry.json").is_file()
+    assert (out / "sitemap.xml").is_file()
+    assert (out / "robots.txt").is_file()
+    assert (out / "llms.txt").is_file()
+    assert (out / "tune.sh").is_file()
+
