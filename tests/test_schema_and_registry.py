@@ -193,6 +193,8 @@ def test_multilingual_seo_site_builder(tmp_path: Path) -> None:
     assert "Video Generation" in mac_seo_html
     assert 'data-sort="pp"' in mac_seo_html
     assert 'data-sort="tg"' in mac_seo_html
+    assert 'class="lab-badge' in mac_seo_html
+    assert 'class="lab-badge"' in (out / "mac" / "index.html").read_text(encoding="utf-8")
     assert (out / "api" / "registry.json").is_file()
     assert (out / "sitemap.xml").is_file()
     assert (out / "robots.txt").is_file()
