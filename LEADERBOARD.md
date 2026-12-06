@@ -4,7 +4,7 @@
 > Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.
 
 - **Tracked Models**: `17` (`llm`, `image`, `video`)
-- **Verified Hardware Profiles**: `28` (100% quality-checked, real `vm_stat` wired memory)
+- **Verified Hardware Profiles**: `29` (100% quality-checked, real `vm_stat` wired memory)
 - **Verified Hardware Platforms**: `Apple M5 Ultra (80-core GPU) (256 GB)`
 - **Want your Mac on this board?** See [CONTRIBUTING.md](CONTRIBUTING.md) — submit M1 / M2 / M3 / M4 / M5 profiles via a 1-file YAML PR!
 
@@ -23,9 +23,10 @@ Sorted by peak decode throughput (`tok/s`). `⭐` marks the recommended default 
 | [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 · `oQ4e-MTP (4-bit)` | **3,381.0** (@32K) | **102.8** | 46.5 GB | **2.21x** | ⭐ [`m5-ultra-256g-oq4e-mtp`](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) |
 | [**Hy4-Flash (224B MoE + Engram)**](models/llm/hy4-flash/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 · `oQ4h-MTP (4-bit)` | **2,554.0** (@32K) | **77.2** | 149.8 GB | **1.67x** | ⭐ [`m5-ultra-256g-oq4h-mtp`](models/llm/hy4-flash/profiles/m5-ultra-256g-oq4h-mtp.yaml) |
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M5 Ultra / 256GB | `pure-ram` | oMLX 0.8.3 · `MLX 4-bit (gs=64)` | **2,417.0** (@32K) | **52.1** | 43.8 GB | **1.68x** | ⭐ [`m5-ultra-256g-4bit-q4a8`](models/llm/qwen3.8-27b/profiles/m5-ultra-256g-4bit-q4a8.yaml) |
+| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | M5 Ultra / 256GB | `pure-ram` | llama.cpp b12991 (Metal 4 fa_tensor + NextN MTP) · `GGUF UD-IQ2_M (222.2 GiB + built-in NextN)` | **189.9** (@16K) | **43.2** | 252.8 GB | **28.8x** | ⭐ [`m5-ultra-256g-ud-iq2-m-mtp-llamacpp`](models/llm/glm-5.3/profiles/m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml) |
 | [**DeepSeek-V4.1-Flash**](models/llm/deepseek-v4.1-flash/) | M5 Ultra / 256GB | `double-hybrid` | oMLX 0.8.3 · `Official Unquantized FP8 (510.3 GB)` | **1,023.8** (@32K) | **31.2** | 220.8 GB | **3.95x** | [`m5-ultra-256g-fp8-double-hybrid`](models/llm/deepseek-v4.1-flash/profiles/m5-ultra-256g-fp8-double-hybrid.yaml) |
 | [**Muse-Spark-Open-816B-A42B**](models/llm/muse-spark-open-816b/) | M5 Ultra / 256GB | `pure-ram` | llama.cpp b12991 (Metal 4 fa_tensor) · `GGUF UD-IQ2_XXS (2.06 bpw)` | **662.5** (@16K) | **30.5** | 226.0 GB | **1.33x** | ⭐ [`m5-ultra-256g-ud-iq2-xxs-llamacpp`](models/llm/muse-spark-open-816b/profiles/m5-ultra-256g-ud-iq2-xxs-llamacpp.yaml) |
-| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | M5 Ultra / 256GB | `moe-offload` | oMLX 0.8.3 · `MLX 4-bit (418.3 GB)` | **89.0** (@16K) | **2.3** | 232.8 GB | **1.53x** | ⭐ [`m5-ultra-256g-4bit-moe-offload`](models/llm/glm-5.3/profiles/m5-ultra-256g-4bit-moe-offload.yaml) |
+| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | M5 Ultra / 256GB | `moe-offload` | oMLX 0.8.3 · `MLX 4-bit (418.3 GB)` | **89.0** (@16K) | **2.3** | 232.8 GB | **1.53x** | [`m5-ultra-256g-4bit-moe-offload`](models/llm/glm-5.3/profiles/m5-ultra-256g-4bit-moe-offload.yaml) |
 
 ## 2. Image Generation (MLX `mflux` & PyTorch MPS)
 
@@ -61,11 +62,11 @@ Sorted by model and wall-clock generation time. Includes both ultra-fast distill
 
 | Hardware Platform | Unified Memory | Verified Profiles |
 | :--- | ---: | ---: |
-| Apple M5 Ultra (80-core GPU) | 256 GB | 28 |
+| Apple M5 Ultra (80-core GPU) | 256 GB | 29 |
 
 | Contributor | Verified Profiles |
 | :--- | ---: |
-| `@hiddendevj` | 28 |
+| `@hiddendevj` | 29 |
 
 ---
 

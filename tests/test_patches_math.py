@@ -240,6 +240,12 @@ def test_chunked_swiglu_matches_unchunked_when_torch_available() -> None:
 
 
 def test_wan22_mlx_key_mapping_and_audit_logs() -> None:
+    import sys
+    from pathlib import Path
+
+    root = str(Path(__file__).resolve().parents[1])
+    if root not in sys.path:
+        sys.path.insert(0, root)
     from model2metal.patches.wan22_mlx import map_diffusers_wan_key
     from model2metal.registry import load_registry
     from model2metal.schema import DATE_RE, FORBIDDEN_INTERNAL_TERMS

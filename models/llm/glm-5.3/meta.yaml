@@ -2,12 +2,11 @@ slug: glm-5.3
 name: GLM-5.3 (753B MoE)
 category: llm
 family: GLM
-params: 753B MoE (78L, 256 experts, 40B active)
-source_repo: mlx-community/GLM-5.3-4bit
+params: 753B MoE (78L, 256 experts, 40B active + NextN MTP)
+source_repo: unsloth/GLM-5.3-GGUF
 license: MIT
 min_ram_gb: 256
-summary: 418.3 GB 753B flagship pushed to >95% of Apple NVMe physical bandwidth via oMLX block expert offload (resident_fraction=0.47
-  + TQ4).
+summary: 753B flagship unlocked to 43.2 tok/s zero-swap on 256 GB M5 Ultra via pure-RAM UD-IQ2_M (222.2 GiB) + Metal 4 fa_tensor + built-in NextN MTP (18.8x over 4-bit SSD offload).
 aa_score: 32
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models

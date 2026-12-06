@@ -7,7 +7,7 @@ engine: oMLX 0.8.3
 quantization: MLX 4-bit (418.3 GB)
 disk_gb: 418.3
 mode: moe-offload
-recommended: true
+recommended: false
 contributor: '@hiddendevj'
 verified_date: '2026-12-05'
 metrics:
