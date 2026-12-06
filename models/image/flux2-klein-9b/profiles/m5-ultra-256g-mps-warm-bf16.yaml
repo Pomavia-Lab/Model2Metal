@@ -9,6 +9,7 @@ disk_gb: 34.7
 mode: distilled
 recommended: false
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   resolution: 1024x1024
@@ -21,7 +22,8 @@ metrics:
 quality_check:
   passed: true
   summary: Fastest 1K image latency (3.45s) on M5 Ultra; 2K uses 117.7 GB wired
-notes: Fastest persistent-server latency at 1K (3.45s) and 1536x864 (4.69s); prefer mflux at 2K for 5x lower RAM.
+notes: Fastest persistent-server latency at 1K (3.45s) and 1536x864 (4.69s); prefer
+  mflux at 2K for 5x lower RAM.
 recipe:
   launch_cmd: python -c "import torch; from diffusers import DiffusionPipeline; p=DiffusionPipeline.from_pretrained('/path/to/FLUX.2-klein-9B',
     torch_dtype=torch.bfloat16).to('mps'); p('...', num_inference_steps=4, guidance_scale=1.0).images[0].save('out.png')"

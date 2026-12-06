@@ -239,7 +239,7 @@ def test_chunked_swiglu_matches_unchunked_when_torch_available() -> None:
     assert torch.allclose(got, ref, atol=1e-5, rtol=1e-5)
 
 
-def test_wan22_mlx_key_mapping_and_audit_logs() -> None:
+def test_wan22_mlx_key_mapping_and_roofline() -> None:
     import sys
     from pathlib import Path
 
@@ -249,8 +249,6 @@ def test_wan22_mlx_key_mapping_and_audit_logs() -> None:
     from model2metal.patches.wan22_mlx import map_diffusers_wan_key
     from model2metal.registry import load_registry
     from model2metal.roofline import compute_profile_roofline
-    from model2metal.schema import DATE_RE, FORBIDDEN_INTERNAL_TERMS
-    from site_src.audit_logs import HARDWARE_AUDIT_LOGS
 
     assert map_diffusers_wan_key("patch_embedding.weight") == "patch_embedding_proj.weight"
     assert map_diffusers_wan_key("blocks.0.norm2.weight") == "blocks.0.norm3.weight"
@@ -263,14 +261,6 @@ def test_wan22_mlx_key_mapping_and_audit_logs() -> None:
 
     for rec in load_registry():
         assert isinstance(rec.meta.get("aa_score"), (int, float)), f"{rec.slug} missing aa_score"
-        suites = HARDWARE_AUDIT_LOGS.get(rec.slug)
-        assert suites and len(suites[0]["entries"]) >= 2, f"{rec.slug} missing dated hardware audit logs"
-        for s in suites:
-            raw = str(s).lower()
-            for term in FORBIDDEN_INTERNAL_TERMS:
-                assert term not in raw, f"{rec.slug} audit log contains forbidden term {term}"
-            for e in s["entries"]:
-                assert DATE_RE.match(str(e["date"])), f"Invalid date in {rec.slug}: {e['date']}"
         for p in rec.profiles:
             rf = compute_profile_roofline(rec.category, rec.meta, p)
             assert rf["gate"] in ("roofline_optimal", "near_roofline", "kernel_bottleneck")

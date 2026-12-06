@@ -9,6 +9,7 @@ disk_gb: 142.0
 mode: distilled
 recommended: false
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   resolution: 1344x768

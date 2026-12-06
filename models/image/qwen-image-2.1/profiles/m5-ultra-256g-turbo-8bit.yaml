@@ -9,12 +9,13 @@ disk_gb: 31.0
 mode: distilled
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-06'
 metrics:
   resolution: 1024x1024
   steps: 8
   load_s: 0.48
-  gen_s: 5.00
+  gen_s: 5.0
   cold_total_s: 8.14
   gen_2k_s: 28.26
   peak_mlx_gb: 35.98
@@ -22,8 +23,13 @@ metrics:
   speedup_vs_baseline: 5.32
 quality_check:
   passed: true
-  summary: 5.32x faster than 30-step MPS (26.6s -> 5.00s @ 1K) and 28.26s @ 2K; crisp CJK & composition
-notes: Resident warm Python MLX cuts 1K latency from 11.4s cold CLI -> 5.00s (-56%) and 2K latency from 35.2s -> 28.26s! Symlink base text_encoder/tokenizer into Qwen-Image-2.1-Turbo to save 17.5 GB on disk.
+  summary: 5.32x faster than 30-step MPS (26.6s -> 5.00s @ 1K) and 28.26s @ 2K; crisp
+    CJK & composition
+notes: Resident warm Python MLX cuts 1K latency from 11.4s cold CLI -> 5.00s (-56%)
+  and 2K latency from 35.2s -> 28.26s! Symlink base text_encoder/tokenizer into Qwen-Image-2.1-Turbo
+  to save 17.5 GB on disk.
 recipe:
-  launch_cmd: python models/image/qwen-image-2.1/run_warm.py --model-path /path/to/Qwen-Image-2.1-Turbo --base-model qwen-image-2.1-turbo -q 8 --warmup --steps 8 --width 1024 --height 1024
+  launch_cmd: python models/image/qwen-image-2.1/run_warm.py --model-path /path/to/Qwen-Image-2.1-Turbo
+    --base-model qwen-image-2.1-turbo -q 8 --warmup --steps 8 --width 1024 --height
+    1024
   script: models/image/qwen-image-2.1/run_warm.py

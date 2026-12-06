@@ -14,3 +14,5 @@ venv/
 gen_out/
 bench_out/
 site_dist/
+site_src/
+scripts/build_site.py

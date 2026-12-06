@@ -9,6 +9,7 @@ disk_gb: 195.0
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   pp_1k_tok_s: 2773.0
@@ -25,8 +26,9 @@ metrics:
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed
-notes: MUST enable `qwen4_gdn_decode_wide_proj=true` (+51% PP@4K, 2.1x decode!) + `Q8A8(m64)` + `TQ8` (+60.5% at 64K) + `MTP5`.
-  Do NOT enable PLE-SSD on 256 GB (hurts short-prompt PP 2.2x).
+notes: MUST enable `qwen4_gdn_decode_wide_proj=true` (+51% PP@4K, 2.1x decode!) +
+  `Q8A8(m64)` + `TQ8` (+60.5% at 64K) + `MTP5`. Do NOT enable PLE-SSD on 256 GB (hurts
+  short-prompt PP 2.2x).
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNU9lywjAM_Jc8dzpAA0P5GY2IZeLGsY0Pjun03ytTjgQSylvGWim7K-13gUtwnqTSGsjgWpMoVtEneutWWmUg2oZMKFaLkktVVDuMyhqQbrq4dUrUgVsFkQtEDezKKRc3HlsIQYCVUlvs4KTGUD-0S-srgoCt08psrs_1sXw2rLUEdHDk46X0MHgA4ikoQSaC9FmVNcVq8j6bMzY6QIGOlRK0eABBLtbF6ly6M2u7J_MxBzR0Na1yCYTdm97kySj0nusIrDts-jEfxW3Eqz8ONXo6GWET-_6Polh7QsF3sByEiIQ6PzyZ8oJQmQIzyuY9Q7HEJ7-5N2A-isrL1Xgkz6rKYVldSA7AACTQNpHhu9V8o_lQZpORYWfDb-SmI9uJqDQ4FIJT0MvgGV6e6AuqrCDY8xlzp_3qelKC0zSYluCoGttIpJYzgjF5OpOLtTJNZrFOYkPxscM6aLLkv0-XDf9kx3nE2m4Tcr6aHaxVzIdzGtgr3IWpXwxVTS0T6TwXPUxolOPthHjp3-kWehk9sfz5BQ4uzzM
   flags:

@@ -9,6 +9,7 @@ disk_gb: 31.0
 mode: distilled
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   resolution: 1024x1024
@@ -18,10 +19,11 @@ metrics:
   peak_wired_gb: 36.8
 quality_check:
   passed: true
-  summary: Photorealistic with accurate CJK+EN signage at <=1536; avoid 2048² (text duplication)
-notes: mflux BF16 (9 steps) = 8.9s; mflux 8-bit (8 steps) = 7.9s; warm diffusers MPS BF16 = 8.2s (31.4 GB wired). Stay <=
-  1536px.
+  summary: Photorealistic with accurate CJK+EN signage at <=1536; avoid 2048² (text
+    duplication)
+notes: mflux BF16 (9 steps) = 8.9s; mflux 8-bit (8 steps) = 7.9s; warm diffusers MPS
+  BF16 = 8.2s (31.4 GB wired). Stay <= 1536px.
 recipe:
-  launch_cmd: mflux-generate-z-image-turbo --model /path/to/Z-Image-Turbo -q 8 --steps 8 --width 1024 --height 1024 --seed
-    42 --prompt '...'
+  launch_cmd: mflux-generate-z-image-turbo --model /path/to/Z-Image-Turbo -q 8 --steps
+    8 --width 1024 --height 1024 --seed 42 --prompt '...'
   script: models/image/z-image-turbo/run.sh

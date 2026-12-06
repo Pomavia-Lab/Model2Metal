@@ -12,7 +12,7 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # Keep customer/public OSS repository free of private internal cluster names.
-FORBIDDEN_INTERNAL_TERMS = ("z1_relpath", "pomavia", "10.61.12.2")
+FORBIDDEN_INTERNAL_TERMS = ("z1_relpath", "10.61.12.2", "hitsjt")
 
 
 def validate_meta(meta: dict[str, Any], path: Path) -> list[str]:
@@ -64,6 +64,14 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
     vdate = str(profile.get("verified_date", ""))
     if vdate and not DATE_RE.match(vdate):
         errs.append(f"{path}: verified_date '{vdate}' must be YYYY-MM-DD")
+    if "contributor" in profile and profile["contributor"] is not None:
+        contrib = str(profile["contributor"]).strip()
+        if not contrib.startswith("@") or len(contrib) < 2:
+            errs.append(f"{path}: contributor '{contrib}' must start with '@' (e.g. '@alice')")
+    if "verified_by" in profile and profile["verified_by"] is not None:
+        vby = str(profile["verified_by"]).strip()
+        if not vby:
+            errs.append(f"{path}: verified_by cannot be empty")
 
     metrics = profile.get("metrics")
     if isinstance(metrics, dict):

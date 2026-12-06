@@ -9,6 +9,7 @@ disk_gb: 34.7
 mode: distilled
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-06'
 metrics:
   resolution: 1024x1024
@@ -16,14 +17,18 @@ metrics:
   load_s: 0.32
   gen_s: 3.66
   cold_total_s: 5.67
-  gen_2k_s: 17.90
+  gen_2k_s: 17.9
   peak_mlx_gb: 20.03
   peak_wired_gb: 30.0
   speedup_vs_baseline: 1.56
 quality_check:
   passed: true
-  summary: Pixel-identical to BF16; crisp English typography; CJK characters garble (use H3-Image or Z-Image-Turbo for CJK)
-notes: Resident warm MLX cuts 1K latency from 5.70s cold CLI -> 3.66s (-35.8%, matching 3.45s PyTorch MPS while saving 20 GB RAM!) and cuts 2K latency from 20.3s -> 17.90s in 4.3x less memory than MPS (27.3 GB MLX vs 117.7 GB MPS Wired).
+  summary: Pixel-identical to BF16; crisp English typography; CJK characters garble
+    (use H3-Image or Z-Image-Turbo for CJK)
+notes: Resident warm MLX cuts 1K latency from 5.70s cold CLI -> 3.66s (-35.8%, matching
+  3.45s PyTorch MPS while saving 20 GB RAM!) and cuts 2K latency from 20.3s -> 17.90s
+  in 4.3x less memory than MPS (27.3 GB MLX vs 117.7 GB MPS Wired).
 recipe:
-  launch_cmd: python models/image/flux2-klein-4b/run.py --model-path /path/to/FLUX.2-klein-9B --base-model flux2-klein-9b -q 8 --warmup --steps 4 --width 1024 --height 1024
+  launch_cmd: python models/image/flux2-klein-4b/run.py --model-path /path/to/FLUX.2-klein-9B
+    --base-model flux2-klein-9b -q 8 --warmup --steps 4 --width 1024 --height 1024
   script: models/image/flux2-klein-4b/run.py

@@ -9,6 +9,7 @@ disk_gb: 20.4
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   pp_2k_tok_s: 11086.6
@@ -24,7 +25,8 @@ metrics:
 quality_check:
   passed: true
   summary: Verified in thinking mode
-notes: 'Disable Dual-ANE on M5 (+38.1% faster with Q4A8!) and disable TurboQuant KV (+38% decode: 131.3 -> 181.1 tok/s).'
+notes: 'Disable Dual-ANE on M5 (+38.1% faster with Q4A8!) and disable TurboQuant KV
+  (+38% decode: 131.3 -> 181.1 tok/s).'
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNU9lygzAM_BeeO50khUyan9EoWAYXYzs-ckyn_16R5oACmbwx1u6iXUnfGW7AeZJKayCDO00i20af6K1faZWBaBsyIduucy6VUR0wKmtAuuX6wZSoA1MFkQtEDRzyJRcrjy2EIMBKqS32cFJjqEd0aX1JELB1Wpnq_lyf82dirSWgkyMfb6WR8ATEU1CCTATpO1fWZNvF-6pgbHQj_v5I5qMANHSPpnQJhD2aAX8xC31RsS-2_ChmcZV49cehRk8XuzZxurchz6Bj7QkFT3szCREJdffwROUFozIF7qgL7xmKLT75zf8AillUiyfQeCbPrvJpW31It-YTkED7RIa3U_MmxjrbrhYzYtfAH80tZ6YTUWlwKATv-uDSrvD80r6g0gqCIy8rM-3XILIcnKbJowiOyrmRRGr5FDAmT9fuYq1M07WxS6KiOGZYB03n-e_TdYl_cuQssbP7hHxGzQF2KnYZXwQHhZHcoBrKmlrupPecDTChUY7nE-JtHw66hfGZ_vwCYSvGGg
   flags:

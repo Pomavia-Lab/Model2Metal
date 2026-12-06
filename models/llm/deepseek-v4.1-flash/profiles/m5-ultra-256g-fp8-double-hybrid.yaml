@@ -9,6 +9,7 @@ disk_gb: 510.3
 mode: double-hybrid
 recommended: false
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   pp_1k_tok_s: 67.1
@@ -23,8 +24,9 @@ metrics:
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (12.8s / 17.3s / 6.0s)
-notes: 'CRITICAL: Enable Engram SSD offload FIRST (-212.86 GB), lifting MoE resident_fraction ceiling from 5% to 75%. Optimal
-  safe setting: resident_fraction=0.70 + A8(m64) + CED + MTP5 + lossless BF16 KV (0.72+TQ4 hits 1,031.1 PP@32K).'
+notes: 'CRITICAL: Enable Engram SSD offload FIRST (-212.86 GB), lifting MoE resident_fraction
+  ceiling from 5% to 75%. Optimal safe setting: resident_fraction=0.70 + A8(m64) +
+  CED + MTP5 + lossless BF16 KV (0.72+TQ4 hits 1,031.1 PP@32K).'
 recipe:
   flags:
     deepseek_v41_engram_ssd_offload: true

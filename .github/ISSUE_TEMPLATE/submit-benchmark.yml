@@ -1,8 +1,20 @@
 name: Submit a Hardware Benchmark Profile
-description: Share verified Mac optimization results for an existing or new model
+description: Submit an Apple Silicon optimization recipe/profile for Pomavia Lab bare-metal reproduction & permanent contributor recording
 title: "[Benchmark] <Model Name> on <Chip + RAM>"
-labels: ["benchmark", "community-profile"]
+labels: ["benchmark", "community-profile", "pomavia-lab"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 🔬 Community Submission + Pomavia Lab Bare-Metal Testing
+        Every accepted submission is reproduced on physical Apple Silicon hardware by **[Pomavia Lab](https://pomavia.com)**. Passed results and your `@contributor` handle are **permanently recorded** in `CONTRIBUTORS.md`, `LEADERBOARD.md`, and `https://model2metal.dev`.
+  - type: input
+    id: contributor
+    attributes:
+      label: Your GitHub Handle (for Permanent Contributor Ledger)
+      placeholder: "@your-github-handle"
+    validations:
+      required: true
   - type: input
     id: model
     attributes:

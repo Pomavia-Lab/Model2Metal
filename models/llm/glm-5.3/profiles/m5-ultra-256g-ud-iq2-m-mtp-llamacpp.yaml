@@ -9,6 +9,7 @@ disk_gb: 238.6
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-06'
 metrics:
   pp_1k_tok_s: 387.2
@@ -22,12 +23,16 @@ metrics:
   speedup_vs_baseline: 28.8
 quality_check:
   passed: true
-  summary: 6/6 reasoning & coding checks passed (math 3.07s vs 56.6s offload; fib 5.21s vs 114.1s; 80–83% MTP acceptance)
-notes: Eliminates the 8.68 GB/s NVMe wall (2.3 tok/s) by fitting all 753B MoE weights + blk.78.nextn MTP head in 256 GB Unified
-  Memory (222.19 GiB GGUF -> 235.4 GiB / 252.8 GB wired, 0.13 MB/s NVMe). Use `-b 8192 -ub 8192 -ctk f16 -ctv f16` (+15.2%
-  PP vs `-ub 512`; MLA compressed `f16` KV beats `q8_0` by +19.6% PP & +10.5% TG and `q4_0` by +15.0% TG @ 32K) plus `--spec-type
-  draft-mtp --spec-draft-n-max 4` (43.2 tok/s peak, 33.7 tok/s sustained on 1.5K–3K reasoning+code; 27.7 tok/s single-step).
+  summary: 6/6 reasoning & coding checks passed (math 3.07s vs 56.6s offload; fib
+    5.21s vs 114.1s; 80–83% MTP acceptance)
+notes: Eliminates the 8.68 GB/s NVMe wall (2.3 tok/s) by fitting all 753B MoE weights
+  + blk.78.nextn MTP head in 256 GB Unified Memory (222.19 GiB GGUF -> 235.4 GiB /
+  252.8 GB wired, 0.13 MB/s NVMe). Use `-b 8192 -ub 8192 -ctk f16 -ctv f16` (+15.2%
+  PP vs `-ub 512`; MLA compressed `f16` KV beats `q8_0` by +19.6% PP & +10.5% TG and
+  `q4_0` by +15.0% TG @ 32K) plus `--spec-type draft-mtp --spec-draft-n-max 4` (43.2
+  tok/s peak, 33.7 tok/s sustained on 1.5K–3K reasoning+code; 27.7 tok/s single-step).
 recipe:
-  launch_cmd: llama-server -m GLM-5.3-UD-IQ2_M-00001-of-00006.gguf --host 127.0.0.1 --port 18080 -ngl 999 -fa on -lm mmap
-    -b 8192 -ub 8192 -ctk f16 -ctv f16 -c 32768 --jinja --spec-type draft-mtp --spec-draft-n-max 4
+  launch_cmd: llama-server -m GLM-5.3-UD-IQ2_M-00001-of-00006.gguf --host 127.0.0.1
+    --port 18080 -ngl 999 -fa on -lm mmap -b 8192 -ub 8192 -ctk f16 -ctv f16 -c 32768
+    --jinja --spec-type draft-mtp --spec-draft-n-max 4
   script: models/llm/glm-5.3/run_pure_ram.sh

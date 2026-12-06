@@ -119,6 +119,7 @@ def evaluate_candidate(repo: Path, profile_path: Path) -> dict[str, Any]:
         "category": category,
         "profile_id": cand.get("profile_id"),
         "contributor": contributor,
+        "verified_by": str(cand.get("verified_by") or "Pending Pomavia Lab"),
         "chip": cand.get("chip"),
         "ram_gb": cand_ram,
         "min_ram_gb": cand_min_ram,
@@ -179,13 +180,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps({"evaluated": results}, indent=2, ensure_ascii=False))
     else:
-        print("### ⚡ Model2Metal — Beat This Speed CI Verdict\n")
-        print("| Model | Tier | Contributor | New Speed | Prev Record | Roofline | Patch Tier | Verdict |")
-        print("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
+        print("### ⚡ Model2Metal — Community Submission + Pomavia Lab CI Pre-Check\n")
+        print("> Passed candidates are queued for **Pomavia Lab bare-metal Apple Silicon reproduction** (`cold-cache`, `vm_stat`, `iostat`, quality gate). Once reproduced, both the result and `contributor` are permanently recorded in `CONTRIBUTORS.md`, `LEADERBOARD.md`, and `model2metal.dev`.\n")
+        print("| Model | Tier | Contributor | Lab Status | New Speed | Prev Record | Roofline | Patch Tier | Verdict |")
+        print("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
         for r in results:
-            badge = "🏆 AUTO-PROMOTE" if r["auto_merge_eligible"] else ("❌ SCHEMA ERR" if not r["schema_ok"] else "ℹ️ REFERENCE")
+            badge = "🏆 READY FOR POMAVIA LAB" if r["auto_merge_eligible"] else ("❌ SCHEMA ERR" if not r["schema_ok"] else "ℹ️ REFERENCE")
             print(
-                f"| `{r['slug']}` | {r['chip']} · {r['ram_gb']}G | **{r['contributor']}** | "
+                f"| `{r['slug']}` | {r['chip']} · {r['ram_gb']}G | **{r['contributor']}** | `{r['verified_by']}` | "
                 f"**{r['candidate_score']}** | {r['reigning_score']} | `{r['roofline_pct']}%` ({r['roofline_gate']}) | "
                 f"{r['patch_tier']} | {badge}: {r['verdict']} |"
             )

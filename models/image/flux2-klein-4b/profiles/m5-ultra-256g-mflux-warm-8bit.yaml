@@ -9,21 +9,26 @@ disk_gb: 16.0
 mode: distilled
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-06'
 metrics:
   resolution: 1024x1024
   steps: 4
   load_s: 0.33
   gen_s: 2.04
-  cold_total_s: 2.40
+  cold_total_s: 2.4
   gen_2k_s: 10.12
   peak_mlx_gb: 11.76
   peak_wired_gb: 25.0
   speedup_vs_baseline: 1.18
 quality_check:
   passed: true
-  summary: Clean photorealistic lighting & crisp English typography (zero NaN, std=53.9); unlocks 16 GB Mac mini / Air!
-notes: Resident Python pipeline separates 1st-run Metal shader compilation (2.40s) from warm generation (2.04s @ 1K, 10.12s @ 2048x2048). Uses only 11.76 GiB MLX memory at 1K (14.11 GiB at 2K), fitting comfortably inside entry 16 GB Macs.
+  summary: Clean photorealistic lighting & crisp English typography (zero NaN, std=53.9);
+    unlocks 16 GB Mac mini / Air!
+notes: Resident Python pipeline separates 1st-run Metal shader compilation (2.40s)
+  from warm generation (2.04s @ 1K, 10.12s @ 2048x2048). Uses only 11.76 GiB MLX memory
+  at 1K (14.11 GiB at 2K), fitting comfortably inside entry 16 GB Macs.
 recipe:
-  launch_cmd: python models/image/flux2-klein-4b/run.py --model-path /path/to/FLUX.2-klein-4B --base-model flux2-klein-4b -q 8 --warmup --steps 4 --width 1024 --height 1024
+  launch_cmd: python models/image/flux2-klein-4b/run.py --model-path /path/to/FLUX.2-klein-4B
+    --base-model flux2-klein-4b -q 8 --warmup --steps 4 --width 1024 --height 1024
   script: models/image/flux2-klein-4b/run.py

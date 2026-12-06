@@ -1,23 +1,24 @@
 <div align="center">
 
 <a href="https://model2metal.dev">
-  <img src="site_src/assets/og-banner.jpg" alt="Model2Metal — Find the Exact Mac for Local AI" width="840" />
+  <img src="docs/assets/og-banner.jpg" alt="Model2Metal — Find the Exact Mac for Local AI" width="840" />
 </a>
 
 # ⚡ Model2Metal
 
 ### Pushing Frontier AI Models to the Bare Metal on Apple Silicon
 
-**Verified optimization recipes, original MPS/MLX patches, and reproducible benchmarks for LLMs, Image & Video models — organized one model per directory.**
+**Community-submitted optimization recipes & MPS/MLX patches, bare-metal reproduced by [Pomavia Lab](https://pomavia.com), and permanently recorded for every contributor.**
 
 [![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)](https://model2metal.dev)
+[![Verification Lab](https://img.shields.io/badge/Hardware_Lab-Pomavia_Lab-10b981.svg)](https://pomavia.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M5)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
-[![Models](https://img.shields.io/badge/Models-16_Frontier_Models-brightgreen.svg)](LEADERBOARD.md)
-[![Profiles](https://img.shields.io/badge/Verified_Profiles-25+_Configs-orange.svg)](LEADERBOARD.md)
+[![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
+[![Models](https://img.shields.io/badge/Models-17_Frontier_Models-brightgreen.svg)](LEADERBOARD.md)
+[![Profiles](https://img.shields.io/badge/Pomavia_Verified-29_Configs-orange.svg)](CONTRIBUTORS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-ff69b4.svg)](CONTRIBUTING.md)
 
-[**🌐 Live Interactive Leaderboard (model2metal.dev)**](https://model2metal.dev) · [English](README.md) · [简体中文](README.zh-CN.md) · [Markdown Leaderboard](LEADERBOARD.md) · [5 Apple Silicon Laws](docs/laws/01-system-baseline.md) · [Contribute Your Mac](CONTRIBUTING.md)
+[**🌐 Live Interactive Leaderboard (model2metal.dev)**](https://model2metal.dev) · [English](README.md) · [简体中文](README.zh-CN.md) · [Leaderboard](LEADERBOARD.md) · [Permanent Contributor Ledger](CONTRIBUTORS.md) · [5 Apple Silicon Laws](docs/laws/01-system-baseline.md) · [Submit Recipe / Patch](CONTRIBUTING.md)
 
 </div>
 
@@ -31,6 +32,16 @@ Apple Silicon optimization knowledge is scattered across hundreds of Reddit thre
 - **Verified hardware profiles (`profiles/*.yaml`)** — exact engine flags, one-click `omlx-recipe` strings, `llama-server` / `mflux` / `diffusers` commands, peak wired memory, and quality-check proof.
 - **Original Apple Silicon patches (`model2metal/patches/`)** — drop-in Python fixes for real macOS Metal/MPS blockers (like the `MPSGraph INT_MAX` crash in `pi-H3 1.5` and 95 KB online AdaLN rank-8 folding that saves **26 GB RAM**).
 - **One CLI (`m2m`)** — detect your Mac's chip & RAM, recommend models that fit, inspect recipes, tune `iogpu.wired_limit_mb`, and validate community PRs.
+
+---
+
+## Operating Model: Community Submission + Pomavia Lab Verification
+
+Model2Metal runs on a strict **Community Submission + Hardware Lab Verification** workflow so every benchmark is zero-hype, hardware-reproducible, and fairly credited:
+
+1. **Community Submission (`m2m challenge` / PR / Issue)**: Developers submit optimization recipes, quantization configs, or 4-tier code/kernel patches (`Engine Recipe` · `python-hook` · `weight-surgery` · `metal-kernel / git-diff`). Even if you don't own a 256 GB or 512 GB Mac Studio, you can submit recipes or patches for lab verification.
+2. **Pomavia Lab Bare-Metal Reproduction**: **[Pomavia Lab](https://pomavia.com)** serves as the official bare-metal Apple Silicon testing lab for Model2Metal. Every accepted submission is reproduced on physical Apple Silicon hardware (`cold-cache`, `vm_stat` wired RAM audit, `iostat` NVMe swap verification, and mandatory `3/3` output quality checks).
+3. **Permanent Record & Attribution**: Once reproduced by Pomavia Lab, both the verified benchmark result (`verified_by: Pomavia Lab`) and the submitting developer's `@contributor` handle are **permanently recorded** in [`CONTRIBUTORS.md`](CONTRIBUTORS.md), [`LEADERBOARD.md`](LEADERBOARD.md), `models/*/*/profiles/*.yaml`, and [model2metal.dev](https://model2metal.dev) — even if a later breakthrough sets an even faster record.
 
 ---
 
@@ -140,7 +151,8 @@ Model2Metal/
 │   ├── patches/      # Importable MPS/MLX optimization patches
 │   └── bench/        # Wired memory sampler & deterministic quality checkers
 ├── docs/laws/        # The 5 empirical Apple Silicon inference laws
-├── scripts/          # Leaderboard generator, schema validator, macOS sys_tune.sh
+├── scripts/          # Leaderboard & contributor ledger generator, schema/AST validator, SOTA radar
+├── CONTRIBUTORS.md   # Auto-generated permanent contributor & Pomavia Lab verification ledger
 └── LEADERBOARD.md    # Auto-generated from models/*/*/profiles/*.yaml
 ```
 
@@ -149,4 +161,4 @@ Model2Metal/
 ## License & Acknowledgments
 
 Licensed under **Apache 2.0**.  
-Initial M5 Ultra 256 GB hardware verification and original MPS patches contributed by [**@hiddendevj**](https://github.com/hiddendevj). All benchmarks are strictly reproducible on standard off-the-shelf Apple Silicon Macs.
+Official bare-metal Apple Silicon reproduction is performed by **[Pomavia Lab](https://pomavia.com)**. Initial M5 Ultra 256 GB profiles and original MPS/MLX patches contributed by [**@hiddendevj**](https://github.com/hiddendevj) — see **[CONTRIBUTORS.md](CONTRIBUTORS.md)** for the permanent contributor ledger.

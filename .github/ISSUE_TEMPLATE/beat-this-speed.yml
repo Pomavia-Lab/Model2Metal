@@ -6,8 +6,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        ### 🏆 Model2Metal — Beat This Speed Challenge
-        Beat the reigning speed in the **same Mac Unified Memory tier** (or unlock a lower RAM tier / unverified Mac chip) with a reproducible command or **4-tier patch** (`Engine Recipe` · `python-hook` · `weight-surgery` · `metal-kernel / git-diff`). Once CI verifies schema, AST safety (`scripts/validate_repo.py`), and quality checks, your GitHub `@handle` is automatically credited on the live leaderboard and optimization evolution curve!
+        ### 🏆 Model2Metal — Beat This Speed (Community Submission + Pomavia Lab Reproduction)
+        Submit a faster recipe or **4-tier patch** (`Engine Recipe` · `python-hook` · `weight-surgery` · `metal-kernel / git-diff`) in the **same Mac Unified Memory tier** (or unlock a lower RAM tier / unverified Mac chip).
+        - **Workflow**: **① Community Submission** → **② Pomavia Lab Bare-Metal Hardware Reproduction** (`cold-cache`, `vm_stat` wired RAM, `iostat` NVMe swap, `3/3` quality gate) → **③ Permanent Record** in `CONTRIBUTORS.md`, `LEADERBOARD.md`, and `model2metal.dev`!
+        - *Don't own a 256 GB / 512 GB Mac Studio?* Submit your reproducible recipe or patch anyway — **Pomavia Lab** will run bare-metal verification on physical Apple Silicon hardware and permanently credit your `@handle`.
   - type: input
     id: model
     attributes:

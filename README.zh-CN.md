@@ -1,22 +1,24 @@
 <div align="center">
 
 <a href="https://model2metal.dev/zh-cn/">
-  <img src="site_src/assets/og-banner.jpg" alt="Model2Metal — Apple Silicon 真机实测与选机社区" width="840" />
+  <img src="docs/assets/og-banner.jpg" alt="Model2Metal — Apple Silicon 真机实测与选机社区" width="840" />
 </a>
 
 # ⚡ Model2Metal
 
 ### 将前沿大模型、文生图与视频生成压榨到 Apple Silicon 裸金属极限
 
-**全网最系统的 Mac 平台 AI 模型优化开源库——以模型为单位建目录，沉淀实测配方、原创 MPS/MLX 补丁与可复现基准。**
+**采用「用户提交 + [Pomavia Lab](https://pomavia.com) 真机复现测试」模式的 Mac AI 模型优化开源库——所有通过真机测试的结果与贡献者（Contributor）均将被永久记录。**
 
 [![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)](https://model2metal.dev)
+[![Verification Lab](https://img.shields.io/badge/官方真机测试方-Pomavia_Lab-10b981.svg)](https://pomavia.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M5)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
-[![Models](https://img.shields.io/badge/Models-16_款前沿模型-brightgreen.svg)](LEADERBOARD.md)
+[![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
+[![Models](https://img.shields.io/badge/Models-17_款前沿模型-brightgreen.svg)](LEADERBOARD.md)
+[![Contributors](https://img.shields.io/badge/永久贡献者名录-CONTRIBUTORS.md-orange.svg)](CONTRIBUTORS.md)
 [![PRs Welcome](https://img.shields.io/badge/欢迎社区共建-PR_Welcome-ff69b4.svg)](CONTRIBUTING.md)
 
-[**🌐 在线交互式排行榜 (model2metal.dev)**](https://model2metal.dev) · [English](README.md) · [简体中文](README.zh-CN.md) · [全量榜单 LEADERBOARD](LEADERBOARD.md) · [Apple Silicon 五大法则](docs/laws/01-system-baseline.md) · [3 分钟贡献你的 Mac 实测](CONTRIBUTING.md)
+[**🌐 在线交互式排行榜 (model2metal.dev)**](https://model2metal.dev/zh-cn/) · [English](README.md) · [简体中文](README.zh-CN.md) · [全量榜单 LEADERBOARD](LEADERBOARD.md) · [永久贡献者名录 CONTRIBUTORS](CONTRIBUTORS.md) · [Apple Silicon 五大法则](docs/laws/01-system-baseline.md) · [提交配方与补丁](CONTRIBUTING.md)
 
 </div>
 
@@ -75,12 +77,15 @@ m2m sys-tune --ram 256             # 生成对应内存档位的系统级调优�
 
 ---
 
-## 欢迎共建 Mac 优化生态！
+## 项目运作模式：用户提交 + Pomavia Lab 真机复现测试
 
-目前 **M5 Ultra 256 GB** 已全量点亮，诚邀全球 Mac 开发者认领 **M1 / M2 / M3 / M4 / M4 Pro / M4 Max / M5 Max / M5 Ultra 512 GB**（16 GB – 512 GB）的实测坑位：
-只需提交 1 个标准 `profiles/<chip>-<ram>g.yaml` 并跑一遍 `m2m validate && m2m leaderboard`，即可自动登上全库 [LEADERBOARD.md](LEADERBOARD.md) 并留名贡献者榜（详见 [CONTRIBUTING.md](CONTRIBUTING.md)）。
+为了杜绝无法复现的“截图跑分”与残次量化幻觉，Model2Metal 严格执行 **「社区用户提交 + Pomavia Lab 真机复现」** 双阶段验收机制：
+
+1. **用户提交（Community Submission）**：任何开发者均可通过 PR 或 Issue（`m2m challenge`）提交引擎参数配方、量化配置或 4 级代码/算子补丁（`Engine Recipe` · `python-hook` · `weight-surgery` · `metal-kernel / git-diff`）。即使手头没有 256GB / 512GB 大内存真机，也可直接提交优化方案申请实验室测试。
+2. **Pomavia Lab 真机复现（Bare-Metal Lab Verification）**：**[Pomavia](https://pomavia.com)** 作为 Model2Metal 官方硬件测试方，在标准化物理 Apple Silicon 真机集群上对候选提交执行冷缓存复现（核验 `iogpu.wired_limit_mb`、`vm_stat` 峰值 Wired 内存、`iostat` NVMe 零隐性换页，以及强制 `3/3` 确定性推理/视觉质量门禁）。
+3. **测试结果与 Contributor 永久记录（Permanent Ledger）**：凡通过 **Pomavia Lab** 真机复现的配置（标注 `verified_by: Pomavia Lab`）及提交者 GitHub ID（`contributor`），均将**永久写入**开源库 [`CONTRIBUTORS.md`](CONTRIBUTORS.md)、[`LEADERBOARD.md`](LEADERBOARD.md)、`models/*/*/profiles/*.yaml` 与官网 [model2metal.dev](https://model2metal.dev/zh-cn/)。即便后续被更新的极速记录超越，历史突破与贡献者署名依然永久留档。
 
 ---
 
 ## 协议与致谢
-本项目基于 **Apache 2.0** 开源。首批 M5 Ultra 256 GB 全量实测数据与原创 MPS 补丁由 [**@hiddendevj**](https://github.com/hiddendevj) 实机验证贡献，欢迎全球 Mac 开发者共同完善。
+本项目基于 **Apache 2.0** 开源，真机复现测试由 **[Pomavia Lab](https://pomavia.com)** 提供硬件与工程支持。首批 M5 Ultra 256 GB 实测数据与原创 MPS/MLX 补丁由 [**@hiddendevj**](https://github.com/hiddendevj) 贡献，完整永久记录详见 **[CONTRIBUTORS.md](CONTRIBUTORS.md)**。

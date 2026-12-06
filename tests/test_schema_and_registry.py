@@ -112,6 +112,9 @@ def test_cli_subcommands(capsys) -> None:
 
     assert cli.main(["leaderboard", "--check"]) == 0
     capsys.readouterr()
+    repo = find_repo_root()
+    assert (repo / "CONTRIBUTORS.md").is_file()
+    assert "Pomavia Lab" in (repo / "CONTRIBUTORS.md").read_text(encoding="utf-8")
 
     assert cli.main(["deploy", "qwen3.6-35b-a3b", "--cn", "--dry-run"]) == 0
     dp_out = capsys.readouterr().out
@@ -151,76 +154,6 @@ def test_quality_checks_and_wav_inspector(tmp_path: Path) -> None:
 
     cstats = inspect_wav_stats(str(clipped_wav))
     assert cstats["clipped"] is True
-
-
-def test_multilingual_seo_site_builder(tmp_path: Path) -> None:
-    import sys
-    repo = find_repo_root()
-    if str(repo / "scripts") not in sys.path:
-        sys.path.insert(0, str(repo / "scripts"))
-    import build_site  # type: ignore
-
-    out = tmp_path / "site"
-    build_site.build_site(out)
-
-    assert (out / "index.html").is_file()
-    assert (out / "models" / "index.html").is_file()
-    assert (out / "mac" / "index.html").is_file()
-    assert (out / "mcp" / "index.html").is_file()
-    assert not (out / "curves" / "index.html").exists()
-    assert not (out / "laws" / "index.html").exists()
-    assert (out / "zh-cn" / "index.html").is_file()
-    assert (out / "zh-cn" / "models" / "index.html").is_file()
-    assert "WorkBuddy" in (out / "zh-cn" / "mcp" / "index.html").read_text(encoding="utf-8")
-    assert (out / "ai").is_file()
-    assert (out / "ja" / "index.html").is_file()
-    assert (out / "ar" / "index.html").is_file()
-    assert (out / "models" / "deepseek-v4.1-flash" / "index.html").is_file()
-    assert (out / "mac" / "mac-studio-m5-ultra-256gb" / "index.html").is_file()
-    models_html = (out / "models" / "index.html").read_text(encoding="utf-8")
-    assert "https://huggingface.co/mlx-community/DeepSeek-V4.1-Flash-1017-oQ2.5e-mtp" in models_html
-    assert 'id="bench-llm"' in models_html
-    assert 'id="bench-image"' in models_html
-    assert 'id="bench-video"' in models_html
-    assert 'data-cat="all"' not in models_html
-    assert 'data-sort="pp"' in models_html
-    assert 'data-sort="tg"' in models_html
-    assert 'data-sort="gens"' in models_html
-    assert 'id="chipStrip"' in models_html
-    assert 'id="variantStrip"' in models_html
-    assert 'data-mchip="m5-ultra"' in models_html
-    assert 'data-ram="36"' in models_html
-    assert "enforceHwConstraints" in models_html
-
-    mac_index_html = (out / "mac" / "index.html").read_text(encoding="utf-8")
-    assert 'class="lab-badge"' in mac_index_html
-    assert 'id="chipFilterRow"' in mac_index_html
-    assert 'id="chipArchNote"' in mac_index_html
-
-    from site_src.catalog_data import CHIP_SPECS
-    spec_map = {v["id"]: v["valid_rams"] for c in CHIP_SPECS for v in c["variants"]}
-    assert spec_map["m6-12c"] == [16, 24, 32]
-    assert spec_map["m4max-32c"] == [36]
-    assert spec_map["m5max-32c"] == [36]
-    assert 512 not in spec_map["m5u-64c"] and 512 in spec_map["m5u-80c"]
-    assert 512 not in spec_map["m3u-60c"] and 512 in spec_map["m3u-80c"]
-    assert 32 not in spec_map["m4-8c"] and 32 in spec_map["m4-10c"]
-    assert 192 in spec_map["m2u-76c"] and 192 not in spec_map["m5u-80c"]
-    assert "Mac mini (M5)" not in mac_index_html
-    assert "Mac mini (M6)" in mac_index_html
-
-    mac_seo_html = (out / "mac" / "mac-studio-m5-ultra-256gb" / "index.html").read_text(encoding="utf-8")
-    assert "Large Language Models (LLM)" in mac_seo_html
-    assert "Image Generation" in mac_seo_html
-    assert "Video Generation" in mac_seo_html
-    assert 'data-sort="pp"' in mac_seo_html
-    assert 'data-sort="tg"' in mac_seo_html
-    assert 'class="lab-badge' in mac_seo_html
-    assert (out / "api" / "registry.json").is_file()
-    assert (out / "sitemap.xml").is_file()
-    assert (out / "robots.txt").is_file()
-    assert (out / "llms.txt").is_file()
-    assert (out / "tune.sh").is_file()
 
 
 def test_mcp_server_jsonrpc_and_tools(tmp_path: Path) -> None:

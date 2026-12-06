@@ -2,15 +2,22 @@
 
 Thank you for helping push every frontier AI model to the bare metal on Apple Silicon!
 
-Every verified hardware profile you submit helps thousands of Mac developers skip hours of trial-and-error.
+## Project Governance: Community Submission + Pomavia Lab Testing (`用户提交 + Pomavia Lab 真机复现`)
+
+Model2Metal follows a strict **Community Submission + Hardware Lab Verification** workflow:
+
+1. **Community Submission (`用户提交`)**: Developers submit reproducible recipes, quantizations, or 4-tier code/kernel patches via GitHub Pull Request or Issue (`m2m challenge`). **Don't own a 256 GB / 512 GB Mac Studio?** You can still submit your recipe or patch — Pomavia Lab will test it on bare-metal Apple Silicon for you!
+2. **Automated CI & AST Safety Pre-Check**: CI (`scripts/validate_repo.py` + `scripts/verify_challenge_pr.py`) validates YAML schemas, static AST security (zero `eval`/`exec`/`compile` or network exfiltration), and synthetic small-tensor math equivalence (`cos >= 0.999` on arm64 Metal/MPS).
+3. **Pomavia Lab Bare-Metal Reproduction (`Pomavia Lab 真机复现测试`)**: **[Pomavia Lab](https://pomavia.com)** reproduces every candidate on physical Apple Silicon machines (`cold-cache`, `vm_stat` wired RAM audit, `iostat` NVMe swap verification, and mandatory `3/3` quality gate) and signs off with `verified_by: Pomavia Lab`.
+4. **Permanent Attribution (`永久记录`)**: Every verified benchmark result and its submitting `contributor` (`@github-handle`) are **permanently recorded** in [`CONTRIBUTORS.md`](CONTRIBUTORS.md), [`LEADERBOARD.md`](LEADERBOARD.md), `models/*/*/profiles/*.yaml`, and [model2metal.dev](https://model2metal.dev). Even if a speed record is later surpassed, your verified contribution remains permanently archived in the ledger and optimization timeline.
 
 ---
 
-## ⚡ "Beat This Speed" Challenge (Auto-Verified Leaderboard Records)
+## ⚡ "Beat This Speed" Challenge (Community Submission -> Pomavia Lab Sign-off)
 
 See a model flagged as **🟠 Kernel Bottleneck (`η_BW < 60%`)** by the Hardware Roofline Gate—or beat any reigning record in the **same Mac Unified Memory tier**?
 
-1. **Scaffold your record locally in one command**:
+1. **Scaffold your candidate locally in one command**:
    ```bash
    m2m challenge glm-5.3 --by @your-github --tg 52.4 --pp 415.0 --wired 248.0 \
      --engine "oMLX 0.8.4" --quant "MLX oQ2.5e + NextN" --cmd-str "omlx serve ..." --write
@@ -21,7 +28,7 @@ See a model flagged as **🟠 Kernel Bottleneck (`η_BW < 60%`)** by the Hardwar
    python scripts/verify_challenge_pr.py --base-ref origin/main
    m2m leaderboard && pytest
    ```
-3. **Open a Pull Request**: Once CI confirms schema compliance, AST safety (zero dynamic `eval`/`exec`/`compile` or network imports in patches), mathematical equivalence (`cos >= 0.999` on `macos-15` arm64), and quality proof, your PR is merged and your `@github-handle` is automatically credited on both the live leaderboard and the dated optimization curve!
+3. **Open a Pull Request (or Beat-This-Speed Issue)**: Once automated CI passes, **Pomavia Lab** reproduces your recipe/patch on bare-metal Apple Silicon hardware, stamps `verified_by: Pomavia Lab`, merges the PR, and permanently records both your result and `@github-handle` in [`CONTRIBUTORS.md`](CONTRIBUTORS.md), [`LEADERBOARD.md`](LEADERBOARD.md), and [model2metal.dev](https://model2metal.dev)!
 
 ---
 
@@ -55,6 +62,7 @@ quantization: MLX 4-bit
 mode: pure-ram
 recommended: true
 contributor: "@your-github-handle"
+verified_by: "Pending Pomavia Lab"
 verified_date: "2026-12-06"
 metrics:
   pp_4k_tok_s: 3120.0
@@ -76,7 +84,7 @@ m2m leaderboard
 pytest
 ```
 
-Commit your profile YAML + regenerated `LEADERBOARD.md` and open a Pull Request! GitHub Actions will automatically validate the schema and confirm `LEADERBOARD.md` is in sync.
+Commit your profile YAML + regenerated `LEADERBOARD.md` and `CONTRIBUTORS.md`, then open a Pull Request! GitHub Actions validates schema & AST safety, and **Pomavia Lab** reproduces the profile on physical Apple Silicon hardware before permanent ledger sign-off (`verified_by: Pomavia Lab`).
 
 ---
 

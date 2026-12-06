@@ -494,8 +494,8 @@ def open_github_sota_issues(alerts: list[dict[str, Any]]) -> list[str]:
             f"- **Source**: [{al['source_title']}]({al['source_url']})\n"
             f"- **Excerpt**:\n  > {al['excerpt']}\n\n"
             f"#### Action Pipeline\n"
-            f"- [ ] Reproduce on M5 Ultra 256 GB lab machine (`cold-cache`, `vm_stat`, `iostat`, 3/3 quality checks)\n"
-            f"- [ ] Update `models/*/{slug}/profiles/*.yaml` + dated `site_src/audit_logs.py`\n"
+            f"- [ ] Reproduce on Pomavia Lab bare-metal Apple Silicon machine (`cold-cache`, `vm_stat`, `iostat`, 3/3 quality checks)\n"
+            f"- [ ] Permanently record verified result & contributor in `models/*/{slug}/profiles/*.yaml`, `LEADERBOARD.md`, and `CONTRIBUTORS.md`\n"
         )
         cr = subprocess.run(
             [gh_bin, "issue", "create", "--repo", GITHUB_REPO, "--title", title, "--body", body],

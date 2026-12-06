@@ -9,6 +9,7 @@ disk_gb: 418.3
 mode: moe-offload
 recommended: false
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   pp_1k_tok_s: 25.8
@@ -22,8 +23,9 @@ metrics:
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (56.6s / 114.1s / 33.0s)
-notes: Pin resident_fraction=0.47 (max_percent - 4%) + TQ4 KV. 0.48 triggers HTTP 507 admission guard; 0.51 aborts at 16K.
-  Hits 8.68 GB/s NVMe sustained (>95% of physical ceiling).
+notes: Pin resident_fraction=0.47 (max_percent - 4%) + TQ4 KV. 0.48 triggers HTTP
+  507 admission guard; 0.51 aborts at 16K. Hits 8.68 GB/s NVMe sustained (>95% of
+  physical ceiling).
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNk9tuwjAMht-l12iirDDGy1imcdqsaRJy4KBp7z4XcWihRdzGn__Yv-3fDNfgPEmlNbTKQLQNmZBt8sV6lmEZ1R6jsgaky1dABreaRLaRqAPNMkHkAlED-yLnYOWxhRAEWCm1xR4nNYb6KV1aXxIEbJ1Wpro916filVhrCejoyMdr6C4cfRonPAUlyESQvmvKmmwz_yi-mI3uqa7dgcznEtDQzZrSJRD2YAb580n0TcW-WP65nOQq8e7HoUZP53ZtYnOvjkzQsfaEgqe9HkVEQt09vFB5o1GZAlfUmfeK4hZffPNowHKSavEIGk_kuativK0-sipGkUC7RIaXU_MixjrbLOYTYhfD78XlE9OJqDQ4FIJXfXBpF7w4ly-otILgwMvKmfZnYFkBTtPoTQRH5dRIIrV8ChiTp0t1sVam6crYJlFRfM6wDlxn8zf7zHlbu0vIt9PsYatiZ-xZZRB4OMFhMJQ1tfx77zkbMKFRjmcS4jV_r1t4Ps2_f2A5uRY
   flags:

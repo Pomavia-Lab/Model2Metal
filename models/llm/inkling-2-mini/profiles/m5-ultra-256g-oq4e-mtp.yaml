@@ -9,6 +9,7 @@ disk_gb: 16.9
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   pp_1k_tok_s: 3006.0

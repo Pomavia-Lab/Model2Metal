@@ -122,6 +122,7 @@ def cmd_show(args: argparse.Namespace) -> int:
         star = " [RECOMMENDED]" if p.get("recommended") else ""
         print(f"## Profile: {p['profile_id']}{star}")
         print(f"   Hardware : {p['chip']} ({p['ram_gb']} GB) | Engine: {p['engine']} | Quant: {p['quantization']} | Mode: {p['mode']}")
+        print(f"   Verified : {p.get('verified_by', 'Pomavia Lab')} ({p.get('verified_date', '—')}) | Contributor: {p.get('contributor', '@hiddendevj')}")
         print(f"   Perf     : {_fmt_metric_summary(match.category, p)}")
         print(f"   Quality  : {'PASS' if p['quality_check']['passed'] else 'FAIL'} — {p['quality_check']['summary']}")
         rec = p["recipe"]
@@ -236,6 +237,7 @@ def cmd_challenge(args: argparse.Namespace) -> int:
         "mode": "pure-ram",
         "recommended": bool(beats),
         "contributor": handle,
+        "verified_by": "Pending Pomavia Lab",
         "verified_date": today,
         "metrics": metrics,
         "quality_check": {
@@ -256,7 +258,8 @@ def cmd_challenge(args: argparse.Namespace) -> int:
     else:
         print(f"Current Record : Unclaimed {ram} GB hardware tier! First verified submission takes the crown.")
     print(f"Your Roofline  : {rf['primary_pct']}% ({rf['gate']})")
-    print(f"Status         : {'🏆 ELIGIBLE TO CLAIM RECORD' if beats else 'ℹ️ Below reigning speed (adjust --tg / --gen-s)'}\n")
+    print(f"Status         : {'🏆 ELIGIBLE TO CLAIM RECORD' if beats else 'ℹ️ Below reigning speed (adjust --tg / --gen-s)'}")
+    print(f"Verification   : Pomavia Lab reproduces accepted PRs on bare-metal Apple Silicon -> permanent record in CONTRIBUTORS.md\n")
     target_rel = f"models/{rec.category}/{rec.slug}/profiles/{pid}.yaml"
     if args.write:
         out_p = repo / target_rel
@@ -264,7 +267,7 @@ def cmd_challenge(args: argparse.Namespace) -> int:
         print(f"Wrote {out_p}")
     else:
         print(f"# Preview ({target_rel}) — pass --write to save directly:\n{yaml_txt}")
-    print(f"Next steps:\n  m2m validate && m2m leaderboard && pytest\n  git checkout -b beat-{rec.slug}-{ram}g && git add {target_rel} LEADERBOARD.md && gh pr create --fill")
+    print(f"Next steps:\n  m2m validate && m2m leaderboard && pytest\n  git checkout -b beat-{rec.slug}-{ram}g && git add {target_rel} LEADERBOARD.md CONTRIBUTORS.md && gh pr create --fill")
     return 0
 
 

@@ -9,6 +9,7 @@ disk_gb: 16.1
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   pp_2k_tok_s: 2768.6
@@ -23,7 +24,8 @@ metrics:
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed
-notes: Disable Dual-ANE on M5 (`ane-tune` max 1,762.5 vs M5 Q4A8 2,768.6 tok/s = +57.1%). Keep BF16 KV lossless.
+notes: Disable Dual-ANE on M5 (`ane-tune` max 1,762.5 vs M5 Q4A8 2,768.6 tok/s = +57.1%).
+  Keep BF16 KV lossless.
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNU9lygzAM_BeeO50khUyan9EoWAYXYzs-ckyn_16R5oACmbwx1u6iXUnfGW7AeZJKayCDO00i20af6K1faZWBaBsyIduucy6VUR0wKmtAuuX6wZSoA1MFkQtEDRzyJRcrjy2EIMBKqS32cFJjqEd0aX1JELB1Wpnq_lyf82dirSWgkyMfb6WR8ATEU1CCTATpO1fWZNvF-6pgbHQj_v5I5qMANHSPpnQJhD2aAX8xC31RsS-2_ChmcZV49cehRk8XuzZxurchz6Bj7QkFT3szCREJdffwROUFozIF7qgL7xmKLT75zf8AillUiyfQeCbPrvJpW31It-YTkED7RIa3U_MmxjrbrhYzYtfAH80tZ6YTUWlwKATv-uDSrvD80r6g0gqCIy8rM-3XILIcnKbJowiOyrmRRGr5FDAmT9fuYq1M07WxS6KiOGZYB03n-e_TdYl_cuQssbP7hHxGzQF2KnabcxEcFEZyg2ooa2q5k95zNsCERjmeT4i3fTjoFsZn-vMLYxPGHg
   flags:

@@ -9,6 +9,7 @@ disk_gb: 126.0
 mode: distilled
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-05'
 metrics:
   resolution: 2048x2048
@@ -21,9 +22,11 @@ metrics:
   peak_wired_gb: 145.6
 quality_check:
   passed: true
-  summary: 'Visually verified at 1K, 2K, and 4K (16MP): photorealistic with exact CJK+EN calligraphy'
-notes: Keep BF16 (FP16 is slower at 15.7s @ 2K). Native 6-step distilled with guidance_scale=1.0; generates 4096x4096 directly
-  in 70.8s without any upscaler.
+  summary: 'Visually verified at 1K, 2K, and 4K (16MP): photorealistic with exact
+    CJK+EN calligraphy'
+notes: Keep BF16 (FP16 is slower at 15.7s @ 2K). Native 6-step distilled with guidance_scale=1.0;
+  generates 4096x4096 directly in 70.8s without any upscaler.
 recipe:
   script: models/image/minimax-h3-image/run.py
-  launch_cmd: python models/image/minimax-h3-image/run.py --model /path/to/MiniMax-H3-Image --width 2048 --height 2048
+  launch_cmd: python models/image/minimax-h3-image/run.py --model /path/to/MiniMax-H3-Image
+    --width 2048 --height 2048

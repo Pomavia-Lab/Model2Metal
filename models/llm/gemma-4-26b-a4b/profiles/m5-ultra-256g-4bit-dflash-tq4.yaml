@@ -9,6 +9,7 @@ disk_gb: 16.3
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
+verified_by: Pomavia Lab
 verified_date: '2026-12-06'
 metrics:
   pp_1k_tok_s: 6104.4
@@ -25,8 +26,12 @@ metrics:
   speedup_vs_baseline: 1.87
 quality_check:
   passed: true
-  summary: 512-token Red-Black Tree + Python fib(n) + logic checks passed (46.6 tok/chunk adaptive DFlash acceptance; 196.0 tok/s with Google Assistant VLM-MTP)
-notes: Attaching z-lab/gemma-4-26B-A4B-it-DFlash (adaptive block=9) + TurboQuant 4-bit KV pushes real coding/text decode from 147.0 -> 275.0 tok/s (261.9 tok/s E2E; 226.2 tok/s with BF16 KV; 196.0 tok/s with Google gemma4_assistant VLM-MTP) while keeping 64K wired memory at 23.0 GB. Keep a8_prefill_enabled=false on Gemma-4.
+  summary: 512-token Red-Black Tree + Python fib(n) + logic checks passed (46.6 tok/chunk
+    adaptive DFlash acceptance; 196.0 tok/s with Google Assistant VLM-MTP)
+notes: Attaching z-lab/gemma-4-26B-A4B-it-DFlash (adaptive block=9) + TurboQuant 4-bit
+  KV pushes real coding/text decode from 147.0 -> 275.0 tok/s (261.9 tok/s E2E; 226.2
+  tok/s with BF16 KV; 196.0 tok/s with Google gemma4_assistant VLM-MTP) while keeping
+  64K wired memory at 23.0 GB. Keep a8_prefill_enabled=false on Gemma-4.
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNVMmO2zAM_Redx5NlnCD1rYOif9AzoVhUrFpbJDlLi_57aU_iiRM7mIMBQ3wkHx-Xv4xvwAeUSmtAy7caBSsk1xFfbk1GWUiuRhtZsVhuyFYmdeBJOQvSL9YPvgLRR8QaDvmCjLvADcQowEmpHb_BSc1jBVvtyhqi-oOs-Na_isBlAuMEalaw2a-IIc4SpbJp9uqMPs06W5zt0Bie5dly_Z59z98zlbIfP9sQrI_VE0yh-cx7wKDkuUtBGbjgnspC8pIulAiRG6-V3fV0q3P-rBrjEPDkMaSr6UGYEUjAqATaBDK0sjrLivnrckXY5B_8qSMRLXHzZNHp3GLnL2x_RPu2Am6x71npGxDuaAdhp6H3iSZgt8EWb6tJ3E58NXGseMBOBdeQ6NcOTaBTFZALGsPNKEQ0XLcPT6J8oVDZRGLUivcMRSU-SXMvwGoSZfgJND_TcLMiHy_rFrLORyER9003GJoGNFWsWM4ngl0E_yS3mOhO4kqD50LQCgxOwAWed_QFlrQ-cKQZJk_3eyBZDl7j6K4E9JhUd0H6Ue6IRI_lVK8SGlodnpqAl6FKlbJ1y2_biB2mRw_noe4Yt3_-koMCbN2-oUMC9QG2KrXSPxrujsbQGMsKTXs2Pp_ZABNr5alrMV39D9pAu9Mfd-325q3vjdejN3LZ9py-HOZZY7s8FEBkPEYV0weFa6ShFP_-AysrKDE
   flags:
