@@ -4,7 +4,7 @@
 > Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.
 
 - **Tracked Models**: `17` (`llm`, `image`, `video`)
-- **Verified Hardware Profiles**: `27` (100% quality-checked, real `vm_stat` wired memory)
+- **Verified Hardware Profiles**: `28` (100% quality-checked, real `vm_stat` wired memory)
 - **Verified Hardware Platforms**: `Apple M5 Ultra (80-core GPU) (256 GB)`
 - **Want your Mac on this board?** See [CONTRIBUTING.md](CONTRIBUTING.md) — submit M1 / M2 / M3 / M4 / M5 profiles via a 1-file YAML PR!
 
@@ -36,10 +36,10 @@ Sorted by primary generation latency (seconds). All outputs visually inspected f
 | [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | M5 Ultra / 256GB | mflux 0.24.0 Resident Warm (MLX 0.32.5) · `MLX 8-bit` | `1024x1024` (4 steps) | **2.04s** | 25.0 GB | 2K: 10.12s | ⭐ [`m5-ultra-256g-mflux-warm-8bit`](models/image/flux2-klein-4b/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) |
 | [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | M5 Ultra / 256GB | diffusers 0.43.0 + torch 2.15.0 (MPS) · `BF16` | `1024x1024` (4 steps) | **3.45s** | 50.0 GB | 2K: 17.46s, 16:9: 4.69s | [`m5-ultra-256g-mps-warm-bf16`](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mps-warm-bf16.yaml) |
 | [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | M5 Ultra / 256GB | mflux 0.24.0 Resident Warm (MLX 0.32.5) · `MLX 8-bit` | `1024x1024` (4 steps) | **3.66s** | 30.0 GB | 2K: 17.9s | ⭐ [`m5-ultra-256g-mflux-8bit`](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mflux-8bit.yaml) |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M5 Ultra / 256GB | mflux 0.24.0 Resident Warm (MLX 0.32.5) · `MLX 8-bit (Turbo 8-step)` | `1024x1024` (8 steps) | **5.00s** | 39.0 GB | 2K: 28.26s | ⭐ [`m5-ultra-256g-turbo-8bit`](models/image/qwen-image-2.1/profiles/m5-ultra-256g-turbo-8bit.yaml) |
 | [**Z-Image-Turbo**](models/image/z-image-turbo/) | M5 Ultra / 256GB | mflux 0.24.0 (MLX 0.32.5) · `MLX 8-bit / BF16` | `1024x1024` (8 steps) | **7.90s** | 36.8 GB | — | ⭐ [`m5-ultra-256g-mflux-8bit`](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-8bit.yaml) |
 | [**MiniMax H3-Image**](models/image/minimax-h3-image/) | M5 Ultra / 256GB | diffusers 0.43.0 + torch 2.15.0 (MPS) · `BF16` | `2048x2048` (6 steps) | **14.60s** | 145.6 GB | 1K: 3.6s, 4K: 70.8s | ⭐ [`m5-ultra-256g-mps-bf16-2k`](models/image/minimax-h3-image/profiles/m5-ultra-256g-mps-bf16-2k.yaml) |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M5 Ultra / 256GB | mflux 0.24.0 (MLX 0.32.5) · `MLX 8-bit` | `1024x1024` (30 steps) | **21.10s** | 38.0 GB | — | ⭐ [`m5-ultra-256g-mflux-8bit`](models/image/qwen-image-2.1/profiles/m5-ultra-256g-mflux-8bit.yaml) |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M5 Ultra / 256GB | mflux 0.24.0 (MLX 0.32.5) · `MLX 8-bit (Turbo 8-step)` | `2048x2048` (8 steps) | **35.20s** | 39.0 GB | — | [`m5-ultra-256g-turbo-8bit`](models/image/qwen-image-2.1/profiles/m5-ultra-256g-turbo-8bit.yaml) |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M5 Ultra / 256GB | mflux 0.24.0 Resident Warm (MLX 0.32.5) · `MLX 8-bit (30-step + StepCache 0.2)` | `1024x1024` (30 steps) | **16.21s** | 38.0 GB | — | [`m5-ultra-256g-mflux-8bit`](models/image/qwen-image-2.1/profiles/m5-ultra-256g-mflux-8bit.yaml) |
 
 ## 3. Video & Audio-Video Generation (PyTorch MPS)
 
@@ -52,6 +52,7 @@ Sorted by model and wall-clock generation time. Includes both ultra-fast distill
 | [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | M5 Ultra / 256GB | `distilled` · BF16 + Online Rank-8 AdaLN Fold + pi-H3 1.5 4-step Native VAE | `1344x768` · 124f (5.17s) · 4 steps | **197.0s** | **11.3x** | 136.8 GB | [`m5-ultra-256g-pih3-4step-vae-5s`](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-4step-vae-5s.yaml) |
 | [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | M5 Ultra / 256GB | `distilled` · BF16 + Online Rank-8 AdaLN Fold + pi-H3 1.5 4-step DWD | `1344x768` · 243f (10.12s) · 4 steps | **583.7s** | — | 179.7 GB | [`m5-ultra-256g-pih3-4step-dwd-10s`](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-4step-dwd-10s.yaml) |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `distilled` · BF16 DiT + BF16 VAE + lightx2v 4-step Dual LoRA | `832x480` · 81f (5.06s) · 4 steps | **82.5s** | **21.4x** | 90.0 GB | ⭐ [`m5-ultra-256g-lightning4-480p-bf16vae`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `distilled` · MLX 8-bit Fused Dual-LoRA DiT + BF16 VAE | `832x480` · 81f (5.06s) · 4 steps | **88.7s** | **19.9x** | 31.5 GB | [`m5-ultra-256g-mlx8-seq-480p`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-mlx8-seq-480p.yaml) |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `distilled` · BF16 DiT + BF16 VAE + lightx2v 4-step Dual LoRA | `1280x720` · 81f (5.06s) · 4 steps | **357.3s** | — | 109.8 GB | [`m5-ultra-256g-lightning4-720p-bf16vae`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-720p-bf16vae.yaml) |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `training-free-cache` · BF16 DiT + FP32 VAE (Zero-Training FirstBlockCache) | `832x480` · 81f (5.06s) · 40 steps | **819.4s** | **2.15x** | 105.0 GB | [`m5-ultra-256g-fbcache-480p`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-fbcache-480p.yaml) |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `training-free-cache` · BF16 DiT + FP32 VAE (TaylorSeerCache w/ blocks.* fix) | `832x480` · 81f (5.06s) · 40 steps | **843.9s** | **2.09x** | 100.9 GB | [`m5-ultra-256g-taylorseer-480p`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-taylorseer-480p.yaml) |
@@ -60,11 +61,11 @@ Sorted by model and wall-clock generation time. Includes both ultra-fast distill
 
 | Hardware Platform | Unified Memory | Verified Profiles |
 | :--- | ---: | ---: |
-| Apple M5 Ultra (80-core GPU) | 256 GB | 27 |
+| Apple M5 Ultra (80-core GPU) | 256 GB | 28 |
 
 | Contributor | Verified Profiles |
 | :--- | ---: |
-| `@hiddendevj` | 27 |
+| `@hiddendevj` | 28 |
 
 ---
 

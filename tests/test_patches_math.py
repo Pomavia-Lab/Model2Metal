@@ -237,3 +237,30 @@ def test_chunked_swiglu_matches_unchunked_when_torch_available() -> None:
 
     assert got.shape == ref.shape
     assert torch.allclose(got, ref, atol=1e-5, rtol=1e-5)
+
+
+def test_wan22_mlx_key_mapping_and_audit_logs() -> None:
+    from model2metal.patches.wan22_mlx import map_diffusers_wan_key
+    from model2metal.registry import load_registry
+    from model2metal.schema import DATE_RE, FORBIDDEN_INTERNAL_TERMS
+    from site_src.audit_logs import HARDWARE_AUDIT_LOGS
+
+    assert map_diffusers_wan_key("patch_embedding.weight") == "patch_embedding_proj.weight"
+    assert map_diffusers_wan_key("blocks.0.norm2.weight") == "blocks.0.norm3.weight"
+    assert map_diffusers_wan_key("blocks.39.attn1.to_out.0.weight") == "blocks.39.self_attn.o.weight"
+    assert map_diffusers_wan_key("blocks.12.attn2.to_q.bias") == "blocks.12.cross_attn.q.bias"
+    assert map_diffusers_wan_key("blocks.5.ffn.net.0.proj.weight") == "blocks.5.ffn.fc1.weight"
+    assert map_diffusers_wan_key("blocks.5.scale_shift_table") == "blocks.5.modulation"
+    assert map_diffusers_wan_key("proj_out.weight") == "head.head.weight"
+    assert map_diffusers_wan_key("scale_shift_table") == "head.modulation"
+
+    for rec in load_registry():
+        assert isinstance(rec.meta.get("aa_score"), (int, float)), f"{rec.slug} missing aa_score"
+        suites = HARDWARE_AUDIT_LOGS.get(rec.slug)
+        assert suites and len(suites[0]["entries"]) >= 2, f"{rec.slug} missing dated hardware audit logs"
+        for s in suites:
+            raw = str(s).lower()
+            for term in FORBIDDEN_INTERNAL_TERMS:
+                assert term not in raw, f"{rec.slug} audit log contains forbidden term {term}"
+            for e in s["entries"]:
+                assert DATE_RE.match(str(e["date"])), f"Invalid date in {rec.slug}: {e['date']}"
