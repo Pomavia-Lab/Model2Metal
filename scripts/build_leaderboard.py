@@ -363,7 +363,7 @@ def render_contributors_ledger(records: list[ModelRecord]) -> str:
         "",
         "---",
         "",
-        "*Want your optimization recipe reproduced on real Apple Silicon hardware and permanently recorded here? Open a PR or [Beat This Speed Issue](https://github.com/hiddendevj/Model2Metal/issues/new?template=beat-this-speed.yml) — see [CONTRIBUTING.md](CONTRIBUTING.md).*",
+        "*Want your optimization recipe reproduced on real Apple Silicon hardware and permanently recorded here? Open a PR or [Beat This Speed Issue](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=beat-this-speed.yml) — see [CONTRIBUTING.md](CONTRIBUTING.md).*",
         "",
     ])
     return "\n".join(lines)

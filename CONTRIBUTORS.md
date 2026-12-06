@@ -58,4 +58,4 @@ Model2Metal operates on a strict two-stage **Community Submission + Hardware Lab
 
 ---
 
-*Want your optimization recipe reproduced on real Apple Silicon hardware and permanently recorded here? Open a PR or [Beat This Speed Issue](https://github.com/hiddendevj/Model2Metal/issues/new?template=beat-this-speed.yml) — see [CONTRIBUTING.md](CONTRIBUTING.md).*
+*Want your optimization recipe reproduced on real Apple Silicon hardware and permanently recorded here? Open a PR or [Beat This Speed Issue](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=beat-this-speed.yml) — see [CONTRIBUTING.md](CONTRIBUTING.md).*

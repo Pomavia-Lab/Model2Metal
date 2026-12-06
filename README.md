@@ -77,7 +77,7 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 ## Quick Start (`m2m` CLI)
 
 ```bash
-git clone https://github.com/hiddendevj/Model2Metal.git
+git clone https://github.com/Pomavia-Lab/Model2Metal.git
 cd Model2Metal
 pip install -e .
 

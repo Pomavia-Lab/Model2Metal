@@ -65,7 +65,7 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 ## 快速上手
 
 ```bash
-git clone https://github.com/hiddendevj/Model2Metal.git
+git clone https://github.com/Pomavia-Lab/Model2Metal.git
 cd Model2Metal
 pip install -e .
 

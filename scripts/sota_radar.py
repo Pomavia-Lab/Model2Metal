@@ -52,7 +52,7 @@ if str(REPO_ROOT) not in sys.path:
 from model2metal.registry import ModelRecord, find_repo_root, load_registry
 from model2metal.roofline import compute_profile_roofline
 
-GITHUB_REPO = "hiddendevj/Model2Metal"
+GITHUB_REPO = "Pomavia-Lab/Model2Metal"
 DEFAULT_SECRET_DIR = Path.home() / ".m2m-secrets"
 DEFAULT_ENV_FILE = DEFAULT_SECRET_DIR / "sota_radar.env"
 DEFAULT_STATE_FILE = DEFAULT_SECRET_DIR / "sota_radar_state.json"
