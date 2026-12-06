@@ -248,6 +248,7 @@ def test_wan22_mlx_key_mapping_and_audit_logs() -> None:
         sys.path.insert(0, root)
     from model2metal.patches.wan22_mlx import map_diffusers_wan_key
     from model2metal.registry import load_registry
+    from model2metal.roofline import compute_profile_roofline
     from model2metal.schema import DATE_RE, FORBIDDEN_INTERNAL_TERMS
     from site_src.audit_logs import HARDWARE_AUDIT_LOGS
 
@@ -270,3 +271,7 @@ def test_wan22_mlx_key_mapping_and_audit_logs() -> None:
                 assert term not in raw, f"{rec.slug} audit log contains forbidden term {term}"
             for e in s["entries"]:
                 assert DATE_RE.match(str(e["date"])), f"Invalid date in {rec.slug}: {e['date']}"
+        for p in rec.profiles:
+            rf = compute_profile_roofline(rec.category, rec.meta, p)
+            assert rf["gate"] in ("roofline_optimal", "near_roofline", "kernel_bottleneck")
+            assert 0.0 < float(rf["primary_pct"]) <= 100.0, f"{rec.slug}:{p['profile_id']} invalid roofline pct: {rf['primary_pct']}"
