@@ -6,6 +6,25 @@ Every verified hardware profile you submit helps thousands of Mac developers ski
 
 ---
 
+## ⚡ "Beat This Speed" Challenge (Auto-Verified Leaderboard Records)
+
+See a model flagged as **🟠 Kernel Bottleneck (`η_BW < 60%`)** by the Hardware Roofline Gate—or beat any reigning record in the **same Mac Unified Memory tier**?
+
+1. **Scaffold your record locally in one command**:
+   ```bash
+   m2m challenge glm-5.3 --by @your-github --tg 52.4 --pp 415.0 --wired 248.0 \
+     --engine "oMLX 0.8.4" --quant "MLX oQ2.5e + NextN" --cmd-str "omlx serve ..." --write
+   ```
+2. **Verify locally with the CI judge & AST security gate**:
+   ```bash
+   python scripts/validate_repo.py
+   python scripts/verify_challenge_pr.py --base-ref origin/main
+   m2m leaderboard && pytest
+   ```
+3. **Open a Pull Request**: Once CI confirms schema compliance, AST safety (zero dynamic `eval`/`exec`/`compile` or network imports in patches), mathematical equivalence (`cos >= 0.999` on `macos-15` arm64), and quality proof, your PR is merged and your `@github-handle` is automatically credited on both the live leaderboard and the dated optimization curve!
+
+---
+
 ## 3-Minute Quick Contribution: Add Your Mac Hardware Profile
 
 We especially welcome profiles for chips/memory tiers not yet covered:

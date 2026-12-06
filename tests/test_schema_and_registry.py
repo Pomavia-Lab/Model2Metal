@@ -257,3 +257,29 @@ def test_mcp_server_jsonrpc_and_tools(tmp_path: Path) -> None:
     assert (tmp_path / "ds" / "run_m2m_optimized.sh").is_file()
 
 
+def test_beat_this_speed_cli_and_pr_judge(capsys) -> None:
+    import sys
+    from model2metal.cli import main as cli_main
+
+    rc = cli_main(["challenge", "glm-5.3", "--by", "@alice", "--ram", "256", "--tg", "52.8", "--pp", "420.0", "--wired", "248.0"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "ELIGIBLE TO CLAIM RECORD" in out
+    assert "contributor: '@alice'" in out
+
+    repo = find_repo_root()
+    if str(repo / "scripts") not in sys.path:
+        sys.path.insert(0, str(repo / "scripts"))
+    import verify_challenge_pr  # type: ignore
+
+    verdict = verify_challenge_pr.evaluate_candidate(
+        repo,
+        repo / "models" / "llm" / "glm-5.3" / "profiles" / "m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml",
+    )
+    assert verdict["schema_ok"] is True
+    assert verdict["beats_record"] is True
+    assert verdict["auto_merge_eligible"] is True
+    assert verdict["delta_pct"] > 1000.0
+
+
+

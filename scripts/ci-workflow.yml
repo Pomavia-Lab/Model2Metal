@@ -32,6 +32,11 @@ jobs:
       - name: Run full repository integrity & leak checks
         run: python scripts/validate_repo.py
 
+      - name: Evaluate 'Beat This Speed' PR record & Roofline delta
+        run: |
+          git fetch origin main --depth=1 || true
+          python scripts/verify_challenge_pr.py --base-ref origin/main
+
       - name: Verify LEADERBOARD.md is up to date
         run: m2m leaderboard --check
 

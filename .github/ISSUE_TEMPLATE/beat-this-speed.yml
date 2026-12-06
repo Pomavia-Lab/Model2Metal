@@ -1,0 +1,63 @@
+name: "⚡ Beat This Speed — Claim a Leaderboard Record"
+description: Beat an existing Apple Silicon speed/memory record (or unlock a new Mac RAM tier) with a reproducible recipe or 4-tier patch
+title: "[Beat Record] <Model> on <Chip + RAM>: <New Speed>"
+labels: ["beat-this-speed", "benchmark", "bounty"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 🏆 Model2Metal — Beat This Speed Challenge
+        Beat the reigning speed in the **same Mac Unified Memory tier** (or unlock a lower RAM tier / unverified Mac chip) with a reproducible command or **4-tier patch** (`Engine Recipe` · `python-hook` · `weight-surgery` · `metal-kernel / git-diff`). Once CI verifies schema, AST safety (`scripts/validate_repo.py`), and quality checks, your GitHub `@handle` is automatically credited on the live leaderboard and optimization evolution curve!
+  - type: input
+    id: model
+    attributes:
+      label: Target Model Slug & Current Record
+      placeholder: "e.g. glm-5.3 (beating 43.2 tok/s on 256 GB M5 Ultra)"
+    validations:
+      required: true
+  - type: input
+    id: contributor
+    attributes:
+      label: Your GitHub Handle (for Leaderboard Attribution)
+      placeholder: "@your-github-handle"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Mac Chip, GPU Cores, Unified Memory & macOS Version
+      placeholder: "e.g. Apple M5 Ultra (80c GPU), 256 GB RAM, macOS 27.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: patch_tier
+    attributes:
+      label: Optimization Patch Tier (4-Tier Spec)
+      options:
+        - "Tier 1 — Engine Recipe / Flags / Quantization (profiles/*.yaml)"
+        - "Tier 2 — Runtime Python Hook (patches/*.py, AST-audited)"
+        - "Tier 3 — Online Weight Surgery / Subspace Folding (patches/*.py)"
+        - "Tier 4 — Custom Metal Kernel / Engine Git Diff (*.metal / *.patch)"
+    validations:
+      required: true
+  - type: textarea
+    id: metrics
+    attributes:
+      label: Measured Speed, Peak Wired Memory & NVMe I/O
+      description: "Include cold-cache PP & TG tok/s (LLM) or warm gen_s + load_s (Image/Video), vm_stat Peak Wired GB, and iostat NVMe MB/s."
+    validations:
+      required: true
+  - type: textarea
+    id: quality
+    attributes:
+      label: Quality & Mathematical Equivalence Proof
+      description: "3/3 deterministic LLM checks (34196 / fib / logic), visual typography/frame check, and cosine_similarity >= 0.999 unit test if submitting Tier 2–4 code patches."
+    validations:
+      required: true
+  - type: textarea
+    id: recipe
+    attributes:
+      label: Exact Reproducible Launch Command / Profile YAML
+      render: yaml
+    validations:
+      required: true
