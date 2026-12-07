@@ -21,6 +21,9 @@ metrics:
   peak_wired_gb: 220.8
   ssd_peak_gb_s: 8.56
   speedup_vs_baseline: 3.95
+baseline:
+  tg_tok_s: 7.9
+  source: oMLX 0.8.3 default 510 GB FP8 MoE offload without Engram SSD table split or MTP5
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (12.8s / 17.3s / 6.0s)

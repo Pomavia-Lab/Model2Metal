@@ -21,6 +21,10 @@ metrics:
   peak_mlx_gb: 35.98
   peak_wired_gb: 39.0
   speedup_vs_baseline: 5.32
+baseline:
+  gen_s: 26.6
+  peak_wired_gb: 46.2
+  source: diffusers 0.43.0 PyTorch MPS BF16 30-step baseline @ 1024x1024 (11.4s cold Turbo CLI)
 quality_check:
   passed: true
   summary: 5.32x faster than 30-step MPS (26.6s -> 5.00s @ 1K) and 28.26s @ 2K; crisp

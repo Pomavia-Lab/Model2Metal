@@ -364,3 +364,115 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
         "diagnosis_en": diag_en,
         "diagnosis_zh": diag_zh,
     }
+
+
+def compute_three_point_ruler(
+    category: str,
+    profile: dict[str, Any],
+    roofline: dict[str, Any] | None = None,
+    meta: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute the Three-Point Ruler: Out-of-Box Baseline -> Model2Metal Tuned -> Apple Silicon Roofline Ceiling."""
+    rf = roofline if isinstance(roofline, dict) else compute_profile_roofline(category, meta or {}, profile)
+    metrics = profile.get("metrics") or {}
+    base = profile.get("baseline") if isinstance(profile.get("baseline"), dict) else {}
+    primary_pct = float(rf.get("primary_pct") or 0.0)
+
+    if category in ("llm", "vlm"):
+        tuned_val = float(
+            metrics.get("tg_peak_tok_s")
+            or metrics.get("tg_128_tok_s")
+            or metrics.get("tg_16k_tok_s")
+            or 0.0
+        )
+        if rf.get("regime") == "nvme" and primary_pct > 0.0:
+            ceiling_val = round(tuned_val / (primary_pct / 100.0), 1)
+            ceiling_label = f"Apple NVMe Physical Ceiling ({rf.get('nvme_ceiling_gbs', APPLE_NVME_CEILING_GBS):.2f} GB/s)"
+        else:
+            act_gb = float(rf.get("active_gb_per_tok") or 1.0)
+            mtp = float(rf.get("mtp_mult") or 1.0)
+            chip_bw = float(rf.get("chip_bw_gbs") or 1228.0)
+            ceiling_val = round((chip_bw * mtp) / max(0.01, act_gb), 1)
+            ceiling_label = f"Silicon DRAM Ceiling ({chip_bw:.0f} GB/s)"
+
+        raw_base_tg = base.get("tg_tok_s")
+        base_tg = float(raw_base_tg) if isinstance(raw_base_tg, (int, float)) and not isinstance(raw_base_tg, bool) else None
+        base_pct = round(min(100.0, (base_tg / ceiling_val) * 100.0), 1) if (base_tg is not None and ceiling_val > 0.0) else None
+
+        pm = str(base.get("primary_metric") or "tg")
+        headline_base = base_tg
+        headline_tuned = round(tuned_val, 1)
+        headline_unit = "tok/s"
+        if pm == "pp" and isinstance(base.get("pp_tok_s"), (int, float)):
+            ctx = str(base.get("pp_context") or "2K")
+            ctx_key = f"pp_{ctx.lower()}_tok_s"
+            pp_t = metrics.get(ctx_key) or metrics.get("pp_2k_tok_s") or metrics.get("pp_4k_tok_s") or metrics.get("pp_16k_tok_s") or metrics.get("pp_32k_tok_s")
+            if pp_t is not None:
+                headline_base = round(float(base["pp_tok_s"]), 1)
+                headline_tuned = round(float(pp_t), 1)
+                headline_unit = f"tok/s PP@{ctx}"
+        elif pm == "tg_64k" and isinstance(base.get("tg_64k_tok_s"), (int, float)) and metrics.get("tg_64k_tok_s") is not None:
+            headline_base = round(float(base["tg_64k_tok_s"]), 1)
+            headline_tuned = round(float(metrics["tg_64k_tok_s"]), 1)
+            headline_unit = "tok/s TG@64K"
+
+        sp_raw = metrics.get("speedup_vs_baseline")
+        if sp_raw is not None:
+            speedup = round(float(sp_raw), 2)
+        elif headline_base and headline_base > 0.0 and headline_tuned > 0.0:
+            speedup = round(headline_tuned / headline_base, 2)
+        else:
+            speedup = None
+
+        return {
+            "has_baseline": base_tg is not None,
+            "higher_is_better": True,
+            "unit": "tok/s",
+            "baseline_val": round(base_tg, 1) if base_tg is not None else None,
+            "tuned_val": round(tuned_val, 1),
+            "ceiling_val": ceiling_val,
+            "baseline_pct": base_pct,
+            "tuned_pct": round(primary_pct, 1),
+            "speedup": speedup,
+            "baseline_source": str(base.get("source") or ""),
+            "ceiling_label": ceiling_label,
+            "primary_metric": pm,
+            "headline_base": headline_base,
+            "headline_tuned": headline_tuned,
+            "headline_unit": headline_unit,
+        }
+
+    tuned_val = float(metrics.get("gen_s") if "gen_s" in metrics else (metrics.get("total_s") or 0.0))
+    chip_tflops = float(rf.get("chip_peak_tflops") or 138.0)
+    ceiling_val = round(tuned_val * (primary_pct / 100.0), 2) if (tuned_val > 0.0 and primary_pct > 0.0) else 0.0
+    ceiling_label = f"Silicon Compute Floor ({chip_tflops:.0f} TFLOPS)"
+
+    raw_base_s = base.get("gen_s")
+    base_s = float(raw_base_s) if isinstance(raw_base_s, (int, float)) and not isinstance(raw_base_s, bool) else None
+    base_pct = round(min(100.0, (ceiling_val / base_s) * 100.0), 1) if (base_s is not None and base_s > 0.0 and ceiling_val > 0.0) else None
+
+    sp_raw = metrics.get("speedup_vs_baseline")
+    if sp_raw is not None:
+        speedup = round(float(sp_raw), 2)
+    elif base_s is not None and base_s > 0.0 and tuned_val > 0.0:
+        speedup = round(base_s / tuned_val, 2)
+    else:
+        speedup = None
+
+    return {
+        "has_baseline": base_s is not None,
+        "higher_is_better": False,
+        "unit": "s",
+        "baseline_val": round(base_s, 2) if base_s is not None else None,
+        "tuned_val": round(tuned_val, 2),
+        "ceiling_val": ceiling_val,
+        "baseline_pct": base_pct,
+        "tuned_pct": round(primary_pct, 1),
+        "speedup": speedup,
+        "baseline_source": str(base.get("source") or ""),
+        "ceiling_label": ceiling_label,
+        "primary_metric": str(base.get("primary_metric") or "gen_s"),
+        "headline_base": round(base_s, 2) if base_s is not None else None,
+        "headline_tuned": round(tuned_val, 2),
+        "headline_unit": "s",
+    }

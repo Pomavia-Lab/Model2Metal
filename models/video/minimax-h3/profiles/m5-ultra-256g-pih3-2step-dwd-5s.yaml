@@ -23,6 +23,10 @@ metrics:
   audio_sr_hz: 32000
   audio_rms: 0.0935
   speedup_vs_baseline: 26.96
+baseline:
+  gen_s: 2232.0
+  peak_wired_gb: 166.2
+  source: Official MiniMax-H3 50-step CFG pipeline + native 3D VAE @ 1344x768 124f (37.2 min)
 quality_check:
   passed: true
   summary: 'Visually verified: sharp CJK signage, natural motion & stereo audio even

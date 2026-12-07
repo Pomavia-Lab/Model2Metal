@@ -26,6 +26,12 @@ metrics:
   tg_batch4_tok_s: 355.4
   peak_wired_gb: 68.9
   speedup_vs_baseline: 1.94
+baseline:
+  tg_tok_s: 121.6
+  pp_tok_s: 4611.4
+  pp_context: 4K
+  peak_wired_gb: 67.9
+  source: oMLX 0.8.6rc1 stock oQ8h single-step decode (speculative=off, BF16 KV)
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; 2.78 tok/cycle @ 76.7% DFlash2 accept)

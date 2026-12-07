@@ -22,6 +22,12 @@ metrics:
   tg_batch4_tok_s: 88.4
   peak_wired_gb: 195.9
   speedup_vs_baseline: 2.36
+baseline:
+  tg_tok_s: 71.2
+  pp_tok_s: 1006.0
+  pp_context: 4K
+  peak_wired_gb: 192.4
+  source: oMLX 0.8.3 stock 4-bit single-token decode (mtp=off, default wired limit)
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed

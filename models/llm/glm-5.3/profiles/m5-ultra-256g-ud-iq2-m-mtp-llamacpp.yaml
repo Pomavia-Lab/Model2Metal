@@ -21,6 +21,12 @@ metrics:
   peak_wired_gb: 252.8
   ssd_mean_mb_s: 0.13
   speedup_vs_baseline: 28.8
+baseline:
+  tg_tok_s: 1.5
+  pp_tok_s: 22.4
+  pp_context: 1K
+  peak_wired_gb: 234.1
+  source: oMLX 0.8.3 default 4-bit MoE offload (resident_fraction=0.25, NVMe swap-bound)
 quality_check:
   passed: true
   summary: 6/6 reasoning & coding checks passed (math 3.07s vs 56.6s offload; fib

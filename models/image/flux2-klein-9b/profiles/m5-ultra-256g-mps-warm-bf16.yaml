@@ -19,6 +19,9 @@ metrics:
   gen_16x9_s: 4.69
   gen_2k_s: 17.46
   peak_wired_gb: 50.0
+baseline:
+  gen_s: 9.0
+  source: mflux 0.24.0 unquantized BF16 single-shot cold CLI @ 1024x1024 (4 steps)
 quality_check:
   passed: true
   summary: Fastest 1K image latency (3.45s) on M5 Ultra; 2K uses 117.7 GB wired

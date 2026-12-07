@@ -22,6 +22,14 @@ metrics:
   tg_batch4_tok_s: 344.6
   peak_wired_gb: 39.1
   speedup_vs_baseline: 1.56
+baseline:
+  tg_tok_s: 147.0
+  tg_64k_tok_s: 75.9
+  pp_tok_s: 2762.0
+  pp_context: 4K
+  peak_wired_gb: 39.1
+  primary_metric: tg_64k
+  source: oMLX 0.8.3 stock 4-bit with uncompressed BF16 GQA KV (75.9 tok/s @ 64K)
 quality_check:
   passed: true
   summary: 2/3 no-CoT deterministic checks (mental-math off by 38 without CoT; code

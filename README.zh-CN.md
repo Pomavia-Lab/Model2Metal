@@ -18,7 +18,7 @@
 [![Contributors](https://img.shields.io/badge/永久贡献者名录-CONTRIBUTORS.md-orange.svg)](CONTRIBUTORS.md)
 [![PRs Welcome](https://img.shields.io/badge/欢迎社区共建-PR_Welcome-ff69b4.svg)](CONTRIBUTING.md)
 
-[**🌐 在线交互式排行榜 (model2metal.dev)**](https://model2metal.dev/zh-cn/) · [English](README.md) · [简体中文](README.zh-CN.md) · [全量榜单 LEADERBOARD](LEADERBOARD.md) · [永久贡献者名录 CONTRIBUTORS](CONTRIBUTORS.md) · [Apple Silicon 五大法则](docs/laws/01-system-baseline.md) · [提交配方与补丁](CONTRIBUTING.md)
+[**🌐 在线交互式排行榜 (model2metal.dev)**](https://model2metal.dev/zh-cn/) · [English](README.md) · [简体中文](README.zh-CN.md) · [全量榜单 LEADERBOARD](LEADERBOARD.md) · **[全机型矩阵 MATRIX](MATRIX.md)** · [永久贡献者名录 CONTRIBUTORS](CONTRIBUTORS.md) · [Apple Silicon 五大法则](docs/laws/01-system-baseline.md) · [提交配方与补丁](CONTRIBUTING.md)
 
 </div>
 
@@ -60,6 +60,8 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 | **`Qwen-Image-2.1 / Turbo`** | 文生图 | mflux MLX 8-bit（比 MPS 快 22%） | **21.1s** (标准) · **11.4s / 35.2s** (Turbo) | **3.0×** (2K) | ~33 GB | [`models/image/qwen-image-2.1`](models/image/qwen-image-2.1) |
 | **`MiniMax H3 + pi-H3 1.5`** | 音画视频 | **实时 AdaLN 折叠 + 16K 分块 DWD** | **82.8s** (2步) · **162.2s** (4步) · **583.7s** (10秒!) | **13.8× – 27.0×** *(vs 37.2分)* | 147.5 GB | [`models/video/minimax-h3`](models/video/minimax-h3) |
 | **`Wan2.2-T2V-A14B`** | 文生视频 | **`lightx2v` 4 步双 LoRA + BF16 VAE** | **82.5s** (480p) · **357.3s** (720p HD) | **21.4×** *(vs 29.4分)* | **90.0 GB** / **109.8 GB** | [`models/video/wan2.2-t2v-a14b`](models/video/wan2.2-t2v-a14b) |
+
+> 按 Mac 芯片与内存档位速查全部 18 款前沿模型实测与三点基线标尺：见 **[MATRIX.md](MATRIX.md)** 与 **[LEADERBOARD.md](LEADERBOARD.md)**。
 
 ---
 

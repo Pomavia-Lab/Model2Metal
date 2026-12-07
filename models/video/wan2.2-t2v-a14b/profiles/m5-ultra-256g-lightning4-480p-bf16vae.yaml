@@ -21,6 +21,10 @@ metrics:
   gen_s: 82.5
   peak_wired_gb: 90.0
   speedup_vs_baseline: 21.4
+baseline:
+  gen_s: 1765.3
+  peak_wired_gb: 99.5
+  source: Official Diffusers 40-step CFG=4.0/3.0 + FP32 VAE @ 832x480 81f (29.4 min)
 quality_check:
   passed: true
   summary: Pixel-identical to FP32 VAE (zero NaN/banding), crisp CJK signage & natural

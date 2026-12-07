@@ -4,6 +4,7 @@
 > Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.
 
 - **Operating Model**: **Community Submission + [Pomavia Lab](https://pomavia.com) Bare-Metal Reproduction** (`用户提交 + Pomavia Lab 真机复现测试`)
+- **2D Hardware × Model Matrix**: **[MATRIX.md](MATRIX.md)** — quick lookup across every Apple Silicon chip & Unified Memory tier + Three-Point Baseline Ruler
 - **Permanent Attribution Ledger**: **[CONTRIBUTORS.md](CONTRIBUTORS.md)** — every verified result and `@contributor` is permanently recorded
 - **Tracked Models**: `18` (`llm`, `image`, `video`)
 - **Verified Hardware Profiles**: `32` (100% quality-checked, real `vm_stat` wired memory)

@@ -21,6 +21,12 @@ metrics:
   tg_batch4_tok_s: 129.6
   peak_wired_gb: 46.5
   speedup_vs_baseline: 2.21
+baseline:
+  tg_tok_s: 46.5
+  pp_tok_s: 1680.0
+  pp_context: 4K
+  peak_wired_gb: 44.8
+  source: oMLX 0.8.3 stock oQ4e single-token Loop Transformer decode (a8=off, mtp=off)
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed

@@ -20,6 +20,10 @@ metrics:
   gen_4k_s: 70.8
   per_step_s: 2.44
   peak_wired_gb: 145.6
+baseline:
+  gen_s: 15.7
+  peak_wired_gb: 144.0
+  source: diffusers 0.43.0 PyTorch MPS FP16 cast @ 2048x2048 (6 steps, FP16 conversion overhead)
 quality_check:
   passed: true
   summary: 'Visually verified at 1K, 2K, and 4K (16MP): photorealistic with exact

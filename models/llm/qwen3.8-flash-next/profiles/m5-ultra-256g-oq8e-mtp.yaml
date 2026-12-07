@@ -27,6 +27,12 @@ metrics:
   tg_batch4_tok_s: 157.1
   peak_wired_gb: 210.3
   speedup_vs_baseline: 3.18
+baseline:
+  tg_tok_s: 41.8
+  pp_tok_s: 1534.0
+  pp_context: 4K
+  peak_wired_gb: 205.7
+  source: oMLX 0.8.3 naive oQ8e out-of-box load (a8=off, WideProj=off, mtp=off)
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic on oMLX 0.8.6rc1)

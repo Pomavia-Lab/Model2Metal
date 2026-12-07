@@ -21,6 +21,12 @@ metrics:
   tg_batch4_tok_s: 156.5
   peak_wired_gb: 43.8
   speedup_vs_baseline: 1.68
+baseline:
+  tg_tok_s: 50.8
+  pp_tok_s: 1627.0
+  pp_context: 2K
+  primary_metric: pp
+  source: oMLX 0.8.3 stock A16 / Dual-ANE hybrid (1,627 PP@2K A16; 1,762.5 PP@2K Dual-ANE; 50.8 tok/s TG)
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed

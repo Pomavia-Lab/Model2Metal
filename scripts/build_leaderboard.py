@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auto-generate LEADERBOARD.md and CONTRIBUTORS.md from models/*/*/profiles/*.yaml."""
+"""Auto-generate LEADERBOARD.md, MATRIX.md, and CONTRIBUTORS.md from models/*/*/profiles/*.yaml."""
 from __future__ import annotations
 
 import argparse
@@ -13,7 +13,32 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from model2metal.registry import ModelRecord, find_repo_root, load_registry
-from model2metal.roofline import compute_profile_roofline
+from model2metal.roofline import compute_profile_roofline, compute_three_point_ruler
+
+# Canonical Apple Silicon Chip x Unified Memory hardware brackets for MATRIX.md
+MATRIX_BRACKETS: list[tuple[str, str, int]] = [
+    ("tier_32", "M4/M5/M6 · 24–32G", 32),
+    ("tier_64", "M4/M5 Pro · 48–64G", 64),
+    ("tier_128", "M4/M5 Max · 128G", 128),
+    ("tier_192", "M2 Ultra · 192G", 192),
+    ("tier_256", "M3/M5 Ultra · 256G", 256),
+    ("tier_512", "M3/M5 Ultra · 512G", 512),
+]
+
+
+def _profile_bracket_id(prof: dict[str, Any]) -> str:
+    ram = int(prof.get("ram_gb") or 0)
+    if ram >= 512:
+        return "tier_512"
+    if ram >= 256:
+        return "tier_256"
+    if ram >= 192:
+        return "tier_192"
+    if ram > 64:
+        return "tier_128"
+    if ram > 32:
+        return "tier_64"
+    return "tier_32"
 
 
 def _best_pp(metrics: dict[str, Any]) -> tuple[str, float]:
@@ -91,6 +116,7 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
         "> Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.",
         "",
         f"- **Operating Model**: **Community Submission + [Pomavia Lab](https://pomavia.com) Bare-Metal Reproduction** (`用户提交 + Pomavia Lab 真机复现测试`)",
+        f"- **2D Hardware × Model Matrix**: **[MATRIX.md](MATRIX.md)** — quick lookup across every Apple Silicon chip & Unified Memory tier + Three-Point Baseline Ruler",
         f"- **Permanent Attribution Ledger**: **[CONTRIBUTORS.md](CONTRIBUTORS.md)** — every verified result and `@contributor` is permanently recorded",
         f"- **Tracked Models**: `{total_models}` (`llm`, `image`, `video`)",
         f"- **Verified Hardware Profiles**: `{total_profiles}` (100% quality-checked, real `vm_stat` wired memory)",
@@ -369,22 +395,195 @@ def render_contributors_ledger(records: list[ModelRecord]) -> str:
     return "\n".join(lines)
 
 
+def render_matrix(records: list[ModelRecord]) -> str:
+    total_models = len(records)
+    total_profiles = sum(len(r.profiles) for r in records)
+
+    verified_cells = 0
+    pending_cells = 0
+    for rec in records:
+        by_b: dict[str, list[dict[str, Any]]] = {}
+        for p in rec.profiles:
+            by_b.setdefault(_profile_bracket_id(p), []).append(p)
+        for bid, _, max_ram in MATRIX_BRACKETS:
+            if bid in by_b:
+                verified_cells += 1
+            elif rec.min_ram_gb <= max_ram:
+                pending_cells += 1
+
+    def _pick_best(cat: str, profs: list[dict[str, Any]]) -> dict[str, Any]:
+        if cat in ("llm", "vlm"):
+            return min(
+                profs,
+                key=lambda p: (
+                    0 if p.get("recommended") else 1,
+                    -_best_tg(p["metrics"])[1],
+                ),
+            )
+        return min(
+            profs,
+            key=lambda p: (
+                0 if p.get("recommended") else 1,
+                float(p["metrics"].get("gen_s", p["metrics"].get("total_s", 99999.0))),
+            ),
+        )
+
+    def _fmt_cell(rec: ModelRecord, bid: str, max_ram: int, profs: list[dict[str, Any]]) -> str:
+        if profs:
+            best = _pick_best(rec.category, profs)
+            rel = Path(best["_file"]).as_posix()
+            m = best["metrics"]
+            if rec.category in ("llm", "vlm"):
+                _, tg_val = _best_tg(m)
+                val_txt = f"{tg_val:.1f} tok/s"
+            else:
+                gs = float(m.get("gen_s", m.get("total_s", 0.0)))
+                val_txt = f"{gs:.2f}s" if gs < 10 else f"{gs:.1f}s"
+            extra = f" *(+{len(profs) - 1})*" if len(profs) > 1 else ""
+            return f"[✅ **{val_txt}**]({rel}){extra}"
+        if rec.min_ram_gb > max_ram:
+            return "—"
+        return "🟡 Pending"
+
+    def _render_modality_table(cat_filter: tuple[str, ...]) -> list[str]:
+        hdr = "| Model | Min RAM | " + " | ".join(lbl for _, lbl, _ in MATRIX_BRACKETS) + " |"
+        sep = "| :--- | ---: | " + " | ".join(":---:" for _ in MATRIX_BRACKETS) + " |"
+        out = [hdr, sep]
+        subset = [r for r in records if r.category in cat_filter]
+        subset.sort(key=lambda r: (r.min_ram_gb, r.slug))
+        for rec in subset:
+            by_b: dict[str, list[dict[str, Any]]] = {}
+            for p in rec.profiles:
+                by_b.setdefault(_profile_bracket_id(p), []).append(p)
+            cells = [_fmt_cell(rec, bid, max_ram, by_b.get(bid, [])) for bid, _, max_ram in MATRIX_BRACKETS]
+            out.append(f"| {_model_link(rec)} | `{rec.min_ram_gb} GB` | " + " | ".join(cells) + " |")
+        return out
+
+    lines: list[str] = [
+        "# Model2Metal Hardware × Model Quick-Lookup Matrix",
+        "",
+        "> Auto-generated from `models/*/*/profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`).",
+        "> Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.",
+        "",
+        f"- **Tracked Frontier Models**: `{total_models}` (`llm`, `image`, `video`) · **Verified Profiles**: `{total_profiles}`",
+        f"- **Matrix Coverage**: `{verified_cells}` verified model-tier cells (`✅`) · `{pending_cells}` runnable open slots (`🟡 Pending`, PRs welcome!)",
+        "- **Navigation**: **[LEADERBOARD.md](LEADERBOARD.md)** (Full Metrics) · **[CONTRIBUTORS.md](CONTRIBUTORS.md)** (Permanent Ledger) · **[model2metal.dev](https://model2metal.dev)** (Interactive Advisor)",
+        "",
+        "### Legend & Apple Silicon Hardware Constraints",
+        "- **`✅ <Peak Speed>`**: Bare-metal verified by **[Pomavia Lab](https://pomavia.com)** — click to open the exact reproducible profile YAML (`*(+N)*` indicates additional companion profiles in the same tier).",
+        "- **`🟡 Pending`**: Fits within Unified Memory (`min_ram_gb <= tier`), awaiting bare-metal verification — submit via `m2m challenge` or [CONTRIBUTING.md](CONTRIBUTING.md).",
+        "- **`—`**: Exceeds physical Unified Memory capacity for this tier.",
+        "- **Real Apple Silicon Lineup Notes**: Mac mini jumped directly from **M4 / M4 Pro → M6 (2nm)** (no M5 Mac mini); binned 32-core **M4/M5 Max** is **36 GB**; **192 GB** is exclusive to **M2 Ultra**; **512 GB** is exclusive to full 80-core **M3/M5 Ultra**.",
+        "",
+        "## 1. Large Language Models (LLM / VLM)",
+        "",
+        "Cells show peak single-stream decode throughput (`tok/s`) for the recommended profile in each Unified Memory bracket.",
+        "",
+        *_render_modality_table(("llm", "vlm")),
+        "",
+        "## 2. Image Generation",
+        "",
+        "Cells show primary generation latency (seconds, lower is faster).",
+        "",
+        *_render_modality_table(("image",)),
+        "",
+        "## 3. Video & Audio-Video Generation",
+        "",
+        "Cells show primary wall-clock generation time (seconds, lower is faster).",
+        "",
+        *_render_modality_table(("video",)),
+        "",
+        "## 4. Three-Point Baseline Ruler (Out-of-Box Baseline → Model2Metal Tuned → Apple Silicon Roofline)",
+        "",
+        "Every verified profile is anchored against **three points** on the same physical Mac: **① Out-of-Box Stock Baseline**, **② Model2Metal Tuned Result**, and **③ Apple Silicon Physical Roofline Ceiling** (`model2metal/roofline.py`).",
+        "",
+        "### 4.1 LLM / VLM Recommended Profiles",
+        "",
+        "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Roofline Ceiling (η%) | Profile |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+    ]
+
+    llm_tp_rows: list[tuple[float, str]] = []
+    media_tp_rows: list[tuple[str, float, str]] = []
+    for rec in records:
+        rec_profs = [p for p in rec.profiles if p.get("recommended")] or rec.profiles[:1]
+        for p in rec_profs:
+            rf = compute_profile_roofline(rec.category, rec.meta, p)
+            tp = compute_three_point_ruler(rec.category, p, rf, rec.meta)
+            sp_str = f"**{tp['speedup']:.2f}×**" if (tp["speedup"] and tp["speedup"] < 10) else (f"**{tp['speedup']:.1f}×**" if tp["speedup"] else "—")
+            if rec.category in ("llm", "vlm"):
+                if tp["has_baseline"] and tp["headline_base"] is not None:
+                    base_str = f"`{tp['headline_base']:,.1f}` {tp['headline_unit']}"
+                    tuned_str = f"**{tp['headline_tuned']:,.1f}** {tp['headline_unit']}"
+                else:
+                    base_str = "—"
+                    tuned_str = f"**{tp['tuned_val']:,.1f}** tok/s"
+                ceil_str = f"`{tp['ceiling_val']:,.1f}` tok/s (`{tp['tuned_pct']:.1f}%` {rf['short_tag_en']})"
+                row = (
+                    f"| {_model_link(rec)} "
+                    f"| {_short_chip(p['chip'], int(p['ram_gb']))} "
+                    f"| {base_str} "
+                    f"| {tuned_str} "
+                    f"| {sp_str} "
+                    f"| {ceil_str} "
+                    f"| {_profile_link(rec, p)} |"
+                )
+                llm_tp_rows.append((float(tp["tuned_val"]), row))
+            else:
+                base_str = f"`{tp['baseline_val']:.2f}s`" if (tp["has_baseline"] and tp["baseline_val"] is not None) else "—"
+                tuned_str = f"**{tp['tuned_val']:.2f}s**"
+                ceil_str = f"`{tp['ceiling_val']:.2f}s` floor (`{tp['tuned_pct']:.1f}%` {rf['short_tag_en']})"
+                row = (
+                    f"| {_model_link(rec)} "
+                    f"| {_short_chip(p['chip'], int(p['ram_gb']))} "
+                    f"| {base_str} "
+                    f"| {tuned_str} "
+                    f"| {sp_str} "
+                    f"| {ceil_str} "
+                    f"| {_profile_link(rec, p)} |"
+                )
+                media_tp_rows.append((rec.category, float(tp["tuned_val"]), row))
+
+    llm_tp_rows.sort(key=lambda x: x[0], reverse=True)
+    media_tp_rows.sort(key=lambda x: (x[0], x[1]))
+    lines.extend(r for _, r in llm_tp_rows)
+    lines.extend([
+        "",
+        "### 4.2 Image & Video Recommended Profiles",
+        "",
+        "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Compute Floor (η%) | Profile |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+    ])
+    lines.extend(r for _, _, r in media_tp_rows)
+    lines.extend([
+        "",
+        "---",
+        "",
+        "*Own an unverified Apple Silicon tier (`🟡 Pending`)? Submit a reproducible profile via [CONTRIBUTING.md](CONTRIBUTING.md) or `m2m challenge` — **Pomavia Lab** reproduces accepted entries on bare metal and permanently records your `@handle` in [CONTRIBUTORS.md](CONTRIBUTORS.md).*",
+        "",
+    ])
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Build or check Model2Metal LEADERBOARD.md and CONTRIBUTORS.md")
-    ap.add_argument("--check", action="store_true", help="Exit 1 if LEADERBOARD.md or CONTRIBUTORS.md differs from generated output.")
+    ap = argparse.ArgumentParser(description="Build or check Model2Metal LEADERBOARD.md, MATRIX.md, and CONTRIBUTORS.md")
+    ap.add_argument("--check", action="store_true", help="Exit 1 if LEADERBOARD.md, MATRIX.md, or CONTRIBUTORS.md differs from generated output.")
     args = ap.parse_args(argv)
 
     repo = find_repo_root(REPO_ROOT)
     records = load_registry(repo)
     rendered_lb = render_leaderboard(records)
+    rendered_mx = render_matrix(records)
     rendered_ct = render_contributors_ledger(records)
     target_lb = repo / "LEADERBOARD.md"
+    target_mx = repo / "MATRIX.md"
     target_ct = repo / "CONTRIBUTORS.md"
 
     if args.check:
         ok = True
         for tgt, expected, name in (
             (target_lb, rendered_lb, "LEADERBOARD.md"),
+            (target_mx, rendered_mx, "MATRIX.md"),
             (target_ct, rendered_ct, "CONTRIBUTORS.md"),
         ):
             if not tgt.is_file():
@@ -398,16 +597,16 @@ def main(argv: list[str] | None = None) -> int:
         if not ok:
             return 1
         print(
-            f"LEADERBOARD.md & CONTRIBUTORS.md are up to date "
+            f"LEADERBOARD.md, MATRIX.md & CONTRIBUTORS.md are up to date "
             f"({len(records)} models, {sum(len(r.profiles) for r in records)} Pomavia Lab verified profiles)."
         )
         return 0
 
-    for tgt, content in ((target_lb, rendered_lb), (target_ct, rendered_ct)):
+    for tgt, content in ((target_lb, rendered_lb), (target_mx, rendered_mx), (target_ct, rendered_ct)):
         with tgt.open("w", encoding="utf-8", newline="\n") as fh:
             fh.write(content)
     print(
-        f"Wrote {target_lb} and {target_ct} "
+        f"Wrote {target_lb}, {target_mx}, and {target_ct} "
         f"({len(records)} models, {sum(len(r.profiles) for r in records)} Pomavia Lab verified profiles)."
     )
     return 0

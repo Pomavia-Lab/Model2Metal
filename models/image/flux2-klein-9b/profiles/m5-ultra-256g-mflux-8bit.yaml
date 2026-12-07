@@ -21,6 +21,10 @@ metrics:
   peak_mlx_gb: 20.03
   peak_wired_gb: 30.0
   speedup_vs_baseline: 1.56
+baseline:
+  gen_s: 5.7
+  peak_wired_gb: 30.0
+  source: mflux 0.24.0 8-bit single-shot cold CLI @ 1024x1024 (4 steps)
 quality_check:
   passed: true
   summary: Pixel-identical to BF16; crisp English typography; CJK characters garble
