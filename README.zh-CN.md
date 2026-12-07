@@ -14,7 +14,7 @@
 [![Verification Lab](https://img.shields.io/badge/官方真机测试方-Pomavia_Lab-10b981.svg)](https://pomavia.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
-[![Models](https://img.shields.io/badge/Models-17_款前沿模型-brightgreen.svg)](LEADERBOARD.md)
+[![Models](https://img.shields.io/badge/Models-18_款前沿模型-brightgreen.svg)](LEADERBOARD.md)
 [![Contributors](https://img.shields.io/badge/永久贡献者名录-CONTRIBUTORS.md-orange.svg)](CONTRIBUTORS.md)
 [![PRs Welcome](https://img.shields.io/badge/欢迎社区共建-PR_Welcome-ff69b4.svg)](CONTRIBUTING.md)
 
@@ -41,13 +41,14 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 
 | 模型 | 引擎与最优配方 | Prefill 峰值 | Decode 峰值 | 长上下文 Decode | 峰值 Wired | 模型目录 |
 |---|---|---:|---:|---:|---:|---|
-| **`Qwen3.8-Flash-Next`** *(180B 近无损 8-bit)* | oMLX `Q8A8(m64)+WideProj+TQ8+MTP5` | **5,700 tok/s** *(+231%)* | **138.5 tok/s** | 128K: `92.3` | 212.9 GB | [`models/llm/qwen3.8-flash-next`](models/llm/qwen3.8-flash-next) |
+| **`Gemma-4-26B-A4B`** *(26B MoE 4-bit)* | oMLX `0.8.5 DFlash(b9)+TQ4` | **7,245 tok/s** | **328.9 tok/s** *(+19.6% vs 0.8.3)* | 64K: `122.3` *(+56%)* | 32.6 GB | [`models/llm/gemma-4-26b-a4b`](models/llm/gemma-4-26b-a4b) |
+| **`Qwen4-35B-A3B`** *(35B MoE `oQ4e`/`oQ8h`)* | oMLX `0.8.6rc1 Q4A8(m64)+DFlash2+无损KV` | **12,660 tok/s** *(@16K)* | **308.9 tok/s** *(B4: 494; oQ8h: 236)* | 64K: `245.5` | 44.1 GB | [`models/llm/qwen4-35b-a3b`](models/llm/qwen4-35b-a3b) |
+| **`Qwen3.6-35B-A3B`** *(35B MoE 4-bit)* | oMLX `0.8.6rc1 Q4A8(m64)+DFlash+无损KV` | **11,046 tok/s** *(@16K)* | **305.3 tok/s** *(+68.6%; B4: 497)* | 64K: `195.9` | 32.3 GB | [`models/llm/qwen3.6-35b-a3b`](models/llm/qwen3.6-35b-a3b) |
+| **`Qwen3.8-Flash-Next`** *(180B 近无损 8-bit)* | oMLX `0.8.6rc1 Q8A8(m64)+TQ8+MTP5` | **6,182 tok/s** *(@32K, 64K +10.7%)* | **133.0 tok/s** *(B4: 157, +28.7%)* | 128K: `92.3` | 210.3 GB | [`models/llm/qwen3.8-flash-next`](models/llm/qwen3.8-flash-next) |
 | **`DeepSeek-V4.1-Flash`** *(552B `oQ2.5e-mtp`)* | oMLX `Engram-SSD+Q4A8(m64)+CED+无损KV+MTP5` | **3,252 tok/s** *(+98%)* | **108.2 tok/s** *(+97%)* | 64K: `108.2` | 223.0 GB | [`models/llm/deepseek-v4.1-flash`](models/llm/deepseek-v4.1-flash) |
 | **`DeepSeek-V4.1-Flash-1017`** *(510GB 官方原版 FP8)* | oMLX 五重双混推（Engram+MoE 0.70+A8+CED+MTP5） | **1,031 tok/s** | **31.2 tok/s** *(+395%)* | 32K: `26.3` | 220.8 GB | [`models/llm/deepseek-v4.1-flash`](models/llm/deepseek-v4.1-flash) |
 | **`GLM-5.3-Flash`** *(320B MoE 4-bit)* | oMLX `纯内存+MTP5+TQ8` | **2,374 tok/s** *(+136%)* | **168.1 tok/s** | 128K: `155.9` | 195.9 GB | [`models/llm/glm-5.3-flash`](models/llm/glm-5.3-flash) |
 | **`Muse-Spark-Open-816B`** *(820B `UD-IQ2_XXS`)* | llama.cpp Metal 4 `-b 8192 -ub 8192 -ctk f16 -lm mmap` | **711.9 tok/s** *(+33%)* | **30.5 tok/s** | 80K: `24.1` *(零换页)* | 226.0 GB | [`models/llm/muse-spark-open-816b`](models/llm/muse-spark-open-816b) |
-| **`Qwen3.6-35B-A3B`** *(35B MoE 4-bit)* | oMLX `M5 Q4A8(m64)+无损KV` | **11,087 tok/s** *(+149%)* | **181.1 tok/s** *(B4: 474)* | 64K: `143.4` | 42.5 GB | [`models/llm/qwen3.6-35b-a3b`](models/llm/qwen3.6-35b-a3b) |
-| **`Gemma-4-26B-A4B`** *(26B MoE 4-bit)* | oMLX `TQ4 KV` | **7,072 tok/s** | **147.0 tok/s** *(B4: 345)* | 64K: `118.6` *(+56%)* | 39.1 GB | [`models/llm/gemma-4-26b-a4b`](models/llm/gemma-4-26b-a4b) |
 
 ### 2. 前沿文生图与视频生成（全量人工抽检首/中/尾帧与音轨）
 

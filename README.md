@@ -14,8 +14,8 @@
 [![Verification Lab](https://img.shields.io/badge/Hardware_Lab-Pomavia_Lab-10b981.svg)](https://pomavia.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
-[![Models](https://img.shields.io/badge/Models-17_Frontier_Models-brightgreen.svg)](LEADERBOARD.md)
-[![Profiles](https://img.shields.io/badge/Pomavia_Verified-29_Configs-orange.svg)](CONTRIBUTORS.md)
+[![Models](https://img.shields.io/badge/Models-18_Frontier_Models-brightgreen.svg)](LEADERBOARD.md)
+[![Profiles](https://img.shields.io/badge/Pomavia_Verified-32_Configs-orange.svg)](CONTRIBUTORS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-ff69b4.svg)](CONTRIBUTING.md)
 
 [**🌐 Live Interactive Leaderboard (model2metal.dev)**](https://model2metal.dev) · [English](README.md) · [简体中文](README.zh-CN.md) · [Leaderboard](LEADERBOARD.md) · [Permanent Contributor Ledger](CONTRIBUTORS.md) · [5 Apple Silicon Laws](docs/laws/01-system-baseline.md) · [Submit Recipe / Patch](CONTRIBUTING.md)
@@ -51,13 +51,14 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 
 | Model | Engine & Winning Recipe | Peak PP | Peak TG | Long-Ctx TG | Peak Wired | Directory |
 |---|---|---:|---:|---:|---:|---|
-| **`Qwen3.8-Flash-Next`** *(180B, 8-bit near-lossless)* | oMLX `Q8A8(m64)+WideProj+TQ8+MTP5` | **5,700 tok/s** *(+231%)* | **138.5 tok/s** | 128K: `92.3` | 212.9 GB | [`models/llm/qwen3.8-flash-next`](models/llm/qwen3.8-flash-next) |
+| **`Gemma-4-26B-A4B`** *(26B MoE, 4-bit)* | oMLX `0.8.5 DFlash(b9)+TQ4` | **7,245 tok/s** | **328.9 tok/s** *(+19.6% vs 0.8.3)* | 64K: `122.3` *(+56%)* | 32.6 GB | [`models/llm/gemma-4-26b-a4b`](models/llm/gemma-4-26b-a4b) |
+| **`Qwen4-35B-A3B`** *(35B MoE, `oQ4e` / `oQ8h`)* | oMLX `0.8.6rc1 Q4A8(m64)+DFlash2+BF16 KV` | **12,660 tok/s** *(@16K)* | **308.9 tok/s** *(B4: 494; oQ8h: 236)* | 64K: `245.5` | 44.1 GB | [`models/llm/qwen4-35b-a3b`](models/llm/qwen4-35b-a3b) |
+| **`Qwen3.6-35B-A3B`** *(35B MoE, 4-bit)* | oMLX `0.8.6rc1 Q4A8(m64)+DFlash+BF16 KV` | **11,046 tok/s** *(@16K)* | **305.3 tok/s** *(+68.6%; B4: 497)* | 64K: `195.9` | 32.3 GB | [`models/llm/qwen3.6-35b-a3b`](models/llm/qwen3.6-35b-a3b) |
+| **`Qwen3.8-Flash-Next`** *(180B, 8-bit near-lossless)* | oMLX `0.8.6rc1 Q8A8(m64)+TQ8+MTP5` | **6,182 tok/s** *(@32K, +10.7% @64K)* | **133.0 tok/s** *(B4: 157, +28.7%)* | 128K: `92.3` | 210.3 GB | [`models/llm/qwen3.8-flash-next`](models/llm/qwen3.8-flash-next) |
 | **`DeepSeek-V4.1-Flash`** *(552B MoE, `oQ2.5e-mtp`)* | oMLX `Engram-SSD+Q4A8(m64)+CED+BF16 KV+MTP5` | **3,252 tok/s** *(+98%)* | **108.2 tok/s** *(+97%)* | 64K: `108.2` | 223.0 GB | [`models/llm/deepseek-v4.1-flash`](models/llm/deepseek-v4.1-flash) |
 | **`DeepSeek-V4.1-Flash-1017`** *(510 GB Official FP8!)* | oMLX 5-Tech Double-Hybrid (`Engram+MoE 0.70+A8+CED+MTP5`) | **1,031 tok/s** | **31.2 tok/s** *(+395%)* | 32K: `26.3` | 220.8 GB | [`models/llm/deepseek-v4.1-flash`](models/llm/deepseek-v4.1-flash) |
 | **`GLM-5.3-Flash`** *(320B MoE, 4-bit)* | oMLX `Pure-RAM+MTP5+TQ8` | **2,374 tok/s** *(+136%)* | **168.1 tok/s** | 128K: `155.9` | 195.9 GB | [`models/llm/glm-5.3-flash`](models/llm/glm-5.3-flash) |
 | **`Muse-Spark-Open-816B`** *(820B, `UD-IQ2_XXS`)* | llama.cpp Metal 4 `-b 8192 -ub 8192 -ctk f16 -lm mmap` | **711.9 tok/s** *(+33%)* | **30.5 tok/s** | 80K: `24.1` *(0-swap)* | 226.0 GB | [`models/llm/muse-spark-open-816b`](models/llm/muse-spark-open-816b) |
-| **`Qwen3.6-35B-A3B`** *(35B MoE, 4-bit)* | oMLX `M5 Q4A8(m64)+BF16 KV` | **11,087 tok/s** *(+149%)* | **181.1 tok/s** *(B4: 474)* | 64K: `143.4` | 42.5 GB | [`models/llm/qwen3.6-35b-a3b`](models/llm/qwen3.6-35b-a3b) |
-| **`Gemma-4-26B-A4B`** *(26B MoE, 4-bit)* | oMLX `TurboQuant 4-bit KV` | **7,072 tok/s** | **147.0 tok/s** *(B4: 345)* | 64K: `118.6` *(+56%)* | 39.1 GB | [`models/llm/gemma-4-26b-a4b`](models/llm/gemma-4-26b-a4b) |
 
 ### Frontier Image & Video Generation (All Outputs Visually Verified)
 
@@ -70,7 +71,7 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 | **`MiniMax H3 + pi-H3 1.5`** | Video + 32 kHz Audio | **AdaLN Fold (-26 GB) + 16K Chunked DWD** | **82.8s** (2-step) · **162.2s** (4-step) · **583.7s** (10.1s!) | **13.8× – 27.0×** *(vs 37.2m)* | 147.5 GB | [`models/video/minimax-h3`](models/video/minimax-h3) |
 | **`Wan2.2-T2V-A14B`** | Video (T2V) | **`lightx2v` 4-step Dual-LoRA + BF16 VAE** | **82.5s** (480p) · **357.3s** (720p HD) | **21.4×** *(vs 29.4m)* | **90.0 GB** (480p) / **109.8 GB** (720p) | [`models/video/wan2.2-t2v-a14b`](models/video/wan2.2-t2v-a14b) |
 
-> Full 25+ profile breakdown across all 16 models: see **[LEADERBOARD.md](LEADERBOARD.md)**.
+> Full 32-profile breakdown across all 18 models: see **[LEADERBOARD.md](LEADERBOARD.md)**.
 
 ---
 
@@ -129,7 +130,7 @@ We lit up **Apple M5 Ultra 256 GB** first. **Your Mac is the missing piece!** Su
 
 | Chip / RAM Tier | LLM Profiles | Image Profiles | Video Profiles | Status |
 |---|:---:|:---:|:---:|---|
-| **M5 Ultra · 256 GB** | ✅ 11 verified | ✅ 6 verified | ✅ 8 verified | **Reference Baseline** |
+| **M5 Ultra · 256 GB** | ✅ 16 verified | ✅ 7 verified | ✅ 9 verified | **Reference Baseline** |
 | **M5 Ultra · 512 GB** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | Needed for full 4-bit 552B / 753B / 1T |
 | **M4 Max / M5 Max · 128 GB** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | High demand (`Wan2.2` 720p BF16 VAE fits!) |
 | **M4 Pro / Max · 48–64 GB** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | High demand (`Qwen-Image-2.1`, `Z-Image-Turbo`) |
@@ -143,7 +144,7 @@ We lit up **Apple M5 Ultra 256 GB** first. **Your Mac is the missing piece!** Su
 ```text
 Model2Metal/
 ├── models/
-│   ├── llm/          # 10 frontier LLM directories (each with README, meta.yaml, profiles/, run.sh)
+│   ├── llm/          # 11 frontier LLM directories (each with README, meta.yaml, profiles/)
 │   ├── image/        # 4 frontier Image directories (MiniMax H3-Image, Qwen-Image-2.1/Turbo, Z-Image-Turbo, FLUX.2-klein-9B)
 │   └── video/        # 2 frontier Video directories (MiniMax H3 + pi-H3 1.5, Wan2.2-T2V-A14B)
 ├── model2metal/

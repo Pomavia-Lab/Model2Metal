@@ -1,0 +1,39 @@
+# Qwen4-35B-A3B — Apple Silicon Optimization Guide
+
+> **Experiment ID**: `E-001` · **Verified Platform**: Apple M5 Ultra (80-core GPU, 256 GB, `1,228 GB/s` DRAM) · **Engine**: `oMLX 0.8.6rc1` (`mlx 0.32.5`, `transformers 5.25.1`) · **Date**: `2026-12-07`
+
+## Architecture & Safetensors Memory Audit
+
+`Qwen4-35B-A3B` (`qwen4_exp`) replaces standard dense attention with **Sparse QSA + GQA + Per-Layer Embeddings (PLE)** on a 35B sparse MoE backbone (`8/256` routed experts active per token, ~3B active compute parameters). Auditing the safetensors headers directly on disk explains its memory and Roofline physics:
+
+| Checkpoint | Total Disk | Dense & Attn | `lm_head` | Active Routed (`8/256`) | PLE Table (row-lookup) | 1-Token Active Read (`+0.79 GB` DFlash2) |
+|---|---:|---:|---:|---:|---:|---:|
+| `mlx-community/Qwen4-35B-A3B-oQ4e-mtp` | `35.22 GB` | `1.916 GB` | `0.413 GB` | `0.566 GB` | `12.823 GB` | `2.896 GB` (`3.686 GB` w/ DFlash2) |
+| `mlx-community/Qwen4-35B-A3B-oQ8h` | `60.16 GB` | `2.478 GB` | `0.413 GB` | `0.567 GB` | `12.823 GB` | `3.458 GB` (`4.248 GB` w/ DFlash2) |
+
+*Note*: The `12.823 GB` PLE table is indexed per token (row lookup, not full-matrix GEMV), which is why active DRAM bandwidth per decode step is `2.896 GB` (`oQ4e`) / `3.458 GB` (`oQ8h`) rather than the total checkpoint size, while still requiring `>= 48 GB` (`oQ4e`) / `>= 96 GB` (`oQ8h`) Unified Memory to keep weights and KV cache resident.
+
+## Controlled Ablation Matrix (`E-001`, Cold-Cache, M5 Ultra 256 GB)
+
+All runs were executed on an isolated `oMLX` server with cold KV cache, `vm_stat` Wired RAM sampling, and `3/3` deterministic quality gates (Python `fib(n)`, arithmetic, logic):
+
+| Variant | Engine | PP@4K | PP@16K | PP@64K | TG C=1 | TG@32K | TG@64K | C=2@16K | Batch-4 | Wired | Quality | Verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| `oQ4e` Stock (`a8=off, spec=off`) | `0.8.6rc1` | 2,391.0 | 11,682.7 | — | 198.9 | — | — | — | — | 42.4 GB | 3/3 | Baseline |
+| `oQ4e` + `Q4A8(m64)` single-step | `0.8.6rc1` | 11,326.9 | 12,697.8 | 12,232.3 | 199.6 | — | — | — | 463.6 | 42.4 GB | 3/3 | PP@4K `4.74x` |
+| `oQ4e` + `Q4A8` + `ANE Prefill (#6001)` | `0.8.6rc1` | 6,456.2 | 7,960.6 | — | — | — | — | — | — | 49.8 GB | — | **Rejected** (`-37% to -43%` vs GPU `Q4A8`, Law 02) |
+| `oQ4e` + `Q4A8` + `Lightning MTP5` | `0.8.5` | — | — | — | 275.7 *(samp 249.1)* | — | 173.6 | 183.3 | 432.5 | 43.2 GB | 3/3 | Good drafter-free |
+| `oQ4e` + `Q4A8` + `Lightning MTP5` | `0.8.6rc1` | — | — | — | 271.3 *(samp 259.5)* | — | 181.7 | 275.9 | 441.9 | 43.4 GB | 3/3 | `+50.5%` C=2@16K vs `0.8.5` |
+| **`oQ4e` + `Q4A8` + `DFlash2` + `BF16 KV`** | **`0.8.6rc1`** | **10,744.1** | **12,659.5** | **12,267.9** | **308.9** *(E2E 288.5, samp 303.5)* | **310.4** | **245.5** | **337.1** | **493.7** | **44.1 GB** | **3/3** | **Recommended (`⭐`)** |
+| `oQ4e` + `Q4A8` + `DFlash2` + `TQ8 KV` | `0.8.6rc1` | — | — | — | — | 371.4 | 232.8 | 356.8 | — | 44.0 GB | 3/3 | **Trade-off**: `-5.2%` TG@64K (`245.5 → 232.8`) |
+| `oQ8h` Stock (`spec=off`) | `0.8.6rc1` | 4,611.4 | 11,102.4 | — | 121.6 | — | — | — | 336.6 | 67.9 GB | 3/3 | 8-bit Baseline |
+| **`oQ8h` + `DFlash2` + `BF16 KV`** | **`0.8.6rc1`** | **9,913.2** | **11,134.0** | **10,800.6** | **236.3** *(E2E 224.7, samp 217.9)* | **225.2** | **153.9** | — | **355.4** | **68.9 GB** | **3/3** | **8-bit Companion (`+94.4%` TG)** |
+
+## Roofline Derivation & Key Engineering Findings
+
+1. **Roofline Formula (`M5 Ultra = 1,228.0 GB/s`)**:
+   - `oQ4e + DFlash2`: `eff_bw = (308.9 * 3.686) / 1.55 = 734.6 GB/s` (`eta_BW = 59.8%` single-stream, right at the `60%` Near-Roofline boundary; saturates `>85%` DRAM ceiling at `Batch-4 = 493.7 tok/s`).
+   - `oQ8h + DFlash2`: `eff_bw = (236.3 * 4.248) / 1.94 = 517.4 GB/s` (`eta_BW = 42.1%`, kernel-bound at `C=1`, scales to `355.4 tok/s` at `Batch-4`).
+2. **Law 02 Confirmed Again (GPU `Q4A8` crushes ANE Prefill)**: `oMLX 0.8.6rc1` introduces `ANE Prefill (#6001)`, which is mutually exclusive with `A8` (enabling both returns HTTP 400). On M5 Ultra, GPU `Q4A8(m64)` hits `11,326.9` (`PP@4K`) and `12,697.8` (`PP@16K`) vs ANE's `6,456.2` / `7,960.6` (`-37% to -43%` slower) while using `7.4 GB` less Wired RAM. Always keep `a8_prefill_enabled=true` and `qwen4_ane_prefill_enabled=false` on `oQ4e`.
+3. **Upstream `oQh` Weight Constraint**: `oMLX 0.8.6rc1` rejects both `A8` and `ANE` prefill on `oQh` checkpoints (`HTTP 400: A8 and ANE prefill do not read oQh weights`). Keep both disabled on `m5-ultra-256g-oq8h-dflash2.yaml`; native BF16/oQ8h prefill still sustains `11,134 tok/s` at 16K and `10,801 tok/s` at 64K.
+4. **Why BF16 KV Wins Over `TQ8` as Default**: Although `TQ8 KV` nudges `C=2@16K` from `337.1 → 356.8` and `TG@32K` to `371.4`, it introduces a `-5.2%` regression at `64K` (`245.5 → 232.8 tok/s`). Defaulting to lossless `BF16 KV` preserves full 64K throughput and zero KV quantization distortion at only `44.1 GB` (`47.7 GB` @ 64K) Wired RAM.

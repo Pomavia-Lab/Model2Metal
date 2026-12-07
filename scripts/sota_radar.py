@@ -148,7 +148,7 @@ HF_FAMILY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("qwen3.8-flash-next", re.compile(r"qwen3\.?8[-_.]?flash", re.I)),
     ("qwen3.8-27b", re.compile(r"qwen3\.?8[-_.]?27b", re.I)),
     ("qwen3.6-35b-a3b", re.compile(r"qwen3\.?6[-_.]?35b[-_.]?a3b", re.I)),
-    ("qwen4-35b-a3b (new)", re.compile(r"qwen4[-_.]?35b[-_.]?a3b", re.I)),
+    ("qwen4-35b-a3b", re.compile(r"qwen4[-_.]?35b[-_.]?a3b", re.I)),
     ("qwen4-family (new)", re.compile(r"qwen4[-_.][a-z0-9]", re.I)),
     ("gemma-4-26b-a4b", re.compile(r"gemma[-_.]?4[-_.]?26b", re.I)),
     ("muse-spark-open-816b", re.compile(r"muse[-_.]?spark", re.I)),
@@ -176,7 +176,8 @@ MODEL_ARCH_TAGS: dict[str, set[str]] = {
     "hy4-flash": {"omlx", "moe", "engram", "mtp", "oq"},
     "inkling-2-mini": {"omlx", "loop", "mtp", "oq"},
     "muse-spark-open-816b": {"llamacpp", "llamacpp-fa", "moe", "ud-iq2"},
-    "qwen3.6-35b-a3b": {"omlx", "gdn", "nax", "q4a8", "moe"},
+    "qwen3.6-35b-a3b": {"omlx", "gdn", "nax", "q4a8", "dflash", "moe"},
+    "qwen4-35b-a3b": {"omlx", "gdn", "nax", "q4a8", "dflash", "mtp", "moe", "oq"},
     "qwen3.8-27b": {"omlx", "gdn", "nax", "q4a8", "dense"},
     "qwen3.8-flash-next": {"omlx", "gdn", "nax", "q8a8", "moe", "mtp", "oq"},
     "flux2-klein-4b": {"mflux", "dit-flux"},
@@ -767,20 +768,21 @@ def evaluate_architecture_retests(
                 "current_perf": cur_perf,
             })
 
-    # 6) Detect brand-new upstream model architecture ready for onboarding (e.g. Qwen4-35B-A3B)
-    existing_seen_hf = " ".join(state.get("seen_hf_repos", [])).lower()
-    qwen4_ready = bool(has_qwen4_arch) or ("qwen4-35b-a3b (new)" in hf_by_slug) or (force_audit and "mlx-community/qwen4-35b-a3b-oq4e-mtp" in existing_seen_hf)
-    if qwen4_ready:
-        onboard_key = "onboard:qwen4-35b-a3b:qsa-ple-mtp"
-        if force_audit or onboard_key not in pushed_retest_keys:
-            new_arch_onboard.append({
-                "retest_key": onboard_key,
-                "slug": "qwen4-35b-a3b",
-                "model_name": "Qwen4-35B-A3B (qwen4_exp Sparse QSA + Streamed PLE + MTP)",
-                "reasons": [
-                    "`mlx-lm#2112` (Sparse QSA + GQA) 与 `omlx#6069/#6001` (Splash 流式 PLE 表缓存 + ANE Prefill) 已合入，且 `mlx-community` 已发布全套 `oQ4e-mtp` / `oQ8e-mtp` 权重，具备上 Pomavia Lab 首测并与 `qwen3.6-35b-a3b` (181.1 tok/s) 同台对比条件"
-                ],
-            })
+    # 6) Detect brand-new upstream model architecture ready for onboarding (skip once onboarded)
+    if not any(r.slug == "qwen4-35b-a3b" for r in records):
+        existing_seen_hf = " ".join(state.get("seen_hf_repos", [])).lower()
+        qwen4_ready = bool(has_qwen4_arch) or ("qwen4-35b-a3b" in hf_by_slug) or ("qwen4-35b-a3b (new)" in hf_by_slug) or (force_audit and "mlx-community/qwen4-35b-a3b-oq4e-mtp" in existing_seen_hf)
+        if qwen4_ready:
+            onboard_key = "onboard:qwen4-35b-a3b:qsa-ple-mtp"
+            if force_audit or onboard_key not in pushed_retest_keys:
+                new_arch_onboard.append({
+                    "retest_key": onboard_key,
+                    "slug": "qwen4-35b-a3b",
+                    "model_name": "Qwen4-35B-A3B (qwen4_exp Sparse QSA + Streamed PLE + MTP)",
+                    "reasons": [
+                        "`mlx-lm#2112` (Sparse QSA + GQA) 与 `omlx#6069/#6001` (Splash 流式 PLE 表缓存 + ANE Prefill) 已合入，且 `mlx-community` 已发布全套 `oQ4e-mtp` / `oQ8e-mtp` 权重，具备上 Pomavia Lab 首测并与 `qwen3.6-35b-a3b` (305.3 tok/s) 同台对比条件"
+                    ],
+                })
 
     must_retest.sort(key=lambda x: x["roofline_pct"])
     recommended_retest.sort(key=lambda x: x["roofline_pct"])

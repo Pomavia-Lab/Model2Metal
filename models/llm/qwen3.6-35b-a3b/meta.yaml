@@ -4,10 +4,11 @@ category: llm
 family: Qwen
 params: 35B MoE (3B active, Hybrid GDN)
 source_repo: mlx-community/Qwen3.6-35B-A3B-4bit
+alt_repos:
+- modal-labs/Qwen3.6-35B-A3B-DFlash
 license: Apache-2.0
 min_ram_gb: 32
-summary: 'Speed demon 35B sparse MoE: 11,086.6 tok/s PP@2K (+38% vs Dual-ANE), 181.1 tok/s single-stream TG, 473.9
-  tok/s Batch-4 throughput.'
+summary: 'Speed demon 35B sparse MoE on oMLX 0.8.6rc1: 11,046.1 tok/s PP@16K, 305.3 tok/s peak TG with DFlash (+68.6% vs 0.8.3; 264.4 tok/s drafter-free), 195.9 tok/s @ 64K, and 497.0 tok/s Batch-4 in 32.3 GB Wired.'
 aa_score: 19
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models

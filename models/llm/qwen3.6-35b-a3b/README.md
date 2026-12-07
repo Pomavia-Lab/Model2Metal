@@ -1,3 +1,25 @@
 # Qwen3.6-35B-A3B — Apple Silicon Optimization Guide
 
-On M5 Ultra, **disable Dual-ANE** and **disable TurboQuant KV**: M5 `Q4A8(m64)` hits **`11,086.6 tok/s`** PP@2K (+38.1% over tuned Dual-ANE), **`181.1 tok/s`** TG, and **`473.9 tok/s`** Batch-4.
+> **Experiment ID**: `E-001` · **Verified Platform**: Apple M5 Ultra (80-core GPU, 256 GB) · **Engine**: `oMLX 0.8.6rc1` (`mlx 0.32.5`) · **Date**: `2026-12-07`
+
+## Core Takeaway
+
+On M5 Ultra, keep **Dual-ANE OFF** (Law 02) and **TurboQuant KV OFF** (Law 03), upgrade to **`oMLX 0.8.6rc1`** (`mlx 0.32.5` M5 NAX fused Gated DeltaNet + `#5874` GDN DFlash fix), and attach **`modal-labs/Qwen3.6-35B-A3B-DFlash`** (`0.77 GB`):
+
+- **Recommended (`DFlash + Q4A8`)**: **`305.3 tok/s`** peak TG (`+68.6%` vs `0.8.3`, `292.6 E2E`, `267.7 sampled`), **`11,046.1 tok/s`** PP@16K, **`195.9 tok/s`** TG@64K (`+36.6%`), **`497.0 tok/s`** real-coding Batch-4 in **`32.3 GB`** Wired.
+- **Drafter-Free Companion (`Q4A8` only)**: **`264.4 tok/s`** peak TG (`+46.0%` vs `0.8.3` pure engine speedup), **`410.9 tok/s`** synthetic Batch-4 in **`30.0 GB`** Wired.
+
+## Controlled Ablation (`0.8.3` vs `0.8.6rc1` vs `0.8.6rc1 + DFlash`, M5 Ultra 256 GB)
+
+| Profile / Variant | Engine | PP@4K | PP@16K | PP@64K | TG C=1 | TG@64K | Batch-4 | Wired | Quality |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Legacy `Q4A8(m64)` (`0.8.3`) | `oMLX 0.8.3` | 10,233.0 | 10,257.0 | 6,627.0 | 181.1 | 143.4 | 473.9 *(synth)* | 42.5 GB | 3/3 |
+| Drafter-Free `Q4A8(m64)` (`M5 NAX`) | `oMLX 0.8.6rc1` | 5,037.0 | 10,614.1 | 6,801.0 | **264.4** *(+46.0%)* | 123.9 | 410.9 *(synth)* | **30.0 GB** | 3/3 |
+| **`Q4A8(m64) + DFlash` (`⭐ Recommended`)** | **`oMLX 0.8.6rc1`** | **11,041.1** | **11,046.1** | **6,960.6** | **305.3** *(+68.6%)* | **195.9** *(+36.6%)* | **497.0** *(real code)* | **32.3 GB** | **3/3** |
+
+## Roofline & Trade-off Notes
+
+1. **Roofline (`M5 Ultra = 1,228.0 GB/s`)**:
+   - Drafter-free (`1.67 GB` active, `mtp_mult=1.00`): `264.4 * 1.67 = 441.5 GB/s` (`36.0%` `kernel_bottleneck`, jumped from `24.6%` on `0.8.3` thanks to `mlx 0.32.5` M5 NAX GDN fusion).
+   - `DFlash` (`1.67 + 0.772 = 2.442 GB` active, `mtp_mult=1.15`): `305.3 * 2.442 / 1.15 = 648.3 GB/s` (`52.8%` `kernel_bottleneck`, `+28.2 pp` bandwidth utilization jump vs `0.8.3`).
+2. **Real Coding vs High-Entropy Synthetic Batch Caveat**: On real structured prompts (coding/reasoning), DFlash accepts `2.78 tok/cycle @ 72.9%` and scales to `497.0 tok/s` at `C=4`. On high-entropy random-token synthetic batches, acceptance drops and aggregate throughput falls to `132.9 tok/s` — keep the drafter-free `m5-ultra-256g-4bit-q4a8.yaml` profile (`410.9 tok/s` synthetic Batch-4) if your workload is pure random-token batching.

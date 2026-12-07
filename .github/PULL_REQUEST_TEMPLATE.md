@@ -13,3 +13,14 @@
 - [ ] `m2m leaderboard` regenerated (`LEADERBOARD.md` & `CONTRIBUTORS.md` in sync)
 - [ ] If submitting **Tier 2–4 patches**: added synthetic small-tensor equivalence test in `tests/` (`cosine_similarity >= 0.999` on `ubuntu-latest` + `macos-15` arm64)
 - [ ] Ready for **Pomavia Lab** bare-metal reproduction (`cold-cache`, `vm_stat` wired RAM, `iostat` NVMe swap, `3/3` deterministic/visual quality gate) & permanent recording in `CONTRIBUTORS.md`
+
+### Engineering Traceability & 4D Trade-off Audit
+- **Experiment / Change ID**: `e.g. E-001` *(link to full ablation & Roofline derivation in `models/<cat>/<slug>/README.md`)*
+- **Hypothesis & Architecture Mechanism**: *Why this engine upgrade, drafter, quantization, or patch should improve Apple Silicon throughput or memory*
+- **Controlled Ablation Matrix (incl. Negative Trials)**: *Summary of baseline vs candidate vs rejected variants (`cold-cache`, `PP`, `TG`, `64K`, `Batch-4`, `Wired RAM`, `3/3` quality gate)*
+- **4D Trade-off Disclosure**:
+  1. **Output Quality / Precision**: `Zero-cost lossless / Verified 3/3 pass / Any sampling or precision caveat`
+  2. **Peak Wired RAM & Disk Footprint**: `Delta GB (incl. drafter/KV)`
+  3. **Long-Context / Concurrency / Cold-Start**: `32K/64K TG & Batch-2/4 deltas`
+  4. **Engine & Deployment Complexity**: `Pinned engine version, extra drafter download, or version-regression warnings`
+- **File-by-File Implementation Logic**: *Brief map of each changed file (`meta.yaml`, `profiles/*.yaml`, `README.md`, `roofline.py`, `sota_radar.py`, etc.) so any reviewer or automated AI auditor can trace the full update end-to-end*
