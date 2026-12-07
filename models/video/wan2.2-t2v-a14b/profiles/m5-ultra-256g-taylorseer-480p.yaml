@@ -21,6 +21,10 @@ metrics:
   gen_s: 843.9
   peak_wired_gb: 100.9
   speedup_vs_baseline: 2.09
+baseline:
+  gen_s: 1765.3
+  peak_wired_gb: 99.5
+  source: Official Diffusers 40-step CFG=4.0/3.0 + FP32 VAE @ 832x480 81f (29.4 min)
 quality_check:
   passed: true
   summary: Film-grade 35mm look verified; requires explicit skip=blocks.* + cache=proj_out

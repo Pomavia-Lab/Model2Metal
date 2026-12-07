@@ -8,6 +8,7 @@ from typing import Any
 VALID_CATEGORIES = {"llm", "vlm", "image", "video"}
 VALID_MODES = {"pure-ram", "table-offload", "moe-offload", "double-hybrid", "distilled", "training-free-cache", "baseline"}
 VALID_PATCH_KINDS = {"python-hook", "git-diff", "metal-kernel", "weight-surgery"}
+VALID_BASELINE_PRIMARY = {"tg", "pp", "tg_64k", "gen_s"}
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -83,6 +84,36 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                 errs.append(f"{path}: Image/Video profile metrics must include gen_s or total_s")
     else:
         errs.append(f"{path}: metrics must be a mapping")
+
+    if "baseline" in profile and profile["baseline"] is not None:
+        base = profile["baseline"]
+        if not isinstance(base, dict):
+            errs.append(f"{path}: baseline must be a mapping")
+        else:
+            def _is_pos_num(v: Any) -> bool:
+                return isinstance(v, (int, float)) and not isinstance(v, bool) and float(v) > 0.0
+
+            src = base.get("source")
+            if not isinstance(src, str) or not src.strip():
+                errs.append(f"{path}: baseline.source must be a non-empty string")
+            if category in ("llm", "vlm"):
+                if not _is_pos_num(base.get("tg_tok_s")):
+                    errs.append(f"{path}: LLM/VLM baseline.tg_tok_s must be a positive number")
+                for opt_k in ("pp_tok_s", "tg_64k_tok_s", "peak_wired_gb"):
+                    if opt_k in base and base[opt_k] is not None and not _is_pos_num(base[opt_k]):
+                        errs.append(f"{path}: baseline.{opt_k} must be a positive number")
+                if "pp_context" in base and base["pp_context"] is not None:
+                    if not isinstance(base["pp_context"], str) or not base["pp_context"].strip():
+                        errs.append(f"{path}: baseline.pp_context must be a non-empty string")
+            elif category in ("image", "video"):
+                if not _is_pos_num(base.get("gen_s")):
+                    errs.append(f"{path}: Image/Video baseline.gen_s must be a positive number")
+                if "peak_wired_gb" in base and base["peak_wired_gb"] is not None and not _is_pos_num(base["peak_wired_gb"]):
+                    errs.append(f"{path}: baseline.peak_wired_gb must be a positive number")
+            if "primary_metric" in base and base["primary_metric"] is not None:
+                pm = str(base["primary_metric"])
+                if pm not in VALID_BASELINE_PRIMARY:
+                    errs.append(f"{path}: baseline.primary_metric '{pm}' invalid (valid: {sorted(VALID_BASELINE_PRIMARY)})")
 
     qc = profile.get("quality_check")
     if not isinstance(qc, dict) or not isinstance(qc.get("passed"), bool) or not qc.get("summary"):

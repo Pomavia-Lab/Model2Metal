@@ -27,6 +27,12 @@ metrics:
   tg_c2_16k_tok_s: 337.1
   peak_wired_gb: 44.1
   speedup_vs_baseline: 1.55
+baseline:
+  tg_tok_s: 198.9
+  pp_tok_s: 2391.0
+  pp_context: 4K
+  peak_wired_gb: 42.4
+  source: oMLX 0.8.6rc1 stock oQ4e-mtp out-of-box load (a8=off, speculative=off, BF16 KV)
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (Python fib(n) 0.26s, arithmetic 0.61s, logic 0.34s; 2.71 tok/cycle @ 77.0% DFlash2 accept)

@@ -21,6 +21,10 @@ metrics:
   peak_mlx_gb: 11.76
   peak_wired_gb: 25.0
   speedup_vs_baseline: 1.18
+baseline:
+  gen_s: 2.4
+  peak_wired_gb: 25.9
+  source: mflux 0.24.0 cold single-shot CLI @ 1024x1024 (4 steps, includes 1st-run Metal JIT)
 quality_check:
   passed: true
   summary: Clean photorealistic lighting & crisp English typography (zero NaN, std=53.9);

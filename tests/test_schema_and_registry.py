@@ -11,6 +11,7 @@ from model2metal import cli
 from model2metal.bench.quality import STANDARD_LLM_CHECKS, inspect_wav_stats
 from model2metal.hardware import WIRED_TABLE_MB, recommend_wired_limits_mb
 from model2metal.registry import find_repo_root, load_registry, validate_repository
+from model2metal.roofline import compute_profile_roofline, compute_three_point_ruler
 from model2metal.schema import validate_meta, validate_profile
 
 
@@ -115,6 +116,11 @@ def test_cli_subcommands(capsys) -> None:
     repo = find_repo_root()
     assert (repo / "CONTRIBUTORS.md").is_file()
     assert "Pomavia Lab" in (repo / "CONTRIBUTORS.md").read_text(encoding="utf-8")
+    assert (repo / "MATRIX.md").is_file()
+    matrix_txt = (repo / "MATRIX.md").read_text(encoding="utf-8")
+    assert "M4/M5 Max · 128G" in matrix_txt
+    assert "Qwen4-35B-A3B" in matrix_txt
+    assert "Three-Point Baseline Ruler" in matrix_txt
 
     assert cli.main(["deploy", "qwen3.6-35b-a3b", "--cn", "--dry-run"]) == 0
     dp_out = capsys.readouterr().out
@@ -213,6 +219,62 @@ def test_beat_this_speed_cli_and_pr_judge(capsys) -> None:
     assert verdict["beats_record"] is True
     assert verdict["auto_merge_eligible"] is True
     assert verdict["delta_pct"] > 1000.0
+
+
+def test_baseline_schema_and_three_point_ruler() -> None:
+    good_llm = {
+        "profile_id": "m5-ultra-256g-demo",
+        "chip": "Apple M5 Ultra (80-core GPU)",
+        "ram_gb": 256,
+        "engine": "oMLX 0.8.6rc1",
+        "quantization": "4-bit",
+        "mode": "pure-ram",
+        "metrics": {"pp_4k_tok_s": 5000.0, "tg_peak_tok_s": 200.0},
+        "baseline": {
+            "tg_tok_s": 100.0,
+            "pp_tok_s": 2500.0,
+            "pp_context": "4K",
+            "peak_wired_gb": 40.0,
+            "source": "oMLX stock load",
+        },
+        "quality_check": {"passed": True, "summary": "3/3 pass"},
+        "recipe": {"launch_cmd": "omlx serve"},
+    }
+    assert validate_profile(good_llm, "llm", Path("models/llm/demo/profiles/m5-ultra-256g-demo.yaml")) == []
+
+    bad_llm = dict(good_llm, baseline={"tg_tok_s": -5.0, "source": ""})
+    perrs = validate_profile(bad_llm, "llm", Path("models/llm/demo/profiles/m5-ultra-256g-demo.yaml"))
+    assert any("baseline.source" in e for e in perrs)
+    assert any("baseline.tg_tok_s" in e for e in perrs)
+
+    bad_img = {
+        "profile_id": "m5-ultra-256g-img",
+        "chip": "Apple M5 Ultra (80-core GPU)",
+        "ram_gb": 256,
+        "engine": "mflux 0.24.0",
+        "quantization": "8-bit",
+        "mode": "pure-ram",
+        "metrics": {"gen_s": 5.0},
+        "baseline": {"gen_s": 0, "source": "stock"},
+        "quality_check": {"passed": True, "summary": "visual pass"},
+        "recipe": {"launch_cmd": "mflux"},
+    }
+    ierrs = validate_profile(bad_img, "image", Path("models/image/demo/profiles/m5-ultra-256g-img.yaml"))
+    assert any("baseline.gen_s" in e for e in ierrs)
+
+    repo = find_repo_root()
+    with_baseline = 0
+    for rec in load_registry(repo):
+        for p in rec.profiles:
+            rf = compute_profile_roofline(rec.category, rec.meta, p)
+            tp = compute_three_point_ruler(rec.category, p, rf, rec.meta)
+            if tp["has_baseline"]:
+                with_baseline += 1
+            if rec.category in ("llm", "vlm"):
+                assert tp["ceiling_val"] >= tp["tuned_val"], f"{rec.slug}/{p['profile_id']} ceiling < tuned"
+            else:
+                assert 0 < tp["ceiling_val"] <= tp["tuned_val"], f"{rec.slug}/{p['profile_id']} floor > tuned"
+    assert with_baseline >= 30
 
 
 

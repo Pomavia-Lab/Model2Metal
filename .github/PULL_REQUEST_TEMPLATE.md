@@ -10,7 +10,7 @@
 ### Mandatory Automated CI & Pomavia Lab Verification Gates
 - [ ] `m2m validate` & `python scripts/validate_repo.py` pass (schema + AST security gate: zero `eval`/`exec`/`compile` or network exfiltration in patches)
 - [ ] `python scripts/verify_challenge_pr.py --base-ref origin/main` confirms valid schema, quality check, and speed/tier comparison
-- [ ] `m2m leaderboard` regenerated (`LEADERBOARD.md` & `CONTRIBUTORS.md` in sync)
+- [ ] `m2m leaderboard` regenerated (`LEADERBOARD.md`, `MATRIX.md` & `CONTRIBUTORS.md` in sync)
 - [ ] If submitting **Tier 2–4 patches**: added synthetic small-tensor equivalence test in `tests/` (`cosine_similarity >= 0.999` on `ubuntu-latest` + `macos-15` arm64)
 - [ ] Ready for **Pomavia Lab** bare-metal reproduction (`cold-cache`, `vm_stat` wired RAM, `iostat` NVMe swap, `3/3` deterministic/visual quality gate) & permanent recording in `CONTRIBUTORS.md`
 

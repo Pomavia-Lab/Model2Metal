@@ -20,6 +20,11 @@ metrics:
   peak_wired_gb: 226.0
   ssd_mean_mb_s: 0.5
   speedup_vs_baseline: 1.33
+baseline:
+  tg_tok_s: 22.9
+  pp_tok_s: 536.7
+  pp_context: 4K
+  source: llama.cpp b12991 default (-b 2048 -ub 512, without Metal 4 ubatch=8192 tuning)
 quality_check:
   passed: true
   summary: 6/6 hard reasoning & coding checks (incl. 12-ball puzzle & LRU cache) with

@@ -18,7 +18,7 @@
 [![Profiles](https://img.shields.io/badge/Pomavia_Verified-32_Configs-orange.svg)](CONTRIBUTORS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-ff69b4.svg)](CONTRIBUTING.md)
 
-[**🌐 Live Interactive Leaderboard (model2metal.dev)**](https://model2metal.dev) · [English](README.md) · [简体中文](README.zh-CN.md) · [Leaderboard](LEADERBOARD.md) · [Permanent Contributor Ledger](CONTRIBUTORS.md) · [5 Apple Silicon Laws](docs/laws/01-system-baseline.md) · [Submit Recipe / Patch](CONTRIBUTING.md)
+[**🌐 Live Interactive Leaderboard (model2metal.dev)**](https://model2metal.dev) · [English](README.md) · [简体中文](README.zh-CN.md) · [Leaderboard](LEADERBOARD.md) · **[Hardware Matrix](MATRIX.md)** · [Permanent Contributor Ledger](CONTRIBUTORS.md) · [5 Apple Silicon Laws](docs/laws/01-system-baseline.md) · [Submit Recipe / Patch](CONTRIBUTING.md)
 
 </div>
 
@@ -71,7 +71,7 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 | **`MiniMax H3 + pi-H3 1.5`** | Video + 32 kHz Audio | **AdaLN Fold (-26 GB) + 16K Chunked DWD** | **82.8s** (2-step) · **162.2s** (4-step) · **583.7s** (10.1s!) | **13.8× – 27.0×** *(vs 37.2m)* | 147.5 GB | [`models/video/minimax-h3`](models/video/minimax-h3) |
 | **`Wan2.2-T2V-A14B`** | Video (T2V) | **`lightx2v` 4-step Dual-LoRA + BF16 VAE** | **82.5s** (480p) · **357.3s** (720p HD) | **21.4×** *(vs 29.4m)* | **90.0 GB** (480p) / **109.8 GB** (720p) | [`models/video/wan2.2-t2v-a14b`](models/video/wan2.2-t2v-a14b) |
 
-> Full 32-profile breakdown across all 18 models: see **[LEADERBOARD.md](LEADERBOARD.md)**.
+> Full 32-profile breakdown across all 18 models: see **[LEADERBOARD.md](LEADERBOARD.md)** and the 2D Chip × RAM lookup **[MATRIX.md](MATRIX.md)**.
 
 ---
 
@@ -126,7 +126,7 @@ Read our deep-dive engineering notes distilled from 60+ controlled ablations:
 
 ## Community Hardware Matrix — Help Us Fill Every Chip!
 
-We lit up **Apple M5 Ultra 256 GB** first. **Your Mac is the missing piece!** Submit a single YAML profile via PR in 3 minutes (see [CONTRIBUTING.md](CONTRIBUTING.md)) and get credited on [LEADERBOARD.md](LEADERBOARD.md):
+We lit up **Apple M5 Ultra 256 GB** first. See the auto-generated 2D **Chip × RAM × Model** quick-lookup table & Three-Point Baseline Ruler in **[MATRIX.md](MATRIX.md)**! **Your Mac is the missing piece!** Submit a single YAML profile via PR in 3 minutes (see [CONTRIBUTING.md](CONTRIBUTING.md)) and get credited on [LEADERBOARD.md](LEADERBOARD.md):
 
 | Chip / RAM Tier | LLM Profiles | Image Profiles | Video Profiles | Status |
 |---|:---:|:---:|:---:|---|
@@ -145,15 +145,16 @@ We lit up **Apple M5 Ultra 256 GB** first. **Your Mac is the missing piece!** Su
 Model2Metal/
 ├── models/
 │   ├── llm/          # 11 frontier LLM directories (each with README, meta.yaml, profiles/)
-│   ├── image/        # 4 frontier Image directories (MiniMax H3-Image, Qwen-Image-2.1/Turbo, Z-Image-Turbo, FLUX.2-klein-9B)
+│   ├── image/        # 5 frontier Image directories (FLUX.2-klein-4B/9B, MiniMax H3-Image, Qwen-Image-2.1/Turbo, Z-Image-Turbo)
 │   └── video/        # 2 frontier Video directories (MiniMax H3 + pi-H3 1.5, Wan2.2-T2V-A14B)
 ├── model2metal/
 │   ├── cli.py        # `m2m` CLI (detect, list, recommend, show, sys-tune, validate, leaderboard)
 │   ├── patches/      # Importable MPS/MLX optimization patches
 │   └── bench/        # Wired memory sampler & deterministic quality checkers
 ├── docs/laws/        # The 5 empirical Apple Silicon inference laws
-├── scripts/          # Leaderboard & contributor ledger generator, schema/AST validator, SOTA radar
+├── scripts/          # Leaderboard, Matrix & contributor ledger generator, schema/AST validator, SOTA radar
 ├── CONTRIBUTORS.md   # Auto-generated permanent contributor & Pomavia Lab verification ledger
+├── MATRIX.md         # Auto-generated 2D Chip × RAM × Model lookup & Three-Point Baseline Ruler
 └── LEADERBOARD.md    # Auto-generated from models/*/*/profiles/*.yaml
 ```
 

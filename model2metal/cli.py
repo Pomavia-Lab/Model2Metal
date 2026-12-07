@@ -9,6 +9,7 @@ from typing import Optional
 
 from .hardware import detect_hardware, recommend_wired_limits_mb
 from .registry import find_repo_root, load_registry, validate_repository
+from .roofline import compute_profile_roofline, compute_three_point_ruler
 
 
 def _fmt_metric_summary(category: str, p: dict) -> str:
@@ -124,6 +125,20 @@ def cmd_show(args: argparse.Namespace) -> int:
         print(f"   Hardware : {p['chip']} ({p['ram_gb']} GB) | Engine: {p['engine']} | Quant: {p['quantization']} | Mode: {p['mode']}")
         print(f"   Verified : {p.get('verified_by', 'Pomavia Lab')} ({p.get('verified_date', '—')}) | Contributor: {p.get('contributor', '@hiddendevj')}")
         print(f"   Perf     : {_fmt_metric_summary(match.category, p)}")
+        rf = compute_profile_roofline(match.category, match.meta, p)
+        tp = compute_three_point_ruler(match.category, p, rf, match.meta)
+        if tp["has_baseline"]:
+            sp_s = f" ({tp['speedup']:.2f}x)" if tp["speedup"] else ""
+            if tp["higher_is_better"]:
+                print(
+                    f"   3-Point  : Stock {tp['headline_base']} -> Tuned {tp['headline_tuned']} {tp['headline_unit']}{sp_s} "
+                    f"| Ceiling {tp['ceiling_val']} tok/s ({tp['tuned_pct']:.1f}% {rf['short_tag_en']})"
+                )
+            else:
+                print(
+                    f"   3-Point  : Stock {tp['baseline_val']}s -> Tuned {tp['tuned_val']}s{sp_s} "
+                    f"| Floor {tp['ceiling_val']}s ({tp['tuned_pct']:.1f}% {rf['short_tag_en']})"
+                )
         print(f"   Quality  : {'PASS' if p['quality_check']['passed'] else 'FAIL'} — {p['quality_check']['summary']}")
         rec = p["recipe"]
         if rec.get("omlx_recipe"):
@@ -267,7 +282,7 @@ def cmd_challenge(args: argparse.Namespace) -> int:
         print(f"Wrote {out_p}")
     else:
         print(f"# Preview ({target_rel}) — pass --write to save directly:\n{yaml_txt}")
-    print(f"Next steps:\n  m2m validate && m2m leaderboard && pytest\n  git checkout -b beat-{rec.slug}-{ram}g && git add {target_rel} LEADERBOARD.md CONTRIBUTORS.md && gh pr create --fill")
+    print(f"Next steps:\n  m2m validate && m2m leaderboard && pytest\n  git checkout -b beat-{rec.slug}-{ram}g && git add {target_rel} LEADERBOARD.md MATRIX.md CONTRIBUTORS.md && gh pr create --fill")
     return 0
 
 
@@ -294,8 +309,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     sub.add_parser("validate", help="Validate all model meta.yaml and profile YAML files.")
 
-    lb = sub.add_parser("leaderboard", help="Regenerate or check LEADERBOARD.md from profiles.")
-    lb.add_argument("--check", action="store_true", help="Exit non-zero if LEADERBOARD.md is out of date.")
+    lb = sub.add_parser("leaderboard", help="Regenerate or check LEADERBOARD.md, MATRIX.md, and CONTRIBUTORS.md from profiles.")
+    lb.add_argument("--check", action="store_true", help="Exit non-zero if LEADERBOARD.md, MATRIX.md, or CONTRIBUTORS.md is out of date.")
 
     sub.add_parser("mcp", help="Start the Model2Metal MCP stdio server for local AI agents (WorkBuddy, Claude, Cursor, Trae, etc.).")
 

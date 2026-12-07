@@ -22,6 +22,10 @@ metrics:
   peak_mlx_gb: 36.45
   peak_wired_gb: 38.0
   speedup_vs_baseline: 1.64
+baseline:
+  gen_s: 26.6
+  peak_wired_gb: 46.2
+  source: diffusers 0.43.0 PyTorch MPS BF16 30-step baseline @ 1024x1024
 quality_check:
   passed: true
   summary: Matches BF16 quality (std=33.3 vs 34.0 uncached); exact Chinese/English

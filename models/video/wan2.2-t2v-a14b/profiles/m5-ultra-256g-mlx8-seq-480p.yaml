@@ -23,6 +23,10 @@ metrics:
   peak_mlx_gb: 21.57
   peak_wired_gb: 31.49
   speedup_vs_baseline: 19.9
+baseline:
+  gen_s: 1765.3
+  peak_wired_gb: 99.5
+  source: Official Diffusers 40-step CFG=4.0/3.0 + FP32 VAE @ 832x480 81f (29.4 min)
 quality_check:
   passed: true
   summary: 40-layer forward cosine_similarity=0.99885 vs PyTorch BF16; sharp 81f video
