@@ -1,0 +1,40 @@
+profile_id: m5-ultra-256g-oq8h-dflash2
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 96
+macos: '27.2'
+engine: oMLX 0.8.6rc1 (DFlash2 + BF16 KV)
+quantization: oQ8h (8-bit near-lossless) + DFlash2 (0.79 GB)
+disk_gb: 61.0
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-07'
+metrics:
+  pp_1k_tok_s: 5857.5
+  pp_4k_tok_s: 9913.2
+  pp_16k_tok_s: 11134.0
+  pp_32k_tok_s: 10862.5
+  pp_64k_tok_s: 10800.6
+  tg_peak_tok_s: 236.3
+  tg_e2e_tok_s: 224.7
+  tg_sampled_tok_s: 217.9
+  tg_32k_tok_s: 225.2
+  tg_64k_tok_s: 153.9
+  tg_batch2_tok_s: 281.4
+  tg_batch4_tok_s: 355.4
+  peak_wired_gb: 68.9
+  speedup_vs_baseline: 1.94
+quality_check:
+  passed: true
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; 2.78 tok/cycle @ 76.7% DFlash2 accept)
+notes: 'High-precision 8-bit companion (60.16 GB weights + 0.79 GB DFlash2, 68.9 GB Wired, 73.4 GB @ 64K): DFlash2 nearly doubles single-stream decode (+94.4%, 121.6 -> 236.3 tok/s; 224.7 E2E; Batch-4 355.4) with 11,134 tok/s PP@16K. Upstream oMLX 0.8.6rc1 enforces a8_prefill_enabled=false and ANE=false for oQh weights (HTTP 400: A8 and ANE prefill do not read oQh weights).'
+recipe:
+  omlx_recipe: omlx-recipe:1:eNqNVMuymzAM_RfWzSUkcCdld-_0B7roWuNgOXjwK7bhJtPpv1fQPKCETHYe6ehYOnr8TtgOnEchlQI0bK-QJ6VgKuC3sUtLA9E2aEJSZpsd-aooOxalNSBc9j6L5YguIDbQ5Rk5D55pCIGDFUJZNsIJxUIN3DMRQVuOKimT9FdAH9JIpCamb1arUzr4QvrzC02-2hafq4_t5-rHEL1Jbjy3NKJv7-wdeinOAz2xM84cJY8UJayvEALTTklzuCVVn_NnOStrXcVnJV_MoZEOYi1NM6bUFgFPDn280s3iH0A8BsnRRBC-F9yapFy_bQrCRjeLP5I02wKYwVvbKtcCt19mEr9ehL7IOCbLtsUi7sBf_TjUzONQrm2pI9f2LaBj7ZFxmsTdQwhvmeoNT1heKFS0gTLqxXuGohKffPO_AMUiSrMTKHamqU_K_HFZY8h7_hAS8NiioYlWNL2xTsrNeoHsIvg9uWyhO5FJBY5xTsM8uQIXeA5O4cMtCQ6rJb0jappzFluPl6-vCwP7lh8wziOsg6Yv6N_T9XJ-Jz2JYm-PLd0JaDrYy9gLOBBOHDO6iTdUNer-NNzNyQQz7DSdknhtdqc0zHfwz18BTPCq
+  flags:
+    a8_prefill_enabled: false
+    qwen4_ane_prefill_enabled: false
+    turboquant_kv: false
+    dflash_enabled: true
+    dflash_draft_model: RadixArk/Qwen4-35B-A3B-Dflash2

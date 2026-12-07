@@ -1,0 +1,42 @@
+profile_id: m5-ultra-256g-oq4e-dflash2
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 48
+macos: '27.2'
+engine: oMLX 0.8.6rc1 (DFlash2 + Q4A8)
+quantization: oQ4e-MTP (4-bit gs=64) + DFlash2 (0.79 GB)
+disk_gb: 36.0
+mode: pure-ram
+recommended: true
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-07'
+metrics:
+  pp_1k_tok_s: 7124.6
+  pp_4k_tok_s: 10744.1
+  pp_16k_tok_s: 12659.5
+  pp_32k_tok_s: 12304.0
+  pp_64k_tok_s: 12267.9
+  tg_peak_tok_s: 308.9
+  tg_e2e_tok_s: 288.5
+  tg_sampled_tok_s: 303.5
+  tg_32k_tok_s: 310.4
+  tg_64k_tok_s: 245.5
+  tg_batch2_tok_s: 423.9
+  tg_batch4_tok_s: 493.7
+  tg_c2_16k_tok_s: 337.1
+  peak_wired_gb: 44.1
+  speedup_vs_baseline: 1.55
+quality_check:
+  passed: true
+  summary: 3/3 deterministic checks passed (Python fib(n) 0.26s, arithmetic 0.61s, logic 0.34s; 2.71 tok/cycle @ 77.0% DFlash2 accept)
+notes: 'Attaching RadixArk/Qwen4-35B-A3B-Dflash2 (0.79 GB, 2.71 tok/cycle @ 77.0% accept) with M5 Q4A8(m64) + BF16 KV on oMLX 0.8.6rc1 lifts decode from 198.9 -> 308.9 tok/s (single-run peak 326.5, sampled 303.5, Batch-4 493.7, C=2@16K 337.1) and PP@4K 4.74x (2,391 -> 10,744; PP@16K 12,659.5) in 44.1 GB Wired (47.7 GB @ 64K). Keep BF16 KV over TQ8 (TQ8 regresses TG@64K 245.5 -> 232.8 tok/s, -5.2%), and keep ANE Prefill disabled (GPU Q4A8 is 1.59x-1.66x faster than ANE #6001).'
+recipe:
+  omlx_recipe: omlx-recipe:1:eNqNVMuymzAM_RfWzSUPuHPLrnf6A110rXGwHDwY27ENN5lO_72CQgIBMtl5pKNj6ejxJ2IfYB0KqRSgZkeFPMqCq_Hb2FNJDcGUqH2UvSfkyoNsWJBGg7C793ukYMpTKEe0HrGEJtmR8-RYBd5zMEIow0Y4oZgvgDsmAlSGo4qyKP7t0fk4EKkO8Zup1CXufD7-9YU62RzSz82Pw-fmZxe9j248DwX01gadFNeOntgZZ5aSR4oSxuUInlVWSX26JVVck2c5K2Nszmcl92ZfSguhkLocU1YGAS8WXRjoZvELEIdectQBhGsFNzrKtm_7lLDBwlAHVOwCHG0ooqx3PVKfSbVDCkzjraG5rYGbLz2h3q5CX2Qck-0O6SruxF_92BfMYaeEqalZQ2dX0KFwyDjN6McihNdMtYYnLC8UKmpPGbXiPUNRiU--eRQgXUW13VXsSgsRZclyWWNIu5wLEI_nGjUNu6LBbidlv10h6wW_J7db6U5gUoFlnNOcT-5DD0_AKlxcIG8xX9M7YEUrwELtsP962CU41vyEYR5hLJRtQf-ftpXzO-lJFEdzrumEQNnAUYZWwI5w4pjRTbw-L7Bqr8bdHE0w3brTlQlDsxtVwXwH__4Dk0P6JA
+  flags:
+    a8_prefill_enabled: true
+    a8_prefill_min_tokens: 64
+    qwen4_ane_prefill_enabled: false
+    turboquant_kv: false
+    dflash_enabled: true
+    dflash_draft_model: RadixArk/Qwen4-35B-A3B-Dflash2
