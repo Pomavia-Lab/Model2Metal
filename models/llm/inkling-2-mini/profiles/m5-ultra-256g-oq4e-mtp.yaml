@@ -3,24 +3,26 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 24
 macos: '27.2'
-engine: oMLX 0.8.3
+engine: oMLX 0.8.6rc1 (DSpark MTP7 + kv_roll Fix)
 quantization: oQ4e-MTP (4-bit)
 disk_gb: 16.9
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
 verified_by: Pomavia Lab
-verified_date: '2026-12-05'
+verified_date: '2026-12-08'
 metrics:
-  pp_1k_tok_s: 3006.0
-  pp_4k_tok_s: 3714.0
-  pp_16k_tok_s: 3639.0
-  pp_32k_tok_s: 3381.0
-  pp_64k_tok_s: 2788.0
-  tg_peak_tok_s: 102.8
-  tg_batch4_tok_s: 129.6
-  peak_wired_gb: 46.5
-  speedup_vs_baseline: 2.21
+  pp_1k_tok_s: 4336.0
+  pp_4k_tok_s: 6189.4
+  pp_16k_tok_s: 6230.8
+  pp_32k_tok_s: 5892.7
+  pp_64k_tok_s: 5370.3
+  tg_peak_tok_s: 171.8
+  tg_batch4_tok_s: 216.8
+  peak_wired_gb: 30.8
+  speedup_vs_baseline: 3.69
+  tg_16k_tok_s: 172.0
+  tg_64k_tok_s: 141.8
 baseline:
   tg_tok_s: 46.5
   pp_tok_s: 1680.0
@@ -29,10 +31,20 @@ baseline:
   source: oMLX 0.8.3 stock oQ4e single-token Loop Transformer decode (a8=off, mtp=off)
 quality_check:
   passed: true
-  summary: 3/3 deterministic checks passed
-notes: Pure RAM + MTP depth=5 + lossless BF16 KV.
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; DSpark MTP7 lossless)
+notes: Upgrading to oMLX 0.8.6rc1 + omlx_kv_roll_fix.py and expanding built-in DSpark speculative depth
+  from MTP5 (158.4) to MTP7 with lossless BF16 KV lifts decode +67.1% vs 0.8.3 (102.8 -> 171.8 tok/s,
+  3.69x vs stock 46.5), PP@64K +92.6% (2,788 -> 5,370.3), and real coding C=4 to 216.8 tok/s (synth B4
+  168.8), while slashing Wired RAM 46.5 -> 30.8 GB. Keep mtp_enabled=true (forcing dflash_enabled=true
+  regresses to 105.6).
 recipe:
-  omlx_recipe: omlx-recipe:1:eNqNU9tuwjAM_Zc-o4myghA_Y5nGoVnTJOTCRdP-fS4qrIW249U-PvY5tr8z3ILzJJXW0CgD0dZkQrbLV9tFhmVUJ4zKGpAu3wAZ3GsS2U6iDrTIBJELRDWcipyTB48NhCDASqkt9nBSY6heyqX1JUHAxmllDo9wdS3myBpLQBdHPt5TL8QjEE9BCTIRpG9VWZPtlh-rNWOjAxToWClBgxcQ5GKV7brUgzr6xMzHM5nPNaChh2ulSyDs2QyYl5PQ51knYH2y_HM9iTuIdxuHCj3djLCJff9HUaw8oeBD2I5CRELdBmZY3hAqU-CJWvPmUCxxps2zAetJVLtcjVfyrKoYl9WHbIpRSKBjIsN3q_lG20NZLSfIOsP_hssnthNRaXAoBH_B4Ak7eHEbX1BpBcGZz5gr7dfAsgKcptF3CY7KqZVEavhJMCZP3XSxUqZux9gncaD4WpH83h4T8iPVJ9ir2Hp5Kxwk5stCWVHDHXvhbIAJtXK8hxDvez_pBgbfeOP9-QUoYr-7
+  omlx_recipe: omlx-recipe:1:eNp9UttugzAM_Zc8TxXtaLfxM5YhTonIrYlhrab9-wK9Mrq9RT6X-Nj-EvgOIZLSxgA5rA1JUXHs6eURsdoB-45cEtWuzFDDekDW3oEK691dqdCkLJVEIRF1MJTrDO4jWkhJglfKeHzgKYOpBRlRMVgvyYhKiFt9YXsuDxS1Ok38TEeJIXdDWaZ8bAgS2mC0299k7an8rwnjfWjk4rNLOXU6ALfadY-W1hPQMVDkq91C_4QSKWlJjkHFcYLeiapYbbaZywGuOcDiESQFbkX1doZ-LebwSe51C-houbrL5yOlhGDoaeIUqPlLyWRzz8h9zMNdr4pcuYSHupd74qXCB-hEtSnOzzCG-sihskXtDz3mvN0AteZ8POVkOAMWdjM0NS3Zcc33sphxpv3ks-DrdAZjYTa0yff7B-DuEa0
   flags:
-    mtp_adaptive_max_depth: 5
+    mtp_enabled: true
+    mtp_adaptive_max_depth: 7
     turboquant_kv: false
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room 64K full-KV copy (+71.6% TG@64K)

@@ -7,7 +7,7 @@ engine: mflux 0.24.0 (MLX 0.32.5)
 quantization: MLX 8-bit / BF16
 disk_gb: 31.0
 mode: distilled
-recommended: true
+recommended: false
 contributor: '@hiddendevj'
 verified_by: Pomavia Lab
 verified_date: '2026-12-05'
@@ -23,11 +23,11 @@ baseline:
   source: mflux 0.24.0 unquantized MLX BF16 9-step baseline @ 1024x1024
 quality_check:
   passed: true
-  summary: Photorealistic with accurate CJK+EN signage at <=1536; avoid 2048² (text
-    duplication)
-notes: mflux BF16 (9 steps) = 8.9s; mflux 8-bit (8 steps) = 7.9s; warm diffusers MPS
-  BF16 = 8.2s (31.4 GB wired). Stay <= 1536px.
+  summary: Photorealistic with accurate CJK+EN signage at <=1536; avoid 2048² (text duplication)
+notes: 'Single-shot cold CLI baseline (includes ~2.5s CLI init & Metal JIT): mflux BF16 (9 steps) = 8.9s;
+  mflux 8-bit (8 steps) = 7.9s (10.8s @ 1344x768). For steady-state 5.44s (1K) / 5.33s (16:9), use the
+  recommended resident warm profile (`models/image/z-image-turbo/run_warm.py`).'
 recipe:
-  launch_cmd: mflux-generate-z-image-turbo --model /path/to/Z-Image-Turbo -q 8 --steps
-    8 --width 1024 --height 1024 --seed 42 --prompt '...'
+  launch_cmd: mflux-generate-z-image-turbo --model /path/to/Z-Image-Turbo -q 8 --steps 8 --width 1024
+    --height 1024 --seed 42 --prompt '...'
   script: models/image/z-image-turbo/run.sh

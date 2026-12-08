@@ -3,25 +3,26 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 192
 macos: '27.2'
-engine: oMLX 0.8.3
+engine: oMLX 0.8.6rc1 (MTP5 + kv_roll Fix)
 quantization: oQ4h-MTP (4-bit)
 disk_gb: 132.0
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
 verified_by: Pomavia Lab
-verified_date: '2026-12-05'
+verified_date: '2026-12-08'
 metrics:
   pp_1k_tok_s: 1980.0
   pp_4k_tok_s: 2503.0
-  pp_16k_tok_s: 2558.0
-  pp_32k_tok_s: 2554.0
+  pp_16k_tok_s: 2790.8
+  pp_32k_tok_s: 2765.4
   pp_128k_tok_s: 2484.0
-  tg_peak_tok_s: 77.2
+  tg_peak_tok_s: 78.2
   tg_128k_tok_s: 66.3
-  tg_batch4_tok_s: 57.0
-  peak_wired_gb: 149.8
-  speedup_vs_baseline: 1.67
+  tg_batch4_tok_s: 88.7
+  peak_wired_gb: 143.5
+  speedup_vs_baseline: 1.69
+  pp_64k_tok_s: 2733.4
 baseline:
   tg_tok_s: 46.2
   pp_tok_s: 1498.0
@@ -31,9 +32,17 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed
-notes: Pure RAM (no offload) + MTP5 + lossless BF16 KV.
+notes: Upgrading to oMLX 0.8.6rc1 + omlx_kv_roll_fix.py with Pure RAM + MTP5 + lossless BF16 KV lifts
+  PP@16K-64K +8.3% to +10.0% (2,790.8 / 2,765.4 / 2,733.4 tok/s), Admin Batch-4 +15.8% (57.0 -> 66.0;
+  real coding C=4 88.7 tok/s), and C=1 77.2 -> 78.2 while saving 6.3 GB Wired (149.8 -> 143.5 GB). Keep
+  MTP5 (MTP7 drops slightly to 74.7 tok/s).
 recipe:
-  omlx_recipe: omlx-recipe:1:eNqNU-1uwjAMfJf-RhOFghgvY5nGoVnTJOQDNk179zkIGKUt419lX653Z_u7wA04T1JpDZ0yEG1LJhTbcrGZFVhHdcSorAHpyjWQwZ0mUWwl6kCzQhC5QNTCsSq5uffYQQgCrJTa4h1OagzN4Lm0viYI2DmtzP5Wbr6qZ2SdJaBPRz5eWwPiEYinoASZCNJnV9YU2_nbYsXY6AAFOnZK0OEnCHKxKbaX1o06-sTMhxOZ5QrQ0C212iUQ9mR6zPNJ6KPWCdg9WblcTeL24tUfhwY9nYOwiXP_x1FsPKHgRdiMQkRCnQtPWF4wKlNgRTm8Zyi2-OQ3jwGsJlF5uBq_yLOratzWPWRdjUICHRIZ3lvNO5oXZTGfILsE_ieunJhORKXBoRB8Bb0jvMCrs3xBtRUEJ15jfmk_epFV4DSNnktwVE-NJFLHR4IxecrRvXOlUabNMnZJ7CkOX1gH7VlY_nIXT0yws4eEfF7tEXYq5r0ZNgZkvW6oG-pYx1256GFCqxxPJ8TrNhx1B70bPfP-_ALbXMYZ
+  omlx_recipe: omlx-recipe:1:eNp9UttuwjAM_Zc8TwhYQVt_xnIbh0bNjcTtQNP-faZcBirsrTq3-tj5VvgBKZOxzgEFbBxpVRt0hd7uKW8DcOwpFFVvK6FatiOyjQFMWm1nVk2UClEPY7UScpfRQykaojEu4p3OOCwd6IyGwUdNTtVK3fBZ7BkeKVtznPQiR41JpiGxmZhbgoI-ORt2N1t3rP4bwsWYWj372QUuvU3AnQ39faSPBHRIlPkaN_M_kWQqVlNgMPm0wRhUvVysN6LlBNce4PEAmhJ3qr5Qt2jOgyTvvyi8bwADvbzdSVJBcvS0cUnUvnIyeZkZeciy3NViKcilPDSD3hHPHTFBr-r18vyZTqU-ZXKJaOJ-QOnbj9BYlsdTTYEPxCzugS1tR_505j9YPWim-8iz4Ot2RufhYWlT7s8vuv0R9g
   flags:
     mtp_adaptive_max_depth: 5
     turboquant_kv: false
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room 64K full-KV copy (+71.6% TG@64K)

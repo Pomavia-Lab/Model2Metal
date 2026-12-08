@@ -20,3 +20,6 @@ python models/image/flux2-klein-4b/run.py \
   --base-model flux2-klein-4b -q 8 --warmup \
   --steps 4 --width 1024 --height 1024
 ```
+## E-002 Negative Ablation — `mx.compile` Roofline Saturation Check (2026-12-08)
+
+- Wrapping all 25 DiT blocks with `mx.compile` (`cosine=1.0`) yielded `2.05s -> 2.05s` (`0.0%`), confirming M5 Ultra is already compute-saturated (`74.5%` Compute Roofline). Keep eager warm `mflux` profile unchanged.

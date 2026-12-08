@@ -5,9 +5,9 @@ family: MiniMax
 params: 68.7 GB DiT + 66.7 GB Qwen3-VL Text Encoder (6-step no-CFG)
 source_repo: MiniMaxAI/MiniMax-H3-Image
 license: MiniMax Community
-min_ram_gb: 192
-summary: '#1 open-weights image arena flagship: native 1K (3.6s), 2K (14.6s), and 4K 16MP (70.8s) with flawless
-  CJK + English calligraphy on M5 Ultra MPS.'
+min_ram_gb: 128
+summary: '#1 open-weights image arena flagship: native 1K (3.38s), 2K (13.18s warm / 31.31s @ 82.9 GB
+  128GB offload), and 4K 16MP (70.8s) with flawless CJK + English calligraphy on Apple Silicon MPS.'
 aa_score: 1065
 aa_metric: AA Image Elo
 aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image

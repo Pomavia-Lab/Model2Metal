@@ -3,30 +3,31 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
-engine: oMLX 0.8.6rc1
+engine: oMLX 0.8.6rc1 (Q8A8 + BF16 KV + MTP5 + kv_roll Fix)
 quantization: oQ8e-MTP (8-bit gs=64)
 disk_gb: 195.0
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
 verified_by: Pomavia Lab
-verified_date: '2026-12-07'
+verified_date: '2026-12-08'
 metrics:
   pp_1k_tok_s: 2773.0
   pp_4k_tok_s: 5069.0
-  pp_16k_tok_s: 5699.0
-  pp_32k_tok_s: 6181.7
-  pp_64k_tok_s: 6117.8
+  pp_16k_tok_s: 6291.1
+  pp_32k_tok_s: 6215.4
+  pp_64k_tok_s: 6186.3
   pp_128k_tok_s: 5390.0
-  tg_peak_tok_s: 133.0
-  tg_e2e_tok_s: 126.0
-  tg_64k_tok_s: 88.8
+  tg_peak_tok_s: 145.5
+  tg_e2e_tok_s: 139.0
+  tg_64k_tok_s: 121.1
   tg_128k_tok_s: 92.3
   tg_c2_16k_tok_s: 96.2
   tg_batch2_tok_s: 97.8
-  tg_batch4_tok_s: 157.1
-  peak_wired_gb: 210.3
-  speedup_vs_baseline: 3.18
+  tg_batch4_tok_s: 187.1
+  peak_wired_gb: 209.8
+  speedup_vs_baseline: 3.48
+  tg_32k_tok_s: 135.6
 baseline:
   tg_tok_s: 41.8
   pp_tok_s: 1534.0
@@ -35,13 +36,23 @@ baseline:
   source: oMLX 0.8.3 naive oQ8e out-of-box load (a8=off, WideProj=off, mtp=off)
 quality_check:
   passed: true
-  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic on oMLX 0.8.6rc1)
-notes: 'Upgraded to oMLX 0.8.6rc1: Q8A8(m64) + TQ8 + MTP5 (legacy qwen4_gdn_decode_wide_proj flag is now built-in via oMLX #5921 and removed from flags) delivers +28.7% Batch-4 (122.1 -> 157.1 tok/s), +10.7% PP@64K (5,525 -> 6,117.8 tok/s), +8.6% PP@32K (5,693 -> 6,181.7 tok/s), and -2.6 GB Wired (212.9 -> 210.3 GB). Trade-off: C=1 peak TG is 133.0 tok/s (-4.0% vs 0.8.3 synthetic 138.5). Keep ple_ssd_offload=false on 256 GB.'
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; lossless BF16 KV + MTP5)
+notes: 'Law 03 confirmed on hybrid GDN qwen4_exp: disabling TQ8 KV (switching to lossless BF16 KV) + omlx_kv_roll_fix.py
+  on oMLX 0.8.6rc1 boosts C=1 decode +9.4% vs E-001 TQ8 (133.0 -> 145.5 tok/s; +5.0% vs 0.8.3 138.5),
+  Admin Batch-4 +17.3% (157.1 -> 184.2; +50.9% vs 0.8.3 122.1; real coding C=4 187.1), and TG@64K +36.4%
+  (88.8 -> 121.1) in 191.1-209.8 GB Wired. Negative ablation: hooking incoai/Qwen3.8-Flash-Next-DFlash2
+  onto qwen4_exp yields only 107.7 tok/s (50-65% accept due to 4-stream hyper_connection_mixer mismatch).
+  Keep BF16 KV + MTP5.'
 recipe:
-  omlx_recipe: omlx-recipe:1:eNqNVNtuwjAM_Zc-TxOXghg_Y5nGoVHTJOTChqb9-xxWoIWW8VbZxyf2sU-_C9yA8ySV1kAGd5pEsY0-0Vs_0yoD0TZkQrFdl5yqojpiVNaAdPP1rVKiDlwqiFwgauBYzjm599hCCAKslNpiDyc1hvqhXFpfEQRsnVZmfw3Xp_IZmbbWVeKBrAuHRjmItTJNn7K1BPTlyMcL3UP9CMRTUIJMBOmzEtYU29n7YsXY6AAFOlaHoMUvEORiXWy71J3Ah08yyxWgoavQlUsg7KcZMM8mofe9TsD6ZPPlahK3F68-HGr0dBbCJt7VPxPF2hMKvp3NKEQk1DnwhOWFQWUK3FEW7xmKR3zyzL0Aq0lUXq7GE3meqhwfqw_JphmBBDokMnzrmu86H8piNkHWCX5rbj6xnYhKg0Mh-MwHvu3gJThNo_4JjqopvSO17ACMyVP39MVKsEtiT_Gxwjpo8kB_ny7L-cF6MsXOHhKye5oj7FTMZ3EmHCTurDJMhqqmlhvphYsB5mx2_rXES_1RtzBw4LnLn1-wcdXE
+  omlx_recipe: omlx-recipe:1:eNp9UttuwjAM_Zc8TwhYQVt_xkobh0bNjcQtoGn_PreUS1e2t8jnEh_bX0J-QEyojbWAXlYWlSgpdfj2jDjjgUKLPotyXzBUk-klmeBBx83-odTSZpYqxJgRW-iLDYOHJB3krCBobYN84mkrcwMqSU3ggkIrSiHu9YXttdxjMvoy8pkulYzcDbJMh1QjZOmiNf5wlzWX4r8mbAixVovPpnJuTQRqjG-fLV1AwHPERDe7hf4FJWE2Cj2BTsMEgxflerXdMZci3HKAk2dQGKkR5QT9WszxhP59B9LjcnXT5wOlgGjxZeIcsf5LSei4Z0ld4uFuVmuuTOGh6tQBaakIEVpRbtfXZxxCfXLnbFGFYyc5b9tDZYiPpxgNZ8DCbobmukE3rPlRFjPOuB8-C7pNp7cOZkMbfb9_AN5YEas
   flags:
     a8_prefill_enabled: true
     a8_prefill_min_tokens: 64
-    turboquant_kv: tq8
+    turboquant_kv: false
     mtp_adaptive_max_depth: 5
     ple_ssd_offload: false
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room 64K full-KV copy (+71.6% TG@64K)

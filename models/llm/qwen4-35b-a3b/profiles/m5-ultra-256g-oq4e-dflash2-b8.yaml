@@ -1,0 +1,59 @@
+profile_id: m5-ultra-256g-oq4e-dflash2-b8
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 48
+macos: '27.2'
+engine: oMLX 0.8.6rc1 (DFlash2 Q8 b8 Fixed + Q4A8 + kv_roll Fix)
+quantization: oQ4e-MTP (4-bit gs=64) + DFlash2 Q8 Fixed b8 (0.40 GB)
+disk_gb: 36.0
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-08'
+metrics:
+  pp_1k_tok_s: 7124.6
+  pp_4k_tok_s: 10744.1
+  pp_16k_tok_s: 12823.0
+  pp_32k_tok_s: 12372.2
+  pp_64k_tok_s: 12332.4
+  tg_peak_tok_s: 360.6
+  tg_sampled_tok_s: 320.5
+  tg_32k_tok_s: 360.9
+  tg_64k_tok_s: 274.8
+  tg_batch4_tok_s: 468.9
+  peak_wired_gb: 42.9
+  speedup_vs_baseline: 1.81
+baseline:
+  tg_tok_s: 198.9
+  pp_tok_s: 2391.0
+  pp_context: 4K
+  peak_wired_gb: 42.4
+  source: oMLX 0.8.6rc1 stock oQ4e-mtp out-of-box load (a8=off, speculative=off, BF16 KV)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; exact rejection-sampled
+    fixed b8)
+notes: 'Optional coding-extreme companion: setting dflash_verify_mode=''dflash'' (fixed block=8) bypasses
+  DraftDepthController throttling on causal DFlash2 (adaptive b8 drops to 299.9 tok/s) and unlocks 360.6
+  tok/s peak coding decode (+16.7% vs E-001 308.9, 1.81x vs stock). Trade-off: median across lower-acceptance
+  prose prompts is 303.9 tok/s (vs 342.0 on the recommended b4 adaptive profile).'
+recipe:
+  omlx_recipe: omlx-recipe:1:eNp9UlluwjAQvYu_C2UJiOYP1Au0Fxg58Tix4g3bSaFV715ngQZC-2fNWzRvnr8I3YF1yIWUgJpmEhlJg6vxaYwooSGYCrUn6TaJUB5EQ4MwGrhdbn-VnEofpQzResQKmmQZwcJRBd4zMJxLQ0c8LqkvIZMmr8CLTyTp7jpljvIAyjCUJCXvlInT3lXPbx-ok9l6c5jt14fZa8ddkTvVsaY6QCaCnzr22F3YB4zCmdoOW7WhB8pjYYNO8HO3bVy2H8aluHE5gqfKSqGLa-7ynPx3FmmMzdnkqsPYV8JCKIWuxpbKIODJogsXu4n-AcWhFwxjWO7aTo0m6WK-2kRusEAZtbFnBEVPwNCGkqQDdG99jKWsN0A1Tn_TiJKAlfgwsreY_6UMqOLSNNQu3nY5X8TJkB6ymhUYpgpjoSLpatE_bZvqJa4eLTLTt1s1w_dIOsMbYGJ3g_q8RNW2_DsmN5yuoPgBwuWPNFLB9GrfP7juRqU
+  flags:
+    a8_prefill_enabled: true
+    a8_prefill_min_tokens: 64
+    qwen4_ane_prefill_enabled: false
+    turboquant_kv: false
+    dflash_enabled: true
+    dflash_draft_model: RadixArk/Qwen4-35B-A3B-Dflash2
+    dflash_verify_mode: dflash
+    dflash_block_size: 8
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 8
+    dflash_draft_quant_group_size: 64
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room 64K full-KV copy (+71.6% TG@64K)

@@ -1,0 +1,39 @@
+profile_id: m5-ultra-256g-mflux-warm-8bit
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 32
+macos: '27.2'
+engine: mflux 0.24.0 (Resident Warm MLX 0.32.5)
+quantization: MLX 8-bit (gs=64) / Lossless BF16 option
+disk_gb: 31.0
+mode: distilled
+recommended: true
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-08'
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  load_s: 0.86
+  gen_s: 5.44
+  gen_16x9_s: 5.33
+  gen_bf16_warm_s: 5.78
+  peak_mlx_gb: 27.99
+  peak_wired_gb: 46.0
+  speedup_vs_baseline: 1.64
+baseline:
+  gen_s: 8.9
+  peak_wired_gb: 36.0
+  source: mflux 0.24.0 unquantized MLX BF16 9-step cold CLI baseline @ 1024x1024
+quality_check:
+  passed: true
+  summary: Zero NaN, std=60.43 (1K Q8) / 67.89 (1344x768) / 60.14 (BF16); visually identical to single-shot
+    mflux
+notes: 'Resident warm Python loop (`run_warm.py`) eliminates per-image CLI startup and Metal JIT overhead,
+  slashing 1024x1024 Q8 latency -31.1% (7.90s -> 5.44s; 1.64x vs 8.90s BF16) and 1344x768 16:9 -50.6%
+  (10.8s -> 5.33s, 2.03x), while lossless BF16 warm runs in 5.78s (31.38 GiB MLX). Trade-off: requires
+  keeping the runner process resident (~28 GiB MLX RAM; 1st cold warmup call takes 10.99s).'
+recipe:
+  script: models/image/z-image-turbo/run_warm.py
+  launch_cmd: python models/image/z-image-turbo/run_warm.py --model-path /path/to/Z-Image-Turbo -q 8 --steps
+    8 --width 1024 --height 1024 --warmup --runs 3
