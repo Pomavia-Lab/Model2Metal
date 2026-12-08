@@ -1,0 +1,45 @@
+profile_id: m5-ultra-256g-mlx8-dual-720p
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 64
+macos: '27.2'
+engine: Native MLX 0.32.5 (mlx-video + wan22_mlx.py Dual-Resident)
+quantization: MLX 8-bit Fused Dual-LoRA DiT (Both Experts Resident) + BF16 VAE
+disk_gb: 32.1
+mode: distilled
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-08'
+metrics:
+  resolution: 1280x720
+  frames: 81
+  fps: 16
+  duration_s: 5.06
+  steps: 4
+  load_s: 8.43
+  gen_s: 373.69
+  vae_s: 14.06
+  peak_mlx_gb: 45.06
+  peak_wired_gb: 99.81
+  speedup_vs_baseline: 10.65
+baseline:
+  gen_s: 3980.0
+  peak_wired_gb: 127.7
+  source: Official Diffusers 40-step CFG + FP32 VAE @ 1280x720 81f (~66.3 min, 127.7 GB Wired)
+quality_check:
+  passed: true
+  summary: Zero NaN, sharp 1280x720 81f video (std=37.22; 480p companion 92.75s @ 36.86 GB MLX, std=41.32)
+notes: 'Low-RAM 720p HD companion (E-002): keeps both pre-fused 8-bit 14B DiT experts resident in 45.06
+  GiB active MLX RAM (99.81 GB system Wired vs 109.8 GB MPS BF16, zero mid-render disk swap) with hoisted
+  cross-attention KV projection. Unlocks 720p HD Wan2.2 on 64 GB / 128 GB Macs. Trade-off: ~4.4% slower
+  than PyTorch MPS BF16 (373.69s vs 357.3s @ 720p; 92.75s vs 82.5s @ 480p).'
+recipe:
+  script: models/video/wan2.2-t2v-a14b/run_mlx.py
+  launch_cmd: python models/video/wan2.2-t2v-a14b/run_mlx.py --model /path/to/Wan2.2-T2V-A14B-Diffusers
+    --lora-dir /path/to/Wan2.2-Distill-Loras --width 1280 --height 720
+  patches:
+  - path: model2metal/patches/wan22_mlx.py
+    kind: weight-surgery
+    target_pkg: mlx-video>=0.0.1
+    description: Pre-quantization BF16 Dual-LoRA fusion + 1,095-key Diffusers->MLX WanModel bridge

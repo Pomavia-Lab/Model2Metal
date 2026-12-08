@@ -250,3 +250,65 @@ def install_lakonlab_macos_shim() -> None:
         ("mmcv.fileio.file_client", mmcv_fileio), ("mmcv.cnn", mmcv_cnn),
     ]:
         sys.modules[name] = mod
+
+
+def enable_two_stage_mps_offload(pipe: Any, *, keep_vae_on_mps: bool = True) -> None:
+    """Keep 62 GB Qwen3-VL text_encoder and 62 GB DiT transformer mutually exclusive on MPS.
+
+    Verified in Model2Metal E-002 (2026-12-08): cuts Peak Wired RAM from 145.7-147.7 GB
+    down to 82.9 GB (MiniMax-H3-Image 2048x2048) and 88.4 GB (MiniMax-H3 pi-H3 2-step DWD),
+    unlocking both 124 GB-class models on 128 GB M4/M5 Max Macs with zero quality loss.
+    """
+    import gc
+    import torch
+
+    pipe.__class__ = type(
+        "_M2MMpsOffloadPipe",
+        (pipe.__class__,),
+        {"_execution_device": property(lambda self: torch.device("mps"))},
+    )
+
+    if getattr(pipe, "transformer", None) is not None:
+        pipe.transformer.to("cpu")
+    if getattr(pipe, "text_encoder", None) is not None:
+        pipe.text_encoder.to("mps")
+    if keep_vae_on_mps:
+        for small_mod in ("vae", "audio_vae"):
+            m = getattr(pipe, small_mod, None)
+            if m is not None:
+                m.to("mps")
+    gc.collect()
+    if hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+        torch.mps.empty_cache()
+
+    def _first_device_type(module: Any) -> str:
+        param = next(module.parameters(), None)
+        if param is None:
+            return "cpu"
+        return getattr(param.device, "type", str(param.device))
+
+    def _pre_te(_mod: Any, _inp: Any) -> None:
+        if getattr(pipe, "transformer", None) is not None and _first_device_type(pipe.transformer) == "mps":
+            pipe.transformer.to("cpu")
+            gc.collect()
+            if hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+                torch.mps.empty_cache()
+        if getattr(pipe, "text_encoder", None) is not None and _first_device_type(pipe.text_encoder) != "mps":
+            pipe.text_encoder.to("mps")
+
+    def _pre_dit(mod: Any, _inp: Any) -> None:
+        if getattr(pipe, "text_encoder", None) is not None and _first_device_type(pipe.text_encoder) == "mps":
+            pipe.text_encoder.to("cpu")
+            gc.collect()
+            if hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+                torch.mps.empty_cache()
+        if _first_device_type(mod) != "mps":
+            mod.to("mps")
+
+    if getattr(pipe, "text_encoder", None) is not None:
+        pipe.text_encoder.register_forward_pre_hook(_pre_te)
+        if getattr(pipe.text_encoder, "model", None) is not None:
+            pipe.text_encoder.model.register_forward_pre_hook(_pre_te)
+    if getattr(pipe, "transformer", None) is not None:
+        pipe.transformer.register_forward_pre_hook(_pre_dit)
+

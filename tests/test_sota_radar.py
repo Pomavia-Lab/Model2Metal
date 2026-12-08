@@ -36,7 +36,7 @@ def test_sota_radar_family_matching_and_speed_comparison() -> None:
     assert len(alerts) == 1
     assert alerts[0]["slug"] == "glm-5.3"
     assert alerts[0]["claimed_val"] == 58.4
-    assert alerts[0]["delta_pct"] > 30.0
+    assert alerts[0]["delta_pct"] > 20.0
 
     faster_img = "M5 Ultra warm FLUX.2-klein-4B generated 1024x1024 in 1.65 seconds."
     img_alerts = sota_radar.evaluate_speed_claims_in_text(faster_img, "https://example.com/4", "Bench 4", baselines)

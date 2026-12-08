@@ -3,8 +3,8 @@
 > Auto-generated from `models/*/*/profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`).
 > Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.
 
-- **Tracked Frontier Models**: `18` (`llm`, `image`, `video`) · **Verified Profiles**: `32`
-- **Matrix Coverage**: `18` verified model-tier cells (`✅`) · `61` runnable open slots (`🟡 Pending`, PRs welcome!)
+- **Tracked Frontier Models**: `18` (`llm`, `image`, `video`) · **Verified Profiles**: `38`
+- **Matrix Coverage**: `18` verified model-tier cells (`✅`) · `63` runnable open slots (`🟡 Pending`, PRs welcome!)
 - **Navigation**: **[LEADERBOARD.md](LEADERBOARD.md)** (Full Metrics) · **[CONTRIBUTORS.md](CONTRIBUTORS.md)** (Permanent Ledger) · **[model2metal.dev](https://model2metal.dev)** (Interactive Advisor)
 
 ### Legend & Apple Silicon Hardware Constraints
@@ -19,15 +19,15 @@ Cells show peak single-stream decode throughput (`tok/s`) for the recommended pr
 
 | Model | Min RAM | M4/M5/M6 · 24–32G | M4/M5 Pro · 48–64G | M4/M5 Max · 128G | M2 Ultra · 192G | M3/M5 Ultra · 256G | M3/M5 Ultra · 512G |
 | :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **328.9 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) *(+1)* | 🟡 Pending |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **102.8 tok/s**](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) | 🟡 Pending |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **52.1 tok/s**](models/llm/qwen3.8-27b/profiles/m5-ultra-256g-4bit-q4a8.yaml) | 🟡 Pending |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `32 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **305.3 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) *(+1)* | 🟡 Pending |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `48 GB` | — | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **308.9 tok/s**](models/llm/qwen4-35b-a3b/profiles/m5-ultra-256g-oq4e-dflash2.yaml) *(+1)* | 🟡 Pending |
-| [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | `128 GB` | — | — | 🟡 Pending | 🟡 Pending | [✅ **133.0 tok/s**](models/llm/qwen3.8-flash-next/profiles/m5-ultra-256g-oq8e-mtp.yaml) | 🟡 Pending |
-| [**Hy4-Flash (224B MoE + Engram)**](models/llm/hy4-flash/) | `192 GB` | — | — | — | 🟡 Pending | [✅ **77.2 tok/s**](models/llm/hy4-flash/profiles/m5-ultra-256g-oq4h-mtp.yaml) | 🟡 Pending |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **339.7 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) *(+1)* | 🟡 Pending |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **171.8 tok/s**](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) | 🟡 Pending |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **154.5 tok/s**](models/llm/qwen3.8-27b/profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml) *(+1)* | 🟡 Pending |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `32 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **449.7 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) *(+1)* | 🟡 Pending |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `48 GB` | — | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **345.4 tok/s**](models/llm/qwen4-35b-a3b/profiles/m5-ultra-256g-oq4e-dflash2.yaml) *(+2)* | 🟡 Pending |
+| [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | `128 GB` | — | — | 🟡 Pending | 🟡 Pending | [✅ **145.5 tok/s**](models/llm/qwen3.8-flash-next/profiles/m5-ultra-256g-oq8e-mtp.yaml) | 🟡 Pending |
+| [**Hy4-Flash (224B MoE + Engram)**](models/llm/hy4-flash/) | `192 GB` | — | — | — | 🟡 Pending | [✅ **78.2 tok/s**](models/llm/hy4-flash/profiles/m5-ultra-256g-oq4h-mtp.yaml) | 🟡 Pending |
 | [**DeepSeek-V4.1-Flash**](models/llm/deepseek-v4.1-flash/) | `256 GB` | — | — | — | — | [✅ **108.2 tok/s**](models/llm/deepseek-v4.1-flash/profiles/m5-ultra-256g-oq25e-mtp.yaml) *(+1)* | 🟡 Pending |
-| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | `256 GB` | — | — | — | — | [✅ **43.2 tok/s**](models/llm/glm-5.3/profiles/m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml) *(+1)* | 🟡 Pending |
+| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | `256 GB` | — | — | — | — | [✅ **46.8 tok/s**](models/llm/glm-5.3/profiles/m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml) *(+1)* | 🟡 Pending |
 | [**GLM-5.3-Flash**](models/llm/glm-5.3-flash/) | `256 GB` | — | — | — | — | [✅ **168.1 tok/s**](models/llm/glm-5.3-flash/profiles/m5-ultra-256g-4bit-mtp.yaml) | 🟡 Pending |
 | [**Muse-Spark-Open-816B-A42B**](models/llm/muse-spark-open-816b/) | `256 GB` | — | — | — | — | [✅ **30.5 tok/s**](models/llm/muse-spark-open-816b/profiles/m5-ultra-256g-ud-iq2-xxs-llamacpp.yaml) | 🟡 Pending |
 
@@ -39,9 +39,9 @@ Cells show primary generation latency (seconds, lower is faster).
 | :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | `16 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **2.04s**](models/image/flux2-klein-4b/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) | 🟡 Pending |
 | [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **3.66s**](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mflux-8bit.yaml) *(+1)* | 🟡 Pending |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | `32 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **7.90s**](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-8bit.yaml) | 🟡 Pending |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | `32 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **5.44s**](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) *(+1)* | 🟡 Pending |
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | `48 GB` | — | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **5.00s**](models/image/qwen-image-2.1/profiles/m5-ultra-256g-turbo-8bit.yaml) *(+1)* | 🟡 Pending |
-| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | `192 GB` | — | — | — | 🟡 Pending | [✅ **14.6s**](models/image/minimax-h3-image/profiles/m5-ultra-256g-mps-bf16-2k.yaml) | 🟡 Pending |
+| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | `128 GB` | — | — | 🟡 Pending | 🟡 Pending | [✅ **13.2s**](models/image/minimax-h3-image/profiles/m5-ultra-256g-mps-bf16-2k.yaml) *(+1)* | 🟡 Pending |
 
 ## 3. Video & Audio-Video Generation
 
@@ -49,8 +49,8 @@ Cells show primary wall-clock generation time (seconds, lower is faster).
 
 | Model | Min RAM | M4/M5/M6 · 24–32G | M4/M5 Pro · 48–64G | M4/M5 Max · 128G | M2 Ultra · 192G | M3/M5 Ultra · 256G | M3/M5 Ultra · 512G |
 | :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | `32 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **82.5s**](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) *(+4)* | 🟡 Pending |
-| [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | `192 GB` | — | — | — | 🟡 Pending | [✅ **162.2s**](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-4step-dwd-5s.yaml) *(+3)* | 🟡 Pending |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | `32 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **82.5s**](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) *(+5)* | 🟡 Pending |
+| [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | `128 GB` | — | — | 🟡 Pending | 🟡 Pending | [✅ **162.2s**](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-4step-dwd-5s.yaml) *(+4)* | 🟡 Pending |
 
 ## 4. Three-Point Baseline Ruler (Out-of-Box Baseline → Model2Metal Tuned → Apple Silicon Roofline)
 
@@ -60,16 +60,16 @@ Every verified profile is anchored against **three points** on the same physical
 
 | Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Roofline Ceiling (η%) | Profile |
 | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | M5 Ultra / 256GB | `147.0` tok/s | **328.9** tok/s | **2.24×** | `864.9` tok/s (`38.0%` Kernel Bound) | ⭐ [`m5-ultra-256g-4bit-dflash-tq4`](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | M5 Ultra / 256GB | `198.9` tok/s | **308.9** tok/s | **1.55×** | `516.4` tok/s (`59.8%` Kernel Bound) | ⭐ [`m5-ultra-256g-oq4e-dflash2`](models/llm/qwen4-35b-a3b/profiles/m5-ultra-256g-oq4e-dflash2.yaml) |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | M5 Ultra / 256GB | `163.3` tok/s | **305.3** tok/s | **1.87×** | `578.3` tok/s (`52.8%` Kernel Bound) | ⭐ [`m5-ultra-256g-4bit-q4a8-dflash`](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | M5 Ultra / 256GB | `163.3` tok/s | **449.7** tok/s | **2.75×** | `962.0` tok/s (`46.7%` Kernel Bound) | ⭐ [`m5-ultra-256g-4bit-q4a8-dflash`](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | M5 Ultra / 256GB | `198.9` tok/s | **345.4** tok/s | **1.74×** | `559.7` tok/s (`61.7%` Near-Peak) | ⭐ [`m5-ultra-256g-oq4e-dflash2`](models/llm/qwen4-35b-a3b/profiles/m5-ultra-256g-oq4e-dflash2.yaml) |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | M5 Ultra / 256GB | `147.0` tok/s | **339.7** tok/s | **2.31×** | `1,042.4` tok/s (`32.6%` Kernel Bound) | ⭐ [`m5-ultra-256g-4bit-dflash-tq4`](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | M5 Ultra / 256GB | `46.5` tok/s | **171.8** tok/s | **3.69×** | `728.5` tok/s (`23.6%` Kernel Bound) | ⭐ [`m5-ultra-256g-oq4e-mtp`](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) |
 | [**GLM-5.3-Flash**](models/llm/glm-5.3-flash/) | M5 Ultra / 256GB | `71.2` tok/s | **168.1** tok/s | **2.36×** | `222.5` tok/s (`75.6%` Roofline) | ⭐ [`m5-ultra-256g-4bit-mtp`](models/llm/glm-5.3-flash/profiles/m5-ultra-256g-4bit-mtp.yaml) |
-| [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | M5 Ultra / 256GB | `41.8` tok/s | **133.0** tok/s | **3.18×** | `310.1` tok/s (`42.9%` Kernel Bound) | ⭐ [`m5-ultra-256g-oq8e-mtp`](models/llm/qwen3.8-flash-next/profiles/m5-ultra-256g-oq8e-mtp.yaml) |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M5 Ultra / 256GB | `50.8` tok/s | **154.5** tok/s | **3.04×** | `253.9` tok/s (`60.8%` Near-Peak) | ⭐ [`m5-ultra-256g-4bit-q4a8-dflash2`](models/llm/qwen3.8-27b/profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml) |
+| [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | M5 Ultra / 256GB | `41.8` tok/s | **145.5** tok/s | **3.48×** | `310.1` tok/s (`46.9%` Kernel Bound) | ⭐ [`m5-ultra-256g-oq8e-mtp`](models/llm/qwen3.8-flash-next/profiles/m5-ultra-256g-oq8e-mtp.yaml) |
 | [**DeepSeek-V4.1-Flash**](models/llm/deepseek-v4.1-flash/) | M5 Ultra / 256GB | `54.9` tok/s | **108.2** tok/s | **1.98×** | `143.4` tok/s (`75.4%` Roofline) | ⭐ [`m5-ultra-256g-oq25e-mtp`](models/llm/deepseek-v4.1-flash/profiles/m5-ultra-256g-oq25e-mtp.yaml) |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | M5 Ultra / 256GB | `46.5` tok/s | **102.8** tok/s | **2.21×** | `436.3` tok/s (`23.6%` Kernel Bound) | ⭐ [`m5-ultra-256g-oq4e-mtp`](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) |
-| [**Hy4-Flash (224B MoE + Engram)**](models/llm/hy4-flash/) | M5 Ultra / 256GB | `46.2` tok/s | **77.2** tok/s | **1.67×** | `194.4` tok/s (`39.7%` Kernel Bound) | ⭐ [`m5-ultra-256g-oq4h-mtp`](models/llm/hy4-flash/profiles/m5-ultra-256g-oq4h-mtp.yaml) |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M5 Ultra / 256GB | `1,627.0` tok/s PP@2K | **2,768.6** tok/s PP@2K | **1.68×** | `85.2` tok/s (`61.2%` Near-Peak) | ⭐ [`m5-ultra-256g-4bit-q4a8`](models/llm/qwen3.8-27b/profiles/m5-ultra-256g-4bit-q4a8.yaml) |
-| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | M5 Ultra / 256GB | `1.5` tok/s | **43.2** tok/s | **28.8×** | `118.3` tok/s (`36.5%` Kernel Bound) | ⭐ [`m5-ultra-256g-ud-iq2-m-mtp-llamacpp`](models/llm/glm-5.3/profiles/m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml) |
+| [**Hy4-Flash (224B MoE + Engram)**](models/llm/hy4-flash/) | M5 Ultra / 256GB | `46.2` tok/s | **78.2** tok/s | **1.69×** | `196.7` tok/s (`39.8%` Kernel Bound) | ⭐ [`m5-ultra-256g-oq4h-mtp`](models/llm/hy4-flash/profiles/m5-ultra-256g-oq4h-mtp.yaml) |
+| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | M5 Ultra / 256GB | `1.5` tok/s | **46.8** tok/s | **31.2×** | `118.3` tok/s (`39.6%` Kernel Bound) | ⭐ [`m5-ultra-256g-ud-iq2-m-mtp-llamacpp`](models/llm/glm-5.3/profiles/m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml) |
 | [**Muse-Spark-Open-816B-A42B**](models/llm/muse-spark-open-816b/) | M5 Ultra / 256GB | `22.9` tok/s | **30.5** tok/s | **1.33×** | `83.0` tok/s (`36.8%` Kernel Bound) | ⭐ [`m5-ultra-256g-ud-iq2-xxs-llamacpp`](models/llm/muse-spark-open-816b/profiles/m5-ultra-256g-ud-iq2-xxs-llamacpp.yaml) |
 
 ### 4.2 Image & Video Recommended Profiles
@@ -79,8 +79,8 @@ Every verified profile is anchored against **three points** on the same physical
 | [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | M5 Ultra / 256GB | `2.40s` | **2.04s** | **1.18×** | `1.52s` floor (`74.5%` Near-Peak) | ⭐ [`m5-ultra-256g-mflux-warm-8bit`](models/image/flux2-klein-4b/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) |
 | [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | M5 Ultra / 256GB | `5.70s` | **3.66s** | **1.56×** | `2.64s` floor (`72.0%` Near-Peak) | ⭐ [`m5-ultra-256g-mflux-8bit`](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mflux-8bit.yaml) |
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M5 Ultra / 256GB | `26.60s` | **5.00s** | **5.32×** | `3.84s` floor (`76.8%` Compute Peak) | ⭐ [`m5-ultra-256g-turbo-8bit`](models/image/qwen-image-2.1/profiles/m5-ultra-256g-turbo-8bit.yaml) |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | M5 Ultra / 256GB | `8.90s` | **7.90s** | **1.13×** | `5.70s` floor (`72.1%` Near-Peak) | ⭐ [`m5-ultra-256g-mflux-8bit`](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-8bit.yaml) |
-| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | M5 Ultra / 256GB | `15.70s` | **14.60s** | **1.08×** | `11.88s` floor (`81.4%` Compute Peak) | ⭐ [`m5-ultra-256g-mps-bf16-2k`](models/image/minimax-h3-image/profiles/m5-ultra-256g-mps-bf16-2k.yaml) |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | M5 Ultra / 256GB | `8.90s` | **5.44s** | **1.64×** | `4.31s` floor (`79.3%` Compute Peak) | ⭐ [`m5-ultra-256g-mflux-warm-8bit`](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) |
+| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | M5 Ultra / 256GB | `15.70s` | **13.18s** | **1.19×** | `11.15s` floor (`84.6%` Compute Peak) | ⭐ [`m5-ultra-256g-mps-bf16-2k`](models/image/minimax-h3-image/profiles/m5-ultra-256g-mps-bf16-2k.yaml) |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `1765.30s` | **82.50s** | **21.4×** | `59.23s` floor (`71.8%` Near-Peak) | ⭐ [`m5-ultra-256g-lightning4-480p-bf16vae`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) |
 | [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | M5 Ultra / 256GB | `2232.00s` | **162.20s** | **13.8×** | `129.11s` floor (`79.6%` Compute Peak) | ⭐ [`m5-ultra-256g-pih3-4step-dwd-5s`](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-4step-dwd-5s.yaml) |
 

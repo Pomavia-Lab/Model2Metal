@@ -17,3 +17,7 @@ python models/video/minimax-h3/run.py \
   --adapter-dir /path/to/pi-H3 \
   --adapter pi_h3_1_5_4step_dwd_adapter --steps 4 --dwd --frames 124
 ```
+## E-002 Engineering Traceability, SLC Chunk Ablation & 128 GB Unlock (2026-12-08)
+
+- **`SolH3SwiGLU` `chunk_tokens` Bit-Exact Ablation (`cos=1.0, max_diff=0.0`)**: Note `131072 * 16384 = 2^31 > INT_MAX` crashes MPSGraph; testing safe chunks `< 131072` confirmed **`chunk_tokens=16384`** (`537 MB` slice, `84.5-87.9s`, `147.3-151.7 GB` Wired) is SLC-optimal, whereas `65536` (`93.5s`, `158.1 GB`) and `98304` (`91.3s`, `163.1 GB`) thrash SLC.
+- **128 GB M4/M5 Max Unlock (`--te-offload`)**: `enable_two_stage_mps_offload` cuts Peak Wired **-39.9%** (`147.3 -> 88.4 GB`) and cold load **-55.4%** (`54.2s -> 24.2s`), generating 768p 5s stereo AV in **`91.91s`** (`NaN=False`, `std=0.2249`, faster total cold `load+gen` `116.1s` vs resident `138.7s`).

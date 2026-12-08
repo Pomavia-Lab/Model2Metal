@@ -37,3 +37,11 @@ All runs were executed on an isolated `oMLX` server with cold KV cache, `vm_stat
 2. **Law 02 Confirmed Again (GPU `Q4A8` crushes ANE Prefill)**: `oMLX 0.8.6rc1` introduces `ANE Prefill (#6001)`, which is mutually exclusive with `A8` (enabling both returns HTTP 400). On M5 Ultra, GPU `Q4A8(m64)` hits `11,326.9` (`PP@4K`) and `12,697.8` (`PP@16K`) vs ANE's `6,456.2` / `7,960.6` (`-37% to -43%` slower) while using `7.4 GB` less Wired RAM. Always keep `a8_prefill_enabled=true` and `qwen4_ane_prefill_enabled=false` on `oQ4e`.
 3. **Upstream `oQh` Weight Constraint**: `oMLX 0.8.6rc1` rejects both `A8` and `ANE` prefill on `oQh` checkpoints (`HTTP 400: A8 and ANE prefill do not read oQh weights`). Keep both disabled on `m5-ultra-256g-oq8h-dflash2.yaml`; native BF16/oQ8h prefill still sustains `11,134 tok/s` at 16K and `10,801 tok/s` at 64K.
 4. **Why BF16 KV Wins Over `TQ8` as Default**: Although `TQ8 KV` nudges `C=2@16K` from `337.1 → 356.8` and `TG@32K` to `371.4`, it introduces a `-5.2%` regression at `64K` (`245.5 → 232.8 tok/s`). Defaulting to lossless `BF16 KV` preserves full 64K throughput and zero KV quantization distortion at only `44.1 GB` (`47.7 GB` @ 64K) Wired RAM.
+## E-002 Engineering Traceability & Ablations (2026-12-08)
+
+- **Drafter Q8 Quantization + Adaptive vs Fixed Block Sweep (`3/3` passed)**:
+  - `E-001` baseline (`RadixArk DFlash2 BF16`): `308.9 tok/s`, `TG@64K 245.5`, `44.1 GB` Wired.
+  - `DFlash2 Q8 (gs=64) + block=8 + adaptive`: `299.9 tok/s` (negative: `DraftDepthController` over-throttles causal drafter).
+  - **Recommended steady profile (`Q8 + block=4 + adaptive + kv_roll fix`)**: **`345.4 tok/s`** (`med=342.0`, +11.8%), `TG@64K 274.8` (+11.9%), `42.8 GB` Wired.
+  - **Optional coding-extreme companion (`Q8 + block=8 + verify_mode='dflash'`)**: **`360.6 tok/s`** peak coding (+16.7%; prose median `303.9`).
+  - `oQ8h + DFlash2 Q8 b8`: **`239.1 tok/s`** (`68.2 GB` Wired, `3/3` passed).

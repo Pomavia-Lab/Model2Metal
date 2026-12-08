@@ -265,3 +265,165 @@ def test_wan22_mlx_key_mapping_and_roofline() -> None:
             rf = compute_profile_roofline(rec.category, rec.meta, p)
             assert rf["gate"] in ("roofline_optimal", "near_roofline", "kernel_bottleneck")
             assert 0.0 < float(rf["primary_pct"]) <= 100.0, f"{rec.slug}:{p['profile_id']} invalid roofline pct: {rf['primary_pct']}"
+
+
+def test_omlx_kv_roll_capacity_guard_pure_python() -> None:
+    """Verify O(1) capacity guard avoids redundant mx.concatenate while expanding on overflow."""
+    from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room
+
+    concat_calls = 0
+
+    class _FakeArray:
+        def __init__(self, shape, dtype="bf16"):
+            self.shape = shape
+            self.dtype = dtype
+
+        def __getitem__(self, item):
+            # Support arr[..., :length, :]
+            sl = item[1]
+            return _FakeArray((self.shape[0], self.shape[1], sl.stop, self.shape[3]), self.dtype)
+
+    class _FakeKVCache:
+        def __init__(self, offset: int, alloc: int, step: int = 256):
+            self.offset = offset
+            self.step = step
+            self.keys = _FakeArray((1, 4, alloc, 64))
+            self.values = _FakeArray((1, 4, alloc, 64))
+
+    fake_mx = types.ModuleType("mlx.core")
+    fake_mx.zeros = lambda shape, dtype=None: _FakeArray(shape, dtype)
+    fake_mx.broadcast_to = lambda arr, shape: _FakeArray(shape, arr.dtype)
+
+    def _fake_concat(arrs, axis=2):
+        nonlocal concat_calls
+        concat_calls += 1
+        total_len = sum(a.shape[axis] for a in arrs)
+        s = list(arrs[0].shape)
+        s[axis] = total_len
+        return _FakeArray(tuple(s), arrs[0].dtype)
+
+    fake_mx.concatenate = _fake_concat
+
+    fake_cache_mod = types.ModuleType("mlx_lm.models.cache")
+    fake_cache_mod.KVCache = _FakeKVCache
+    fake_kv_roll = types.ModuleType("omlx.patches.kv_roll")
+    fake_kv_roll._ladder_capacity = lambda needed, step: ((needed + step - 1) // step) * step
+    fake_kv_roll.reserve_append_room = lambda caches: None
+    fake_fused = types.ModuleType("omlx.patches.mlx_lm_mtp.fused_batch")
+    fake_fused.reserve_append_room = fake_kv_roll.reserve_append_room
+
+    injected = {
+        "mlx": types.ModuleType("mlx"),
+        "mlx.core": fake_mx,
+        "mlx_lm": types.ModuleType("mlx_lm"),
+        "mlx_lm.models": types.ModuleType("mlx_lm.models"),
+        "mlx_lm.models.cache": fake_cache_mod,
+        "omlx": types.ModuleType("omlx"),
+        "omlx.patches": types.ModuleType("omlx.patches"),
+        "omlx.patches.kv_roll": fake_kv_roll,
+        "omlx.patches.mlx_lm_mtp": types.ModuleType("omlx.patches.mlx_lm_mtp"),
+        "omlx.patches.mlx_lm_mtp.fused_batch": fake_fused,
+    }
+    injected["omlx.patches"].kv_roll = fake_kv_roll
+    injected["omlx.patches.mlx_lm_mtp"].fused_batch = fake_fused
+
+    saved = {k: sys.modules.get(k) for k in injected}
+    sys.modules.update(injected)
+    try:
+        assert patch_omlx_kv_roll_reserve_room() is True
+        assert patch_omlx_kv_roll_reserve_room() is False  # idempotent
+        assert fake_fused.reserve_append_room is fake_kv_roll.reserve_append_room
+
+        # Case 1: Sufficient capacity (offset=1000, step=256, alloc=2048) -> O(1) zero copies!
+        c_ok = _FakeKVCache(offset=1000, alloc=2048, step=256)
+        fake_kv_roll.reserve_append_room([c_ok])
+        assert concat_calls == 0
+        assert c_ok.keys.shape[2] == 2048
+
+        # Case 2: Capacity exceeded (offset=1900, step=256, needed=2156 > alloc=2048) -> expands cleanly!
+        c_grow = _FakeKVCache(offset=1900, alloc=2048, step=256)
+        fake_kv_roll.reserve_append_room([c_grow])
+        assert concat_calls == 2  # keys + values
+        assert c_grow.keys.shape[2] == 2304
+        assert c_grow.values.shape[2] == 2304
+    finally:
+        for k, prev in saved.items():
+            if prev is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = prev
+
+
+def test_enable_two_stage_mps_offload_hooks_pure_python() -> None:
+    """Verify mutual-exclusion MPS offload hooks keep TE and DiT never co-resident on MPS."""
+    from model2metal.patches.minimax_h3_mps import enable_two_stage_mps_offload
+
+    class _FakeDev:
+        def __init__(self, dev_type: str):
+            self.type = dev_type
+
+    class _FakeParam:
+        def __init__(self, dev: str):
+            self.device = _FakeDev(dev)
+
+    class _FakeMod:
+        def __init__(self, dev: str = "cpu"):
+            self._param = _FakeParam(dev)
+            self._hooks = []
+
+        def parameters(self):
+            return iter([self._param])
+
+        def to(self, dev: str):
+            self._param.device = _FakeDev(dev)
+            return self
+
+        def register_forward_pre_hook(self, fn):
+            self._hooks.append(fn)
+
+        def run_forward(self):
+            for fn in self._hooks:
+                fn(self, ())
+
+    class _FakePipe:
+        def __init__(self):
+            self.text_encoder = _FakeMod("cpu")
+            self.text_encoder.model = _FakeMod("cpu")
+            self.transformer = _FakeMod("mps")
+            self.vae = _FakeMod("cpu")
+
+    fake_torch = types.ModuleType("torch")
+    fake_torch.device = lambda d: _FakeDev(d)
+    empty_calls = 0
+
+    def _empty():
+        nonlocal empty_calls
+        empty_calls += 1
+
+    fake_torch.mps = types.SimpleNamespace(empty_cache=_empty)
+    prev_torch = sys.modules.get("torch")
+    sys.modules["torch"] = fake_torch
+    try:
+        pipe = _FakePipe()
+        enable_two_stage_mps_offload(pipe)
+        assert pipe._execution_device.type == "mps"
+        assert pipe.text_encoder._param.device.type == "mps"
+        assert pipe.transformer._param.device.type == "cpu"
+        assert pipe.vae._param.device.type == "mps"
+
+        # Entering transformer forward offloads text_encoder -> cpu and moves transformer -> mps
+        pipe.transformer.run_forward()
+        assert pipe.text_encoder._param.device.type == "cpu"
+        assert pipe.transformer._param.device.type == "mps"
+
+        # Entering text_encoder.model forward offloads transformer -> cpu and reloads text_encoder -> mps
+        pipe.text_encoder.model.run_forward()
+        assert pipe.transformer._param.device.type == "cpu"
+        assert pipe.text_encoder._param.device.type == "mps"
+        assert empty_calls >= 3
+    finally:
+        if prev_torch is None:
+            sys.modules.pop("torch", None)
+        else:
+            sys.modules["torch"] = prev_torch
+

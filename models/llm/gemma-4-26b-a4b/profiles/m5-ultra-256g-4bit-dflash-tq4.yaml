@@ -3,28 +3,28 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 24
 macos: '27.2'
-engine: oMLX 0.8.5 (DFlash Speculative + TQ4)
-quantization: MLX 4-bit + DFlash Drafter (0.86 GB)
+engine: oMLX 0.8.6rc1 (DFlash Q8 + TQ4 + kv_roll Fix)
+quantization: MLX 4-bit + DFlash Q8 Drafter (0.43 GB)
 disk_gb: 16.3
 mode: pure-ram
 recommended: true
 contributor: '@hiddendevj'
 verified_by: Pomavia Lab
-verified_date: '2026-12-07'
+verified_date: '2026-12-08'
 metrics:
   pp_1k_tok_s: 6104.4
   pp_4k_tok_s: 7244.9
-  pp_16k_tok_s: 6482.8
-  pp_32k_tok_s: 5966.0
-  pp_64k_tok_s: 4724.1
-  tg_peak_tok_s: 328.9
-  tg_e2e_tok_s: 314.8
+  pp_16k_tok_s: 7065.9
+  pp_32k_tok_s: 6221.8
+  pp_64k_tok_s: 4944.0
+  tg_peak_tok_s: 339.7
+  tg_e2e_tok_s: 325.4
   tg_sampled_tok_s: 265.4
   tg_synth_bench_tok_s: 154.9
-  tg_64k_tok_s: 122.3
-  tg_batch4_tok_s: 280.2
-  peak_wired_gb: 32.6
-  speedup_vs_baseline: 2.24
+  tg_64k_tok_s: 151.0
+  tg_batch4_tok_s: 290.8
+  peak_wired_gb: 29.8
+  speedup_vs_baseline: 2.31
 baseline:
   tg_tok_s: 147.0
   tg_64k_tok_s: 75.9
@@ -34,13 +34,27 @@ baseline:
   source: oMLX 0.8.3 stock 4-bit single-token decode (dflash=off, BF16 GQA KV)
 quality_check:
   passed: true
-  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; 4.19 tok/cycle @ 85.6% adaptive DFlash acceptance)
-notes: 'Upgrading oMLX 0.8.3 -> 0.8.5 with z-lab/gemma-4-26B-A4B-it-DFlash (adaptive block=9) + TurboQuant 4-bit KV pushes real coding/text decode +19.6% (275.0 -> 328.9 tok/s; 314.8 E2E; 265.4 sampled; 154.9 synth) while preserving 122.3 tok/s @ 64K in 32.6 GB Wired. IMPORTANT: pin oMLX 0.8.5 and DO NOT upgrade Gemma-4 to 0.8.6rc1 (0.8.6rc1 regresses TG@64K by -28.0%, 122.3 -> 88.0 tok/s). Keep a8_prefill_enabled=false on Gemma-4.'
+  summary: Verified on oMLX 0.8.6rc1 + omlx_kv_roll_fix.py (Python fib(n) & logic pass; bit-identical
+    to 0.8.5 with lossless Q8 drafter)
+notes: Model2Metal E-002 root-caused oMLX 0.8.6rc1's -28% 64K regression to kv_roll.reserve_append_room
+  unconditionally concatenating full KVCache every speculative cycle. Applying our 2-line O(1) guard (model2metal/patches/omlx_kv_roll_fix.py)
+  + lossless Q8 (gs=64) DFlash drafter quantization pushes TG@64K from 88.0 -> 151.0 tok/s (+71.6% vs
+  stock 0.8.6rc1, +23.5% vs 0.8.5 122.3) and C=1 coding to 339.7 tok/s (single-run peak 345.3, Batch-4
+  290.8) in 27.8-29.8 GB Wired. Keep block=9 (b=12 drops to 310.0; Q4 drafter drops to 319.0) and a8_prefill_enabled=false.
 recipe:
-  omlx_recipe: omlx-recipe:1:eNqNVNuS2jAM_Rc_NxtgA8PmrTud_YN91iixTDzxDdthoZ3-ex3KJWwIw5tHOjqSjmT9YbgG50lIpYAMVoo4KwWqQD-GLi0NRNuSCaycL9bJV0e5wyitAeHmq1EsJ3KBqIVdMU_OjUcNIXCwQiiLA5xQGBqolK1bCPI3sfLtYuUeRQRtOSlWsvwzkA95TKlMzF-sVvv86Av5hrTGrMgWq_fsZ_GeyZj9-ugp2IXrUmD03TXvjrwUh2OKlAE5utQWpShhfU0QUDslzeZSbnMoHnWjrHU1H4lxModWOoiNNO2QUlsC2jvy8Uw3ir8D8RQkJxNB-H4U1rBy9rJYJmx0o_jtF5nXJaChy0Br1wG3X-YmfjYJfZJxSDZ_XU7iNvzZxKFBT8d2bZcmch7fBDo2npCnHV3fhfAOVW94wPJEo6ILqaJevEeo1OKDNN8FWE6iNO5B4SFtPiuL-20NIaviLiTQtiOTNlql7Y0NKxezCbKT4Nfi5hPTiSgVOOQ8LfPNfTjBC3CK7v6S4Kie0juSTnuOsfN0Sn3-MFB1fENxHGEdtP8b75-ul_Mt6ZkoKrvt0q2AdgeVjL2AR8Ibx7e7cOsMdUO6vwxXM7vBHL90uiTxHL9TGsZf8O8_b2H5kg
+  omlx_recipe: omlx-recipe:1:eNp9UstuwjAQ_BefGwo0RTS3oqq_sdrE68SKX9hO-lL_vQ4ECiTtzdqZWc3M-ovhFpwnIZUCMlgq4qwQqALdXUJaGoi2JRNYsckTVEXZY5TWgHCrzUTKiVwgaqHPVwmsPWoIgYMVQlm84AmFoYFS2aqFID-JFU_nKfcoImjLSbGCfWYKy_uatMYsz9abXfac7zIZs5fXgc1uZPsOTYRSxuR4O4udPUff0Syj9rZzo60h9UiZF_bkpfg42E1ukaNLFVGyJayvCAJqp6Spz9Gbj_y_ZpS1ruKTYsdxaKWD2EjTXq7UloDeHfl4WjfRz1A8BckpxRV-OKs1rFgu1o-JGx2ccoDGd-DkYsOKEbpdvX8j8_AIaOjPHzVQcnCKZiMHR9Vfykg6mcbY-dTuarFMkzE9lB2vKU4V1kHLivXy-HRDqqdkPa0o7fG-bT9-kPyw8Aq4OfI1GKqG9HDm3zG74hzuk75FPOl7pWFa2vcPxzVHlA
   flags:
+    a8_prefill_enabled: false
     dflash_enabled: true
     dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash
     dflash_verify_mode: adaptive
     dflash_block_size: 9
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 8
+    dflash_draft_quant_group_size: 64
     turboquant_kv: tq4
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room 64K full-KV copy (+71.6% TG@64K)

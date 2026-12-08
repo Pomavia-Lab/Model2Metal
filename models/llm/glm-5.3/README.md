@@ -14,3 +14,7 @@ Fitting `unsloth/GLM-5.3-GGUF` (`UD-IQ2_M`, 6 shards = `222.19 GiB` / `238.58 GB
 ## Alternative Reference: 4-bit MLX MoE SSD Offload (`2.3 tok/s`)
 
 If running the `418.3 GB` 4-bit MLX checkpoint (`mlx-community/GLM-5.3-4bit`) on 256 GB RAM via `oMLX`, pin `moe_resident_fraction=0.47` + `TQ4` KV (`0.48` hits HTTP 507 guard; `0.51` aborts at 16K) to sustain `8.68 GB/s` NVMe (`2.3 tok/s`).
+## E-002 Engineering Traceability & Ablations (2026-12-08)
+
+- **`llama.cpp b13056` (`commit d7e1e799b`)**: Lifts NextN MTP (`n_max=4`) peak decode `+8.2%` (`43.2 -> 46.8 tok/s`), `PP@1.65K` `+5.0%` (`318.9`), `PP@7.25K` `+3.1%` (`206.2`, with `16K` chunk throughput reaching `393.4 tok/s`), and `TG@7.25K` `+7.0%` (`24.9`).
+- **256 GB Memory Boundary**: `f16` KV stays zero-swap up to `~16K`; at `30K` (`pt=30439`) Wired hits `259.3 GB` (> `249 GB` ceiling) and swaps. Switch to `-ctk q8_0 -ctv q8_0` above `20K`.

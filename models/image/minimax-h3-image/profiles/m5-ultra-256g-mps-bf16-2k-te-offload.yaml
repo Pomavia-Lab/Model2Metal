@@ -1,0 +1,42 @@
+profile_id: m5-ultra-256g-mps-bf16-2k-te-offload
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 128
+macos: '27.2'
+engine: diffusers 0.43.0 + torch 2.15.0 (MPS Two-Stage TE Offload)
+quantization: BF16 (Mutually Exclusive 62 GB TE <-> 62 GB DiT)
+disk_gb: 126.0
+mode: table-offload
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-08'
+metrics:
+  resolution: 2048x2048
+  steps: 6
+  load_s: 26.8
+  gen_s: 31.31
+  per_step_s: 5.22
+  peak_wired_gb: 82.9
+baseline:
+  gen_s: 15.7
+  peak_wired_gb: 144.0
+  source: diffusers 0.43.0 resident MPS FP16 @ 2048x2048 (144.0 GB Wired; OOM/swaps on 128 GB Macs without
+    TE offload)
+quality_check:
+  passed: true
+  summary: Zero NaN, identical BF16 math (pure CPU<->MPS staging between 62 GB Qwen3-VL TE and 62 GB DiT)
+notes: '128 GB Mac Tier Unlock (E-002): overrides ModularPipeline._execution_device->mps and attaches
+  idempotent forward pre-hooks so the 62 GB Qwen3-VL text encoder and 62 GB DiT never reside on MPS simultaneously.
+  Cuts Peak Wired RAM -43.1% (145.7 -> 82.9 GB) and load time 54.4s -> 26.8s, unlocking 2048x2048 MiniMax-H3-Image
+  on 128 GB M4/M5 Max Macs. Trade-off: 62 GB stage transfer adds ~18s (31.31s vs 13.18s resident).'
+recipe:
+  script: models/image/minimax-h3-image/run_h3_offload_or_warm.py
+  launch_cmd: python models/image/minimax-h3-image/run_h3_offload_or_warm.py --model /path/to/MiniMax-H3-Image
+    --width 2048 --height 2048 --te-offload --prompt '...'
+  patches:
+  - path: model2metal/patches/minimax_h3_mps.py
+    kind: python-hook
+    target_pkg: diffusers>=0.43
+    description: Two-stage Qwen3-VL TE <-> DiT MPS mutual-exclusion offload (-62.8 GB Wired, unlocks 128
+      GB Macs)

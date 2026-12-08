@@ -1,0 +1,60 @@
+profile_id: m5-ultra-256g-4bit-q4a8-dflash2
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 32
+macos: '27.2'
+engine: oMLX 0.8.6rc1 (DFlash2 Q4 + Q4A8 + kv_roll Fix)
+quantization: MLX 4-bit (gs=64) + incoai DFlash2 Q4 (0.96 GB)
+disk_gb: 19.7
+mode: pure-ram
+recommended: true
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-08'
+metrics:
+  pp_4k_tok_s: 2788.3
+  pp_16k_tok_s: 2796.2
+  pp_32k_tok_s: 2552.6
+  pp_64k_tok_s: 2141.4
+  tg_peak_tok_s: 154.5
+  tg_sampled_tok_s: 135.3
+  tg_16k_tok_s: 191.7
+  tg_32k_tok_s: 147.2
+  tg_64k_tok_s: 124.1
+  tg_batch4_tok_s: 300.2
+  peak_wired_gb: 31.7
+  speedup_vs_baseline: 3.04
+baseline:
+  tg_tok_s: 50.8
+  pp_tok_s: 1627.0
+  pp_context: 2K
+  peak_wired_gb: 43.8
+  source: oMLX 0.8.3 stock 4-bit single-step decode (50.8 tok/s TG, 1,627 PP@2K)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic 47*83=3901, logic; exact rejection-sampled
+    DFlash2 Q4)
+notes: 'Drafter Quantization Law breakthrough on 27B Dense: attaching incoai/Qwen3.8-27B-DFlash2 (3.85
+  GB BF16 on disk) with lossless Q4 (gs=64, block=8) drafter quantization + omlx_kv_roll_fix.py rockets
+  C=1 coding decode to 154.5 tok/s (2.96x vs 0.8.3 52.1; 3.45x vs 0.8.6rc1 single-step 44.8; sampled 135.3),
+  real coding C=4 to 300.2 tok/s (+91.8%; synth Batch-4 207.2), and TG@64K to 124.1 tok/s (2.98x vs 41.6)
+  while slashing Wired RAM from 43.8 -> 25.3-31.7 GB. Drafter ablation: BF16 (119.7) -> Q8 (137.2) ->
+  Q4 (154.5).'
+recipe:
+  omlx_recipe: omlx-recipe:1:eNp9UttygjAQ_Zc8V6sUreWx0-l7v2AnkA1kyM0kUG2n_96goCi0b5mcy5yzu9-E7sA65EJKQE1ziYxkwTX4MEaU0BBMjdqTbJtGqAiipUEYDdyut1clp9JHKUO0HrGGNl1HsHRUgfcMDOfS0BGPS-oryKUpavDiC0m2u_wyR3kAZRhKkhGhC0PF48cn6qflbpE8vy7e3jteQu4U-4bqALkIMWw6i90VnWGUzjS2T7S9mswLW3SCH09JY1DKqI3TwRiLG1cgeKqsFLq8tK6O6X9DkcbYgk1m2n_7WlgIldD12FIZBDxYdGGwm-hnKA69YBjrctdt1GiSrZbJJnKDhaEHKHoAhjZUJOuhe-t9t5QNUI3TWxpRUrASZyt7i8VfyoAqhqahcXG66-Uq_vTtIW9YiWGqMBZqkiWr89N2rV5i9GiRm_N-63Y4kJPhDTCxu0F9UaHq9nz9Jjec04LiXYThSlqpYDq1n18AX0Y9
+  flags:
+    a8_prefill_enabled: true
+    a8_prefill_min_tokens: 64
+    qwen35_ane_prefill_enabled: false
+    turboquant_kv: false
+    dflash_enabled: true
+    dflash_draft_model: incoai/Qwen3.8-27B-DFlash2
+    dflash_block_size: 8
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 4
+    dflash_draft_quant_group_size: 64
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room 64K full-KV copy (+71.6% TG@64K)

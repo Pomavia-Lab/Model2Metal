@@ -1,0 +1,47 @@
+profile_id: m5-ultra-256g-pih3-2step-dwd-5s-te-offload
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+min_ram_gb: 128
+macos: '27.2'
+engine: diffusers 0.43.0 + LakonLab + Model2Metal MPS TE-Offload
+quantization: BF16 + Rank-8 AdaLN Fold + pi-H3 2-step DWD + Two-Stage TE Offload
+disk_gb: 142.0
+mode: table-offload
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-08'
+metrics:
+  resolution: 1344x768
+  frames: 124
+  fps: 24
+  duration_s: 5.17
+  steps: 2
+  load_s: 24.2
+  gen_s: 91.91
+  peak_wired_gb: 88.4
+  audio_sr_hz: 32000
+  speedup_vs_baseline: 24.28
+baseline:
+  gen_s: 2232.0
+  peak_wired_gb: 166.2
+  source: Official MiniMax-H3 50-step CFG pipeline + native 3D VAE @ 1344x768 124f (37.2 min)
+quality_check:
+  passed: true
+  summary: Zero NaN, identical frame std=0.2249 vs resident BF16 (pure CPU<->MPS staging between TE and
+    DiT)
+notes: '128 GB Mac Tier Unlock (E-002): keeping the 62 GB Qwen3-VL text encoder and 62 GB Video-Audio
+  DiT mutually exclusive on MPS slashes Peak Wired RAM -39.9% (147.3 -> 88.4 GB) and load time -55.4%
+  (54.2s -> 24.2s), unlocking 768p 5s audio+video generation on 128 GB M4/M5 Max Macs. Trade-off: generation
+  step is 91.91s (+7.4s vs 84.5s resident), while total cold load+gen (116.1s) is actually 22.6s faster
+  than resident cold start (138.7s).'
+recipe:
+  script: models/video/minimax-h3/run.py
+  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir /path/to/pi-H3
+    --adapter pi_h3_1_5_2step_dwd_adapter --steps 2 --dwd --frames 124 --te-offload
+  patches:
+  - path: model2metal/patches/minimax_h3_mps.py
+    kind: python-hook
+    target_pkg: lakonlab + diffusers>=0.43
+    description: 16K SolH3SwiGLU chunking + 95KB AdaLN folding + Two-Stage TE <-> DiT MPS offload (88.4
+      GB Wired)

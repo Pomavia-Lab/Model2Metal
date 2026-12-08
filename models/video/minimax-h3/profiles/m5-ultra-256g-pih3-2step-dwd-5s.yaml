@@ -29,18 +29,19 @@ baseline:
   source: Official MiniMax-H3 50-step CFG pipeline + native 3D VAE @ 1344x768 124f (37.2 min)
 quality_check:
   passed: true
-  summary: 'Visually verified: sharp CJK signage, natural motion & stereo audio even
-    in 2 steps'
-notes: 27.0x faster than official 50-step baseline! Only 82.8s for 5.17s 768p 24fps
-  + 32kHz stereo audio.
+  summary: 'Visually verified: sharp CJK signage, natural motion & stereo audio even in 2 steps'
+notes: 27.0x faster than official 50-step baseline! Only 82.8s (84.5-87.9s repeat) for 5.17s 768p 24fps
+  + 32kHz stereo audio. E-002 bit-exact SolH3SwiGLU chunk ablation (cos=1.0, max_diff=0.0) confirmed chunk_tokens=16384
+  (537 MB slice) is SLC-optimal; larger safe chunks 65536 (93.5s, 158.1 GB) and 98304 (91.3s, 163.1 GB)
+  thrash SLC, while >=131072 overflows MPSGraph INT_MAX. For 128 GB Macs, use the companion --te-offload
+  profile (88.4 GB Wired).
 recipe:
   script: models/video/minimax-h3/run.py
-  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir
-    /path/to/pi-H3 --adapter pi_h3_1_5_2step_dwd_adapter --steps 2 --dwd --frames
-    124
+  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir /path/to/pi-H3
+    --adapter pi_h3_1_5_2step_dwd_adapter --steps 2 --dwd --frames 124
   patches:
   - path: model2metal/patches/minimax_h3_mps.py
     kind: python-hook
     target_pkg: lakonlab + diffusers>=0.43
-    description: 16K-token SolH3SwiGLU chunking (< MPSGraph INT_MAX) + 95KB online
-      rank-8 AdaLN folding + arm64 mmcv shim
+    description: 16K-token SolH3SwiGLU chunking (< MPSGraph INT_MAX) + 95KB online rank-8 AdaLN folding
+      + arm64 mmcv shim

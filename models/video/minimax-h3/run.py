@@ -9,6 +9,7 @@ from diffusers.utils import export_to_video
 from PIL import Image
 
 from model2metal.patches.minimax_h3_mps import (
+    enable_two_stage_mps_offload,
     install_lakonlab_macos_shim,
     patch_adaln_online_folding,
     patch_sol_h3_swiglu_for_mps,
@@ -31,6 +32,7 @@ def main():
     ap.add_argument("--adapter", default="pi_h3_1_5_4step_dwd_adapter")
     ap.add_argument("--steps", type=int, default=4)
     ap.add_argument("--dwd", action="store_true")
+    ap.add_argument("--te-offload", action="store_true", help="Two-stage TE <-> DiT MPS offload (88.4 GB Peak Wired, unlocks 128 GB Macs)")
     ap.add_argument("--width", type=int, default=1344)
     ap.add_argument("--height", type=int, default=768)
     ap.add_argument("--frames", type=int, default=124)
@@ -64,7 +66,10 @@ def main():
         scheduler=FlowEulerODEScheduler(num_train_timesteps=1, shift=12.0, max_raw_t=1.0, final_step_size_scale=0.5),
         audio_scheduler=FlowEulerODEScheduler(num_train_timesteps=1, shift=3.0, max_raw_t=1.0, final_step_size_scale=0.5),
     )
-    pipe.to("mps")
+    if a.te_offload:
+        enable_two_stage_mps_offload(pipe)
+    else:
+        pipe.to("mps")
     color_encoder = RGBColorEncoder(
         use_affine_norm=True, mean=(-0.03, -0.088, -0.188), std=(0.458, 0.448, 0.45)
     ).to("mps") if a.dwd else None

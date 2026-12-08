@@ -23,3 +23,7 @@ On M5 Ultra, keep **Dual-ANE OFF** (Law 02) and **TurboQuant KV OFF** (Law 03), 
    - Drafter-free (`1.67 GB` active, `mtp_mult=1.00`): `264.4 * 1.67 = 441.5 GB/s` (`36.0%` `kernel_bottleneck`, jumped from `24.6%` on `0.8.3` thanks to `mlx 0.32.5` M5 NAX GDN fusion).
    - `DFlash` (`1.67 + 0.772 = 2.442 GB` active, `mtp_mult=1.15`): `305.3 * 2.442 / 1.15 = 648.3 GB/s` (`52.8%` `kernel_bottleneck`, `+28.2 pp` bandwidth utilization jump vs `0.8.3`).
 2. **Real Coding vs High-Entropy Synthetic Batch Caveat**: On real structured prompts (coding/reasoning), DFlash accepts `2.78 tok/cycle @ 72.9%` and scales to `497.0 tok/s` at `C=4`. On high-entropy random-token synthetic batches, acceptance drops and aggregate throughput falls to `132.9 tok/s` — keep the drafter-free `m5-ultra-256g-4bit-q4a8.yaml` profile (`410.9 tok/s` synthetic Batch-4) if your workload is pure random-token batching.
+## E-002 Engineering Traceability & Ablations (2026-12-08)
+
+- **DFlash2 + Drafter Quantization Law**: Replacing `modal-labs` DFlash v1 (`305.3 tok/s`) with `incoai/Qwen3.6-35B-A3B-DFlash2` (`block=8`) + `omlx_kv_roll_fix.py` delivers **`449.7 tok/s`** `C=1` coding (**+47.3%** vs E-001, **2.75x** vs stock `163.3`), `430.2` sampled, **`597.0 tok/s`** real coding `C=4`, and **`332.1 tok/s`** `TG@64K` (**+69.5%** vs `195.9`) in `29.0-31.5 GB` Wired (`3/3` quality passed).
+- **Controlled Drafter Precision Sweep (lossless rejection-sampled)**: `BF16` drafter = `448.5 tok/s`, **`Q8 (gs=64)` = `449.7 tok/s` (optimal)**, `Q4 (gs=64)` = `425.0 tok/s`.

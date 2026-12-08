@@ -7,7 +7,7 @@ engine: oMLX 0.8.3
 quantization: MLX 4-bit (gs=64)
 disk_gb: 16.1
 mode: pure-ram
-recommended: true
+recommended: false
 contributor: '@hiddendevj'
 verified_by: Pomavia Lab
 verified_date: '2026-12-05'
@@ -26,12 +26,14 @@ baseline:
   pp_tok_s: 1627.0
   pp_context: 2K
   primary_metric: pp
-  source: oMLX 0.8.3 stock A16 / Dual-ANE hybrid (1,627 PP@2K A16; 1,762.5 PP@2K Dual-ANE; 50.8 tok/s TG)
+  source: oMLX 0.8.3 stock A16 / Dual-ANE hybrid (1,627 PP@2K A16; 1,762.5 PP@2K Dual-ANE; 50.8 tok/s
+    TG)
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed
-notes: Disable Dual-ANE on M5 (`ane-tune` max 1,762.5 vs M5 Q4A8 2,768.6 tok/s = +57.1%).
-  Keep BF16 KV lossless.
+notes: Drafter-free reference companion (52.1 tok/s). Disable Dual-ANE on M5 (ane-tune max 1,762.5 vs
+  M5 Q4A8 2,768.6 tok/s = +57.1%). For 2.96x faster decode (154.5 tok/s, 124.1 @ 64K, 300.2 C=4), use
+  the recommended incoai DFlash2 Q4 profile.
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNU9lygzAM_BeeO50khUyan9EoWAYXYzs-ckyn_16R5oACmbwx1u6iXUnfGW7AeZJKayCDO00i20af6K1faZWBaBsyIduucy6VUR0wKmtAuuX6wZSoA1MFkQtEDRzyJRcrjy2EIMBKqS32cFJjqEd0aX1JELB1Wpnq_lyf82dirSWgkyMfb6WR8ATEU1CCTATpO1fWZNvF-6pgbHQj_v5I5qMANHSPpnQJhD2aAX8xC31RsS-2_ChmcZV49cehRk8XuzZxurchz6Bj7QkFT3szCREJdffwROUFozIF7qgL7xmKLT75zf8AillUiyfQeCbPrvJpW31It-YTkED7RIa3U_MmxjrbrhYzYtfAH80tZ6YTUWlwKATv-uDSrvD80r6g0gqCIy8rM-3XILIcnKbJowiOyrmRRGr5FDAmT9fuYq1M07WxS6KiOGZYB03n-e_TdYl_cuQssbP7hHxGzQF2KnabcxEcFEZyg2ooa2q5k95zNsCERjmeT4i3fTjoFsZn-vMLYxPGHg
   flags:
