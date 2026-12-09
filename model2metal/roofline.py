@@ -168,6 +168,77 @@ LLM_PROFILE_PHYSICS: dict[str, dict[str, Any]] = {
         "diagnosis_en": "Kernel Bottleneck: Single-token decode reads only 2.15 GB (71.7 MB/layer) at 316.1 GB/s (25.7%). Resolved in recommended oMLX 0.8.5 DFlash + TQ4 profile (328.9 tok/s).",
         "diagnosis_zh": "Kernel Bottleneck：纯单步解码每 Token 仅读 2.15 GB（316.1 GB/s，25.7%）；切换至上方推荐的 oMLX 0.8.5 DFlash + TQ4 配置即可跃升至 328.9 tok/s。",
     },
+    # --- E-003: Mac mini M4 Pro 24GB (16-core GPU, 273 GB/s, zero-sudo stock Metal cap) ---
+    "gemma-4-26b-a4b:m4-pro-24g-4bit-dflash-q4-tq4": {
+        "active_gb_per_tok": 2.38,
+        "mtp_mult": 1.11,
+        "arch_breakdown": "1.35 GB dense + 0.80 GB routed (8/128) + 0.23 GB Q4 DFlash drafter (gs=64, b=8, TQ4 KV)",
+        "diagnosis_en": "Near-Roofline (M4 Pro 24GB): oMLX 0.8.6rc1 + Q4 DFlash + TQ4 KV + kv_roll fix reaches 88.1 tok/s C=1 (188.9 GB/s, 69.2% DRAM Roofline; 111.1 C=4) with zero swap.",
+        "diagnosis_zh": "准极限（M4 Pro 24GB）：oMLX 0.8.6rc1 + Q4 草稿 + TQ4 KV + kv_roll 补丁在零换页下达 88.1 tok/s（有效带宽 188.9 GB/s，69.2%；C=4 111.1）。",
+    },
+    "inkling-2-mini:m4-pro-24g-splash-ud-q3-k-xl": {
+        "active_gb_per_tok": 5.20,
+        "mtp_mult": 3.55,
+        "arch_breakdown": "Loop Transformer (layers 6-17 x3 passes @ UD-Q3_K_XL ~3.6 bpw) + Splash Metal 4 MPP + DFlash2",
+        "diagnosis_en": "Kernel Bottleneck (high-accept DFlash2): Splash v1.7.8 Metal 4 MPP + DFlash2 + INT8 KV + ANE hits 91.9 tok/s TG@1K (75.2 C=1, 80.0 TG@16K, 114.6 C=4; 134.6 GB/s, 49.3% DRAM Roofline) with zero swap.",
+        "diagnosis_zh": "高接受率 DFlash2 突破：Splash v1.7.8 Metal 4 MPP + DFlash2 + INT8 KV 达 91.9 tok/s（C=1 75.2、C=4 114.6，较 Ollama 4.70×，有效带宽 134.6 GB/s，49.3%），零换页。",
+    },
+    "inkling-2-mini:m4-pro-24g-splash-ud-iq3-xxs": {
+        "active_gb_per_tok": 4.50,
+        "mtp_mult": 3.25,
+        "arch_breakdown": "Loop Transformer @ UD-IQ3_XXS (~3.1 bpw, 16.8 GB Wired) + Splash Metal 4 MPP + DFlash2",
+        "diagnosis_en": "Compact 24GB companion: 79.3 tok/s TG@1K (74.1 C=1, 119.1 C=4; 109.8 GB/s, 40.2% DRAM Roofline) saving 2.2 GB Wired with zero swap.",
+        "diagnosis_zh": "紧凑省内存档：Wired 仅 16.78 GB（省 2.2 GB），C=4 达 119.1 tok/s，零换页。",
+    },
+    "qwen3.8-27b:m4-pro-24g-splash-ud-iq3-xxs-ane": {
+        "active_gb_per_tok": 11.20,
+        "mtp_mult": 2.95,
+        "arch_breakdown": "27B Dense @ UD-IQ3_XXS (~3.1 bpw) + Splash Metal 4 MPP + DFlash2 + ANE FFN (+136.4% PP@4K)",
+        "diagnosis_en": "M4 ANE Law 02 Champion: Splash ANE FFN lifts PP@4K +136.4% (267.7 vs 113.2) and DFlash2 hits 36.5 tok/s TG@4K (32.3 C=1, 46.5 C=4; 138.6 GB/s, 50.8% DRAM Roofline) in 19.3 GB Wired.",
+        "diagnosis_zh": "M4 ANE 法则 02 实证冠军：开启 ANE FFN 使 PP@4K 暴涨 +136.4%（267.7 vs 113.2），DFlash2 解码 36.5 tok/s（较 Ollama 3.27×，有效带宽 138.6 GB/s，50.8%）。",
+    },
+    "qwen3.8-27b:m4-pro-24g-splash-ud-q3-k-xl-no-ane": {
+        "active_gb_per_tok": 13.40,
+        "mtp_mult": 3.15,
+        "arch_breakdown": "27B Dense @ UD-Q3_K_XL (~3.6 bpw) + Splash Metal 4 MPP + DFlash2 (--disable-ane)",
+        "diagnosis_en": "Near-Roofline (3.6-bit dense): --disable-ane frees ANE scratch to fit UD-Q3_K_XL in 19.1 GB Wired, sustaining 162.9 GB/s (59.7% DRAM Roofline) at 38.3 tok/s TG@16K.",
+        "diagnosis_zh": "高精 3.6-bit 档：--disable-ane 释放 ANE 缓存使 UD-Q3_K_XL 零换页装入 19.1 GB Wired，TG@16K 达 38.3 tok/s（162.9 GB/s，59.7%）。",
+    },
+    "qwen3.6-35b-a3b:m4-pro-24g-splash-ud-q2-k-xl": {
+        "active_gb_per_tok": 1.35,
+        "mtp_mult": 2.65,
+        "arch_breakdown": "35B MoE (3B active) @ UD-Q2_K_XL (~2.8 bpw, 16.6 GB Wired) + Splash Metal 4 MPP + DFlash2",
+        "diagnosis_en": "Cross-Tier 32G->24G Champion: 203.1 tok/s TG@4K (160.6 C=1, 228.1 C=4; 103.5 GB/s, 37.9% DRAM Roofline) beating Splash 24GB M6 145 tok/s record by +10.8%.",
+        "diagnosis_zh": "32G→24G 跨档冠军：TG@4K 达 203.1 tok/s（C=1 160.6、C=4 228.1，超 Splash 官方 24GB M6 纪录 +10.8%），仅占 16.60 GB Wired 零换页。",
+    },
+    "qwen3.6-35b-a3b:m4-pro-24g-splash-mlx-3bit": {
+        "active_gb_per_tok": 1.55,
+        "mtp_mult": 2.50,
+        "arch_breakdown": "35B MoE (3B active) @ Unsloth UD-MLX-3bit + Splash Metal 4 MPP + DFlash2",
+        "diagnosis_en": "High-precision 3-bit MLX companion: 194.5 tok/s TG@4K and fastest 16K decode (172.5 tok/s; 120.6 GB/s, 44.2% DRAM Roofline) in 18.8 GB Wired.",
+        "diagnosis_zh": "高精 3-bit 档：TG@4K 194.5、16K 长文解码达 172.5 tok/s（同机 3-bit 最快），18.83 GB Wired 零换页。",
+    },
+    "qwen4-35b-a3b:m4-pro-24g-splash-ud-iq3-xxs-ctx16k": {
+        "active_gb_per_tok": 2.45,
+        "mtp_mult": 2.46,
+        "arch_breakdown": "35B MoE (3B active, QSA + PLE) @ UD-IQ3_XXS + RadixArk DFlash2 + --max-context 16384",
+        "diagnosis_en": "Flagship 48G->24G Unlock: --max-context 16384 reclaims KV runway for resident experts/PLE, hitting 111.3 tok/s C=1 (2.46x llama.cpp, 147.6 C=4; 110.8 GB/s, 40.6% DRAM Roofline).",
+        "diagnosis_zh": "旗舰 48G→24G 跨档解锁：--max-context 16384 回收 KV 预留归还专家/PLE，C=1 达 111.3 tok/s（较 llama.cpp 2.46×、较默认 Splash +15.0%），C=4 147.6，零换页。",
+    },
+    "qwen4-35b-a3b:m4-pro-24g-splash-ud-q2-k-xl-ctx16k": {
+        "active_gb_per_tok": 2.30,
+        "mtp_mult": 2.32,
+        "arch_breakdown": "35B MoE (QSA + PLE) @ UD-Q2_K_XL + RadixArk DFlash2 + --max-context 16384",
+        "diagnosis_en": "Max-concurrency 48G->24G companion: 165.4 tok/s C=4 (3.69x llama.cpp) and 95.8 tok/s TG@4K (102.8 GB/s, 37.7% DRAM Roofline) in 18.7 GB Wired.",
+        "diagnosis_zh": "高并发极速档：C=4 冲至 165.4 tok/s（较 llama.cpp 3.69×）、TG@4K 95.8 tok/s，零换页。",
+    },
+    "qwen4-35b-a3b:m4-pro-24g-splash-ud-q4-k-m-ctx16k": {
+        "active_gb_per_tok": 3.10,
+        "mtp_mult": 1.65,
+        "arch_breakdown": "35B MoE (QSA + PLE) @ UD-Q4_K_M + RadixArk DFlash2 + --max-context 16384",
+        "diagnosis_en": "Full 4-bit 48G->24G companion: --max-context 16384 boosts C=1 +26.8% (51.9 -> 65.8) and C=4 +40.0% (65.2 -> 91.3; 123.6 GB/s, 45.3% DRAM Roofline) with zero swap.",
+        "diagnosis_zh": "满血 4-bit 跨档伴随档：--max-context 16384 令 C=1 飙升 +26.8%（65.8）、C=4 +40.0%（91.3），零换页。",
+    },
 }
 
 # Measured Compute Roofline (Sustained BF16/FP16/Q8 TFLOPS vs Chip Peak 138.0 TFLOPS) for DiT Image/Video models

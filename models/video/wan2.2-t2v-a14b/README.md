@@ -14,3 +14,9 @@ Complete 7-configuration sweep on **Apple M5 Ultra 256 GB** (`81 frames = 5.06s 
 ## E-002 Engineering Traceability & Dual-Resident MLX 8-bit Trade-off (2026-12-08)
 
 - **Dual-Resident MLX 8-bit (`run_mlx.py` with hoisted cross-KV)**: Keeps both fused 14B 8-bit DiTs resident with zero mid-render disk swap: `480p` `92.75s` (`36.86 GiB` MLX / `73.17 GB` Wired) and `720p` **`373.69s`** (`45.06 GiB` MLX / `99.81 GB` Wired, `-10.0 GB` vs MPS BF16 `109.8 GB`, `NaN=False`, `std=37.22`). Speed primary remains PyTorch MPS BF16 (`82.5s` / `357.3s`); MLX 8-bit serves 64/128 GB low-RAM tiers.
+## E-003 Engineering Traceability & 24 GB M4 Pro Cross-Tier Unlock (2026-12-09)
+
+- **Cross-Tier `32 GB -> 24 GB` Zero-Swap Cliff (`models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py`, `min_ram_gb: 24`)**: Running UMT5-XXL -> High-Noise 14B -> Low-Noise 14B -> BF16 Tiled 3D VAE strictly sequentially with `mx.set_cache_limit(1 GB)` replaces PyTorch MPS sequential offload (`load=303s + gen=1598s = 1901.0s`, **`14.85M` swapouts**) with **`37x` faster load (`8.1–8.5s`)** and **zero swap**:
+  - **MLX 6-bit (24 GB High-Precision Zero-Swap Champion)**: `12.27 GB`/expert, `peak_mlx=18.29 GB`, `13.29 GB` Wired, **`swapouts=0`**, `832x480 x 81f` in **`1469.94s`** (only `+1.1%` vs 4-bit, higher contrast `std=58.76` & motion `5.742`).
+  - **MLX 4-bit (Fastest / Compact)**: `8.20 GB`/expert, `peak_mlx=15.02 GB`, `13.33 GB` Wired, **`swapouts=0`**, `81f` in **`1453.88s`** (`49f` 3s preview in **`730.20s`**).
+  - **Negative Ablation (MLX 8-bit)**: `15.78 GB`/expert pushes `peak_mlx` to `21.57 GB`, crossing the 24 GB cliff and triggering **`3,368,474` swapouts**—rejected on 24 GB Macs.

@@ -7,9 +7,12 @@ source_repo: mlx-community/Qwen4-35B-A3B-oQ4e-mtp
 alt_repos:
 - RadixArk/Qwen4-35B-A3B-Dflash2
 - mlx-community/Qwen4-35B-A3B-oQ8h
+- unsloth/Qwen4-35B-A3B-GGUF
 license: Apache-2.0
-min_ram_gb: 48
-summary: 'Next-gen 35B sparse MoE (QSA + PLE) with DFlash2 speculative decoding on oMLX 0.8.6rc1: 12,659.5 tok/s PP@16K, 308.9 tok/s peak TG (+55% vs single-step), 493.7 tok/s Batch-4 in 44.1 GB Wired (plus 236.3 tok/s oQ8h 8-bit companion).'
+min_ram_gb: 24
+summary: 'Next-gen 35B sparse MoE (QSA + PLE): 360.6 tok/s coding peak on M5 Ultra
+  256GB, and cross-tier unlocked on 24GB M4 Pro (48G->24G) at 111.3 tok/s C=1 / 165.4
+  tok/s C=4 (18.6 GB Wired, 0 swap) via Splash v1.7.8 + DFlash2 + --max-context 16384.'
 aa_score: 25
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models

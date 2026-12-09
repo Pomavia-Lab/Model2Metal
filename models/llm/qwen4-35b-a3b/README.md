@@ -45,3 +45,11 @@ All runs were executed on an isolated `oMLX` server with cold KV cache, `vm_stat
   - **Recommended steady profile (`Q8 + block=4 + adaptive + kv_roll fix`)**: **`345.4 tok/s`** (`med=342.0`, +11.8%), `TG@64K 274.8` (+11.9%), `42.8 GB` Wired.
   - **Optional coding-extreme companion (`Q8 + block=8 + verify_mode='dflash'`)**: **`360.6 tok/s`** peak coding (+16.7%; prose median `303.9`).
   - `oQ8h + DFlash2 Q8 b8`: **`239.1 tok/s`** (`68.2 GB` Wired, `3/3` passed).
+## E-003 Engineering Traceability & 24 GB M4 Pro Cross-Tier Unlock (2026-12-09)
+
+- **Flagship Cross-Tier `48 GB -> 24 GB` Unlock (`min_ram_gb: 24`)**: Under zero-sudo `17.76 GiB` Metal cap (`oMLX` `oQ4e-mtp` with PLE SSD offload still requests `21.92 GB > 18.02 GB` and returns HTTP 507; `Ollama` rejects split GGUF; `llama.cpp` achieves `45.2 tok/s`), `Splash v1.7.8` + `RadixArk/Qwen4-35B-A3B-Dflash2` unlocks all three quantizations (`UD-Q4_K_M`, `UD-IQ3_XXS`, `UD-Q2_K_XL`) with `swapouts=0` and `3/3` quality pass.
+- **24 GB Context-Reclaim Law (`--max-context 16384`)**: Clamping Splash's default 1M auto-context KV runway hands gigabytes back to resident MoE experts and PLE tables at zero quality loss:
+  - `UD-IQ3_XXS` (24 GB Primary): `C=1` `96.7 -> 111.3 tok/s` (**`+15.0%`**, **`2.46x`** vs `llama.cpp`), `TG@4K 84.0` (`+18.9%`), `C=4 147.6`, `18.61 GB` Wired.
+  - `UD-Q2_K_XL` (Max Concurrency): `C=4` **`165.4 tok/s`** (**`3.69x`** vs `llama.cpp`), `TG@4K 95.8`, `18.73 GB` Wired.
+  - `UD-Q4_K_M` (Full 4-bit Companion): `C=1` `51.9 -> 65.8` (**`+26.8%`**), `C=4` `65.2 -> 91.3` (**`+40.0%`**), `18.61 GB` Wired.
+  - *Boundary*: Omit `--max-context 16384` if `>16K` context is required (default `PLE auto` sustains `19.4K+` tokens zero-swap at `TG@16K 85.2 tok/s`, `17.10 GB` Wired).

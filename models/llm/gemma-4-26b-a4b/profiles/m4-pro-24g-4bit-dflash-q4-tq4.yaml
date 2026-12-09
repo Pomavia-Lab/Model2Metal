@@ -1,0 +1,56 @@
+profile_id: m4-pro-24g-4bit-dflash-q4-tq4
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 26.3.1
+engine: oMLX 0.8.6rc1 (DFlash Q4 + TQ4 + kv_roll Fix)
+quantization: MLX 4-bit + DFlash Q4 Drafter (gs=64, b=8) + TQ4 KV
+disk_gb: 16.3
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  pp_1k_tok_s: 581.1
+  pp_4k_tok_s: 595.0
+  pp_16k_tok_s: 551.7
+  tg_peak_tok_s: 88.1
+  tg_1k_tok_s: 54.1
+  tg_4k_tok_s: 46.7
+  tg_16k_tok_s: 47.2
+  tg_batch4_tok_s: 111.1
+  peak_wired_gb: 20.27
+  speedup_vs_baseline: 1.64
+baseline:
+  tg_tok_s: 53.9
+  pp_tok_s: 623.4
+  pp_context: 4K
+  peak_wired_gb: 19.81
+  source: Ollama 0.40.21 stock UD-Q4_K_XL on same M4 Pro 24GB (zero-sudo default Metal cap)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0); avoids 4-bit->3-bit double-quant
+    collapse (0/3).
+notes: 24GB M4 Pro Champion (Splash does not support Gemma 4). Quantizing the DFlash drafter to Q4 (gs=64)
+  + TQ4 KV + 2-line kv_roll O(1) fix stays strictly zero-swap (whereas Q8 drafter swaps 6,148 pages at
+  16K/32K), delivering 88.1 tok/s C=1 (1.64x Ollama, +28.7% mlx-lm), 111.1 tok/s C=4 (+55.0% vllm-mlx),
+  and 47.2 tok/s TG@16K (+55.2% vs single-step 30.4). Zero-sudo default Metal cap (17.76 GiB) limits 4-bit
+  prefill ceiling to 16K.
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room;
+    patch_omlx_kv_roll_reserve_room(); from omlx.cli import cli_main; cli_main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit
+    --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
+  flags:
+    dflash_enabled: true
+    dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash
+    dflash_block_size: 8
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 4
+    dflash_draft_quant_group_size: 64
+    turboquant_kv: tq4
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room full-KV copy

@@ -23,3 +23,7 @@ python models/image/flux2-klein-4b/run.py \
 ## E-002 Negative Ablation — `mx.compile` Roofline Saturation Check (2026-12-08)
 
 - Wrapping all 25 DiT blocks with `mx.compile` (`cosine=1.0`) yielded `2.05s -> 2.05s` (`0.0%`), confirming M5 Ultra is already compute-saturated (`74.5%` Compute Roofline). Keep eager warm `mflux` profile unchanged.
+## E-003 Engineering Traceability & 24 GB M4 Pro Multi-Engine Race (2026-12-09)
+
+- **Multi-Engine Winner (`Draw Things CLI v1.20260430` `i8x`)**: Metal FlashAttention + `i8x` 8-bit quantization finishes `1024x1024` 4-step end-to-end in **`20.12s`** (`6.15 GB` Wired, `swapouts=0`, `std=66.09`, **`1.81x`** vs PyTorch MPS BF16 `36.42s / 832K swapouts`).
+- **Open-Source Lossless MLX Companion (`scripts/m2m_dit_24gb.py`)**: Two-stage Text Encoder eviction cuts BF16 Wired memory **`-47.8%`** (`13.54 -> 7.07 GB`, `swapouts 32 -> 0`) and trims warm latency to **`26.74s`** (beating stock `mflux` `28.21–33.18s`). `stable-diffusion.cpp` (`sd-cli`) failed metadata compatibility on FLUX.2-klein.
