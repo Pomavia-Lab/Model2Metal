@@ -1,0 +1,39 @@
+profile_id: m4-pro-24g-mflux-2stage-turbo-8bit
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 26.3.1
+engine: mflux 0.24.0 + M2M 2-Stage TE-Evict (MLX 0.32.5)
+quantization: MLX 8-bit Turbo 8-step (High-Precision Zero-Swap)
+disk_gb: 32.5
+mode: distilled
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 103.28
+  cold_total_s: 104.48
+  peak_mlx_gb: 21.89
+  peak_wired_gb: 12.3
+  speedup_vs_baseline: 1.1
+baseline:
+  gen_s: 113.44
+  peak_wired_gb: 7.41
+  source: Stock mflux-generate-qwen-2.1 CLI --low-ram 8-bit single-shot on same M4 Pro 24GB (diffusers
+    QwenImage21Pipeline guidance_scale incompatible)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=54.74 @ 1024x1024 (8 steps), zero swap (swapouts_delta=0); full 8-bit precision
+    within +1.0s of 4-bit (102.27s).
+notes: 'Cross-tier 48G->24G Unlock Champion! Leverages Qwen21Initializer lazy component loading + M2M
+  prompt-embed caching & immediate 7B Qwen2.5-VL TE eviction to run full 8-bit Turbo 8-step warm multi-seed
+  in 103.28s (12.30 GB Wired, zero swap) — only +1.0s slower than 4-bit (102.27s) and 1.10x faster than
+  single-shot CLI --low-ram (113.44s, 7.41 GB Wired). Note: StepCache 0.5 skips 0 steps on 8-step Turbo
+  (L1=0.00/255).'
+recipe:
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize
+    8 --steps 8 --width 1024 --height 1024 --prompt '...'
+  script: scripts/m2m_dit_24gb.py

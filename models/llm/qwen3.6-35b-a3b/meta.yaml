@@ -6,9 +6,13 @@ params: 35B MoE (3B active, Hybrid GDN)
 source_repo: mlx-community/Qwen3.6-35B-A3B-4bit
 alt_repos:
 - modal-labs/Qwen3.6-35B-A3B-DFlash
+- unsloth/Qwen3.6-35B-A3B-GGUF
+- unsloth/Qwen3.6-35B-A3B-UD-MLX-3bit
 license: Apache-2.0
-min_ram_gb: 32
-summary: 'Speed demon 35B sparse MoE on oMLX 0.8.6rc1: 11,046.1 tok/s PP@16K, 305.3 tok/s peak TG with DFlash (+68.6% vs 0.8.3; 264.4 tok/s drafter-free), 195.9 tok/s @ 64K, and 497.0 tok/s Batch-4 in 32.3 GB Wired.'
+min_ram_gb: 24
+summary: 'Speed demon 35B sparse MoE: 449.7 tok/s C=1 (597.0 C=4) on M5 Ultra 256GB
+  via oMLX DFlash2, and unlocked on 24GB M4 Pro at 160.6 tok/s C=1 (228.1 C=4, 16.6
+  GB Wired, 0 swap) via Splash v1.7.8 UD-Q2_K_XL + DFlash2.'
 aa_score: 19
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models

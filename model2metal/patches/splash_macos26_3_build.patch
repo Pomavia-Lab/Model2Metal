@@ -1,0 +1,13 @@
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -59,7 +59,7 @@
+-MACOS_MIN_VERSION := 26.4
++MACOS_MIN_VERSION := 26.3
+ MACOS_TARGET_FLAG := -mmacosx-version-min=$(MACOS_MIN_VERSION)
+diff --git a/runtime/metal/DeviceCapabilities.hpp b/runtime/metal/DeviceCapabilities.hpp
+--- a/runtime/metal/DeviceCapabilities.hpp
++++ b/runtime/metal/DeviceCapabilities.hpp
+@@ -19,4 +19,4 @@
+-    static constexpr uint32_t kMinimumMacosMinor = 4;
++    static constexpr uint32_t kMinimumMacosMinor = 3;

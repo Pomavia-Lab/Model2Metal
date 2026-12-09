@@ -1,0 +1,52 @@
+profile_id: m4-pro-24g-splash-ud-q3-k-xl
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 26.3.1
+engine: Splash v1.7.8 (Metal 4 MPP + DFlash2 + ANE + INT8 KV)
+quantization: GGUF UD-Q3_K_XL + DFlash2 Speculative
+disk_gb: 16.4
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  pp_1k_tok_s: 515.4
+  pp_4k_tok_s: 509.5
+  pp_16k_tok_s: 472.4
+  tg_peak_tok_s: 91.9
+  tg_e2e_tok_s: 75.2
+  tg_4k_tok_s: 85.2
+  tg_16k_tok_s: 80.0
+  tg_batch4_tok_s: 114.6
+  peak_wired_gb: 18.98
+  speedup_vs_baseline: 4.7
+baseline:
+  tg_tok_s: 19.6
+  pp_tok_s: 219.4
+  pp_context: 1K
+  peak_wired_gb: 19.32
+  source: Ollama 0.40.21 stock UD-Q4_K_M on same M4 Pro 24GB (llama.cpp CPU fallback = 13.4 tok/s, PP@16K
+    49.5)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0); all experts 100% resident
+    in 18.98 GB Wired.
+notes: 24GB M4 Pro Champion. Compiled Splash v1.7.8 for macOS 26.3.1 (2-line MACOS_MIN_VERSION=26.3 +
+  kMinimumMacosMinor=3 patch) with Metal 4 MPP + DFlash2 + INT8 KV + ANE On delivers 91.9 tok/s TG@1K
+  (75.2 coding C=1, 80.0 TG@16K, 114.6 C=4, 472.4 PP@16K — 4.70x Ollama and 9.54x PP@16K vs llama.cpp).
+  Keep default INT8 KV (--kv-format bf16 evicts experts and drops C=1 -21% to 59.3 and TG@16K -28% to
+  57.7) and keep ANE enabled (+12.3% PP@1K).
+recipe:
+  launch_cmd: splash serve /path/to/Inkling-2-Mini-UD-Q3_K_XL.gguf --host 127.0.0.1 --port 18090
+  flags:
+    kv_format: int8
+    ane_ffn: true
+    speculative: dflash2
+  patches:
+  - path: model2metal/patches/splash_macos26_3_build.patch
+    kind: git-diff
+    target_pkg: incoai/splash==1.7.8
+    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1
+      (26.4+ runs stock binary)

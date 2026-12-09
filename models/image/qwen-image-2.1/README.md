@@ -4,3 +4,7 @@
 ## E-002 Negative Ablation — `mx.compile` Recompilation Overhead (2026-12-08)
 
 - Wrapping 32 DiT blocks with `mx.compile` (`cosine=1.0`) regressed Turbo 8-step latency `-8.4%` (`5.00s -> 5.42s`) due to graph capture/recompilation overhead at `76.8%` Compute Roofline. Keep eager warm `mflux` profile unchanged.
+## E-003 Engineering Traceability & 24 GB M4 Pro Cross-Tier Unlock (2026-12-09)
+
+- **Cross-Tier `48 GB -> 24 GB` Unlock (`min_ram_gb: 24`)**: Leveraging lazy TE eviction and cached prompt embeddings in `scripts/m2m_dit_24gb.py`, 8-step Turbo `1024x1024` runs zero-swap on 24 GB M4 Pro in **`102.27s` (4-bit, `16.24 GB` Wired)** and **`103.28s` (near-lossless 8-bit, `12.30 GB` Wired, only `+1.01s`)** vs `113.24–113.44s` single-shot cold CLI (`swapouts=0`, `nan=False`, `std=54.7–57.1`).
+- **Negative Ablation**: `StepCache 0.5` on 8-step distilled Turbo achieved zero step skips (`L1=0.00`, `102.10s`) and is not used.

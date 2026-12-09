@@ -1,0 +1,49 @@
+profile_id: m4-pro-24g-splash-ud-q2-k-xl
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 26.3.1
+engine: Splash v1.7.8 (Metal 4 MPP + DFlash2)
+quantization: GGUF UD-Q2_K_XL + DFlash2 (24GB Speed Champion)
+disk_gb: 13.7
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  pp_1k_tok_s: 927.5
+  pp_4k_tok_s: 922.0
+  pp_16k_tok_s: 764.3
+  tg_peak_tok_s: 203.1
+  tg_e2e_tok_s: 160.6
+  tg_1k_tok_s: 173.5
+  tg_4k_tok_s: 203.1
+  tg_16k_tok_s: 161.8
+  tg_batch4_tok_s: 228.1
+  peak_wired_gb: 16.6
+  speedup_vs_baseline: 3.47
+baseline:
+  tg_tok_s: 58.6
+  pp_tok_s: 625.9
+  pp_context: 1K
+  peak_wired_gb: 18.31
+  source: Ollama 0.40.21 stock UD-Q3_K_XL on same M4 Pro 24GB (llama.cpp UD-Q2_K_XL = 61.0; vllm-mlx 3-bit
+    = 70.4 / C4 64.6)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in only 16.60 GB Wired.
+notes: Cross-tier 32G->24G Unlock Champion! Hits 160.6 tok/s coding C=1 (203.1 tok/s TG@4K, 161.8 TG@16K,
+  228.1 C=4 — 3.53x vllm-mlx & 2.74x Ollama, beating Splash's published 24GB M6 145 tok/s record by +10.8%!)
+  in just 16.60 GB Wired with zero swap.
+recipe:
+  launch_cmd: splash serve /path/to/Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf --host 127.0.0.1 --port 18090
+  flags:
+    kv_format: int8
+    speculative: dflash2
+  patches:
+  - path: model2metal/patches/splash_macos26_3_build.patch
+    kind: git-diff
+    target_pkg: incoai/splash==1.7.8
+    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1
+      (26.4+ runs stock binary)

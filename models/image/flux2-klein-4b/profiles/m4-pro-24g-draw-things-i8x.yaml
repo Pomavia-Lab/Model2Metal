@@ -1,0 +1,33 @@
+profile_id: m4-pro-24g-draw-things-i8x
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+min_ram_gb: 16
+macos: 26.3.1
+engine: Draw Things CLI v1.20260430 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S)
+disk_gb: 8.2
+mode: distilled
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 20.12
+  cold_total_s: 24.94
+  peak_wired_gb: 6.15
+  speedup_vs_baseline: 1.81
+baseline:
+  gen_s: 36.42
+  peak_wired_gb: 18.99
+  source: PyTorch 2.15 MPS Diffusers BF16 on same M4 Pro 24GB (swap=832,501; stock mflux BF16 = 28.21s)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=66.09 @ 1024x1024 (4 steps), zero swap (swapouts_delta=0) in only 6.15 GB Wired.
+notes: 24GB M4 Pro Overall Speed Champion! Draw Things CLI v1.20260430 i8x beats PyTorch MPS by 1.81x
+  (36.42s -> 20.12s), stock mflux BF16 by 1.40x (28.21s -> 20.12s), and M2M 2-stage mflux BF16 by 1.33x
+  (26.74s -> 20.12s) end-to-end including cold CLI init, using only 6.15 GB Wired (also fits 16 GB Macs!).
+recipe:
+  launch_cmd: draw-things-cli generate --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width
+    1024 --height 1024 --seed 42 --output out.png

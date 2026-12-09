@@ -3,8 +3,8 @@
 > Auto-generated from `models/*/*/profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`).
 > Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.
 
-- **Tracked Frontier Models**: `18` (`llm`, `image`, `video`) · **Verified Profiles**: `38`
-- **Matrix Coverage**: `18` verified model-tier cells (`✅`) · `63` runnable open slots (`🟡 Pending`, PRs welcome!)
+- **Tracked Frontier Models**: `18` (`llm`, `image`, `video`) · **Verified Profiles**: `58`
+- **Matrix Coverage**: `28` verified model-tier cells (`✅`) · `55` runnable open slots (`🟡 Pending`, PRs welcome!)
 - **Navigation**: **[LEADERBOARD.md](LEADERBOARD.md)** (Full Metrics) · **[CONTRIBUTORS.md](CONTRIBUTORS.md)** (Permanent Ledger) · **[model2metal.dev](https://model2metal.dev)** (Interactive Advisor)
 
 ### Legend & Apple Silicon Hardware Constraints
@@ -19,11 +19,11 @@ Cells show peak single-stream decode throughput (`tok/s`) for the recommended pr
 
 | Model | Min RAM | M4/M5/M6 · 24–32G | M4/M5 Pro · 48–64G | M4/M5 Max · 128G | M2 Ultra · 192G | M3/M5 Ultra · 256G | M3/M5 Ultra · 512G |
 | :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **339.7 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) *(+1)* | 🟡 Pending |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **171.8 tok/s**](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) | 🟡 Pending |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **154.5 tok/s**](models/llm/qwen3.8-27b/profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml) *(+1)* | 🟡 Pending |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `32 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **449.7 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) *(+1)* | 🟡 Pending |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `48 GB` | — | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **345.4 tok/s**](models/llm/qwen4-35b-a3b/profiles/m5-ultra-256g-oq4e-dflash2.yaml) *(+2)* | 🟡 Pending |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `24 GB` | [✅ **88.1 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-pro-24g-4bit-dflash-q4-tq4.yaml) | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **339.7 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) *(+1)* | 🟡 Pending |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `24 GB` | [✅ **91.9 tok/s**](models/llm/inkling-2-mini/profiles/m4-pro-24g-splash-ud-q3-k-xl.yaml) *(+1)* | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **171.8 tok/s**](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) | 🟡 Pending |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `24 GB` | [✅ **203.1 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-pro-24g-splash-ud-q2-k-xl.yaml) *(+1)* | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **449.7 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) *(+1)* | 🟡 Pending |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `24 GB` | [✅ **38.3 tok/s**](models/llm/qwen3.8-27b/profiles/m4-pro-24g-splash-ud-q3-k-xl-no-ane.yaml) *(+1)* | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **154.5 tok/s**](models/llm/qwen3.8-27b/profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml) *(+1)* | 🟡 Pending |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `24 GB` | [✅ **111.3 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-pro-24g-splash-ud-iq3-xxs-ctx16k.yaml) *(+2)* | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **345.4 tok/s**](models/llm/qwen4-35b-a3b/profiles/m5-ultra-256g-oq4e-dflash2.yaml) *(+2)* | 🟡 Pending |
 | [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | `128 GB` | — | — | 🟡 Pending | 🟡 Pending | [✅ **145.5 tok/s**](models/llm/qwen3.8-flash-next/profiles/m5-ultra-256g-oq8e-mtp.yaml) | 🟡 Pending |
 | [**Hy4-Flash (224B MoE + Engram)**](models/llm/hy4-flash/) | `192 GB` | — | — | — | 🟡 Pending | [✅ **78.2 tok/s**](models/llm/hy4-flash/profiles/m5-ultra-256g-oq4h-mtp.yaml) | 🟡 Pending |
 | [**DeepSeek-V4.1-Flash**](models/llm/deepseek-v4.1-flash/) | `256 GB` | — | — | — | — | [✅ **108.2 tok/s**](models/llm/deepseek-v4.1-flash/profiles/m5-ultra-256g-oq25e-mtp.yaml) *(+1)* | 🟡 Pending |
@@ -37,10 +37,10 @@ Cells show primary generation latency (seconds, lower is faster).
 
 | Model | Min RAM | M4/M5/M6 · 24–32G | M4/M5 Pro · 48–64G | M4/M5 Max · 128G | M2 Ultra · 192G | M3/M5 Ultra · 256G | M3/M5 Ultra · 512G |
 | :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | `16 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **2.04s**](models/image/flux2-klein-4b/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) | 🟡 Pending |
-| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | `24 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **3.66s**](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mflux-8bit.yaml) *(+1)* | 🟡 Pending |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | `32 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **5.44s**](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) *(+1)* | 🟡 Pending |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | `48 GB` | — | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **5.00s**](models/image/qwen-image-2.1/profiles/m5-ultra-256g-turbo-8bit.yaml) *(+1)* | 🟡 Pending |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | `16 GB` | [✅ **20.1s**](models/image/flux2-klein-4b/profiles/m4-pro-24g-draw-things-i8x.yaml) *(+1)* | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **2.04s**](models/image/flux2-klein-4b/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) | 🟡 Pending |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | `24 GB` | [✅ **59.1s**](models/image/flux2-klein-9b/profiles/m4-pro-24g-mflux-2stage-4bit.yaml) *(+1)* | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **3.66s**](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mflux-8bit.yaml) *(+1)* | 🟡 Pending |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | `24 GB` | [✅ **102.3s**](models/image/qwen-image-2.1/profiles/m4-pro-24g-mflux-2stage-turbo-4bit.yaml) *(+1)* | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **5.00s**](models/image/qwen-image-2.1/profiles/m5-ultra-256g-turbo-8bit.yaml) *(+1)* | 🟡 Pending |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | `24 GB` | [✅ **80.5s**](models/image/z-image-turbo/profiles/m4-pro-24g-mflux-2stage-bf16.yaml) *(+1)* | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **5.44s**](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) *(+1)* | 🟡 Pending |
 | [**MiniMax H3-Image**](models/image/minimax-h3-image/) | `128 GB` | — | — | 🟡 Pending | 🟡 Pending | [✅ **13.2s**](models/image/minimax-h3-image/profiles/m5-ultra-256g-mps-bf16-2k.yaml) *(+1)* | 🟡 Pending |
 
 ## 3. Video & Audio-Video Generation
@@ -49,7 +49,7 @@ Cells show primary wall-clock generation time (seconds, lower is faster).
 
 | Model | Min RAM | M4/M5/M6 · 24–32G | M4/M5 Pro · 48–64G | M4/M5 Max · 128G | M2 Ultra · 192G | M3/M5 Ultra · 256G | M3/M5 Ultra · 512G |
 | :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | `32 GB` | 🟡 Pending | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **82.5s**](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) *(+5)* | 🟡 Pending |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | `24 GB` | [✅ **1453.9s**](models/video/wan2.2-t2v-a14b/profiles/m4-pro-24g-mlx4-seq-480p.yaml) *(+1)* | 🟡 Pending | 🟡 Pending | 🟡 Pending | [✅ **82.5s**](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) *(+5)* | 🟡 Pending |
 | [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | `128 GB` | — | — | 🟡 Pending | 🟡 Pending | [✅ **162.2s**](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-4step-dwd-5s.yaml) *(+4)* | 🟡 Pending |
 
 ## 4. Three-Point Baseline Ruler (Out-of-Box Baseline → Model2Metal Tuned → Apple Silicon Roofline)

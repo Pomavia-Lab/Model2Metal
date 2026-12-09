@@ -8,3 +8,7 @@ Headline proof of M5 Law 02: pure GPU M5 `Q4A8(m64)` hits **`2,768.6 tok/s`** PP
   - `DFlash2 BF16` (`3.85 GB`): `119.7 tok/s`
   - `DFlash2 Q8 (gs=64)` (`~1.9 GB`): `137.2 tok/s`
   - **`DFlash2 Q4 (gs=64)` (`~0.96 GB`): `154.5 tok/s` (2.96x vs 0.8.3, `C=4 300.2` +91.8%, `TG@64K 124.1` 2.98x, Wired `25.3-31.7 GB` down from `43.8 GB`)**.
+## E-003 Engineering Traceability & 24 GB M4 Pro Bare-Metal Unlock (2026-12-09)
+
+- **M4 vs M5 Law 02 Inversion (`ANE FFN` = `+136.4%` PP@4K)**: Unlike M5 Ultra (GPU NAX beats ANE), on non-NAX Apple M4 Pro (16c GPU, `273 GB/s`), enabling `Splash v1.7.8` ANE FFN on `UD-IQ3_XXS + DFlash2` jumps `PP@4K` **`+136.4%`** (`113.2 -> 267.7 tok/s`, `PP@16K 248.8`) and reaches **`36.5 tok/s` `TG@4K`** (`32.3 C=1`, `46.5 C=4`, **`3.27x`** vs Ollama `11.1 tok/s`, `50.8%` DRAM Roofline) in **`19.29 GB` Wired / `swapouts=0`** (`3/3` passed).
+- **Higher-Precision 3.6-bit Trade-off (`--disable-ane`)**: `UD-Q3_K_XL` with ANE enabled fails startup (`130 MiB` KV left); passing `--disable-ane` frees ANE scratch to fit `UD-Q3_K_XL + DFlash2` in `19.14 GB` Wired (`swapouts=0`), sustaining **`38.3 tok/s` `TG@16K`** (`162.9 GB/s`, `59.7%` DRAM Roofline) at lower prefill (`113.2 PP@4K`).

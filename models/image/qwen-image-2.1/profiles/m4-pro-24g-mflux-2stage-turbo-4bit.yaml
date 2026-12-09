@@ -1,0 +1,35 @@
+profile_id: m4-pro-24g-mflux-2stage-turbo-4bit
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 26.3.1
+engine: mflux 0.24.0 + M2M 2-Stage TE-Evict (MLX 0.32.5)
+quantization: MLX 4-bit Turbo 8-step (Fastest Resident)
+disk_gb: 32.5
+mode: distilled
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 102.27
+  cold_total_s: 107.61
+  peak_mlx_gb: 18.58
+  peak_wired_gb: 16.24
+  speedup_vs_baseline: 1.11
+baseline:
+  gen_s: 113.24
+  peak_wired_gb: 7.57
+  source: Stock mflux-generate-qwen-2.1 CLI --low-ram 4-bit single-shot on same M4 Pro 24GB
+quality_check:
+  passed: true
+  summary: Zero NaN, std=57.12 @ 1024x1024 (8 steps), zero swap; saves 3.3 GB peak MLX vs 8-bit.
+notes: 'Fastest 4-bit resident companion (102.27s warm, 18.58 GB peak MLX, zero swap). For single-shot
+  16GB Macs, use stock CLI: mflux-generate-qwen-2.1 --model /path/to/Qwen-Image-2.1-Turbo --base-model
+  qwen-image-2.1-turbo -q 8 --low-ram (113.44s, 7.41 GB Wired, zero swap).'
+recipe:
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize
+    4 --steps 8 --width 1024 --height 1024 --prompt '...'
+  script: scripts/m2m_dit_24gb.py

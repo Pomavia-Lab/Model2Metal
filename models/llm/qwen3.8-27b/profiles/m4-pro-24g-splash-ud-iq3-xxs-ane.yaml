@@ -1,0 +1,49 @@
+profile_id: m4-pro-24g-splash-ud-iq3-xxs-ane
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 26.3.1
+engine: Splash v1.7.8 (Metal 4 MPP + DFlash2 + ANE FFN)
+quantization: GGUF UD-IQ3_XXS + DFlash2 (ANE FFN On)
+disk_gb: 11.9
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  pp_1k_tok_s: 260.0
+  pp_4k_tok_s: 267.7
+  pp_16k_tok_s: 248.8
+  tg_peak_tok_s: 36.5
+  tg_e2e_tok_s: 32.3
+  tg_16k_tok_s: 35.1
+  tg_batch4_tok_s: 46.5
+  peak_wired_gb: 19.29
+  speedup_vs_baseline: 3.27
+baseline:
+  tg_tok_s: 11.1
+  pp_tok_s: 96.8
+  pp_context: 1K
+  peak_wired_gb: 18.04
+  source: Ollama 0.40.21 stock UD-Q4_K_M on same M4 Pro 24GB (llama.cpp UD-IQ3_XXS = 12.3 tok/s; vllm-mlx
+    4-bit = 15.6)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0).
+notes: 24GB M4 Pro Champion & Law 02 M4-vs-M5 Architectural Proof. Because M4 Pro lacks M5 GPU NAX, enabling
+  Splash ANE FFN boosts PP@4K +136.4% (267.7 vs 113.2 tok/s with --disable-ane — exact inverse of M5 Ultra
+  where GPU NAX beats ANE by +57%) while hitting 36.5 tok/s TG@4K (32.3 coding C=1, 3.27x Ollama; 46.5
+  C=4, 3.16x vllm-mlx) in 19.29 GB Wired with zero swap.
+recipe:
+  launch_cmd: splash serve /path/to/Qwen3.8-27B-UD-IQ3_XXS.gguf --host 127.0.0.1 --port 18090
+  flags:
+    ane_ffn: true
+    kv_format: int8
+    speculative: dflash2
+  patches:
+  - path: model2metal/patches/splash_macos26_3_build.patch
+    kind: git-diff
+    target_pkg: incoai/splash==1.7.8
+    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1
+      (26.4+ runs stock binary)

@@ -27,3 +27,7 @@ On M5 Ultra, keep **Dual-ANE OFF** (Law 02) and **TurboQuant KV OFF** (Law 03), 
 
 - **DFlash2 + Drafter Quantization Law**: Replacing `modal-labs` DFlash v1 (`305.3 tok/s`) with `incoai/Qwen3.6-35B-A3B-DFlash2` (`block=8`) + `omlx_kv_roll_fix.py` delivers **`449.7 tok/s`** `C=1` coding (**+47.3%** vs E-001, **2.75x** vs stock `163.3`), `430.2` sampled, **`597.0 tok/s`** real coding `C=4`, and **`332.1 tok/s`** `TG@64K` (**+69.5%** vs `195.9`) in `29.0-31.5 GB` Wired (`3/3` quality passed).
 - **Controlled Drafter Precision Sweep (lossless rejection-sampled)**: `BF16` drafter = `448.5 tok/s`, **`Q8 (gs=64)` = `449.7 tok/s` (optimal)**, `Q4 (gs=64)` = `425.0 tok/s`.
+## E-003 Engineering Traceability & 24 GB M4 Pro Cross-Tier Unlock (2026-12-09)
+
+- **Cross-Tier `32 GB -> 24 GB` Unlock (`min_ram_gb: 24`)**: Under zero-sudo stock `17.76 GiB` Metal cap (where `oMLX` 3-bit hits 16K OOM and Ollama/llama.cpp plateau at `57–61 tok/s`), `Splash v1.7.8` Metal 4 MPP + `DFlash2` unlocks `UD-Q2_K_XL` at **`203.1 tok/s` `TG@4K`** (`160.6 C=1`, **`228.1 C=4`**, `PP@4K 922.0`, **`3.47x`** vs Ollama, `+10.8%` above Splash's official 24 GB M6 record) in just **`16.60 GB` Wired / `swapouts=0`** (`3/3` passed).
+- **High-Precision 3-bit Companion (`Unsloth UD-MLX-3bit`)**: Reaches `194.5 tok/s` `TG@4K` and the fastest 16K decode (`172.5 tok/s`, `44.2%` DRAM Roofline) in `18.83 GB` Wired (`swapouts=0`, `3/3` passed).
