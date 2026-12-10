@@ -8,6 +8,8 @@ quantization: MLX 4-bit + Q4 DFlash (gs=64, b=8) + TQ8 KV
 disk_gb: 16.3
 mode: pure-ram
 recommended: false
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

@@ -591,6 +591,43 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
     }
 
 
+def extract_baseline_short_label(baseline_source: str) -> str:
+    """Extract a concise user-facing baseline target label (e.g. 'Ollama', 'llama.cpp', 'PyTorch MPS').
+
+    Inspects the primary prefix before any parenthetical notes first so entries like
+    'Ollama 0.40.21 ... (llama.cpp=40.1)' map accurately to 'Ollama'.
+    """
+    src = (baseline_source or "").strip()
+    if not src:
+        return ""
+
+    head = src.split("(", 1)[0].strip().lower()
+    full = src.lower()
+
+    def _match(text: str) -> str:
+        if "ollama" in text:
+            return "Ollama"
+        if "llama.cpp" in text or "llama-server" in text:
+            return "llama.cpp"
+        if "vllm-mlx" in text:
+            return "vllm-mlx"
+        if "mlx-lm" in text:
+            return "mlx-lm"
+        if "splash" in text:
+            return "Stock Splash"
+        if "omlx" in text:
+            return "Stock oMLX"
+        if "mflux" in text:
+            return "Stock mflux"
+        if "pytorch" in text or "mps" in text or "diffusers" in text:
+            return "PyTorch MPS"
+        if "minimax" in text or "official" in text:
+            return "Official Stock"
+        return ""
+
+    return _match(head) or _match(full) or "Stock Baseline"
+
+
 def compute_three_point_ruler(
     category: str,
     profile: dict[str, Any],
@@ -660,6 +697,7 @@ def compute_three_point_ruler(
             "tuned_pct": round(primary_pct, 1),
             "speedup": speedup,
             "baseline_source": str(base.get("source") or ""),
+            "baseline_short_label": extract_baseline_short_label(str(base.get("source") or "")),
             "ceiling_label": ceiling_label,
             "primary_metric": pm,
             "headline_base": headline_base,
@@ -695,6 +733,7 @@ def compute_three_point_ruler(
         "tuned_pct": round(primary_pct, 1),
         "speedup": speedup,
         "baseline_source": str(base.get("source") or ""),
+        "baseline_short_label": extract_baseline_short_label(str(base.get("source") or "")),
         "ceiling_label": ceiling_label,
         "primary_metric": str(base.get("primary_metric") or "gen_s"),
         "headline_base": round(base_s, 2) if base_s is not None else None,

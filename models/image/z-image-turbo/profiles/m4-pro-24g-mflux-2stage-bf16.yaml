@@ -8,6 +8,8 @@ quantization: Lossless BF16 (Zero-Swap 2-Stage)
 disk_gb: 32.9
 mode: distilled
 recommended: false
+tier_recommended: false
+role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

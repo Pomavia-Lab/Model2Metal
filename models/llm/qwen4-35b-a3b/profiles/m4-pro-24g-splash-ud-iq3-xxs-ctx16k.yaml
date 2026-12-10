@@ -8,6 +8,8 @@ quantization: GGUF UD-IQ3_XXS + RadixArk DFlash2 (--max-context 16384)
 disk_gb: 28.7
 mode: table-offload
 recommended: false
+tier_recommended: false
+role_tag: low-ram
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

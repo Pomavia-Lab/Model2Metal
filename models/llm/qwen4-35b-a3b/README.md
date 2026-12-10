@@ -1,5 +1,25 @@
 # Qwen4-35B-A3B — Apple Silicon Optimization Guide
 
+## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+
+- **One-Command Auto-Deploy** *(auto-matches your Mac chip & RAM, zero-swap)*:
+  ```bash
+  m2m deploy qwen4-35b-a3b --cn && m2m run qwen4-35b-a3b
+  ```
+- **24 GB Mac mini (`M4 Pro` `110.8–119.5 tok/s` · `M4` `68.6 tok/s`, zero `sudo`, 32K ctx)**:
+  ```bash
+  brew install incoai/tap/splash
+  HF_ENDPOINT=https://hf-mirror.com splash serve \
+    --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ3_XXS \
+    --draft-model incoai/Qwen4-35B-A3B-DFlash2 \
+    --language-only --max-context 32768 --kv-format nvfp4 --max-memory 18G --host 127.0.0.1 --port 8000
+  # Connect Cherry Studio / Chatbox to http://127.0.0.1:8000/v1, then verify live speed:
+  m2m verify qwen4-35b-a3b
+  ```
+- **256 GB Mac Studio (`M5 Ultra` `345.4–360.6 tok/s`)**: See [`m5-ultra-256g-oq4e-dflash2.yaml`](profiles/m5-ultra-256g-oq4e-dflash2.yaml) (`oMLX 0.8.6rc1` + Q8 DFlash2 + `omlx_kv_roll_fix`) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+---
+
 > **Experiment ID**: `E-001` · **Verified Platform**: Apple M5 Ultra (80-core GPU, 256 GB, `1,228 GB/s` DRAM) · **Engine**: `oMLX 0.8.6rc1` (`mlx 0.32.5`, `transformers 5.25.1`) · **Date**: `2026-12-07`
 
 ## Architecture & Safetensors Memory Audit

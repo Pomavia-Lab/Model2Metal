@@ -8,6 +8,8 @@ quantization: MLX 6-bit pre-fused 4-step LightX2V (480p 81f)
 disk_gb: 24.5
 mode: distilled
 recommended: false
+tier_recommended: false
+role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

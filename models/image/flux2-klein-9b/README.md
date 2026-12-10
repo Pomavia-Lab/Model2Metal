@@ -1,5 +1,22 @@
 # FLUX.2-klein-9B — Apple Silicon Optimization Guide
 
+## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+
+- **One-Command Auto-Deploy** *(downloads weights + configures packaged zero-swap 2-stage runner)*:
+  ```bash
+  pip install "mflux==0.24.0" "mlx>=0.32.5"
+  m2m deploy flux2-klein-9b --cn && m2m run flux2-klein-9b
+  ```
+- **24 GB Mac mini (`M4 Pro` `59.11s` · `M4` `102.6s`, `6.8 GB` Wired, `4.06×` vs PyTorch MPS)**:
+  ```bash
+  python3 -m model2metal.runners.dit_2stage --arch flux2-9b \
+    --model-dir ~/Models/flux2-klein-9b --quantize 4 --steps 4 --width 1024 --height 1024 \
+    --prompt "A tranquil Japanese courtyard in autumn" --out-png out.png && open out.png
+  ```
+- **256 GB Mac Studio (`M5 Ultra` `3.66s` warm)**: See [`m5-ultra-256g-mflux-8bit.yaml`](profiles/m5-ultra-256g-mflux-8bit.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+---
+
 - **Persistent server speed**: `diffusers` MPS BF16 hits **`3.45s`** @ 1024² and **`4.69s`** @ 1536×864.
 - **Memory efficiency (fits 24 GB Mac mini!)**: `mflux` MLX **8-bit** runs cold end-to-end in **`5.7s`** using just **`20.0 GB`** (and **`23.3 GB`** at 2K vs `117.7 GB` in PyTorch MPS — **5× less memory!**).
 - **Typography caveat**: Visually verified crisp English signage, but garbled Chinese characters — use `MiniMax H3-Image`, `Z-Image-Turbo`, or `Qwen-Image-2.1` for CJK signage.

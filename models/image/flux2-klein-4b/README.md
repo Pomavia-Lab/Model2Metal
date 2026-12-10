@@ -1,5 +1,22 @@
 # FLUX.2-klein-4B on Apple Silicon (Model2Metal)
 
+## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+
+- **One-Command Auto-Deploy**:
+  ```bash
+  m2m deploy flux2-klein-4b --cn && m2m run flux2-klein-4b
+  ```
+- **24 GB Mac mini (`M4 Pro` `20.12s` · `M4` `26.61s`, `6.2 GB` Wired, zero swap)**:
+  ```bash
+  brew install drawthingsai/draw-things/draw-things-cli
+  draw-things-cli generate --model flux_2_klein_4b_i8x.ckpt \
+    --prompt "A cinematic studio photo of a sleek silver Mac mini on oak desk" \
+    --steps 4 --width 1024 --height 1024 --seed 42 --output out.png && open out.png
+  ```
+- **256 GB Mac Studio (`M5 Ultra` `2.04s` warm)**: See [`m5-ultra-256g-mflux-warm-8bit.yaml`](profiles/m5-ultra-256g-mflux-warm-8bit.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+---
+
 - **Repository**: `black-forest-labs/FLUX.2-klein-4B`
 - **Artificial Analysis Image Arena**: **838 Elo**
 - **Minimum Recommended Unified Memory**: **16 GB** (`11.76 GiB` MLX peak at 1K, `14.11 GiB` at 2K)

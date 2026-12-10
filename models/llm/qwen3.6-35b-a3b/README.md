@@ -1,5 +1,24 @@
 # Qwen3.6-35B-A3B — Apple Silicon Optimization Guide
 
+## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+
+- **One-Command Auto-Deploy** *(auto-matches your Mac chip & RAM, zero-swap)*:
+  ```bash
+  m2m deploy qwen3.6-35b-a3b --cn && m2m run qwen3.6-35b-a3b
+  ```
+- **24 GB Mac mini (`M4 Pro` `202.2–203.1 tok/s` · `M4` `130.5 tok/s`, zero `sudo`)**:
+  ```bash
+  brew install incoai/tap/splash
+  HF_ENDPOINT=https://hf-mirror.com splash serve \
+    --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ3_XXS \
+    --language-only --max-memory 18G --host 127.0.0.1 --port 8000
+  # Connect Cherry Studio / Chatbox to http://127.0.0.1:8000/v1, then verify live speed:
+  m2m verify qwen3.6-35b-a3b
+  ```
+- **256 GB Mac Studio (`M5 Ultra` `449.7 tok/s`)**: See [`m5-ultra-256g-4bit-q4a8-dflash.yaml`](profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+---
+
 > **Experiment ID**: `E-001` · **Verified Platform**: Apple M5 Ultra (80-core GPU, 256 GB) · **Engine**: `oMLX 0.8.6rc1` (`mlx 0.32.5`) · **Date**: `2026-12-07`
 
 ## Core Takeaway

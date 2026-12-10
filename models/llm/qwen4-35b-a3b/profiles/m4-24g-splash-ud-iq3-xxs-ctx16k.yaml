@@ -8,6 +8,8 @@ quantization: GGUF UD-IQ3_XXS + incoai/Qwen4-35B-A3B-DFlash2 (--max-context 1638
 disk_gb: 28.7
 mode: table-offload
 recommended: false
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

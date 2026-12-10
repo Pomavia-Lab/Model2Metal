@@ -8,6 +8,8 @@ quantization: MLX 4-bit Turbo 8-step (Fastest Resident)
 disk_gb: 32.5
 mode: distilled
 recommended: false
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

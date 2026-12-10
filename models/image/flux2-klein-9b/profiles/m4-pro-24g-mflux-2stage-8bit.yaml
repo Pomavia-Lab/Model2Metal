@@ -8,6 +8,8 @@ quantization: MLX 8-bit (High-Precision Zero-Swap 2-Stage)
 disk_gb: 34.7
 mode: distilled
 recommended: false
+tier_recommended: false
+role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'
