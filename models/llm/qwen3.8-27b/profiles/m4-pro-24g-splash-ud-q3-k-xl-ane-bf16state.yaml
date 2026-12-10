@@ -8,6 +8,8 @@ quantization: GGUF UD-Q3_K_XL + DFlash2 (--language-only --state-format bf16)
 disk_gb: 17.8
 mode: pure-ram
 recommended: false
+tier_recommended: false
+role_tag: long-ctx
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-10'

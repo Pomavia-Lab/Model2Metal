@@ -1,5 +1,18 @@
 # Gemma-4-26B-A4B — Apple Silicon Optimization Guide
 
+## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+
+- **One-Command Auto-Deploy** *(automatically applies Q4 DFlash drafter, TurboQuant KV & `omlx_kv_roll_fix`)*:
+  ```bash
+  pip install "omlx==0.8.6rc1"
+  m2m deploy gemma-4-26b-a4b --cn && m2m run gemma-4-26b-a4b
+  # Connect Cherry Studio / Chatbox to http://127.0.0.1:8000/v1, then verify live speed:
+  m2m verify gemma-4-26b-a4b
+  ```
+- **Verified Bare-Metal Targets**: `M4 Pro 24 GB` **`88.1 tok/s`** (`1.64×` vs Ollama, zero `sudo`) · `M4 24 GB` **`45.6 tok/s`** (`81.6%` Roofline) · `M5 Ultra 256 GB` **`339.7 tok/s`** (`151.0 @ 64K`) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+---
+
 > **Experiment ID**: `E-001` · **Verified Platform**: Apple M5 Ultra (80-core GPU, 256 GB) · **Recommended Engine**: **`oMLX 0.8.5`** *(pin `0.8.5` — avoid `0.8.6rc1` 64K regression)* · **Date**: `2026-12-07`
 
 ## Core Takeaway

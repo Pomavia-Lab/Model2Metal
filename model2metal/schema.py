@@ -9,6 +9,7 @@ VALID_CATEGORIES = {"llm", "vlm", "image", "video"}
 VALID_MODES = {"pure-ram", "table-offload", "moe-offload", "double-hybrid", "distilled", "training-free-cache", "baseline"}
 VALID_PATCH_KINDS = {"python-hook", "git-diff", "metal-kernel", "weight-surgery"}
 VALID_BASELINE_PRIMARY = {"tg", "pp", "tg_64k", "gen_s"}
+VALID_ROLE_TAGS = {"daily-best", "speed-max", "long-ctx", "high-precision", "low-ram"}
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -73,6 +74,19 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
         vby = str(profile["verified_by"]).strip()
         if not vby:
             errs.append(f"{path}: verified_by cannot be empty")
+    if "recommended" in profile and profile["recommended"] is not None:
+        if not isinstance(profile["recommended"], bool):
+            errs.append(f"{path}: recommended must be a boolean")
+    if "tier_recommended" in profile and profile["tier_recommended"] is not None:
+        if not isinstance(profile["tier_recommended"], bool):
+            errs.append(f"{path}: tier_recommended must be a boolean")
+    if "role_tag" in profile and profile["role_tag"] is not None:
+        rtag = profile["role_tag"]
+        if not isinstance(rtag, str) or rtag not in VALID_ROLE_TAGS:
+            errs.append(f"{path}: invalid role_tag '{rtag}' (valid: {sorted(VALID_ROLE_TAGS)})")
+    if "hf_repo" in profile and profile["hf_repo"] is not None:
+        if not isinstance(profile["hf_repo"], str) or not profile["hf_repo"].strip():
+            errs.append(f"{path}: hf_repo must be a non-empty string")
 
     metrics = profile.get("metrics")
     if isinstance(metrics, dict):

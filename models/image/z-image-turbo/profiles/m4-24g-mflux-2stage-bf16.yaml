@@ -8,6 +8,8 @@ quantization: Lossless BF16 (TE-evicted zero-swap)
 disk_gb: 31.0
 mode: distilled
 recommended: false
+tier_recommended: false
+role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

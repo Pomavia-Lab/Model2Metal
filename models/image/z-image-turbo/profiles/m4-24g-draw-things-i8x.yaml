@@ -8,6 +8,8 @@ quantization: Draw Things i8x (8-bit S)
 disk_gb: 10.5
 mode: distilled
 recommended: false
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

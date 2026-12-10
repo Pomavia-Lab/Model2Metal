@@ -8,6 +8,8 @@ quantization: GGUF UD-Q3_K_XL + DFlash2 (INT8 KV)
 disk_gb: 14.8
 mode: pure-ram
 recommended: false
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

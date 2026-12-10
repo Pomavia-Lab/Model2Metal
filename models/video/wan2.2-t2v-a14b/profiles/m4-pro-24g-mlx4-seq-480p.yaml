@@ -8,6 +8,8 @@ quantization: MLX 4-bit Fused Dual-LoRA DiT (Low-RAM 81f & 49f) + BF16 Tiled VAE
 disk_gb: 16.4
 mode: distilled
 recommended: false
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

@@ -8,6 +8,8 @@ quantization: Unsloth UD-MLX-3bit + DFlash2 (Higher Precision)
 disk_gb: 16.5
 mode: pure-ram
 recommended: false
+tier_recommended: false
+role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

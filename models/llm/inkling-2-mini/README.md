@@ -1,5 +1,23 @@
 # Inkling-2-Mini — Apple Silicon Optimization Guide
 
+## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+
+- **One-Command Auto-Deploy** *(auto-matches your Mac chip & RAM, zero-swap)*:
+  ```bash
+  m2m deploy inkling-2-mini --cn && m2m run inkling-2-mini
+  ```
+- **24 GB Mac mini (`M4 Pro` `92.3 tok/s` · `M4` `56.1 tok/s`, zero `sudo`, `4.71×` vs Ollama)**:
+  ```bash
+  brew install incoai/tap/splash
+  HF_ENDPOINT=https://hf-mirror.com splash serve \
+    --model unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL \
+    --disable-ane --max-memory 18G --host 127.0.0.1 --port 8000
+  m2m verify inkling-2-mini
+  ```
+- **256 GB Mac Studio (`M5 Ultra` `171.8 tok/s`)**: See [`m5-ultra-256g-oq4e-mtp.yaml`](profiles/m5-ultra-256g-oq4e-mtp.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+---
+
 `MTP5` + lossless BF16 KV pushes PP@4K to **`3,714 tok/s`** (+121%) and decode to **`102.8 tok/s`** (+85%).
 ## E-002 Engineering Traceability & Ablations (2026-12-08)
 

@@ -121,27 +121,46 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 
 ---
 
-## Quick Start (`m2m` CLI)
+## Quick Start (3-Minute Bare-Metal Setup for 24 GB Mac mini & 256 GB Mac Studio)
 
+> Full step-by-step guide (Splash, oMLX, Draw Things CLI, mflux 2-stage, Cherry Studio / Chatbox setup & China mirrors): **[docs/QUICKSTART.md](docs/QUICKSTART.md)** · **[中文新手指南](docs/QUICKSTART.zh-CN.md)**
+
+### Option A: 1-Command Interactive Terminal Wizard *(Recommended — No Cursor / Claude Needed)*
+```bash
+# Auto-detects your Mac chip & RAM -> shows Best Picks -> generates zero-swap runner
+curl -fsSL https://model2metal.dev/quickstart.sh | bash
+
+# Mainland China high-speed mirror (hf-mirror.com)
+curl -fsSL https://model2metal.dev/quickstart.sh | bash -s -- --cn
+
+# Or run directly via uvx without modifying global Python
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
+```
+
+### Option B: 1-Sentence AI Agent / MCP Deployment *(Cursor / Claude Code / Trae / WorkBuddy)*
+Send this sentence to your AI coding assistant:
+> Read `https://model2metal.dev/ai` and deploy the fastest verified open-source model for my Mac.
+
+### Option C: Full `m2m` Developer CLI
 ```bash
 git clone https://github.com/Pomavia-Lab/Model2Metal.git
 cd Model2Metal
 pip install -e .
 
-# 1. Detect your Mac chip, RAM, wired memory limit & NVMe headroom
+# 1. Detect your Mac chip, RAM, wired memory limit & installed engines
 m2m detect
 
-# 2. See every model & winning recipe that fits your Mac (or simulate any RAM tier!)
+# 2. See curated Best Picks & every hardware-safe model for your Mac (or simulate any Mac!)
 m2m recommend
-m2m recommend --ram 24
-m2m recommend --ram 128 --category video
+m2m recommend --chip m4-pro --ram 24
 
-# 3. Inspect a model's full recipes, omlx-recipe strings, and launch commands
-m2m show qwen4-35b-a3b
-m2m show minimax-h3
+# 3. Preview & deploy the exact hardware-matched recipe (never downloads 48G+ weights on 24GB!)
+m2m deploy qwen4-35b-a3b --dry-run
+m2m deploy qwen4-35b-a3b
 
-# 4. Generate safe sysctl wired-memory commands for your RAM tier
-m2m sys-tune --ram 256
+# 4. Run your optimized local server & verify live tok/s in 10 seconds
+m2m run qwen4-35b-a3b
+m2m verify qwen4-35b-a3b
 ```
 
 ### Use Our Reusable MPS Patches Directly in Python

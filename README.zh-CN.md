@@ -121,18 +121,36 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 
 ---
 
-## 快速上手（`m2m` CLI 与可复用算子补丁）
+## 快速上手（24 GB Mac mini 与 256 GB Mac Studio 三分钟满血跑通）
 
+> 完整图文上手教程（含 `Splash` / `oMLX` / `Draw Things CLI` / `mflux` 安装、国内镜像加速与 `Cherry Studio` / `Chatbox` 连接步骤）：**[新手快速上手指南 docs/QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md)** · **[English Guide](docs/QUICKSTART.md)**
+
+### 方式 A：Mac 终端一行命令交互安装*（推荐给所有用户，无需 Cursor / Claude Code）*
+```bash
+# 国内高速镜像一键向导（自动识别芯片与内存 → 展示抄作业首选 → 生成零换页启动脚本，无需 sudo）
+curl -fsSL https://model2metal.dev/quickstart.sh | bash -s -- --cn
+
+# 或直接通过 uvx 免环境运行
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn
+```
+
+### 方式 B：一句话发给 AI 助手自动部署*（适合 WorkBuddy / Trae / Cursor / Claude Code）*
+直接把下面这句话发给你的 AI 助手：
+> 请阅读 `https://model2metal.dev/ai` 并为我的这台 Mac 推荐并部署最快的开源大模型（大陆网络请开启 `hf-mirror.com` 加速）。
+
+### 方式 C：`m2m` 开发者 CLI
 ```bash
 git clone https://github.com/Pomavia-Lab/Model2Metal.git
 cd Model2Metal
 pip install -e .
 
-m2m detect                         # 识别本机芯片、内存与 wired_limit
-m2m recommend                      # 自动列出适合你这台 Mac 的最佳模型与配方
-m2m recommend --ram 24             # 查看 24 GB Mac 零换页可跑的全部 10 款前沿模型
-m2m show qwen4-35b-a3b             # 查看完整调优配方与运行命令
-m2m sys-tune --ram 256             # 生成对应内存档位的系统级调优命令
+m2m detect                                  # 识别本机芯片、内存、wired_limit 与已装引擎
+m2m recommend                               # 输出本机「抄作业首选」与全量防 OOM 推荐
+m2m recommend --chip m4-pro --ram 24        # 模拟查看 M4 Pro 24 GB 零换页全套推荐
+m2m deploy qwen4-35b-a3b --cn --dry-run     # 预览本机精确匹配的量化配方与启动命令
+m2m deploy qwen4-35b-a3b --cn               # 自动按芯片+内存生成满血启动脚本
+m2m run qwen4-35b-a3b                       # 启动本地满血服务
+m2m verify qwen4-35b-a3b                    # 10 秒实测本机 tok/s 并与榜单对比
 ```
 
 ### 在 Python 中直接导入可复用 MPS 补丁

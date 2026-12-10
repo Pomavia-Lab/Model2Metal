@@ -1,5 +1,17 @@
 # Wan2.2-T2V-A14B — Apple Silicon MPS Optimization Guide
 
+## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+
+- **One-Command Auto-Deploy** *(downloads `Wan2.2-T2V-A14B-Diffusers` + `lightx2v` 4-step LoRAs)*:
+  ```bash
+  pip install "mlx>=0.32.5" mlx-video safetensors transformers huggingface_hub pillow "imageio[ffmpeg]"
+  m2m deploy wan2.2-t2v-a14b --cn && m2m run wan2.2-t2v-a14b
+  ```
+- **24 GB Mac mini (`M4 Pro` `24.2 min` @ 81f / `12.2 min` @ 49f · `M4` `41.9 min`, `11–13 GB` Wired, zero swap)**: Uses [`wan22_mlx_24gb.py`](wan22_mlx_24gb.py) (`--bits 4` or `--bits 6`) to eliminate PyTorch MPS's 14.85M swapouts.
+- **256 GB Mac Studio (`M5 Ultra` `82.5s` @ 480p / `357.3s` @ 720p)**: See [`m5-ultra-256g-lightning4-480p-bf16vae.yaml`](profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+---
+
 Complete 7-configuration sweep on **Apple M5 Ultra 256 GB** (`81 frames = 5.06s @ 16fps`):
 
 | Mode | Resolution | Steps / CFG | VAE | Gen Time | Speedup | Peak Wired |

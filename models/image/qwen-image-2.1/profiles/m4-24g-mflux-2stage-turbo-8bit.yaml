@@ -8,6 +8,8 @@ quantization: MLX 8-bit Turbo 8-step (TE-evicted warm prompt-cached)
 disk_gb: 28.0
 mode: distilled
 recommended: false
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

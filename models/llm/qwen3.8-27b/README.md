@@ -1,5 +1,23 @@
 # Qwen3.8-27B — Apple Silicon Optimization Guide
 
+## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+
+- **One-Command Auto-Deploy** *(auto-matches your Mac chip & RAM, zero-swap)*:
+  ```bash
+  m2m deploy qwen3.8-27b --cn && m2m run qwen3.8-27b
+  ```
+- **24 GB Mac mini (`M4 Pro` `40.0 tok/s` · `M4` `25.4 tok/s`, zero `sudo`, `4.00×` vs Ollama)**:
+  ```bash
+  brew install incoai/tap/splash
+  HF_ENDPOINT=https://hf-mirror.com splash serve \
+    --model unsloth/Qwen3.8-27B-GGUF:UD-Q3_K_XL \
+    --language-only --disable-ane --state-format bf16 --max-memory 18G --host 127.0.0.1 --port 8000
+  m2m verify qwen3.8-27b
+  ```
+- **256 GB Mac Studio (`M5 Ultra` `154.5 tok/s`)**: See [`m5-ultra-256g-4bit-q4a8-dflash2.yaml`](profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+---
+
 Headline proof of M5 Law 02: pure GPU M5 `Q4A8(m64)` hits **`2,768.6 tok/s`** PP@2K (**+57.1%** faster than 10-round calibrated Dual-ANE `1,762.5 tok/s`), **`52.1 tok/s`** TG, and **`156.5 tok/s`** Batch-4.
 ## E-002 Engineering Traceability & Ablations (2026-12-08)
 

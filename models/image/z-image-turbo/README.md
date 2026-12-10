@@ -1,5 +1,22 @@
 # Z-Image-Turbo — Apple Silicon Optimization Guide
 
+## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+
+- **One-Command Auto-Deploy**:
+  ```bash
+  m2m deploy z-image-turbo --cn && m2m run z-image-turbo
+  ```
+- **24 GB Mac mini (`M4 Pro` `49.83s` · `M4` `64.05s`, `3.04×–3.25×` vs PyTorch MPS, zero swap)**:
+  ```bash
+  brew install drawthingsai/draw-things/draw-things-cli
+  draw-things-cli generate --model z_image_turbo_1.0_i8x.ckpt \
+    --prompt "A neon-lit Tokyo ramen shop at night, photorealistic, crisp signage" \
+    --steps 8 --width 1024 --height 1024 --seed 42 --output out.png && open out.png
+  ```
+- **256 GB Mac Studio (`M5 Ultra` `5.44s` warm)**: See [`m5-ultra-256g-mflux-warm-8bit.yaml`](profiles/m5-ultra-256g-mflux-warm-8bit.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+---
+
 Best 32 GB+ bilingual photorealistic speed model: **`7.9s`** (mflux 8-bit, 8 steps), **`8.9s`** (BF16, 9 steps), **`10.8s`** (`1536×864`), **`8.2s`** warm diffusers MPS (`31.4 GB` wired). Keep resolution ≤1536 (forcing 2048² causes text duplication).
 ## E-002 Engineering Traceability & Ablations (2026-12-08)
 

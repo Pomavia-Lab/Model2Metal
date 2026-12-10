@@ -8,6 +8,8 @@ quantization: GGUF UD-Q4_K_M + RadixArk DFlash2 (4-bit High Precision)
 disk_gb: 34.4
 mode: table-offload
 recommended: false
+tier_recommended: false
+role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'

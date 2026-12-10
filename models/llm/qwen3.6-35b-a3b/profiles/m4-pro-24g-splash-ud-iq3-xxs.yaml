@@ -8,6 +8,8 @@ quantization: GGUF UD-IQ3_XXS + DFlash2 (--language-only)
 disk_gb: 14.5
 mode: pure-ram
 recommended: false
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-10'

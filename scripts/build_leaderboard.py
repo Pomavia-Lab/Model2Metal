@@ -18,7 +18,8 @@ from model2metal.roofline import compute_profile_roofline, compute_three_point_r
 
 # Canonical Apple Silicon Chip x Unified Memory hardware brackets for MATRIX.md
 MATRIX_BRACKETS: list[tuple[str, str, int]] = [
-    ("tier_32", "M4/M5/M6 · 24–32G", 32),
+    ("tier_24_m4", "M4 · 24G", 24),
+    ("tier_32", "M4 Pro / M5 / M6 · 24–32G", 32),
     ("tier_64", "M4/M5 Pro · 48–64G", 64),
     ("tier_128", "M4/M5 Max · 128G", 128),
     ("tier_192", "M2 Ultra · 192G", 192),
@@ -140,6 +141,7 @@ def _clean_hw_label(chip: str, ram_gb: int) -> str:
 
 def _profile_bracket_id(prof: dict[str, Any]) -> str:
     ram = int(prof.get("ram_gb") or 0)
+    chip = str(prof.get("chip") or "")
     if ram >= 512:
         return "tier_512"
     if ram >= 256:
@@ -150,6 +152,8 @@ def _profile_bracket_id(prof: dict[str, Any]) -> str:
         return "tier_128"
     if ram > 32:
         return "tier_64"
+    if _is_m4_base_24g(chip, ram):
+        return "tier_24_m4"
     return "tier_32"
 
 
@@ -197,7 +201,7 @@ def _short_chip(chip: str, ram_gb: int) -> str:
 
 def _profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
     rel = Path(prof["_file"]).as_posix()
-    star = "⭐ " if prof.get("recommended") else ""
+    star = "⭐ " if (prof.get("recommended") or prof.get("tier_recommended")) else ""
     return f"{star}[`{prof['profile_id']}`]({rel})"
 
 
@@ -592,23 +596,21 @@ def render_matrix(records: list[ModelRecord]) -> str:
         "",
         "Every verified profile is anchored against **three points** on the same physical Mac: **① Out-of-Box Stock Baseline**, **② Model2Metal Tuned Result**, and **③ Apple Silicon Physical Roofline Ceiling** (`model2metal/roofline.py`).",
         "",
-        "### 4.1 LLM / VLM Recommended Profiles",
-        "",
-        "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Roofline Ceiling (η%) | Profile |",
-        "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
     ]
 
-    llm_tp_rows: list[tuple[float, str]] = []
-    media_tp_rows: list[tuple[str, float, str]] = []
-    for rec in records:
-        rec_profs = [p for p in rec.profiles if p.get("recommended")] or rec.profiles[:1]
-        for p in rec_profs:
+    def _build_tp_rows(
+        profs_iter: list[tuple[ModelRecord, dict[str, Any]]],
+    ) -> tuple[list[tuple[float, str]], list[tuple[str, float, str]]]:
+        llm_rows: list[tuple[float, str]] = []
+        media_rows: list[tuple[str, float, str]] = []
+        for rec, p in profs_iter:
             rf = compute_profile_roofline(rec.category, rec.meta, p)
             tp = compute_three_point_ruler(rec.category, p, rf, rec.meta)
             sp_str = f"**{tp['speedup']:.2f}×**" if (tp["speedup"] and tp["speedup"] < 10) else (f"**{tp['speedup']:.1f}×**" if tp["speedup"] else "—")
+            b_lbl = f" *({tp['baseline_short_label']})*" if tp.get("baseline_short_label") else ""
             if rec.category in ("llm", "vlm"):
                 if tp["has_baseline"] and tp["headline_base"] is not None:
-                    base_str = f"`{tp['headline_base']:,.1f}` {tp['headline_unit']}"
+                    base_str = f"`{tp['headline_base']:,.1f}` {tp['headline_unit']}{b_lbl}"
                     tuned_str = f"**{tp['headline_tuned']:,.1f}** {tp['headline_unit']}"
                 else:
                     base_str = "—"
@@ -623,9 +625,9 @@ def render_matrix(records: list[ModelRecord]) -> str:
                     f"| {ceil_str} "
                     f"| {_profile_link(rec, p)} |"
                 )
-                llm_tp_rows.append((float(tp["tuned_val"]), row))
+                llm_rows.append((float(tp["tuned_val"]), row))
             else:
-                base_str = f"`{tp['baseline_val']:.2f}s`" if (tp["has_baseline"] and tp["baseline_val"] is not None) else "—"
+                base_str = f"`{tp['baseline_val']:.2f}s`{b_lbl}" if (tp["has_baseline"] and tp["baseline_val"] is not None) else "—"
                 tuned_str = f"**{tp['tuned_val']:.2f}s**"
                 ceil_str = f"`{tp['ceiling_val']:.2f}s` floor (`{tp['tuned_pct']:.1f}%` {rf['short_tag_en']})"
                 row = (
@@ -637,19 +639,70 @@ def render_matrix(records: list[ModelRecord]) -> str:
                     f"| {ceil_str} "
                     f"| {_profile_link(rec, p)} |"
                 )
-                media_tp_rows.append((rec.category, float(tp["tuned_val"]), row))
+                media_rows.append((rec.category, float(tp["tuned_val"]), row))
+        llm_rows.sort(key=lambda x: x[0], reverse=True)
+        media_rows.sort(key=lambda x: (x[0], x[1]))
+        return llm_rows, media_rows
 
-    llm_tp_rows.sort(key=lambda x: x[0], reverse=True)
-    media_tp_rows.sort(key=lambda x: (x[0], x[1]))
-    lines.extend(r for _, r in llm_tp_rows)
+    # 4.1a / 4.2a: Flagship 256 GB (M5 Ultra) recommended profiles
+    flagship_items = [
+        (rec, p)
+        for rec in records
+        for p in ([x for x in rec.profiles if x.get("recommended")] or rec.profiles[:1])
+        if int(p.get("ram_gb") or 0) >= 64
+    ]
+    llm_tp_256, media_tp_256 = _build_tp_rows(flagship_items)
+
+    # 4.1b / 4.2b: Mainstream 24 GB (Apple M4 Pro & Apple M4) tier-recommended profiles
+    tier24_items: list[tuple[ModelRecord, dict[str, Any]]] = []
+    for rec in records:
+        pro24 = [p for p in rec.profiles if _is_m4_pro_24g(p["chip"], int(p["ram_gb"]))]
+        base24 = [p for p in rec.profiles if _is_m4_base_24g(p["chip"], int(p["ram_gb"]))]
+        for grp in (pro24, base24):
+            if not grp:
+                continue
+            tier_recs = [p for p in grp if p.get("tier_recommended")]
+            chosen = tier_recs[0] if tier_recs else _pick_best_profile(rec.category, grp)
+            tier24_items.append((rec, chosen))
+    llm_tp_24, media_tp_24 = _build_tp_rows(tier24_items)
+
+    lines.extend([
+        "### 4.1a LLM / VLM — Flagship 256 GB (Apple M5 Ultra)",
+        "",
+        "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Roofline Ceiling (η%) | Profile |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+    ])
+    lines.extend(r for _, r in llm_tp_256)
+
+    if llm_tp_24:
+        lines.extend([
+            "",
+            "### 4.1b LLM / VLM — Mainstream 24 GB (Apple M4 Pro & Apple M4, Zero `sudo`)",
+            "",
+            "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Roofline Ceiling (η%) | Profile |",
+            "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+        ])
+        lines.extend(r for _, r in llm_tp_24)
+
     lines.extend([
         "",
-        "### 4.2 Image & Video Recommended Profiles",
+        "### 4.2a Image & Video — Flagship 256 GB (Apple M5 Ultra)",
         "",
         "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Compute Floor (η%) | Profile |",
         "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
     ])
-    lines.extend(r for _, _, r in media_tp_rows)
+    lines.extend(r for _, _, r in media_tp_256)
+
+    if media_tp_24:
+        lines.extend([
+            "",
+            "### 4.2b Image & Video — Mainstream 24 GB (Apple M4 Pro & Apple M4, Zero-Swap)",
+            "",
+            "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Compute Floor (η%) | Profile |",
+            "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+        ])
+        lines.extend(r for _, _, r in media_tp_24)
+
     lines.extend([
         "",
         "---",
