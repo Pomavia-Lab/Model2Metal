@@ -122,16 +122,20 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
     recipe = profile.get("recipe")
     if not isinstance(recipe, dict) or not any(k in recipe for k in ("omlx_recipe", "launch_cmd", "script", "flags", "patches")):
         errs.append(f"{path}: recipe must provide at least one of omlx_recipe, launch_cmd, script, flags, or patches")
-    elif isinstance(recipe.get("patches"), list):
-        for idx, pt in enumerate(recipe["patches"]):
-            if not isinstance(pt, dict):
-                errs.append(f"{path}: recipe.patches[{idx}] must be a mapping")
-                continue
-            for req_k in ("path", "kind", "description"):
-                if not pt.get(req_k):
-                    errs.append(f"{path}: recipe.patches[{idx}] missing '{req_k}'")
-            if pt.get("kind") and pt["kind"] not in VALID_PATCH_KINDS:
-                errs.append(f"{path}: recipe.patches[{idx}] invalid kind '{pt['kind']}' (valid: {sorted(VALID_PATCH_KINDS)})")
+    else:
+        for str_k in ("omlx_recipe", "launch_cmd", "script"):
+            if str_k in recipe and recipe[str_k] is not None and not isinstance(recipe[str_k], str):
+                errs.append(f"{path}: recipe.{str_k} must be a string (use recipe.flags for mapping settings)")
+        if isinstance(recipe.get("patches"), list):
+            for idx, pt in enumerate(recipe["patches"]):
+                if not isinstance(pt, dict):
+                    errs.append(f"{path}: recipe.patches[{idx}] must be a mapping")
+                    continue
+                for req_k in ("path", "kind", "description"):
+                    if not pt.get(req_k):
+                        errs.append(f"{path}: recipe.patches[{idx}] missing '{req_k}'")
+                if pt.get("kind") and pt["kind"] not in VALID_PATCH_KINDS:
+                    errs.append(f"{path}: recipe.patches[{idx}] invalid kind '{pt['kind']}' (valid: {sorted(VALID_PATCH_KINDS)})")
 
     raw = str(profile).lower()
     for term in FORBIDDEN_INTERNAL_TERMS:

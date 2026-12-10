@@ -37,7 +37,8 @@ notes: Base M4 24GB (120 GB/s) Speed Champion! Quantizing z-lab/gemma-4-26B-A4B-
   54.1 tok/s C=4 with zero swap (blocking BF16/Q8 drafters which trigger 4,268-44,944 swapouts and naive
   4bit->3bit re-quantization which collapses to 1/3 quality).
 recipe:
-  omlx_recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room(); from omlx.cli import cli_main; cli_main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB  # DFlash Q4 (gs=64, b=8) + TQ8 KV
+  flags:
     dflash_enabled: true
     dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash
     dflash_verify_mode: adaptive
