@@ -48,7 +48,8 @@ jobs:
 
   apple-silicon-mps-smoke:
     name: Apple Silicon (arm64 Metal/MPS) Patch Equivalence
-    runs-on: macos-15
+    runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
