@@ -59,3 +59,11 @@ All runs were executed on an isolated `oMLX` server with cold KV cache, `vm_stat
 - **`--kv-format nvfp4` vs `--max-context 16384 (int8)` Crossover Law**:
   - **`≤16K` Context (`int8` KV wins, zero FP4 ALU tax)**: `UD-IQ3_XXS` (`C=1 68.56 / C=4 102.04`), `UD-Q2_K_XL` (`C=1 68.77 / C=4 106.76` = `3.67x` `llama.cpp`), `UD-Q4_K_M` (`C=1 43.50 [+21.1%] / C=4 68.17 [+28.9%]`, **`68.1%` Roofline**). Forcing `nvfp4` under `ctx16K` regresses `C=4` by `-12.8% to -15.1%` on 10c GPU.
   - **`32K–1M` Long Context (`--kv-format nvfp4` wins without clamping `1M`)**: Under `1M PLE auto`, `nvfp4` lifts `UD-Q4_K_M` `C=4` **`+21.0%`** (`52.89 -> 64.00`, `C=1 +8.8%` to `39.07`, `61.2%` Roofline, `17.96 GB` Wired); `UD-Q2_K_XL + ctx32K + nvfp4` sustains `C=4 104.53 / TG@16K 49.73` zero-swap.
+## E-005 Engineering Traceability & 24 GB M4 Pro SOTA Upgrade (2026-12-10)
+
+- **16-Core GPU `ctx32K + nvfp4` Sweet Spot (`Splash v1.8.0 + incoai/Qwen4-35B-A3B-DFlash2`)**: Unlike 10-core base M4, M4 Pro's 16-core GPU (`1.6x` ALU + `273 GB/s`) absorbs FP4 KV dequantization at `32K`, simultaneously **doubling context (`16K -> 32K`)** and lifting speed (`swapouts=0`, `3/3` pass):
+  - **`m4-pro-24g-splash-ud-q2-k-xl-ctx32k-nvfp4.yaml` (24 GB Single-Stream Record)**: **`C=1 119.51 tok/s` (`+7.4%` vs `E-003`)**, `C=4 170.11`, `TG@16K 88.21`, `PP@4K 785.0` (`118.5 GB/s`, `43.4%` Roofline, `18.84 GB` Wired).
+  - **`m4-pro-24g-splash-ud-q2-k-xl-ctx16k.yaml` (24 GB Max Concurrency Record)**: **`C=4 179.19 tok/s` (`+8.3%`, `4.00x` `llama.cpp`)**, `TG@4K 100.49` (`18.85 GB` Wired).
+  - **`m4-pro-24g-splash-ud-iq3-xxs-ctx32k-nvfp4.yaml` (32K Precision Companion)**: **`C=1 110.81`**, **`C=4 159.17` (`+7.8%`)**, `TG@4K 88.18` (`+5.0%`), `TG@16K 83.50`, `PP@4K 784.8` (`18.74 GB` Wired).
+  - **`m4-pro-24g-splash-ud-q4-k-m-nvfp4.yaml` (Full 4-bit 1M Long-Context Tier)**: Without clamping `1M` context, `--kv-format nvfp4` lifts `C=4` **`+30.4%`** (`67.19 -> 87.63`) and `TG@16K` **`+19.3%`** (`46.43 -> 55.39`) in `18.18 GB` Wired (`ctx32K nvfp4` reaches `C=1 67.01` / `TG@16K 63.47`).
+- **Negative Ablation**: Forcing `--kv-format nvfp4` under `ctx16K` still regresses `C=4` on `UD-Q2_K_XL` (`179.19 -> 151.17`, `-15.6%`) and `UD-Q4_K_M` (`91.96 -> 73.65`, `-19.9%`); keep `int8` KV for `ctx16K` profiles.

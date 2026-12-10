@@ -1,0 +1,44 @@
+profile_id: m4-pro-24g-splash-ud-q2-k-xl-ctx32k-nvfp4
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 26.3.1
+engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV)
+quantization: GGUF UD-Q2_K_XL + incoai/Qwen4-35B-A3B-DFlash2 (--max-context 32768 --kv-format nvfp4)
+disk_gb: 27.7
+mode: table-offload
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-10'
+metrics:
+  pp_1k_tok_s: 776.6
+  pp_4k_tok_s: 785.0
+  pp_16k_tok_s: 740.8
+  tg_peak_tok_s: 119.5
+  tg_1k_tok_s: 80.5
+  tg_4k_tok_s: 89.3
+  tg_16k_tok_s: 88.2
+  tg_batch4_tok_s: 170.1
+  peak_wired_gb: 18.84
+  speedup_vs_baseline: 2.67
+baseline:
+  tg_tok_s: 44.8
+  pp_tok_s: 456.4
+  pp_context: 4K
+  peak_wired_gb: 17.81
+  source: llama.cpp b13067 UD-Q2_K_XL on same M4 Pro 24GB (E-003 peak single-stream Qwen4 = 111.3 tok/s)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass through 16K/32K context, zero swap (swapouts_delta=0) in 18.84 GB Wired.
+notes: NEW 24 GB Single-Stream Record + 32K Context! Splash v1.8.0 + incoai DFlash2 + --max-context 32768 --kv-format
+  nvfp4 hits 119.5 tok/s C=1 (+7.4% over prior 24 GB Qwen4 record), 170.1 C=4, and 88.2 TG@16K zero-swap.
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL --draft-model incoai/Qwen4-35B-A3B-DFlash2
+    --language-only --max-context 32768 --kv-format nvfp4 --max-memory 18G --host 127.0.0.1 --port 8000
+  patches:
+  - path: model2metal/patches/splash_macos26_3_build.patch
+    kind: git-diff
+    target_pkg: splash==1.8.0
+    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS
+      26.4+/27+)

@@ -1,0 +1,35 @@
+profile_id: m4-pro-24g-draw-things-i8x
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+min_ram_gb: 16
+macos: 26.3.1
+engine: Draw Things CLI v1.20260430 (Metal FlashAttention + ANE)
+quantization: Draw Things i8x (8-bit S)
+disk_gb: 10.5
+mode: distilled
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-10'
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 49.83
+  cold_total_s: 54.54
+  peak_wired_gb: 7.46
+  speedup_vs_baseline: 3.04
+baseline:
+  gen_s: 151.62
+  peak_wired_gb: 15.77
+  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M4 Pro 24GB (3.13M swaps; stock mflux CLI --low-ram
+    timed out >420s w/ 7.52M swaps)
+quality_check:
+  passed: true
+  summary: 3-seed offline pass (54.54s / 49.83s / 49.58s), zero NaN, std=61.73-69.67 (65.86), zero swap in 7.46
+    GB Wired.
+notes: E-005 M4 Pro 24GB Champion! Draw Things CLI v1.20260430 (z_image_turbo_1.0_i8x.ckpt) cuts 1024x1024 8-step
+  latency -38.1% vs mflux 2-stage BF16 (80.51s -> 49.83s, 1.62x) and 3.04x vs PyTorch MPS (151.62s) in only 7.46
+  GB Wired (fits 16 GB Macs). Keep m4-pro-24g-mflux-2stage-bf16 for pure open-source lossless BF16.
+recipe:
+  launch_cmd: draw-things-cli generate --model z_image_turbo_1.0_i8x.ckpt --prompt '...' --steps 8 --width 1024
+    --height 1024 --seed 42 --output out.png
