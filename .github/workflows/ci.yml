@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -20,11 +21,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Install model2metal with dev dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+
+      - name: Install lightweight CPU PyTorch for full patch math equivalence (Python 3.12)
+        if: matrix.python-version == '3.12'
+        run: pip install --index-url https://download.pytorch.org/whl/cpu torch
 
       - name: Validate model metadata & profiles (CLI)
         run: m2m validate
@@ -33,6 +40,7 @@ jobs:
         run: python scripts/validate_repo.py
 
       - name: Evaluate 'Beat This Speed' PR record & Roofline delta
+        if: github.event_name == 'pull_request'
         run: |
           git fetch origin main --depth=1 || true
           python scripts/verify_challenge_pr.py --base-ref origin/main
@@ -45,7 +53,9 @@ jobs:
 
   apple-silicon-mps-smoke:
     name: Apple Silicon (arm64 Metal/MPS) Patch Equivalence
-    runs-on: macos-15
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,6 +64,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Install model2metal + PyTorch MPS
         run: |

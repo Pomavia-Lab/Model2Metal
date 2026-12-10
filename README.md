@@ -12,6 +12,7 @@
 
 <!-- M2M:BADGES:START -->
 [![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)](https://model2metal.dev)
+[![CI](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml/badge.svg)](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml)
 [![Verification Lab](https://img.shields.io/badge/Hardware_Lab-Pomavia_Lab-10b981.svg)](https://pomavia.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
@@ -200,6 +201,7 @@ See the auto-generated 2D **Chip × RAM × Model** quick-lookup table & Three-Po
 | **Apple M5 Ultra · 256 GB** | ✅ 18 verified | ✅ 9 verified | ✅ 11 verified | [**✅ 38 Configs Verified**](MATRIX.md) |
 | **Apple M4 Pro · 24 GB** | ✅ 15 verified | ✅ 9 verified | ✅ 2 verified | [**✅ 26 Configs Verified**](MATRIX.md) |
 | **Apple M4 · 24 GB** | ✅ 12 verified | ✅ 8 verified | ✅ 2 verified | [**✅ 22 Configs Verified**](MATRIX.md) |
+| **M1–M6 · 16 GB Entry Macs** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | High-volume entry baseline (Mac mini / MacBook Air 16 GB) |
 | **M3 / M5 Ultra · 512 GB** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | Needed for pure-RAM 4-bit 552B / 753B / 816B |
 | **M2 Ultra · 192 GB** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | Cross-gen 800 GB/s bandwidth & Hy4-Flash 224B scaling |
 | **M4 Max / M5 Max · 128 GB** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | High demand (`Wan2.2` 720p & unlocked `MiniMax-H3` 82.9–88.4 GB) |

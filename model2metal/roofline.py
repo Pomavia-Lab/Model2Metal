@@ -27,13 +27,23 @@ CHIP_HARDWARE_CEILINGS: list[tuple[str, float, float]] = [
     ("m5 ultra", 1228.0, 138.0),
     ("m3 ultra", 819.0, 54.2),
     ("m2 ultra", 800.0, 54.4),
+    ("m1 ultra", 800.0, 41.6),
     ("m5 max", 614.0, 69.0),
     ("m4 max", 546.0, 36.6),
+    ("m3 max", 400.0, 28.4),
+    ("m2 max", 400.0, 27.2),
+    ("m1 max", 400.0, 20.8),
     ("m5 pro", 307.0, 34.5),
     ("m4 pro", 273.0, 18.3),
+    ("m3 pro", 150.0, 12.8),
+    ("m2 pro", 200.0, 13.6),
+    ("m1 pro", 200.0, 10.4),
     ("m6", 170.0, 20.5),
     ("m5", 153.0, 17.2),
     ("m4", 120.0, 9.2),
+    ("m3", 100.0, 7.1),
+    ("m2", 100.0, 7.1),
+    ("m1", 68.25, 5.2),
 ]
 
 APPLE_NVME_CEILING_GBS = 8.90  # 2 TB–8 TB Apple Mac Studio PCIe Gen4 NVMe physical read ceiling

@@ -14,7 +14,7 @@ body:
     id: model
     attributes:
       label: Target Model Slug & Current Record
-      placeholder: "e.g. glm-5.3 (beating 43.2 tok/s on 256 GB M5 Ultra)"
+      placeholder: "e.g. qwen4-35b-a3b (beating 119.5 tok/s on 24 GB M4 Pro) or glm-5.3 (beating 46.8 tok/s on 256 GB M5 Ultra)"
     validations:
       required: true
   - type: input
@@ -28,7 +28,7 @@ body:
     id: hardware
     attributes:
       label: Mac Chip, GPU Cores, Unified Memory & macOS Version
-      placeholder: "e.g. Apple M5 Ultra (80c GPU), 256 GB RAM, macOS 27.2"
+      placeholder: "e.g. Apple M4 Pro (16c GPU) 24 GB / Apple M4 16 GB / Apple M5 Ultra (80c GPU) 256 GB, macOS 26.4+"
     validations:
       required: true
   - type: dropdown

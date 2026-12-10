@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 🌐 Interactive Mac AI Leaderboard & 1-Command Deploy (model2metal.dev)
+    url: https://model2metal.dev
+    about: Pick your exact Mac (M1–M6, 16 GB to 512 GB) for zero-swap tuned recipes, Best Picks, and 1-command install.
+  - name: 🚀 Beginner 3-Minute Quickstart Guide (24GB Mac mini & Mac Studio)
+    url: https://github.com/Pomavia-Lab/Model2Metal/blob/main/docs/QUICKSTART.zh-CN.md
+    about: Step-by-step setup for Splash, oMLX, Draw Things CLI, mflux, hf-mirror.com acceleration & Cherry Studio / Chatbox.

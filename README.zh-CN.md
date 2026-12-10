@@ -12,6 +12,7 @@
 
 <!-- M2M:BADGES:START -->
 [![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/zh-cn/)
+[![CI](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml/badge.svg)](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml)
 [![Verification Lab](https://img.shields.io/badge/官方真机测试方-Pomavia_Lab-10b981.svg)](https://pomavia.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
@@ -190,6 +191,7 @@ from model2metal.patches.wan22_mps import apply_wan22_lightx2v_4step, apply_wan2
 | **Apple M5 Ultra · 256 GB** | ✅ 18 套 | ✅ 9 套 | ✅ 11 套 | [**✅ 已核验 38 套配置**](MATRIX.md) |
 | **Apple M4 Pro · 24 GB** | ✅ 15 套 | ✅ 9 套 | ✅ 2 套 | [**✅ 已核验 26 套配置**](MATRIX.md) |
 | **Apple M4 · 24 GB** | ✅ 12 套 | ✅ 8 套 | ✅ 2 套 | [**✅ 已核验 22 套配置**](MATRIX.md) |
+| **M1–M6 · 16 GB 大众入门档** | 🟡 待点亮 | 🟡 待点亮 | 🟡 待点亮 | 大众高保有量入门档（Mac mini / MacBook Air 16 GB） |
 | **M3 / M5 Ultra · 512 GB** | 🟡 待点亮 | 🟡 待点亮 | 🟡 待点亮 | 待点亮：纯内存满血 4-bit 552B / 753B / 816B |
 | **M2 Ultra · 192 GB** | 🟡 待点亮 | 🟡 待点亮 | 🟡 待点亮 | 待点亮：跨代 800 GB/s 带宽与 Hy4-Flash 224B 对照 |
 | **M4 Max / M5 Max · 128 GB** | 🟡 待点亮 | 🟡 待点亮 | 🟡 待点亮 | 高需求（`Wan2.2` 720p 及新解锁 `MiniMax-H3` 82.9–88.4 GB） |

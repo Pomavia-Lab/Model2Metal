@@ -316,5 +316,57 @@ def test_readme_marker_injection_and_drift_detection() -> None:
         build_leaderboard.inject_readme_sections(missing_marker, sections_en, "README.md")
 
 
+def test_community_base_ci_license_and_m1_m6_roofline() -> None:
+    import sys
+    from model2metal.roofline import CHIP_HARDWARE_CEILINGS, resolve_chip_ceilings
+
+    repo = find_repo_root()
+    # 1. Standard full Apache-2.0 LICENSE text so GitHub Licensee identifies Apache-2.0
+    lic_txt = (repo / "LICENSE").read_text(encoding="utf-8")
+    assert "Apache License" in lic_txt and "Version 2.0, January 2004" in lic_txt
+    assert "APPENDIX: How to apply the Apache License to your work." in lic_txt
+    assert len(lic_txt.splitlines()) >= 195
+
+    # 2. Active GitHub Actions CI & Hardware Request Issue Template
+    assert (repo / ".github" / "workflows" / "ci.yml").is_file()
+    assert not (repo / "scripts" / "ci-workflow.yml").exists()
+    assert (repo / ".github" / "ISSUE_TEMPLATE" / "request-mac-hardware.yml").is_file()
+    assert (repo / ".github" / "ISSUE_TEMPLATE" / "config.yml").is_file()
+    assert "/discussions" not in (repo / ".github" / "ISSUE_TEMPLATE" / "config.yml").read_text(encoding="utf-8")
+
+    # 3. Complete M1-M6 hardware ceilings (all 20 families)
+    assert len(CHIP_HARDWARE_CEILINGS) == 20
+    expected_bws = {
+        "Apple M1 (8-core GPU)": 68.25,
+        "Apple M2 (10-core GPU)": 100.0,
+        "Apple M3 (10-core GPU)": 100.0,
+        "Apple M4 (10-core GPU)": 120.0,
+        "Apple M3 Pro (18-core GPU)": 150.0,
+        "Apple M2 Pro (19-core GPU)": 200.0,
+        "Apple M1 Pro (16-core GPU)": 200.0,
+        "Apple M4 Pro (16-core GPU)": 273.0,
+        "Apple M1 Max (32-core GPU)": 400.0,
+        "Apple M2 Max (38-core GPU)": 400.0,
+        "Apple M3 Max (40-core GPU)": 400.0,
+        "Apple M1 Ultra (64-core GPU)": 800.0,
+        "Apple M5 Ultra (80-core GPU)": 1228.0,
+    }
+    for chip_name, bw in expected_bws.items():
+        got_bw, got_tf = resolve_chip_ceilings(chip_name)
+        assert got_bw == bw and got_tf > 0, (chip_name, got_bw, got_tf)
+
+    # 4. MATRIX.md 16-18G bracket routing & CI badge in README
+    if str(repo / "scripts") not in sys.path:
+        sys.path.insert(0, str(repo / "scripts"))
+    import build_leaderboard  # type: ignore
+
+    assert build_leaderboard._profile_bracket_id({"chip": "Apple M4 (10-core GPU)", "ram_gb": 16}) == "tier_16"
+    assert build_leaderboard._profile_bracket_id({"chip": "Apple M3 Pro (14-core GPU)", "ram_gb": 18}) == "tier_16"
+    assert "M1–M6 · 16–18G" in (repo / "MATRIX.md").read_text(encoding="utf-8")
+    assert "actions/workflows/ci.yml/badge.svg" in (repo / "README.md").read_text(encoding="utf-8")
+    assert "actions/workflows/ci.yml/badge.svg" in (repo / "README.zh-CN.md").read_text(encoding="utf-8")
+
+
+
 
 
