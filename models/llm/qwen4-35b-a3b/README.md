@@ -53,3 +53,9 @@ All runs were executed on an isolated `oMLX` server with cold KV cache, `vm_stat
   - `UD-Q2_K_XL` (Max Concurrency): `C=4` **`165.4 tok/s`** (**`3.69x`** vs `llama.cpp`), `TG@4K 95.8`, `18.73 GB` Wired.
   - `UD-Q4_K_M` (Full 4-bit Companion): `C=1` `51.9 -> 65.8` (**`+26.8%`**), `C=4` `65.2 -> 91.3` (**`+40.0%`**), `18.61 GB` Wired.
   - *Boundary*: Omit `--max-context 16384` if `>16K` context is required (default `PLE auto` sustains `19.4K+` tokens zero-swap at `TG@16K 85.2 tok/s`, `17.10 GB` Wired).
+## E-004 Engineering Traceability & 24 GB Base M4 (120 GB/s) Benchmark (2026-12-09)
+
+- **3-Way Engine & Drafter Ablation (`UD-IQ3_XXS + ctx16K + int8`)**: `Splash 1.7.8 + RadixArk` (`C=1 65.13, C=4 96.68`) -> `Splash 1.8.0 + RadixArk` (`TG@1K +23.5%`, `C=4 101.45`) -> **`Splash 1.8.0 + incoai/Qwen4-35B-A3B-DFlash2`** (**`C=1 68.56` [`+5.3%`], `C=4 102.04` [`+5.5%`], `2.46x` vs `llama.cpp` `27.89`**, `56.9%` Roofline, `18.59 GB` Wired, `3/3` pass).
+- **`--kv-format nvfp4` vs `--max-context 16384 (int8)` Crossover Law**:
+  - **`≤16K` Context (`int8` KV wins, zero FP4 ALU tax)**: `UD-IQ3_XXS` (`C=1 68.56 / C=4 102.04`), `UD-Q2_K_XL` (`C=1 68.77 / C=4 106.76` = `3.67x` `llama.cpp`), `UD-Q4_K_M` (`C=1 43.50 [+21.1%] / C=4 68.17 [+28.9%]`, **`68.1%` Roofline**). Forcing `nvfp4` under `ctx16K` regresses `C=4` by `-12.8% to -15.1%` on 10c GPU.
+  - **`32K–1M` Long Context (`--kv-format nvfp4` wins without clamping `1M`)**: Under `1M PLE auto`, `nvfp4` lifts `UD-Q4_K_M` `C=4` **`+21.0%`** (`52.89 -> 64.00`, `C=1 +8.8%` to `39.07`, `61.2%` Roofline, `17.96 GB` Wired); `UD-Q2_K_XL + ctx32K + nvfp4` sustains `C=4 104.53 / TG@16K 49.73` zero-swap.

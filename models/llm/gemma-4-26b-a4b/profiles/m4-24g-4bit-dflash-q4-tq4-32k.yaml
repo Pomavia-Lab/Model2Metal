@@ -1,0 +1,54 @@
+profile_id: m4-24g-4bit-dflash-q4-tq4-32k
+chip: Apple M4 (10-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 27.2.1
+engine: oMLX 0.8.6rc1 + M2M kv_roll O(1) patch
+quantization: MLX 4-bit + Q4 DFlash (gs=64, b=8) + TQ4 KV (32K)
+disk_gb: 16.3
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  pp_1k_tok_s: 374.2
+  pp_4k_tok_s: 361.8
+  pp_16k_tok_s: 328.2
+  pp_32k_tok_s: 277.7
+  tg_peak_tok_s: 44.4
+  tg_1k_tok_s: 28.1
+  tg_4k_tok_s: 25.4
+  tg_16k_tok_s: 22.6
+  tg_32k_tok_s: 20.5
+  tg_batch4_tok_s: 48.8
+  peak_wired_gb: 19.88
+  speedup_vs_baseline: 1.67
+baseline:
+  tg_tok_s: 26.7
+  pp_tok_s: 371.9
+  pp_context: 4K
+  peak_wired_gb: 19.42
+  source: Ollama 0.40.21 GGUF UD-Q4_K_XL on same M4 24GB (zero sudo)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap through 32K context (PP@32K=277.7, TG@32K=20.5).
+notes: 32K Zero-Swap Long-Context Companion on macOS 27.2.1! TurboQuant 4-bit KV unlocks full 32,768-token
+  context in 19.88 GB Wired (swapouts_delta=0) at 20.5 tok/s TG@32K and 22.6 tok/s TG@16K (+36% faster
+  at 16K than TQ8).
+recipe:
+  omlx_recipe:
+    dflash_enabled: true
+    dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash
+    dflash_verify_mode: adaptive
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_weight_bits: 4
+    dflash_draft_quant_group_size: 64
+    dflash_block_size: 8
+    turboquant_kv_enabled: true
+    turboquant_kv_bits: 4.0
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard in kv_roll.reserve_append_room.

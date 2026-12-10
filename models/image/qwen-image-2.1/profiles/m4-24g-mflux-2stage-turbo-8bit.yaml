@@ -1,0 +1,34 @@
+profile_id: m4-24g-mflux-2stage-turbo-8bit
+chip: Apple M4 (10-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 27.2.1
+engine: mflux 0.24.0 + M2M 2-Stage TE-Evict
+quantization: MLX 8-bit Turbo 8-step (TE-evicted warm prompt-cached)
+disk_gb: 28.0
+mode: distilled
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 174.06
+  cold_total_s: 183.07
+  peak_mlx_gb: 21.89
+  peak_wired_gb: 12.8
+  speedup_vs_baseline: 1.09
+baseline:
+  gen_s: 190.11
+  peak_wired_gb: 7.44
+  source: Stock mflux CLI --low-ram 8-bit single-shot on same M4 24GB (190.11s; 6-bit=194.05s; 4-bit=190.77s)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=65.50 @ 1024x1024 (8 steps), zero swap (swapouts_delta=0) in 12.80 GB Wired.
+notes: 48G->24G Cross-Tier Unlock on Base M4! Lazy TE eviction + warm prompt caching achieves 174.06s
+  warm at near-lossless 8-bit (faster than 4-bit 174.37s) in 12.80 GB Wired with zero swap.
+recipe:
+  script: scripts/m2m_dit_24gb.py
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize
+    8 --steps 8 --width 1024 --height 1024 --prompt '...'

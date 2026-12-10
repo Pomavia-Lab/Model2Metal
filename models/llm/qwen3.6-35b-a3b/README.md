@@ -31,3 +31,8 @@ On M5 Ultra, keep **Dual-ANE OFF** (Law 02) and **TurboQuant KV OFF** (Law 03), 
 
 - **Cross-Tier `32 GB -> 24 GB` Unlock (`min_ram_gb: 24`)**: Under zero-sudo stock `17.76 GiB` Metal cap (where `oMLX` 3-bit hits 16K OOM and Ollama/llama.cpp plateau at `57–61 tok/s`), `Splash v1.7.8` Metal 4 MPP + `DFlash2` unlocks `UD-Q2_K_XL` at **`203.1 tok/s` `TG@4K`** (`160.6 C=1`, **`228.1 C=4`**, `PP@4K 922.0`, **`3.47x`** vs Ollama, `+10.8%` above Splash's official 24 GB M6 record) in just **`16.60 GB` Wired / `swapouts=0`** (`3/3` passed).
 - **High-Precision 3-bit Companion (`Unsloth UD-MLX-3bit`)**: Reaches `194.5 tok/s` `TG@4K` and the fastest 16K decode (`172.5 tok/s`, `44.2%` DRAM Roofline) in `18.83 GB` Wired (`swapouts=0`, `3/3` passed).
+## E-004 Engineering Traceability & 24 GB Base M4 (120 GB/s) Benchmark (2026-12-09)
+
+- **Cross-Tier `32 GB -> 24 GB` Base M4 Champion (`m4-24g-splash-ud-q2-k-xl-bf16state.yaml`)**: `Splash v1.8.0` + **`--state-format bf16`** pushes `UD-Q2_K_XL` + DFlash2 to **`130.45 tok/s` `TG@4K`** (**`3.98x`** Ollama `32.75`, **`+8.7%`** vs `Splash 1.7.8` `120.05`, **`+6.2%`** vs `fp32` state `122.88`), `TG@1K 111.41`, `TG@16K 103.94`, **`C=4 140.22`**, `PP@4K 541.3` in only **`16.36 GB` Wired / `swapouts=0`** (`66.5 GB/s`, **`55.4%` DRAM Roofline** vs `37.9%` on M4 Pro — `1.56x` ratio vs `2.275x` theoretical bandwidth).
+- **3-bit Precision Companion (`m4-24g-splash-ud-iq3-xxs.yaml`)**: Beats `UD-MLX-3bit` while saving `1.32 GB` Wired (`17.52 GB`): `TG@1K 114.34`, `TG@4K 114.05`, `TG@16K 100.77`, `C=4 137.51` (`3/3` pass).
+- **Negative Ablation**: Clamping `--max-context 16384` broke `16K` prompt headroom without net gain; `mlx-lm`/`vllm-mlx`/`oMLX` 3-bit stalled at 4K or OOMed at 16K (`18.8 GB`).

@@ -1,0 +1,34 @@
+profile_id: m4-24g-mflux-2stage-4bit
+chip: Apple M4 (10-core GPU)
+ram_gb: 24
+min_ram_gb: 16
+macos: 27.2.1
+engine: 'mflux 0.24.0 + M2M 2-Stage Component-Evict (fixes #832)'
+quantization: MLX 4-bit (TE-evicted zero-swap, 16GB-ready)
+disk_gb: 34.0
+mode: distilled
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 102.63
+  cold_total_s: 106.7
+  peak_mlx_gb: 6.58
+  peak_wired_gb: 6.13
+  speedup_vs_baseline: 3.06
+baseline:
+  gen_s: 314.5
+  peak_wired_gb: 20.58
+  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M4 24GB (swap=9,348,407)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=68.59 @ 1024x1024 (4 steps), zero swap in 6.13 GB Wired / 6.58 GB MLX.
+notes: 16GB-friendly low-RAM companion at 6.13 GB Wired / 6.58 GB peak MLX with identical 102.6s speed
+  (10-core GPU compute-bound).
+recipe:
+  script: scripts/m2m_dit_24gb.py
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --quantize
+    4 --steps 4 --width 1024 --height 1024 --prompt '...'
