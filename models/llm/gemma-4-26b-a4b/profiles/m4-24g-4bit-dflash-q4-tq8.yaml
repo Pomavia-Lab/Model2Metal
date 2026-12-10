@@ -1,0 +1,54 @@
+profile_id: m4-24g-4bit-dflash-q4-tq8
+chip: Apple M4 (10-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 27.2.1
+engine: oMLX 0.8.6rc1 + M2M kv_roll O(1) patch
+quantization: MLX 4-bit + Q4 DFlash (gs=64, b=8) + TQ8 KV
+disk_gb: 16.3
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  pp_1k_tok_s: 368.4
+  pp_4k_tok_s: 361.9
+  pp_16k_tok_s: 327.1
+  tg_peak_tok_s: 45.6
+  tg_1k_tok_s: 31.9
+  tg_4k_tok_s: 24.9
+  tg_16k_tok_s: 16.6
+  tg_batch4_tok_s: 54.1
+  peak_wired_gb: 19.92
+  speedup_vs_baseline: 1.71
+baseline:
+  tg_tok_s: 26.7
+  pp_tok_s: 371.9
+  pp_context: 4K
+  peak_wired_gb: 19.42
+  source: Ollama 0.40.21 GGUF UD-Q4_K_XL on same M4 24GB (zero sudo)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass (max_tokens=1536), zero swap (swapouts_delta=0) in 19.92
+    GB Wired.
+notes: Base M4 24GB (120 GB/s) Speed Champion! Quantizing z-lab/gemma-4-26B-A4B-it-DFlash to Q4 (gs=64,
+  b=8) with TQ8 KV and M2M kv_roll O(1) fix hits 45.6 tok/s C=1 (1.71x Ollama, 81.6% DRAM Roofline!) and
+  54.1 tok/s C=4 with zero swap (blocking BF16/Q8 drafters which trigger 4,268-44,944 swapouts and naive
+  4bit->3bit re-quantization which collapses to 1/3 quality).
+recipe:
+  omlx_recipe:
+    dflash_enabled: true
+    dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash
+    dflash_verify_mode: adaptive
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_weight_bits: 4
+    dflash_draft_quant_group_size: 64
+    dflash_block_size: 8
+    turboquant_kv_enabled: true
+    turboquant_kv_bits: 8.0
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard in kv_roll.reserve_append_room eliminating long-context KV copy overhead.

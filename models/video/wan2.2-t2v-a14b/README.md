@@ -20,3 +20,9 @@ Complete 7-configuration sweep on **Apple M5 Ultra 256 GB** (`81 frames = 5.06s 
   - **MLX 6-bit (24 GB High-Precision Zero-Swap Champion)**: `12.27 GB`/expert, `peak_mlx=18.29 GB`, `13.29 GB` Wired, **`swapouts=0`**, `832x480 x 81f` in **`1469.94s`** (only `+1.1%` vs 4-bit, higher contrast `std=58.76` & motion `5.742`).
   - **MLX 4-bit (Fastest / Compact)**: `8.20 GB`/expert, `peak_mlx=15.02 GB`, `13.33 GB` Wired, **`swapouts=0`**, `81f` in **`1453.88s`** (`49f` 3s preview in **`730.20s`**).
   - **Negative Ablation (MLX 8-bit)**: `15.78 GB`/expert pushes `peak_mlx` to `21.57 GB`, crossing the 24 GB cliff and triggering **`3,368,474` swapouts**—rejected on 24 GB Macs.
+## E-004 Engineering Traceability & 24 GB Base M4 (10c GPU) Benchmark (2026-12-09)
+
+- **Exact 24 GB Zero-Swap Cliff Reproduced (`m4-24g-mlx6-seq-480p.yaml` / `mlx4-seq-480p.yaml`)**: `wan22_mlx_24gb.py` cuts cold load **`40.3x`** (`385.13s -> 9.56s`) and eliminates PyTorch MPS's **`14.89M` swapouts** (`2861.13s` total):
+  - **MLX 6-bit (High-Precision Zero-Swap)**: `832x480 x 81f` in **`2553.42s`** (`18.29 GB` MLX / `13.22 GB` Wired, `swapouts=0`, `std=58.73 / mot=5.886`, `1.73x` GPU compute scaling vs 16c M4 Pro `1478.8s`).
+  - **MLX 4-bit (Fastest / Compact)**: `81f` in **`2522.69s`** (`15.02 GB` MLX / `11.12 GB` Wired, `swapouts=0`, `1.13x` vs MPS) and `49f` 3s preview in **`1268.46s`**.
+  - **Negative Ablation (MLX 8-bit)**: `peak_mlx=21.57 GB` again triggers **`3,238,118` swapouts** and is rejected on 24 GB Macs.

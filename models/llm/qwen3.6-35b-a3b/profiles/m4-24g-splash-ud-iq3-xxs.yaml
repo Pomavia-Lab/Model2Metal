@@ -1,0 +1,41 @@
+profile_id: m4-24g-splash-ud-iq3-xxs
+chip: Apple M4 (10-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
+quantization: GGUF UD-IQ3_XXS + DFlash2 (--language-only)
+disk_gb: 15.6
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  pp_1k_tok_s: 550.1
+  pp_4k_tok_s: 542.5
+  pp_16k_tok_s: 457.9
+  tg_peak_tok_s: 114.3
+  tg_1k_tok_s: 114.3
+  tg_4k_tok_s: 114.1
+  tg_16k_tok_s: 100.8
+  tg_batch4_tok_s: 137.5
+  peak_wired_gb: 17.52
+  speedup_vs_baseline: 3.49
+baseline:
+  tg_tok_s: 32.8
+  pp_tok_s: 403.5
+  pp_context: 1K
+  peak_wired_gb: 18.22
+  source: Ollama 0.40.21 GGUF UD-Q3_K_XL on same M4 24GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap in 17.52 GB Wired.
+notes: Higher-precision 3.1-bit companion delivering 114.3 tok/s TG@1K, 100.8 TG@16K, and 137.5 C=4 (also
+  beats Unsloth UD-MLX-3bit 110.8 TG@4K / 122.5 C=4 while saving 1.3 GB Wired).
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ3_XXS --language-only --max-memory
+    18G --host 127.0.0.1 --port 8000
+  flags:
+    language_only: true
+    max_memory: 18G

@@ -1,0 +1,43 @@
+profile_id: m4-24g-splash-ud-q2-k-xl-bf16state
+chip: Apple M4 (10-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State)
+quantization: GGUF UD-Q2_K_XL + DFlash2 (--language-only --state-format bf16)
+disk_gb: 14.3
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  pp_1k_tok_s: 548.1
+  pp_4k_tok_s: 541.3
+  pp_16k_tok_s: 457.1
+  tg_peak_tok_s: 130.5
+  tg_1k_tok_s: 111.4
+  tg_4k_tok_s: 130.5
+  tg_16k_tok_s: 103.9
+  tg_batch4_tok_s: 140.2
+  peak_wired_gb: 16.36
+  speedup_vs_baseline: 3.98
+baseline:
+  tg_tok_s: 32.8
+  pp_tok_s: 403.5
+  pp_context: 1K
+  peak_wired_gb: 18.22
+  source: Ollama 0.40.21 GGUF UD-Q3_K_XL on same M4 24GB (vllm-mlx C4=34.3 & stalls at 4K; llama.cpp Q2=40.1)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap in only 16.36 GB Wired.
+notes: 32G->24G Cross-Tier World Record on Base M4! Splash v1.8.0 + --state-format bf16 blasts 35B MoE
+  to 130.5 tok/s TG@4K (3.98x Ollama, +8.7% over Splash 1.7.8's 120.1, +6.2% over fp32 state's 122.9),
+  95.5 C=1, 103.9 TG@16K, and 140.2 C=4 in just 16.36 GB Wired (zero swap).
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q2_K_XL --language-only --state-format
+    bf16 --max-memory 18G --host 127.0.0.1 --port 8000
+  flags:
+    language_only: true
+    state_format: bf16
+    max_memory: 18G

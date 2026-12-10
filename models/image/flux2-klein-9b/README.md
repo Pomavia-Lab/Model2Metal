@@ -10,3 +10,6 @@
 
 - **Root-Causing `mflux #832` Swap Storm on 24 GB**: Stock `mflux` Python API eagerly loads `18 GB DiT + 16 GB Qwen3-8B TE = 34 GB BF16` before quantizing (`>420s` timeout, `5.75M–8.40M` swapouts); stock `mflux CLI --low-ram` still hits `106.35s` (`1.39M` swapouts) and `PyTorch MPS` hits `239.75s` (`9.49M` swapouts).
 - **M2M Two-Stage Component Eviction (`scripts/m2m_dit_24gb.py`)**: Stage 1 loads/quantizes only `text_encoder`, caches embeddings, and frees TE before Stage 2 loads `transformer` + `vae`, slashing latency **`4.06x`** to **`59.11s` (4-bit)** and **`60.28s` (near-lossless 8-bit, only `+1.17s`)** at **`6.63–6.81 GB` Wired / `swapouts=0`** (`nan=False`, `std=66.1–68.3`).
+## E-004 Engineering Traceability & 24 GB Base M4 (10c GPU) Benchmark (2026-12-09)
+
+- **Zero-Swap `mflux #832` Fix (`m4-24g-mflux-2stage-8bit.yaml` / `4bit.yaml`)**: Stock PyTorch MPS CPU offload takes `314.50s` (`9.35M` swapouts) and stock `mflux CLI --low-ram` takes `128.06s` (`1.32M` swapouts). `scripts/m2m_dit_24gb.py` achieves **`102.58s` (8-bit, `7.53 GB` Wired)** and **`102.63s` (4-bit, `6.13 GB` Wired, 16 GB-ready)** with **`swapouts=0`** (**`3.07x`** vs MPS, `1.70x` compute scaling vs 16c M4 Pro `60.28s`, `nan=False`, `std=68.6–69.2`).

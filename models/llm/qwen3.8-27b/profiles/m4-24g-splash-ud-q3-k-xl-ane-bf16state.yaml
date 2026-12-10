@@ -1,0 +1,47 @@
+profile_id: m4-24g-splash-ud-q3-k-xl-ane-bf16state
+chip: Apple M4 (10-core GPU)
+ram_gb: 24
+min_ram_gb: 24
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + ANE FFN + BF16 State)
+quantization: GGUF UD-Q3_K_XL + DFlash2 (--language-only --state-format bf16)
+disk_gb: 17.8
+mode: pure-ram
+recommended: false
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-09'
+metrics:
+  pp_1k_tok_s: 169.5
+  pp_4k_tok_s: 168.1
+  pp_16k_tok_s: 151.6
+  tg_peak_tok_s: 25.4
+  tg_1k_tok_s: 25.4
+  tg_4k_tok_s: 19.1
+  tg_16k_tok_s: 22.5
+  tg_batch4_tok_s: 27.1
+  peak_wired_gb: 19.1
+  speedup_vs_baseline: 4.0
+baseline:
+  tg_tok_s: 6.3
+  pp_tok_s: 58.1
+  pp_context: 1K
+  peak_wired_gb: 17.71
+  source: Ollama 0.40.21 GGUF UD-Q4_K_M on same M4 24GB (llama.cpp=6.4; mlx-lm/vllm-mlx stall at 4K; oMLX
+    Dual-ANE 0 ops)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) through 16K context.
+notes: WORLD-FIRST 24GB BREAKTHROUGH! Splash v1.8.0's smaller-ANE-split retry unlocks UD-Q3_K_XL with
+  16-core ANE FFN On (failed in 1.7.8), boosting PP@4K +146.7% over 10-core GPU alone (68.2 -> 168.1 tok/s).
+  Adding --state-format bf16 halves Hybrid GDN recurrent state to unlock full 16K context (PP@16K=151.6,
+  TG@16K=22.5 vs OOM under fp32 state), lift C=4 +29.4% (20.9 -> 27.1), and reach 25.4 tok/s TG@1K (4.00x
+  Ollama, 89.9% DRAM Roofline!) in 19.10 GB Wired with zero swap.
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q3_K_XL --language-only --state-format
+    bf16 --max-memory 18G --host 127.0.0.1 --port 8000
+  flags:
+    language_only: true
+    state_format: bf16
+    max_memory: 18G
+    ane: 'on'
