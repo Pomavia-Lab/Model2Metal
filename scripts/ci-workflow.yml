@@ -37,7 +37,7 @@ jobs:
           git fetch origin main --depth=1 || true
           python scripts/verify_challenge_pr.py --base-ref origin/main
 
-      - name: Verify LEADERBOARD.md & CONTRIBUTORS.md are up to date
+      - name: Verify LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md & READMEs are up to date
         run: m2m leaderboard --check
 
       - name: Run unit tests

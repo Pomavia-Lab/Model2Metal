@@ -282,7 +282,7 @@ def cmd_challenge(args: argparse.Namespace) -> int:
         print(f"Wrote {out_p}")
     else:
         print(f"# Preview ({target_rel}) — pass --write to save directly:\n{yaml_txt}")
-    print(f"Next steps:\n  m2m validate && m2m leaderboard && pytest\n  git checkout -b beat-{rec.slug}-{ram}g && git add {target_rel} LEADERBOARD.md MATRIX.md CONTRIBUTORS.md && gh pr create --fill")
+    print(f"Next steps:\n  m2m validate && m2m leaderboard && pytest\n  git checkout -b beat-{rec.slug}-{ram}g && git add {target_rel} LEADERBOARD.md MATRIX.md CONTRIBUTORS.md README.md README.zh-CN.md && gh pr create --fill")
     return 0
 
 
@@ -309,8 +309,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     sub.add_parser("validate", help="Validate all model meta.yaml and profile YAML files.")
 
-    lb = sub.add_parser("leaderboard", help="Regenerate or check LEADERBOARD.md, MATRIX.md, and CONTRIBUTORS.md from profiles.")
-    lb.add_argument("--check", action="store_true", help="Exit non-zero if LEADERBOARD.md, MATRIX.md, or CONTRIBUTORS.md is out of date.")
+    lb = sub.add_parser("leaderboard", help="Regenerate or check LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md & READMEs from profiles.")
+    lb.add_argument("--check", action="store_true", help="Exit non-zero if LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md, or README.zh-CN.md is out of date.")
 
     sub.add_parser("mcp", help="Start the Model2Metal MCP stdio server for local AI agents (WorkBuddy, Claude, Cursor, Trae, etc.).")
 

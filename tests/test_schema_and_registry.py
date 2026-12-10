@@ -121,6 +121,14 @@ def test_cli_subcommands(capsys) -> None:
     assert "M4/M5 Max · 128G" in matrix_txt
     assert "Qwen4-35B-A3B" in matrix_txt
     assert "Three-Point Baseline Ruler" in matrix_txt
+    for rm_name, expected_badge in (("README.md", "_Configs-orange.svg"), ("README.zh-CN.md", "_套配置-orange.svg")):
+        rm_txt = (repo / rm_name).read_text(encoding="utf-8")
+        for key in ("BADGES", "WHATS_NEW", "HEADLINES", "HW_MATRIX_SUMMARY"):
+            assert f"<!-- M2M:{key}:START -->" in rm_txt
+            assert f"<!-- M2M:{key}:END -->" in rm_txt
+        assert "Apple M4 Pro" in rm_txt
+        assert "Apple M4 · 24 GB" in rm_txt
+        assert expected_badge in rm_txt
 
     assert cli.main(["deploy", "qwen3.6-35b-a3b", "--cn", "--dry-run"]) == 0
     dp_out = capsys.readouterr().out
@@ -275,6 +283,38 @@ def test_baseline_schema_and_three_point_ruler() -> None:
             else:
                 assert 0 < tp["ceiling_val"] <= tp["tuned_val"], f"{rec.slug}/{p['profile_id']} floor > tuned"
     assert with_baseline >= 30
+
+
+def test_readme_marker_injection_and_drift_detection() -> None:
+    import sys
+    import pytest
+
+    repo = find_repo_root()
+    if str(repo / "scripts") not in sys.path:
+        sys.path.insert(0, str(repo / "scripts"))
+    import build_leaderboard  # type: ignore
+
+    records = load_registry(repo)
+    sections_en = build_leaderboard.build_readme_sections(records, "en")
+    sections_zh = build_leaderboard.build_readme_sections(records, "zh")
+    total_profiles = sum(len(r.profiles) for r in records)
+    assert f"{total_profiles}_Configs" in sections_en["BADGES"]
+    assert f"{total_profiles}_套配置" in sections_zh["BADGES"]
+
+    readme_en = (repo / "README.md").read_text(encoding="utf-8")
+    once = build_leaderboard.inject_readme_sections(readme_en, sections_en, "README.md")
+    twice = build_leaderboard.inject_readme_sections(once, sections_en, "README.md")
+    assert once == twice == readme_en.replace("\r\n", "\n")
+
+    tampered = readme_en.replace(f"{total_profiles}_Configs", "1_Configs")
+    assert tampered != once
+    healed = build_leaderboard.inject_readme_sections(tampered, sections_en, "README.md")
+    assert healed == once
+
+    missing_marker = readme_en.replace("<!-- M2M:WHATS_NEW:START -->", "")
+    with pytest.raises(ValueError, match="WHATS_NEW"):
+        build_leaderboard.inject_readme_sections(missing_marker, sections_en, "README.md")
+
 
 
 
