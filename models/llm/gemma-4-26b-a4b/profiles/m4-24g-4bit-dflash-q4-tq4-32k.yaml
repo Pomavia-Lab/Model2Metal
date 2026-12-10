@@ -37,7 +37,8 @@ notes: 32K Zero-Swap Long-Context Companion on macOS 27.2.1! TurboQuant 4-bit KV
   context in 19.88 GB Wired (swapouts_delta=0) at 20.5 tok/s TG@32K and 22.6 tok/s TG@16K (+36% faster
   at 16K than TQ8).
 recipe:
-  omlx_recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room(); from omlx.cli import cli_main; cli_main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB  # DFlash Q4 (gs=64, b=8) + TQ4 KV (32K)
+  flags:
     dflash_enabled: true
     dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash
     dflash_verify_mode: adaptive
