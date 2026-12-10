@@ -1,0 +1,52 @@
+name: "🙋 Request a Mac Hardware Tier — Vote for Next Lab Test"
+description: Vote for your Mac chip & Unified Memory tier (e.g. 16 GB Mac mini/Air, M4 Pro 48 GB, M1–M3) to be prioritized by Pomavia Lab
+title: "[Mac Request] <Mac Model + Chip + RAM>"
+labels: ["hardware-request", "community"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 🙋 Help Us Prioritize the Next Apple Silicon Bare-Metal Test
+        Tell us which Mac you own or plan to buy! High-demand mainstream tiers (especially **16 GB / 24 GB / 32 GB / 48 GB** Macs) are prioritized in our **Pomavia Lab** bare-metal testing queue.
+        - **Already verified?** Check [MATRIX.md](https://github.com/Pomavia-Lab/Model2Metal/blob/main/MATRIX.md) or [model2metal.dev](https://model2metal.dev/models/) first — **M4 24GB**, **M4 Pro 24GB**, and **M5 Ultra 256GB** are already live with 86 verified configs!
+  - type: input
+    id: mac_model
+    attributes:
+      label: Mac Model & Chip
+      description: Specify your chassis, Apple Silicon chip, and GPU cores if known.
+      placeholder: "e.g. Mac mini M4 (10c GPU) / MacBook Air M3 / MacBook Pro M4 Pro (20c GPU) / Mac mini M6"
+    validations:
+      required: true
+  - type: dropdown
+    id: ram_tier
+    attributes:
+      label: Unified Memory (RAM)
+      options:
+        - "16 GB"
+        - "18 GB"
+        - "24 GB"
+        - "32 GB"
+        - "36 GB"
+        - "48 GB"
+        - "64 GB"
+        - "96 GB"
+        - "128 GB"
+        - "192 GB"
+        - "256 GB"
+        - "512 GB"
+    validations:
+      required: true
+  - type: checkboxes
+    id: workloads
+    attributes:
+      label: What Do You Want to Run Most?
+      options:
+        - label: "Frontier LLMs / Coding & Chat (e.g. Qwen4-35B-A3B, Qwen3.6, Gemma-4, DeepSeek)"
+        - label: "Local Image Generation (e.g. FLUX.2-klein-4B/9B, Z-Image-Turbo, Qwen-Image-2.1)"
+        - label: "Local Video Generation (e.g. Wan2.2-T2V-A14B, MiniMax H3)"
+        - label: "Local API + Client Setup (Cherry Studio / Chatbox / Open WebUI / Cursor)"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional Context or Willingness to Co-Test (Optional)
+      placeholder: "e.g. Currently using Ollama/LM Studio and seeing slow decode or swap thrashing; happy to run `m2m verify` on my Mac..."

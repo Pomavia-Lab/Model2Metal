@@ -18,9 +18,10 @@ from model2metal.roofline import compute_profile_roofline, compute_three_point_r
 
 # Canonical Apple Silicon Chip x Unified Memory hardware brackets for MATRIX.md
 MATRIX_BRACKETS: list[tuple[str, str, int]] = [
+    ("tier_16", "M1–M6 · 16–18G", 18),
     ("tier_24_m4", "M4 · 24G", 24),
     ("tier_32", "M4 Pro / M5 / M6 · 24–32G", 32),
-    ("tier_64", "M4/M5 Pro · 48–64G", 64),
+    ("tier_64", "M4/M5 Pro · 36–64G", 64),
     ("tier_128", "M4/M5 Max · 128G", 128),
     ("tier_192", "M2 Ultra · 192G", 192),
     ("tier_256", "M3/M5 Ultra · 256G", 256),
@@ -142,6 +143,8 @@ def _clean_hw_label(chip: str, ram_gb: int) -> str:
 def _profile_bracket_id(prof: dict[str, Any]) -> str:
     ram = int(prof.get("ram_gb") or 0)
     chip = str(prof.get("chip") or "")
+    if ram <= 18:
+        return "tier_16"
     if ram >= 512:
         return "tier_512"
     if ram >= 256:
@@ -649,7 +652,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
         (rec, p)
         for rec in records
         for p in ([x for x in rec.profiles if x.get("recommended")] or rec.profiles[:1])
-        if int(p.get("ram_gb") or 0) >= 64
+        if _is_m5_ultra_256g(p["chip"], int(p.get("ram_gb") or 0))
     ]
     llm_tp_256, media_tp_256 = _build_tp_rows(flagship_items)
 
@@ -665,6 +668,22 @@ def render_matrix(records: list[ModelRecord]) -> str:
             chosen = tier_recs[0] if tier_recs else _pick_best_profile(rec.category, grp)
             tier24_items.append((rec, chosen))
     llm_tp_24, media_tp_24 = _build_tp_rows(tier24_items)
+
+    # 4.1c / 4.2c: Future-proof auto-expansion for any additional verified (chip, ram_gb) tiers
+    extra_tp_items: list[tuple[ModelRecord, dict[str, Any]]] = []
+    for rec in records:
+        extra_by_hw: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+        for p in rec.profiles:
+            ram = int(p.get("ram_gb") or 0)
+            if _is_m5_ultra_256g(p["chip"], ram) or _is_m4_pro_24g(p["chip"], ram) or _is_m4_base_24g(p["chip"], ram):
+                continue
+            extra_by_hw[(p["chip"], ram)].append(p)
+        for hw_key in sorted(extra_by_hw, key=lambda x: (x[1], x[0])):
+            grp = extra_by_hw[hw_key]
+            tier_recs = [p for p in grp if p.get("tier_recommended") or p.get("recommended")]
+            chosen = tier_recs[0] if tier_recs else _pick_best_profile(rec.category, grp)
+            extra_tp_items.append((rec, chosen))
+    llm_tp_extra, media_tp_extra = _build_tp_rows(extra_tp_items)
 
     lines.extend([
         "### 4.1a LLM / VLM — Flagship 256 GB (Apple M5 Ultra)",
@@ -684,6 +703,16 @@ def render_matrix(records: list[ModelRecord]) -> str:
         ])
         lines.extend(r for _, r in llm_tp_24)
 
+    if llm_tp_extra:
+        lines.extend([
+            "",
+            "### 4.1c LLM / VLM — Additional Verified Mac Tiers",
+            "",
+            "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Roofline Ceiling (η%) | Profile |",
+            "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+        ])
+        lines.extend(r for _, r in llm_tp_extra)
+
     lines.extend([
         "",
         "### 4.2a Image & Video — Flagship 256 GB (Apple M5 Ultra)",
@@ -702,6 +731,16 @@ def render_matrix(records: list[ModelRecord]) -> str:
             "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
         ])
         lines.extend(r for _, _, r in media_tp_24)
+
+    if media_tp_extra:
+        lines.extend([
+            "",
+            "### 4.2c Image & Video — Additional Verified Mac Tiers",
+            "",
+            "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Compute Floor (η%) | Profile |",
+            "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+        ])
+        lines.extend(r for _, _, r in media_tp_extra)
 
     lines.extend([
         "",
@@ -741,6 +780,7 @@ def _render_readme_badges(records: list[ModelRecord], lang: str) -> str:
     if lang == "zh":
         return "\n".join([
             "[![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/zh-cn/)",
+            "[![CI](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml/badge.svg)](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml)",
             "[![Verification Lab](https://img.shields.io/badge/官方真机测试方-Pomavia_Lab-10b981.svg)](https://pomavia.com)",
             "[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)",
             "[![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)",
@@ -752,6 +792,7 @@ def _render_readme_badges(records: list[ModelRecord], lang: str) -> str:
 
     return "\n".join([
         "[![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)](https://model2metal.dev)",
+        "[![CI](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml/badge.svg)](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml)",
         "[![Verification Lab](https://img.shields.io/badge/Hardware_Lab-Pomavia_Lab-10b981.svg)](https://pomavia.com)",
         "[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)",
         "[![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)",
@@ -1153,6 +1194,14 @@ def _render_readme_hw_summary(records: list[ModelRecord], lang: str) -> str:
         lines.append(f"| **{hw_lbl}** | {_fmt_cnt(c['llm'])} | {_fmt_cnt(c['image'])} | {_fmt_cnt(c['video'])} | {status} |")
 
     roadmap: list[tuple[Callable[[str, int], bool], str, str, bool, str, str]] = [
+        (
+            lambda ch, r: r <= 18,
+            "M1–M6 · 16 GB Entry Macs",
+            "M1–M6 · 16 GB 大众入门档",
+            True,
+            "High-volume entry baseline (Mac mini / MacBook Air 16 GB)",
+            "大众高保有量入门档（Mac mini / MacBook Air 16 GB）",
+        ),
         (
             lambda ch, r: r >= 512,
             "M3 / M5 Ultra · 512 GB",
