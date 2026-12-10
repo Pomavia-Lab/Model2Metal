@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Auto-generate LEADERBOARD.md, MATRIX.md, and CONTRIBUTORS.md from models/*/*/profiles/*.yaml."""
+"""Auto-generate LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, and README auto-sync blocks."""
 from __future__ import annotations
 
 import argparse
+import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -24,6 +25,117 @@ MATRIX_BRACKETS: list[tuple[str, str, int]] = [
     ("tier_256", "M3/M5 Ultra · 256G", 256),
     ("tier_512", "M3/M5 Ultra · 512G", 512),
 ]
+
+README_SECTION_KEYS: tuple[str, ...] = (
+    "BADGES",
+    "WHATS_NEW",
+    "HEADLINES",
+    "HW_MATRIX_SUMMARY",
+)
+
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _esc_cell(text: str) -> str:
+    return " ".join(str(text).replace("|", "/").splitlines()).strip()
+
+
+def _pick_best_profile(cat: str, profs: list[dict[str, Any]]) -> dict[str, Any]:
+    if cat in ("llm", "vlm"):
+        return min(
+            profs,
+            key=lambda p: (
+                0 if p.get("recommended") else 1,
+                -_best_tg(p["metrics"])[1],
+            ),
+        )
+    return min(
+        profs,
+        key=lambda p: (
+            0 if p.get("recommended") else 1,
+            float(p["metrics"].get("gen_s", p["metrics"].get("total_s", 99999.0))),
+        ),
+    )
+
+
+def _best_long_ctx(metrics: dict[str, Any]) -> str:
+    for key, label in (
+        ("tg_128k_tok_s", "128K"),
+        ("tg_80k_tok_s", "80K"),
+        ("tg_64k_tok_s", "64K"),
+        ("tg_32k_tok_s", "32K"),
+        ("tg_16k_tok_s", "16K"),
+    ):
+        if key in metrics and metrics[key] is not None:
+            return f"{label}: `{float(metrics[key]):,.1f}`"
+    return "—"
+
+
+def _fmt_speedup_val(sp: float | None) -> str:
+    if not sp:
+        return "—"
+    return f"**{sp:.2f}×**" if sp < 10 else f"**{sp:.1f}×**"
+
+
+def _fmt_speedup_inline(sp: float | None) -> str:
+    if not sp:
+        return ""
+    return f" ({sp:.2f}×)" if sp < 10 else f" ({sp:.1f}×)"
+
+
+def _fmt_latency(val: float) -> str:
+    return f"{val:.2f}s" if val < 100 else f"{val:.1f}s"
+
+
+def _compact_engine_quant(prof: dict[str, Any], max_quant: int = 34) -> str:
+    eng = _esc_cell(str(prof.get("engine") or ""))
+    if len(eng) > 32 and "(" in eng:
+        head = eng.split("(", 1)[0].strip()
+        if head:
+            eng = head
+    quant = _esc_cell(str(prof.get("quantization") or ""))
+    if len(quant) > max_quant:
+        q_head = quant.split("(", 1)[0].strip()
+        if q_head and len(q_head) <= max_quant:
+            quant = q_head
+        else:
+            quant = quant[: max_quant - 1].rstrip() + "…"
+    return f"{eng} · `{quant}`" if quant else eng
+
+
+def _peak_mem_num(metrics: dict[str, Any]) -> float | None:
+    if metrics.get("peak_wired_gb") is not None:
+        return float(metrics["peak_wired_gb"])
+    if metrics.get("peak_mlx_gb") is not None:
+        return float(metrics["peak_mlx_gb"])
+    return None
+
+
+def _fmt_mem_range(profs: list[dict[str, Any]]) -> str:
+    vals = [v for p in profs if (v := _peak_mem_num(p["metrics"])) is not None]
+    if not vals:
+        return "—"
+    lo, hi = min(vals), max(vals)
+    if abs(hi - lo) < 0.05:
+        return f"{lo:.1f} GB"
+    return f"{lo:.1f}–{hi:.1f} GB"
+
+
+def _is_m4_pro_24g(chip: str, ram_gb: int) -> bool:
+    return ram_gb == 24 and "M4 Pro" in chip
+
+
+def _is_m4_base_24g(chip: str, ram_gb: int) -> bool:
+    return ram_gb == 24 and "M4" in chip and "Pro" not in chip and "Max" not in chip and "Ultra" not in chip
+
+
+def _is_m5_ultra_256g(chip: str, ram_gb: int) -> bool:
+    return ram_gb == 256 and "M5 Ultra" in chip
+
+
+def _clean_hw_label(chip: str, ram_gb: int) -> str:
+    base = re.sub(r"\s*\([^)]*\)", "", chip).strip()
+    return f"{base} · {ram_gb} GB"
 
 
 def _profile_bracket_id(prof: dict[str, Any]) -> str:
@@ -411,26 +523,9 @@ def render_matrix(records: list[ModelRecord]) -> str:
             elif rec.min_ram_gb <= max_ram:
                 pending_cells += 1
 
-    def _pick_best(cat: str, profs: list[dict[str, Any]]) -> dict[str, Any]:
-        if cat in ("llm", "vlm"):
-            return min(
-                profs,
-                key=lambda p: (
-                    0 if p.get("recommended") else 1,
-                    -_best_tg(p["metrics"])[1],
-                ),
-            )
-        return min(
-            profs,
-            key=lambda p: (
-                0 if p.get("recommended") else 1,
-                float(p["metrics"].get("gen_s", p["metrics"].get("total_s", 99999.0))),
-            ),
-        )
-
     def _fmt_cell(rec: ModelRecord, bid: str, max_ram: int, profs: list[dict[str, Any]]) -> str:
         if profs:
-            best = _pick_best(rec.category, profs)
+            best = _pick_best_profile(rec.category, profs)
             rel = Path(best["_file"]).as_posix()
             m = best["metrics"]
             if rec.category in ("llm", "vlm"):
@@ -565,9 +660,528 @@ def render_matrix(records: list[ModelRecord]) -> str:
     return "\n".join(lines)
 
 
+def inject_readme_sections(template_text: str, sections: dict[str, str], filename: str) -> str:
+    """Replace all canonical <!-- M2M:<KEY>:START/END --> blocks inside a README file."""
+    out = template_text.replace("\r\n", "\n")
+    for key in README_SECTION_KEYS:
+        start_tag = f"<!-- M2M:{key}:START -->"
+        end_tag = f"<!-- M2M:{key}:END -->"
+        if out.count(start_tag) != 1 or out.count(end_tag) != 1:
+            raise ValueError(f"{filename}: missing or duplicate auto-sync marker {start_tag} ... {end_tag}")
+        start_idx = out.index(start_tag)
+        end_idx = out.index(end_tag)
+        if start_idx >= end_idx:
+            raise ValueError(f"{filename}: malformed auto-sync marker order {start_tag} ... {end_tag}")
+        body = sections[key].strip()
+        replacement = f"{start_tag}\n{body}\n{end_tag}"
+        out = out[:start_idx] + replacement + out[end_idx + len(end_tag):]
+    if not out.endswith("\n"):
+        out += "\n"
+    return out
+
+
+def _render_readme_badges(records: list[ModelRecord], lang: str) -> str:
+    total_models = len(records)
+    total_profiles = sum(len(r.profiles) for r in records)
+    hw_count = len({(p["chip"], int(p["ram_gb"])) for r in records for p in r.profiles})
+
+    if lang == "zh":
+        return "\n".join([
+            "[![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/zh-cn/)",
+            "[![Verification Lab](https://img.shields.io/badge/官方真机测试方-Pomavia_Lab-10b981.svg)](https://pomavia.com)",
+            "[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)",
+            "[![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)",
+            f"[![Models](https://img.shields.io/badge/前沿模型-{total_models}_款已收录-brightgreen.svg)](LEADERBOARD.md)",
+            f"[![Profiles](https://img.shields.io/badge/Pomavia_真机核验-{total_profiles}_套配置-orange.svg)](CONTRIBUTORS.md)",
+            f"[![Hardware](https://img.shields.io/badge/已点亮真机-{hw_count}_款_Mac_机型-8b5cf6.svg)](MATRIX.md)",
+            "[![PRs Welcome](https://img.shields.io/badge/欢迎社区共建-PR_Welcome-ff69b4.svg)](CONTRIBUTING.md)",
+        ])
+
+    return "\n".join([
+        "[![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)](https://model2metal.dev)",
+        "[![Verification Lab](https://img.shields.io/badge/Hardware_Lab-Pomavia_Lab-10b981.svg)](https://pomavia.com)",
+        "[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)",
+        "[![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)",
+        f"[![Models](https://img.shields.io/badge/Models-{total_models}_Frontier_Models-brightgreen.svg)](LEADERBOARD.md)",
+        f"[![Profiles](https://img.shields.io/badge/Pomavia_Verified-{total_profiles}_Configs-orange.svg)](CONTRIBUTORS.md)",
+        f"[![Hardware](https://img.shields.io/badge/Verified_Macs-{hw_count}_Mac_Tiers-8b5cf6.svg)](MATRIX.md)",
+        "[![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-ff69b4.svg)](CONTRIBUTING.md)",
+    ])
+
+
+def _render_readme_whats_new(records: list[ModelRecord], lang: str, max_batches: int = 4) -> str:
+    groups: dict[tuple[str, str, int], list[tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+    for rec in records:
+        for p in rec.profiles:
+            vdate = str(p.get("verified_date") or "").strip()
+            if not _DATE_RE.match(vdate):
+                continue
+            rf = compute_profile_roofline(rec.category, rec.meta, p)
+            tp = compute_three_point_ruler(rec.category, p, rf, rec.meta)
+            groups[(vdate, p["chip"], int(p["ram_gb"]))].append((rec, p, rf, tp))
+
+    ordered_keys = sorted(
+        groups.keys(),
+        key=lambda k: (k[0], len(groups[k]), k[2], k[1]),
+        reverse=True,
+    )[:max_batches]
+
+    lines: list[str] = []
+    for vdate, chip, ram in ordered_keys:
+        items = groups[(vdate, chip, ram)]
+        by_slug: dict[str, list[tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+        for item in items:
+            by_slug[item[0].slug].append(item)
+
+        best_per_model: list[tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any]]] = []
+        for slug_items in by_slug.values():
+            rec0 = slug_items[0][0]
+            best_p = _pick_best_profile(rec0.category, [x[1] for x in slug_items])
+            chosen = next(x for x in slug_items if x[1] is best_p)
+            best_per_model.append(chosen)
+
+        llm_cands = [x for x in best_per_model if x[0].category in ("llm", "vlm")]
+        media_cands = [x for x in best_per_model if x[0].category not in ("llm", "vlm")]
+
+        llm_cands.sort(key=lambda x: _best_tg(x[1]["metrics"])[1], reverse=True)
+        media_cands.sort(
+            key=lambda x: (
+                -(float(x[3]["speedup"]) if x[3].get("speedup") else 0.0),
+                float(x[1]["metrics"].get("gen_s", x[1]["metrics"].get("total_s", 99999.0))),
+            )
+        )
+
+        selected: list[tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any]]] = []
+        selected.extend(llm_cands[:3])
+        if media_cands:
+            selected.append(media_cands[0])
+        if len(selected) < 4:
+            for cand in llm_cands[3:] + media_cands[1:]:
+                if len(selected) >= 4:
+                    break
+                selected.append(cand)
+
+        hl_parts: list[str] = []
+        for rec, prof, _, tp in selected:
+            rel = Path(prof["_file"]).as_posix()
+            sp_s = _fmt_speedup_inline(tp.get("speedup"))
+            if rec.category in ("llm", "vlm"):
+                _, tg_val = _best_tg(prof["metrics"])
+                hl_parts.append(f"[**{_esc_cell(rec.name)}**]({rel}) **{tg_val:,.1f} tok/s**{sp_s}")
+            else:
+                gs = float(prof["metrics"].get("gen_s", prof["metrics"].get("total_s", 0.0)))
+                hl_parts.append(f"[**{_esc_cell(rec.name)}**]({rel}) **{_fmt_latency(gs)}**{sp_s}")
+
+        n_models = len(by_slug)
+        n_configs = len(items)
+        rem = n_models - len(selected)
+        hw_str = _clean_hw_label(chip, ram)
+        joined = " · ".join(hl_parts)
+        if lang == "zh":
+            more = f" 等共 {n_models} 款模型" if rem > 0 else ""
+            lines.append(f"- **`{vdate}` · {hw_str}**（*{n_models} 款模型 / {n_configs} 套实测配置*）：{joined}{more}")
+        else:
+            unit = "model" if rem == 1 else "models"
+            more = f" *(+{rem} more {unit})*" if rem > 0 else ""
+            lines.append(f"- **`{vdate}` · {hw_str}** (*{n_configs} configs across {n_models} models*): {joined}{more}")
+
+    lines.append("")
+    if lang == "zh":
+        lines.append(
+            "> 以上动态由 `m2m leaderboard` 自动从 `models/*/*/profiles/*.yaml` 提取更新 · "
+            "查看完整历史请访问 **[全机型矩阵 MATRIX.md](MATRIX.md)** · **[全量榜单 LEADERBOARD.md](LEADERBOARD.md)** · **[永久贡献者账本 CONTRIBUTORS.md](CONTRIBUTORS.md)**。"
+        )
+    else:
+        lines.append(
+            "> Auto-updated from `models/*/*/profiles/*.yaml` by `m2m leaderboard` · "
+            "Explore full records in **[MATRIX.md](MATRIX.md)** · **[LEADERBOARD.md](LEADERBOARD.md)** · **[CONTRIBUTORS.md](CONTRIBUTORS.md)**."
+        )
+    return "\n".join(lines)
+
+
+def _render_single_hw_tables(
+    records: list[ModelRecord],
+    chip: str,
+    ram_gb: int,
+    lang: str,
+    llm_title: str,
+    media_title: str,
+) -> list[str]:
+    llm_rows: list[tuple[float, str]] = []
+    media_rows: list[tuple[int, float, str]] = []
+
+    for rec in records:
+        matching = [p for p in rec.profiles if p["chip"] == chip and int(p["ram_gb"]) == ram_gb]
+        if not matching:
+            continue
+        best = _pick_best_profile(rec.category, matching)
+        rf = compute_profile_roofline(rec.category, rec.meta, best)
+        tp = compute_three_point_ruler(rec.category, best, rf, rec.meta)
+        m = best["metrics"]
+        rel = Path(best["_file"]).as_posix()
+        recipe_lbl = _compact_engine_quant(best)
+        sp_str = _fmt_speedup_val(tp.get("speedup"))
+        mem_str = _peak_mem(m)
+        extra_cnt = f" *(+{len(matching) - 1})*" if len(matching) > 1 else ""
+
+        if rec.category in ("llm", "vlm"):
+            pp_str, _ = _best_pp(m)
+            _, tg_val = _best_tg(m)
+            tg_cell = f"[**{tg_val:,.1f} tok/s**]({rel}){extra_cnt}"
+            lctx = _best_long_ctx(m)
+            row = (
+                f"| {_model_link(rec)} "
+                f"| {recipe_lbl} "
+                f"| {pp_str} "
+                f"| {tg_cell} "
+                f"| {lctx} "
+                f"| {sp_str} "
+                f"| {mem_str} |"
+            )
+            llm_rows.append((tg_val, row))
+        else:
+            gs = float(m.get("gen_s", m.get("total_s", 0.0)))
+            res = _esc_cell(str(m.get("resolution", "—")))
+            steps = m.get("steps", "—")
+            if rec.category == "video":
+                dur = m.get("duration_s")
+                spec = f"`{res}` · {dur}s ({steps}-step)" if dur else f"`{res}` ({steps}-step)"
+                mod_lbl = "视频" if lang == "zh" else "Video"
+            else:
+                spec = f"`{res}` ({steps}-step)"
+                mod_lbl = "文生图" if lang == "zh" else "Image"
+            lat_cell = f"[**{_fmt_latency(gs)}**]({rel}){extra_cnt}"
+            row = (
+                f"| {_model_link(rec)} "
+                f"| {mod_lbl} "
+                f"| {recipe_lbl} "
+                f"| {spec} "
+                f"| {lat_cell} "
+                f"| {sp_str} "
+                f"| {mem_str} |"
+            )
+            media_rows.append((0 if rec.category == "image" else 1, gs, row))
+
+    llm_rows.sort(key=lambda x: x[0], reverse=True)
+    media_rows.sort(key=lambda x: (x[0], x[1]))
+
+    out: list[str] = []
+    if llm_rows:
+        out.append(f"#### {llm_title}")
+        out.append("")
+        if lang == "zh":
+            out.append("| 模型 | 最优引擎与调优配方 | Prefill 峰值 | Decode 峰值 | 长上下文 Decode | 提速倍数 | 峰值显存 |")
+        else:
+            out.append("| Model | Winning Engine & Recipe | Peak Prefill | Peak Decode | Long-Ctx Decode | vs Stock | Peak Wired |")
+        out.append("| :--- | :--- | ---: | ---: | ---: | ---: | ---: |")
+        out.extend(r for _, r in llm_rows)
+        out.append("")
+
+    if media_rows:
+        out.append(f"#### {media_title}")
+        out.append("")
+        if lang == "zh":
+            out.append("| 模型 | 模态 | 最优引擎与调优配方 | 输出规格 | 实测耗时 | 提速倍数 | 峰值显存 |")
+        else:
+            out.append("| Model | Modality | Winning Engine & Recipe | Target Spec | Verified Latency | vs Stock | Peak Wired |")
+        out.append("| :--- | :--- | :--- | :--- | ---: | ---: | ---: |")
+        out.extend(r for _, _, r in media_rows)
+        out.append("")
+
+    return out
+
+
+def _render_readme_headlines(records: list[ModelRecord], lang: str) -> str:
+    total_models = len(records)
+    total_profiles = sum(len(r.profiles) for r in records)
+    lines: list[str] = []
+    covered_hw: set[tuple[str, int]] = set()
+
+    # --- Block A: Mainstream 24 GB Macs (M4 Pro 24 GB vs Base M4 24 GB, Zero-Swap) ---
+    m4_pro_chips = {p["chip"] for r in records for p in r.profiles if _is_m4_pro_24g(p["chip"], int(p["ram_gb"]))}
+    m4_base_chips = {p["chip"] for r in records for p in r.profiles if _is_m4_base_24g(p["chip"], int(p["ram_gb"]))}
+    if m4_pro_chips or m4_base_chips:
+        for c in m4_pro_chips | m4_base_chips:
+            covered_hw.add((c, 24))
+
+        llm_24_rows: list[tuple[float, str]] = []
+        media_24_rows: list[tuple[int, float, str]] = []
+
+        for rec in records:
+            pro_list = [p for p in rec.profiles if _is_m4_pro_24g(p["chip"], int(p["ram_gb"]))]
+            base_list = [p for p in rec.profiles if _is_m4_base_24g(p["chip"], int(p["ram_gb"]))]
+            if not pro_list and not base_list:
+                continue
+
+            best_pro = _pick_best_profile(rec.category, pro_list) if pro_list else None
+            best_base = _pick_best_profile(rec.category, base_list) if base_list else None
+            lead = best_pro or best_base
+            assert lead is not None
+
+            speedups: list[float] = []
+            for p_opt in (best_pro, best_base):
+                if p_opt is not None:
+                    rf = compute_profile_roofline(rec.category, rec.meta, p_opt)
+                    tp = compute_three_point_ruler(rec.category, p_opt, rf, rec.meta)
+                    if tp.get("speedup"):
+                        speedups.append(float(tp["speedup"]))
+            max_sp_str = _fmt_speedup_val(max(speedups) if speedups else None)
+            mem_range = _fmt_mem_range([p for p in (best_pro, best_base) if p is not None])
+            recipe_lbl = _compact_engine_quant(lead, max_quant=30)
+
+            if rec.category in ("llm", "vlm"):
+                def _fmt_24_llm_cell(p_opt: dict[str, Any] | None, peers: list[dict[str, Any]]) -> tuple[str, float]:
+                    if p_opt is None:
+                        return "—", 0.0
+                    rel = Path(p_opt["_file"]).as_posix()
+                    _, tg_val = _best_tg(p_opt["metrics"])
+                    b4_vals = [float(x["metrics"]["tg_batch4_tok_s"]) for x in peers if x["metrics"].get("tg_batch4_tok_s")]
+                    if b4_vals:
+                        sub = f" *(B4: {max(b4_vals):.0f})*"
+                    else:
+                        _, pp_val = _best_pp(p_opt["metrics"])
+                        sub = f" *(PP {pp_val:.0f})*" if pp_val > 0 else ""
+                    return f"[**{tg_val:,.1f} tok/s**]({rel}){sub}", tg_val
+
+                pro_cell, pro_val = _fmt_24_llm_cell(best_pro, pro_list)
+                base_cell, base_val = _fmt_24_llm_cell(best_base, base_list)
+                row = (
+                    f"| {_model_link(rec)} "
+                    f"| {recipe_lbl} "
+                    f"| {pro_cell} "
+                    f"| {base_cell} "
+                    f"| {max_sp_str} "
+                    f"| {mem_range} |"
+                )
+                llm_24_rows.append((pro_val or base_val, row))
+            else:
+                def _fmt_24_media_cell(p_opt: dict[str, Any] | None) -> tuple[str, float]:
+                    if p_opt is None:
+                        return "—", 99999.0
+                    rel = Path(p_opt["_file"]).as_posix()
+                    gs = float(p_opt["metrics"].get("gen_s", p_opt["metrics"].get("total_s", 0.0)))
+                    return f"[**{_fmt_latency(gs)}**]({rel})", gs
+
+                pro_cell, pro_gs = _fmt_24_media_cell(best_pro)
+                base_cell, base_gs = _fmt_24_media_cell(best_base)
+                mod_lbl = ("视频" if lang == "zh" else "Video") if rec.category == "video" else ("文生图" if lang == "zh" else "Image")
+                row = (
+                    f"| {_model_link(rec)} "
+                    f"| {mod_lbl} "
+                    f"| {recipe_lbl} "
+                    f"| {pro_cell} "
+                    f"| {base_cell} "
+                    f"| {max_sp_str} "
+                    f"| {mem_range} |"
+                )
+                media_24_rows.append((0 if rec.category == "image" else 1, min(pro_gs, base_gs), row))
+
+        llm_24_rows.sort(key=lambda x: x[0], reverse=True)
+        media_24_rows.sort(key=lambda x: (x[0], x[1]))
+
+        n_24_models = len(llm_24_rows) + len(media_24_rows)
+        n_24_profs = sum(
+            1 for r in records for p in r.profiles
+            if _is_m4_pro_24g(p["chip"], int(p["ram_gb"])) or _is_m4_base_24g(p["chip"], int(p["ram_gb"]))
+        )
+        if lang == "zh":
+            lines.append(f"### 1. 大众主力 24 GB 机型（Apple M4 Pro · 24 GB vs Apple M4 · 24 GB —— {n_24_models} 款前沿模型零换页全解锁，{n_24_profs} 套实测）")
+            lines.append("")
+            lines.append("#### 1.1 24 GB 前沿大语言模型（零 `sudo` · 零 NVMe 换页）")
+            lines.append("")
+            lines.append("| 模型 | 24GB 零换页最优引擎与方案 | M4 Pro · 24 GB (273 GB/s) | M4 · 24 GB (120 GB/s) | 最高提速倍数 | 峰值显存 |")
+            lines.append("| :--- | :--- | ---: | ---: | ---: | ---: |")
+        else:
+            lines.append(f"### 1. Mainstream 24 GB Macs (Apple M4 Pro · 24 GB vs. Apple M4 · 24 GB — All {n_24_models} Runnable Models Zero-Swap, {n_24_profs} Configs)")
+            lines.append("")
+            lines.append("#### 1.1 24 GB Frontier LLMs (Zero `sudo` · Zero NVMe Swap)")
+            lines.append("")
+            lines.append("| Model | Winning 24 GB Engine & Strategy | M4 Pro · 24 GB (273 GB/s) | M4 · 24 GB (120 GB/s) | Max vs Stock | Peak Wired |")
+            lines.append("| :--- | :--- | ---: | ---: | ---: | ---: |")
+        lines.extend(r for _, r in llm_24_rows)
+        lines.append("")
+
+        if media_24_rows:
+            if lang == "zh":
+                lines.append("#### 1.2 24 GB 文生图与视频生成（全量零换页 + 视觉验收）")
+                lines.append("")
+                lines.append("| 模型 | 模态 | 24GB 零换页最优引擎与方案 | M4 Pro · 24 GB | M4 · 24 GB | 最高提速倍数 | 峰值显存 |")
+                lines.append("| :--- | :--- | :--- | ---: | ---: | ---: | ---: |")
+            else:
+                lines.append("#### 1.2 24 GB Image & Video Generation (Zero-Swap · Visually Verified)")
+                lines.append("")
+                lines.append("| Model | Modality | Winning 24 GB Engine & Strategy | M4 Pro · 24 GB | M4 · 24 GB | Max vs Stock | Peak Wired |")
+                lines.append("| :--- | :--- | :--- | ---: | ---: | ---: | ---: |")
+            lines.extend(r for _, _, r in media_24_rows)
+            lines.append("")
+
+    # --- Block B: Flagship Workstation (Apple M5 Ultra · 256 GB) ---
+    m5_chips = sorted({p["chip"] for r in records for p in r.profiles if _is_m5_ultra_256g(p["chip"], int(p["ram_gb"]))})
+    for m5_chip in m5_chips:
+        covered_hw.add((m5_chip, 256))
+        n_m5_profs = sum(1 for r in records for p in r.profiles if p["chip"] == m5_chip and int(p["ram_gb"]) == 256)
+        if lang == "zh":
+            lines.append(f"### 2. 旗舰工作站（Apple M5 Ultra · 256 GB —— 纯内存极限与 >256 GB SSD 混推，{n_m5_profs} 套实测）")
+            lines.append("")
+            lines.extend(_render_single_hw_tables(
+                records, m5_chip, 256, lang,
+                "2.1 256 GB 前沿大语言模型（含 552B / 753B / 816B 超大参数）",
+                "2.2 256 GB 文生图与音画视频生成（含 128 GB 跨档卸载解锁）",
+            ))
+        else:
+            lines.append(f"### 2. Flagship Workstation (Apple M5 Ultra · 256 GB — Pure-RAM & >256 GB Hybrid SSD, {n_m5_profs} Configs)")
+            lines.append("")
+            lines.extend(_render_single_hw_tables(
+                records, m5_chip, 256, lang,
+                "2.1 256 GB Frontier LLMs (Up to 552B / 753B / 816B)",
+                "2.2 256 GB Image & Video Generation (Incl. 128 GB Offload Unlocks)",
+            ))
+
+    # --- Block C: Future-Proof Automatic Tiers for Any Newly Verified Mac Hardware ---
+    extra_hw = sorted(
+        {(p["chip"], int(p["ram_gb"])) for r in records for p in r.profiles} - covered_hw,
+        key=lambda x: (-x[1], x[0]),
+    )
+    section_idx = 3
+    for chip, ram in extra_hw:
+        n_profs = sum(1 for r in records for p in r.profiles if p["chip"] == chip and int(p["ram_gb"]) == ram)
+        hw_lbl = _clean_hw_label(chip, ram)
+        if lang == "zh":
+            lines.append(f"### {section_idx}. 新增真机档位（{hw_lbl}，{n_profs} 套实测）")
+            lines.append("")
+            lines.extend(_render_single_hw_tables(records, chip, ram, lang, f"{section_idx}.1 大语言模型", f"{section_idx}.2 文生图与视频生成"))
+        else:
+            lines.append(f"### {section_idx}. Verified Tier ({hw_lbl} — {n_profs} Configs)")
+            lines.append("")
+            lines.extend(_render_single_hw_tables(records, chip, ram, lang, f"{section_idx}.1 Frontier LLMs", f"{section_idx}.2 Image & Video Generation"))
+        section_idx += 1
+
+    if lang == "zh":
+        lines.append(
+            f"> 完整 **{total_profiles}** 套配置（覆盖 **{total_models}** 款前沿模型）详情、三点基线标尺与一键复现命令："
+            "见 **[LEADERBOARD.md](LEADERBOARD.md)**、二维速查表 **[MATRIX.md](MATRIX.md)** 与在线选机榜单 **[model2metal.dev](https://model2metal.dev/zh-cn/)**。"
+        )
+    else:
+        lines.append(
+            f"> Full **{total_profiles}-profile** breakdown across all **{total_models}** frontier models, Three-Point Baseline Rulers, and exact commands: "
+            "see **[LEADERBOARD.md](LEADERBOARD.md)**, 2D lookup **[MATRIX.md](MATRIX.md)**, and **[model2metal.dev](https://model2metal.dev)**."
+        )
+    return "\n".join(lines)
+
+
+def _render_readme_hw_summary(records: list[ModelRecord], lang: str) -> str:
+    hw_cats: dict[tuple[str, int], Counter[str]] = defaultdict(Counter)
+    for rec in records:
+        cat_bucket = "llm" if rec.category in ("llm", "vlm") else rec.category
+        for p in rec.profiles:
+            hw_cats[(p["chip"], int(p["ram_gb"]))][cat_bucket] += 1
+
+    lines: list[str] = []
+    if lang == "zh":
+        lines.append("| 芯片与统一内存档位 | LLM 配置 | 文生图配置 | 视频配置 | 点亮状态 |")
+    else:
+        lines.append("| Chip / RAM Tier | LLM Profiles | Image Profiles | Video Profiles | Status |")
+    lines.append("| :--- | :---: | :---: | :---: | :--- |")
+
+    def _fmt_cnt(cnt: int) -> str:
+        if cnt <= 0:
+            return "—"
+        return f"✅ {cnt} 套" if lang == "zh" else f"✅ {cnt} verified"
+
+    verified_platforms = sorted(
+        hw_cats.keys(),
+        key=lambda x: (-x[1], -(hw_cats[x]["llm"] + hw_cats[x]["image"] + hw_cats[x]["video"]), x[0]),
+    )
+    for chip, ram in verified_platforms:
+        c = hw_cats[(chip, ram)]
+        total = c["llm"] + c["image"] + c["video"]
+        hw_lbl = _clean_hw_label(chip, ram)
+        status = f"[**✅ 已核验 {total} 套配置**](MATRIX.md)" if lang == "zh" else f"[**✅ {total} Configs Verified**](MATRIX.md)"
+        lines.append(f"| **{hw_lbl}** | {_fmt_cnt(c['llm'])} | {_fmt_cnt(c['image'])} | {_fmt_cnt(c['video'])} | {status} |")
+
+    roadmap: list[tuple[Callable[[str, int], bool], str, str, bool, str, str]] = [
+        (
+            lambda ch, r: r >= 512,
+            "M3 / M5 Ultra · 512 GB",
+            "M3 / M5 Ultra · 512 GB",
+            True,
+            "Needed for pure-RAM 4-bit 552B / 753B / 816B",
+            "待点亮：纯内存满血 4-bit 552B / 753B / 816B",
+        ),
+        (
+            lambda ch, r: r == 192,
+            "M2 Ultra · 192 GB",
+            "M2 Ultra · 192 GB",
+            True,
+            "Cross-gen 800 GB/s bandwidth & Hy4-Flash 224B scaling",
+            "待点亮：跨代 800 GB/s 带宽与 Hy4-Flash 224B 对照",
+        ),
+        (
+            lambda ch, r: 96 <= r <= 128,
+            "M4 Max / M5 Max · 128 GB",
+            "M4 Max / M5 Max · 128 GB",
+            True,
+            "High demand (`Wan2.2` 720p & unlocked `MiniMax-H3` 82.9–88.4 GB)",
+            "高需求（`Wan2.2` 720p 及新解锁 `MiniMax-H3` 82.9–88.4 GB）",
+        ),
+        (
+            lambda ch, r: 36 <= r <= 64,
+            "M4 Pro / Max & M5 Pro / Max · 36–64 GB",
+            "M4 Pro / Max · M5 Pro / Max · 36–64 GB",
+            True,
+            "Developer sweet-spot (`Qwen4-35B`, `Qwen-Image-2.1`, `Z-Image-Turbo`)",
+            "开发机甜点档（`Qwen4-35B`、`Qwen-Image-2.1`、`Z-Image-Turbo`）",
+        ),
+        (
+            lambda ch, r: r == 32 and "M6" in ch,
+            "M6 · 32 GB",
+            "M6 · 32 GB",
+            True,
+            "Next-gen 2nm desktop / laptop baseline",
+            "新一代 2nm 桌面/笔电入门主力档",
+        ),
+        (
+            lambda ch, r: any(g in ch for g in ("M1", "M2", "M3")) and r < 192,
+            "M1 / M2 / M3 Pro & Max",
+            "M1 / M2 / M3 Pro & Max",
+            True,
+            "Compare ANE vs GPU & cross-generation scaling",
+            "对比跨代 ANE vs GPU 缩放规律",
+        ),
+    ]
+
+    pending_badge = "🟡 待点亮" if lang == "zh" else "🟡 PR Welcome"
+    for pred, lbl_en, lbl_zh, allow_vid, note_en, note_zh in roadmap:
+        if any(pred(ch, r) for ch, r in verified_platforms):
+            continue
+        lbl = lbl_zh if lang == "zh" else lbl_en
+        note = note_zh if lang == "zh" else note_en
+        vid_cell = pending_badge if allow_vid else "—"
+        lines.append(f"| **{lbl}** | {pending_badge} | {pending_badge} | {vid_cell} | {note} |")
+
+    return "\n".join(lines)
+
+
+def build_readme_sections(records: list[ModelRecord], lang: str) -> dict[str, str]:
+    if lang not in ("en", "zh"):
+        raise ValueError(f"Unsupported README lang: {lang}")
+    return {
+        "BADGES": _render_readme_badges(records, lang),
+        "WHATS_NEW": _render_readme_whats_new(records, lang),
+        "HEADLINES": _render_readme_headlines(records, lang),
+        "HW_MATRIX_SUMMARY": _render_readme_hw_summary(records, lang),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Build or check Model2Metal LEADERBOARD.md, MATRIX.md, and CONTRIBUTORS.md")
-    ap.add_argument("--check", action="store_true", help="Exit 1 if LEADERBOARD.md, MATRIX.md, or CONTRIBUTORS.md differs from generated output.")
+    ap = argparse.ArgumentParser(
+        description="Build or check LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md, and README.zh-CN.md"
+    )
+    ap.add_argument(
+        "--check",
+        action="store_true",
+        help="Exit 1 if any generated leaderboard/matrix/contributors/README file differs from generated output.",
+    )
     args = ap.parse_args(argv)
 
     repo = find_repo_root(REPO_ROOT)
@@ -578,14 +1192,37 @@ def main(argv: list[str] | None = None) -> int:
     target_lb = repo / "LEADERBOARD.md"
     target_mx = repo / "MATRIX.md"
     target_ct = repo / "CONTRIBUTORS.md"
+    target_rm_en = repo / "README.md"
+    target_rm_zh = repo / "README.zh-CN.md"
+
+    readme_targets: list[tuple[Path, str, str]] = []
+    marker_errors: list[str] = []
+    for tgt, lang, name in ((target_rm_en, "en", "README.md"), (target_rm_zh, "zh", "README.zh-CN.md")):
+        if not tgt.is_file():
+            marker_errors.append(f"{name} is missing.")
+            continue
+        try:
+            existing_txt = tgt.read_text(encoding="utf-8")
+            rendered_rm = inject_readme_sections(existing_txt, build_readme_sections(records, lang), name)
+            readme_targets.append((tgt, rendered_rm, name))
+        except ValueError as exc:
+            marker_errors.append(str(exc))
+
+    if marker_errors:
+        for err in marker_errors:
+            print(err, file=sys.stderr)
+        return 1
+
+    all_targets: list[tuple[Path, str, str]] = [
+        (target_lb, rendered_lb, "LEADERBOARD.md"),
+        (target_mx, rendered_mx, "MATRIX.md"),
+        (target_ct, rendered_ct, "CONTRIBUTORS.md"),
+        *readme_targets,
+    ]
 
     if args.check:
         ok = True
-        for tgt, expected, name in (
-            (target_lb, rendered_lb, "LEADERBOARD.md"),
-            (target_mx, rendered_mx, "MATRIX.md"),
-            (target_ct, rendered_ct, "CONTRIBUTORS.md"),
-        ):
+        for tgt, expected, name in all_targets:
             if not tgt.is_file():
                 print(f"{name} is missing. Run `m2m leaderboard` to generate it.", file=sys.stderr)
                 ok = False
@@ -597,16 +1234,16 @@ def main(argv: list[str] | None = None) -> int:
         if not ok:
             return 1
         print(
-            f"LEADERBOARD.md, MATRIX.md & CONTRIBUTORS.md are up to date "
+            f"LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md & README.zh-CN.md are up to date "
             f"({len(records)} models, {sum(len(r.profiles) for r in records)} Pomavia Lab verified profiles)."
         )
         return 0
 
-    for tgt, content in ((target_lb, rendered_lb), (target_mx, rendered_mx), (target_ct, rendered_ct)):
+    for tgt, content, _ in all_targets:
         with tgt.open("w", encoding="utf-8", newline="\n") as fh:
             fh.write(content)
     print(
-        f"Wrote {target_lb}, {target_mx}, and {target_ct} "
+        f"Wrote LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md & README.zh-CN.md "
         f"({len(records)} models, {sum(len(r.profiles) for r in records)} Pomavia Lab verified profiles)."
     )
     return 0

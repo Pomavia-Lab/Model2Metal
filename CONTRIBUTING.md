@@ -84,7 +84,7 @@ m2m leaderboard
 pytest
 ```
 
-Commit your profile YAML + regenerated `LEADERBOARD.md` and `CONTRIBUTORS.md`, then open a Pull Request! GitHub Actions validates schema & AST safety, and **Pomavia Lab** reproduces the profile on physical Apple Silicon hardware before permanent ledger sign-off (`verified_by: Pomavia Lab`).
+Commit your profile YAML + regenerated `LEADERBOARD.md`, `MATRIX.md`, `CONTRIBUTORS.md`, `README.md`, and `README.zh-CN.md`, then open a Pull Request! GitHub Actions validates schema & AST safety, and **Pomavia Lab** reproduces the profile on physical Apple Silicon hardware before permanent ledger sign-off (`verified_by: Pomavia Lab`).
 
 ---
 
