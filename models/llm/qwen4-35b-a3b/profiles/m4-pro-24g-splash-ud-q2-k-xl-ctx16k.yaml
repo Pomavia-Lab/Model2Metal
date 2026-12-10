@@ -3,44 +3,41 @@ chip: Apple M4 Pro (16-core GPU)
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
-engine: Splash v1.7.8 (Metal 4 MPP + DFlash2 + M2M ctx16K Reclaim)
-quantization: GGUF UD-Q2_K_XL + RadixArk DFlash2 (Max Concurrency)
+engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2)
+quantization: GGUF UD-Q2_K_XL + incoai/Qwen4-35B-A3B-DFlash2 (--max-context 16384)
 disk_gb: 27.7
 mode: table-offload
 recommended: false
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
-verified_date: '2026-12-09'
+verified_date: '2026-12-10'
 metrics:
-  pp_1k_tok_s: 753.8
-  pp_4k_tok_s: 763.9
-  tg_peak_tok_s: 103.7
-  tg_1k_tok_s: 87.8
-  tg_4k_tok_s: 95.8
-  tg_batch4_tok_s: 165.4
-  peak_wired_gb: 18.73
-  speedup_vs_baseline: 2.32
+  pp_1k_tok_s: 776.5
+  pp_4k_tok_s: 784.3
+  tg_peak_tok_s: 100.6
+  tg_1k_tok_s: 92.1
+  tg_4k_tok_s: 100.5
+  tg_batch4_tok_s: 179.2
+  peak_wired_gb: 18.85
+  speedup_vs_baseline: 4.0
 baseline:
   tg_tok_s: 44.8
-  pp_tok_s: 484.5
+  pp_tok_s: 456.4
   pp_context: 4K
-  peak_wired_gb: 17.88
-  source: llama.cpp b13067 GGUF UD-Q2_K_XL on same M4 Pro 24GB
+  peak_wired_gb: 17.81
+  source: llama.cpp b13067 UD-Q2_K_XL on same M4 Pro 24GB (E-003 Splash 1.7.8 ctx16K = 165.4 C=4 / 95.8 TG@4K)
 quality_check:
   passed: true
-  summary: 3/3 deterministic math/code/logic pass (147.8/161.9/134.7 tok/s), zero swap.
-notes: Highest 4K decode (95.8 tok/s) and Batch-4 throughput (165.4 tok/s, 3.69x llama.cpp) for Qwen4-35B-A3B
-  on 24GB M4 Pro with zero swap.
+  summary: 3/3 deterministic pass, zero swap (swapouts_delta=0) in 18.85 GB Wired.
+notes: 'Upgraded in E-005 to Splash v1.8.0 + incoai DFlash2: C=4 rockets +8.3% to a new 24 GB Qwen4 record of
+  179.2 tok/s (4.00x llama.cpp!) and TG@4K breaks 100 tok/s (100.5, +4.9%). Keep default int8 KV at ctx16K (forcing
+  nvfp4 at ctx16K drops C=4 -15.6% to 151.2).'
 recipe:
-  launch_cmd: splash serve /path/to/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf --draft-model /path/to/Qwen4-35B-A3B-Dflash2
-    --max-context 16384 --host 127.0.0.1 --port 18090
-  flags:
-    max_context: 16384
-    draft_model: RadixArk/Qwen4-35B-A3B-Dflash2
-    kv_format: int8
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL --draft-model incoai/Qwen4-35B-A3B-DFlash2
+    --language-only --max-context 16384 --max-memory 18G --host 127.0.0.1 --port 8000
   patches:
   - path: model2metal/patches/splash_macos26_3_build.patch
     kind: git-diff
-    target_pkg: incoai/splash==1.7.8
-    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1
-      (26.4+ runs stock binary)
+    target_pkg: splash==1.8.0
+    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS
+      26.4+/27+)

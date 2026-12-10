@@ -3,47 +3,43 @@ chip: Apple M4 Pro (16-core GPU)
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
-engine: Splash v1.7.8 (Metal 4 MPP + DFlash2, --disable-ane)
-quantization: GGUF UD-Q3_K_XL + DFlash2 (Higher Precision)
-disk_gb: 14.3
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State, --disable-ane)
+quantization: GGUF UD-Q3_K_XL + DFlash2 (--language-only --disable-ane --state-format bf16)
+disk_gb: 17.8
 mode: pure-ram
 recommended: false
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
-verified_date: '2026-12-09'
+verified_date: '2026-12-10'
 metrics:
-  pp_1k_tok_s: 110.9
-  pp_4k_tok_s: 113.2
-  pp_16k_tok_s: 108.6
-  tg_peak_tok_s: 38.3
-  tg_e2e_tok_s: 31.8
-  tg_16k_tok_s: 38.3
-  tg_batch4_tok_s: 41.7
-  peak_wired_gb: 19.14
-  speedup_vs_baseline: 3.45
+  pp_1k_tok_s: 113.7
+  pp_4k_tok_s: 114.7
+  pp_16k_tok_s: 109.0
+  tg_peak_tok_s: 40.0
+  tg_1k_tok_s: 36.1
+  tg_4k_tok_s: 40.0
+  tg_16k_tok_s: 37.3
+  tg_batch4_tok_s: 50.1
+  peak_wired_gb: 19.02
+  speedup_vs_baseline: 3.6
 baseline:
   tg_tok_s: 11.1
-  pp_tok_s: 96.8
+  pp_tok_s: 103.5
   pp_context: 1K
-  peak_wired_gb: 18.04
-  source: Ollama 0.40.21 stock UD-Q4_K_M on same M4 Pro 24GB
+  peak_wired_gb: 18.19
+  source: Ollama 0.40.21 stock UD-Q4_K_M on same M4 Pro 24GB (Splash 1.7.8 UD-Q3_K_XL = 35.1 TG@4K / 38.3 TG@16K)
 quality_check:
   passed: true
-  summary: 3/3 deterministic math/code/logic pass, zero swap; fits UD-Q3_K_XL into 19.14 GB by freeing
-    ANE weight scratch (--disable-ane).
-notes: 'Higher-precision 3.5-bit companion: UD-Q3_K_XL fails startup with ANE On (only 130 MiB KV left),
-  but --disable-ane unlocks full 16K context & 38.3 tok/s TG@16K at the cost of GPU-only PP@4K (113.2
-  vs 267.7 tok/s).'
+  summary: 3/3 deterministic pass through full 16K context, zero swap (swapouts_delta=0) in 19.02 GB Wired.
+notes: 'Upgraded in E-005 with Splash v1.8.0 + --state-format bf16: 3.6-bit UD-Q3_K_XL reaches 40.0 tok/s TG@4K
+  (+13.9% vs 1.7.8) and breaks 50 tok/s C=4 (50.1 tok/s, +7.8% over prior 24 GB record) at 62.3% DRAM Roofline
+  with full 16K zero-swap headroom.'
 recipe:
-  launch_cmd: splash serve /path/to/Qwen3.8-27B-UD-Q3_K_XL.gguf --disable-ane --host 127.0.0.1 --port
-    18090
-  flags:
-    ane_ffn: false
-    kv_format: int8
-    speculative: dflash2
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q3_K_XL --language-only --disable-ane --state-format
+    bf16 --max-memory 18G --host 127.0.0.1 --port 8000
   patches:
   - path: model2metal/patches/splash_macos26_3_build.patch
     kind: git-diff
-    target_pkg: incoai/splash==1.7.8
-    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1
-      (26.4+ runs stock binary)
+    target_pkg: splash==1.8.0
+    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS
+      26.4+/27+)
