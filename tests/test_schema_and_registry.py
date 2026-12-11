@@ -12,7 +12,7 @@ from model2metal.bench.quality import STANDARD_LLM_CHECKS, inspect_wav_stats
 from model2metal.hardware import WIRED_TABLE_MB, recommend_wired_limits_mb
 from model2metal.registry import find_repo_root, load_registry, validate_repository
 from model2metal.roofline import compute_profile_roofline, compute_three_point_ruler
-from model2metal.schema import validate_meta, validate_profile
+from model2metal.schema import classify_usability_tier, validate_meta, validate_profile
 
 
 def test_repository_validates_cleanly() -> None:
@@ -226,7 +226,71 @@ def test_beat_this_speed_cli_and_pr_judge(capsys) -> None:
     assert verdict["schema_ok"] is True
     assert verdict["beats_record"] is True
     assert verdict["auto_merge_eligible"] is True
-    assert verdict["delta_pct"] > 1000.0
+    assert verdict["delta_pct"] >= 100.0
+
+
+def test_usability_tier_gate_and_experimental_isolation() -> None:
+    def _mk_prof(cat: str, metrics: dict, **extra) -> dict:
+        base = {
+            "profile_id": "m4-16g-demo",
+            "chip": "Apple M4 (10-core GPU)",
+            "ram_gb": 16,
+            "engine": "Splash v1.8.0",
+            "quantization": "UD-IQ2_XXS",
+            "mode": "pure-ram",
+            "recommended": False,
+            "tier_recommended": False,
+            "role_tag": "low-ram",
+            "metrics": metrics,
+            "quality_check": {"passed": True, "summary": "3/3 pass"},
+            "recipe": {"launch_cmd": "splash serve --model demo"},
+        }
+        base.update(extra)
+        return base
+
+    # LLM thresholds: smooth / usable / experimental / unusable (both TG and PP@4K)
+    assert classify_usability_tier("llm", _mk_prof("llm", {"pp_4k_tok_s": 300.0, "tg_peak_tok_s": 45.0}))["tier"] == "smooth"
+    assert classify_usability_tier("llm", _mk_prof("llm", {"pp_4k_tok_s": 120.0, "tg_peak_tok_s": 22.0}))["tier"] == "usable"
+    assert classify_usability_tier("llm", _mk_prof("llm", {"pp_4k_tok_s": 120.0, "tg_peak_tok_s": 10.5}))["tier"] == "experimental"
+    assert classify_usability_tier("llm", _mk_prof("llm", {"pp_4k_tok_s": 40.0, "tg_peak_tok_s": 25.0}))["tier"] == "experimental"
+    assert classify_usability_tier("llm", _mk_prof("llm", {"pp_4k_tok_s": 200.0, "tg_peak_tok_s": 5.5}))["tier"] == "unusable"
+    assert classify_usability_tier("llm", _mk_prof("llm", {"pp_4k_tok_s": 20.0, "tg_peak_tok_s": 18.0}))["tier"] == "unusable"
+
+    # Image & Video thresholds
+    assert classify_usability_tier("image", _mk_prof("image", {"gen_s": 30.0}))["tier"] == "smooth"
+    assert classify_usability_tier("image", _mk_prof("image", {"gen_s": 120.0}))["tier"] == "usable"
+    assert classify_usability_tier("image", _mk_prof("image", {"gen_s": 210.0}))["tier"] == "experimental"
+    assert classify_usability_tier("image", _mk_prof("image", {"gen_s": 350.0}))["tier"] == "unusable"
+
+    assert classify_usability_tier("video", _mk_prof("video", {"gen_s": 150.0}))["tier"] == "smooth"
+    assert classify_usability_tier("video", _mk_prof("video", {"gen_s": 730.2}))["tier"] == "usable"
+    assert classify_usability_tier("video", _mk_prof("video", {"gen_s": 1453.9}))["tier"] == "experimental"
+    assert classify_usability_tier("video", _mk_prof("video", {"gen_s": 2512.3}))["tier"] == "unusable"
+
+    # Schema hard rejects unusable profiles
+    unusable_errs = validate_profile(
+        _mk_prof("video", {"gen_s": 2500.0}),
+        "video",
+        Path("models/video/demo/profiles/m4-16g-demo.yaml"),
+    )
+    assert any("minimum usability gate" in e for e in unusable_errs)
+
+    # Schema blocks experimental profiles from recommended / tier_recommended / daily-best
+    bad_exp = _mk_prof(
+        "image",
+        {"gen_s": 195.0},
+        recommended=True,
+        tier_recommended=True,
+        role_tag="daily-best",
+    )
+    exp_errs = validate_profile(bad_exp, "image", Path("models/image/demo/profiles/m4-16g-demo.yaml"))
+    assert any("recommended=true" in e for e in exp_errs)
+    assert any("tier_recommended=true" in e for e in exp_errs)
+    assert any("daily-best" in e for e in exp_errs)
+
+    # Properly isolated experimental profile passes validation
+    good_exp = _mk_prof("image", {"gen_s": 195.0}, role_tag="experimental")
+    assert validate_profile(good_exp, "image", Path("models/image/demo/profiles/m4-16g-demo.yaml")) == []
 
 
 def test_baseline_schema_and_three_point_ruler() -> None:

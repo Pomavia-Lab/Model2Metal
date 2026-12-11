@@ -9,7 +9,7 @@ disk_gb: 12.8
 mode: distilled
 recommended: false
 tier_recommended: false
-role_tag: low-ram
+role_tag: experimental
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'

@@ -27,6 +27,7 @@ from .registry import (
     validate_repository,
 )
 from .roofline import compute_profile_roofline, compute_three_point_ruler
+from .schema import classify_usability_tier
 
 ROLE_LABELS_ZH: dict[str, str] = {
     "daily-best": "日常首选",
@@ -34,6 +35,7 @@ ROLE_LABELS_ZH: dict[str, str] = {
     "long-ctx": "长上下文",
     "high-precision": "高精度",
     "low-ram": "省显存",
+    "experimental": "极客挂机(偏慢)",
 }
 
 
@@ -192,9 +194,11 @@ def cmd_show(args: argparse.Namespace) -> int:
     print(f"License : {match.meta['license']} | Min RAM: {match.min_ram_gb} GB")
     print(f"Summary : {match.meta['summary']}\n")
     for p in match.profiles:
+        ut = classify_usability_tier(match.category, p)
         star = " [RECOMMENDED]" if p.get("recommended") else (" [TIER RECOMMENDED]" if p.get("tier_recommended") else "")
         rtag = f" [{p['role_tag']}]" if p.get("role_tag") else ""
-        print(f"## Profile: {p['profile_id']}{star}{rtag}")
+        utag = f" [{ut['emoji']} {ut['label_en']}]"
+        print(f"## Profile: {p['profile_id']}{star}{rtag}{utag}")
         print(f"   Hardware : {p['chip']} ({p['ram_gb']} GB) | Engine: {p['engine']} | Quant: {p['quantization']} | Mode: {p['mode']}")
         print(f"   Verified : {p.get('verified_by', 'Pomavia Lab')} ({p.get('verified_date', '—')}) | Contributor: {p.get('contributor', '@hiddendevj')}")
         print(f"   Perf     : {_fmt_metric_summary(match.category, p)}")

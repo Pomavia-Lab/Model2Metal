@@ -15,6 +15,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from model2metal.registry import ModelRecord, find_repo_root, load_registry
 from model2metal.roofline import compute_profile_roofline, compute_three_point_ruler
+from model2metal.schema import classify_usability_tier
 
 # Canonical Apple Silicon Chip x Unified Memory hardware brackets for MATRIX.md
 MATRIX_BRACKETS: list[tuple[str, str, int]] = [
@@ -47,14 +48,16 @@ def _pick_best_profile(cat: str, profs: list[dict[str, Any]]) -> dict[str, Any]:
         return min(
             profs,
             key=lambda p: (
-                0 if p.get("recommended") else 1,
+                0 if classify_usability_tier(cat, p)["is_recommendable"] else 1,
+                0 if p.get("recommended") else (1 if p.get("tier_recommended") else 2),
                 -_best_tg(p["metrics"])[1],
             ),
         )
     return min(
         profs,
         key=lambda p: (
-            0 if p.get("recommended") else 1,
+            0 if classify_usability_tier(cat, p)["is_recommendable"] else 1,
+            0 if p.get("recommended") else (1 if p.get("tier_recommended") else 2),
             float(p["metrics"].get("gen_s", p["metrics"].get("total_s", 99999.0))),
         ),
     )
@@ -204,8 +207,14 @@ def _short_chip(chip: str, ram_gb: int) -> str:
 
 def _profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
     rel = Path(prof["_file"]).as_posix()
-    star = "⭐ " if (prof.get("recommended") or prof.get("tier_recommended")) else ""
-    return f"{star}[`{prof['profile_id']}`]({rel})"
+    ut = classify_usability_tier(rec.category, prof)
+    if ut["tier"] == "experimental":
+        prefix = "🟠 "
+    elif prof.get("recommended") or prof.get("tier_recommended"):
+        prefix = "⭐ "
+    else:
+        prefix = ""
+    return f"{prefix}[`{prof['profile_id']}`]({rel})"
 
 
 def _model_link(rec: ModelRecord) -> str:
@@ -519,6 +528,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
     total_profiles = sum(len(r.profiles) for r in records)
 
     verified_cells = 0
+    exp_only_cells = 0
     pending_cells = 0
     for rec in records:
         by_b: dict[str, list[dict[str, Any]]] = {}
@@ -526,13 +536,17 @@ def render_matrix(records: list[ModelRecord]) -> str:
             by_b.setdefault(_profile_bracket_id(p), []).append(p)
         for bid, _, max_ram in MATRIX_BRACKETS:
             if bid in by_b:
-                verified_cells += 1
+                if any(classify_usability_tier(rec.category, p)["is_recommendable"] for p in by_b[bid]):
+                    verified_cells += 1
+                else:
+                    exp_only_cells += 1
             elif rec.min_ram_gb <= max_ram:
                 pending_cells += 1
 
     def _fmt_cell(rec: ModelRecord, bid: str, max_ram: int, profs: list[dict[str, Any]]) -> str:
         if profs:
             best = _pick_best_profile(rec.category, profs)
+            ut = classify_usability_tier(rec.category, best)
             rel = Path(best["_file"]).as_posix()
             m = best["metrics"]
             if rec.category in ("llm", "vlm"):
@@ -542,6 +556,8 @@ def render_matrix(records: list[ModelRecord]) -> str:
                 gs = float(m.get("gen_s", m.get("total_s", 0.0)))
                 val_txt = f"{gs:.2f}s" if gs < 10 else f"{gs:.1f}s"
             extra = f" *(+{len(profs) - 1})*" if len(profs) > 1 else ""
+            if ut["tier"] == "experimental":
+                return f"[🟠 **{val_txt}** *(Exp)*]({rel}){extra}"
             return f"[✅ **{val_txt}**]({rel}){extra}"
         if rec.min_ram_gb > max_ram:
             return "—"
@@ -568,11 +584,12 @@ def render_matrix(records: list[ModelRecord]) -> str:
         "> Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.",
         "",
         f"- **Tracked Frontier Models**: `{total_models}` (`llm`, `image`, `video`) · **Verified Profiles**: `{total_profiles}`",
-        f"- **Matrix Coverage**: `{verified_cells}` verified model-tier cells (`✅`) · `{pending_cells}` runnable open slots (`🟡 Pending`, PRs welcome!)",
+        f"- **Matrix Coverage**: `{verified_cells}` usable/smooth model-tier cells (`✅`) · `{exp_only_cells}` experimental slow-only cells (`🟠`) · `{pending_cells}` runnable open slots (`🟡 Pending`, PRs welcome!)",
         "- **Navigation**: **[LEADERBOARD.md](LEADERBOARD.md)** (Full Metrics) · **[CONTRIBUTORS.md](CONTRIBUTORS.md)** (Permanent Ledger) · **[model2metal.dev](https://model2metal.dev)** (Interactive Advisor)",
         "",
         "### Legend & Apple Silicon Hardware Constraints",
-        "- **`✅ <Peak Speed>`**: Bare-metal verified by **[Pomavia Lab](https://pomavia.com)** — click to open the exact reproducible profile YAML (`*(+N)*` indicates additional companion profiles in the same tier).",
+        "- **`✅ <Peak Speed>`**: Bare-metal verified by **[Pomavia Lab](https://pomavia.com)** at practical usability speed (**🟢 Smooth / 🟡 Usable**: LLM `TG≥15 tok/s & PP@4K≥60`, Image `≤180s`, Video `≤900s`) — click to open the exact reproducible profile YAML (`*(+N)*` indicates additional companion profiles in the same tier).",
+        "- **`🟠 <Speed> (Exp)`**: Verified **Experimental / Slow** batch-only tier (LLM `TG 8–15` or `PP@4K 30–60`, Image `180–300s`, Video `900–1800s`) — never recommended for daily use and never lowers `min_ram_gb`. Configs slower than the hard floor (LLM `TG<8` or `PP@4K<30`, Image `>300s`, Video `>1800s`) are rejected by CI.",
         "- **`🟡 Pending`**: Fits within Unified Memory (`min_ram_gb <= tier`), awaiting bare-metal verification — submit via `m2m challenge` or [CONTRIBUTING.md](CONTRIBUTING.md).",
         "- **`—`**: Exceeds physical Unified Memory capacity for this tier.",
         "- **Real Apple Silicon Lineup Notes**: Mac mini jumped directly from **M4 / M4 Pro → M6 (2nm)** (no M5 Mac mini); binned 32-core **M4/M5 Max** is **36 GB**; **192 GB** is exclusive to **M2 Ultra**; **512 GB** is exclusive to full 80-core **M3/M5 Ultra**.",
