@@ -4,25 +4,29 @@
 Scans three external signal channels every N hours to ensure Model2Metal stays
 at the physical frontier on Apple Silicon — with strict 4-layer deduplication
 (zero repeat pushes, zero CUDA/hobbyist-repack spam) and automatic Pomavia Lab
-architecture-aware model re-test evaluation:
+architecture-aware model re-test evaluation across all verified hardware tiers:
 
-1. 6 Core Inference Engines (releases + Apple Silicon Metal/speculative kernel commits):
+1. 8 Core Inference Engines (releases + Apple Silicon Metal/speculative/DiT commits):
    - ml-explore/mlx
    - ml-explore/mlx-lm
    - jundot/omlx
+   - incoai/splash (Model-First Metal 4 MPP + DFlash2 + ANE FFN)
+   - drawthingsai/draw-things-community (Draw Things CLI / i8x / Metal FlashAttention)
    - ggml-org/llama.cpp (ggml-metal & speculative paths)
    - filipstrand/mflux
    - blaizzy/mlx-video
-2. Trusted Apple Silicon SOTA Quantization Repos (`mlx-community`, `unsloth`, etc.):
-   - Filters out CUDA-only (`vllm`, `awq`, `gptq`, `exl2`, `trtllm`) and hobbyist
-     uncensored/abliterated re-uploads; collapses multi-bit sibling uploads into
-     one topic key so the group is never spammed.
+2. Trusted Apple Silicon SOTA Quantization & Draft Repos (`mlx-community`, `unsloth`,
+   `jundot`, `z-lab`, `incoai`, `RadixArk`, etc.):
+   - Filters out CUDA-only (`vllm`, `awq`, `gptq`, `exl2`, `trtllm`, plain NVIDIA NVFP4)
+     and hobbyist uncensored/abliterated re-uploads; collapses multi-bit sibling uploads
+     into one topic key so the group is never spammed.
 3. Architecture & Roofline Re-Test Evaluator:
-   - Cross-references upstream engine versions & new Metal/speculative kernels
-     against all 17 tracked models' architectures (GDN+NAX, DFlash, MLA+Engram,
-     Loop+MTP, llama.cpp FA/FP8, MLX/MPS DiT) and Hardware Roofline gates
-     (`η_BW` / `η_FLOPs`) to decide WHICH exact models warrant a Pomavia Lab
-     bare-metal re-test vs which are already at Silicon Roofline.
+   - Cross-references upstream engine versions & new Metal/speculative/DiT kernels
+     against all tracked models' architectures (GDN+NAX, Splash DFlash2/PLE/ANE/NVFP4,
+     Draw Things i8x/MFA, MLA+Engram, Loop+MTP, llama.cpp FA/FP8, MLX/MPS DiT) and
+     Hardware Roofline gates (`η_BW` / `η_FLOPs`) across all verified Apple Silicon tiers
+     to decide WHICH exact models and hardware tiers warrant a Pomavia Lab bare-metal
+     re-test vs which are already at Silicon Roofline.
 
 Security Note:
 - Webhook URLs and tokens are NEVER hardcoded in this repository. Configure
@@ -49,6 +53,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from model2metal.hardware import normalize_chip_family
 from model2metal.registry import ModelRecord, find_repo_root, load_registry
 from model2metal.roofline import compute_profile_roofline
 
@@ -57,7 +62,7 @@ DEFAULT_SECRET_DIR = Path.home() / ".m2m-secrets"
 DEFAULT_ENV_FILE = DEFAULT_SECRET_DIR / "sota_radar.env"
 DEFAULT_STATE_FILE = DEFAULT_SECRET_DIR / "sota_radar_state.json"
 
-# 1. Six Core Upstream Apple Silicon AI Engines
+# 1. Eight Core Upstream Apple Silicon AI Engines
 ENGINE_WATCHLIST: list[dict[str, Any]] = [
     {
         "repo": "ml-explore/mlx",
@@ -87,12 +92,34 @@ ENGINE_WATCHLIST: list[dict[str, Any]] = [
         ),
     },
     {
+        "repo": "incoai/splash",
+        "label": "Splash",
+        "commit_path": "",
+        "keywords": (
+            "dflash", "nvfp4", "fp4", "bf16", "state-format", "kv-format", "kv",
+            "ple", "ane", "metal", "mpp", "kernel", "decode", "prefill", "verify",
+            "qwen", "gemma", "inkling", "glm", "deepseek", "moe", "quant", "gguf",
+            "memory", "weights", "cache", "context", "m4", "m5", "m6",
+        ),
+    },
+    {
+        "repo": "drawthingsai/draw-things-community",
+        "label": "Draw Things",
+        "commit_path": "",
+        "keywords": (
+            "i8x", "q8p", "q6p", "q4p", "mfa", "metal", "flash", "attention", "ane",
+            "flux", "z-image", "zimage", "qwen", "wan", "minimax", "h3", "dit",
+            "quant", "lora", "draw-things-cli", "cli", "speed", "kernel", "vae",
+            "fp8", "bf16", "m4", "m5", "m6",
+        ),
+    },
+    {
         "repo": "ggml-org/llama.cpp",
         "label": "llama.cpp (ggml-metal)",
         "commit_path": "ggml/src/ggml-metal",
         "keywords": (
             "fa", "flash", "f8_e4m3", "fp8", "simdgroup", "iq2", "iq1",
-            "kv_rows", "moe", "mul_mat_id", "mtp", "neural accelerator", "m5",
+            "kv_rows", "moe", "mul_mat_id", "mtp", "neural accelerator", "m5", "m6",
         ),
     },
     {
@@ -119,6 +146,7 @@ COMMIT_NOISE_SUBSTRINGS = (
     "cuda", "vulkan", "sycl", "rocm", "kompute", "cann", "opencl",
     "https listener", "tls", "multicast", "cluster", "cotangent", "gradient",
     "unordered_set", "smallunorderedset", "readme", "typo", "ci:", "chore:",
+    "docs:", "swiftlint",
 )
 
 # 2. Trusted Apple Silicon HF Authors & Anti-Noise Filters
@@ -127,6 +155,8 @@ HF_TRUSTED_AUTHORS = (
     "unsloth",
     "jundot",
     "z-lab",
+    "incoai",
+    "radixark",
     "lmstudio-community",
     "bartowski",
     "prince-canuma",
@@ -163,31 +193,59 @@ HF_FAMILY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("minimax-h3", re.compile(r"(?:minimax[-_.]?h3|pi[-_.]?h3)(?!.*image)", re.I)),
 ]
 HF_HIGH_VALUE_QUANT_RE = re.compile(
-    r"(oq\d+(?:\.\d+)?[a-z]*|optiq|mtp|dflash|nvfp4|mxfp4|ud-iq[12]|ud-q2|iq2_xxs|iq2_m|q4a8|q8a8|turbo|8bit|4bit)",
+    r"(oq\d+(?:\.\d+)?[a-z]*|optiq|mtp|dflash2?|nvfp4|mxfp4|ud-iq[123]|ud-q[234]|iq1_m|iq2_xxs|iq2_xs|iq2_m|iq3_xxs|q4a8|q8a8|i8x|q8p|q6p|q4p|turbo|8bit|4bit)",
     re.I,
 )
 
 # 3. Model Architecture Metadata for Re-Test Impact Matching
 MODEL_ARCH_TAGS: dict[str, set[str]] = {
-    "deepseek-v4.1-flash": {"omlx", "mla", "engram", "moe", "mtp", "fp8-hybrid"},
-    "gemma-4-26b-a4b": {"omlx", "dflash", "turboquant", "moe"},
-    "glm-5.3": {"llamacpp", "llamacpp-fa", "moe", "mtp", "ud-iq2"},
-    "glm-5.3-flash": {"omlx", "moe", "mtp", "turboquant"},
+    "deepseek-v4.1-flash": {"omlx", "mla", "engram", "moe", "mtp", "fp8-hybrid", "splash-candidate"},
+    "gemma-4-26b-a4b": {"omlx", "llamacpp", "dflash", "turboquant", "moe", "splash-candidate"},
+    "glm-5.3": {"llamacpp", "llamacpp-fa", "moe", "mtp", "ud-iq2", "splash-candidate"},
+    "glm-5.3-flash": {"omlx", "moe", "mtp", "turboquant", "splash-candidate"},
     "hy4-flash": {"omlx", "moe", "engram", "mtp", "oq"},
-    "inkling-2-mini": {"omlx", "loop", "mtp", "oq"},
+    "inkling-2-mini": {"omlx", "splash", "dflash", "ane", "loop", "mtp", "oq"},
     "muse-spark-open-816b": {"llamacpp", "llamacpp-fa", "moe", "ud-iq2"},
-    "qwen3.6-35b-a3b": {"omlx", "gdn", "nax", "q4a8", "dflash", "moe"},
-    "qwen4-35b-a3b": {"omlx", "gdn", "nax", "q4a8", "dflash", "mtp", "moe", "oq"},
-    "qwen3.8-27b": {"omlx", "gdn", "nax", "q4a8", "dense"},
+    "qwen3.6-35b-a3b": {"omlx", "splash", "gdn", "nax", "q4a8", "dflash", "ane", "moe"},
+    "qwen4-35b-a3b": {"omlx", "splash", "gdn", "nax", "q4a8", "dflash", "mtp", "moe", "oq", "ple", "ane"},
+    "qwen3.8-27b": {"omlx", "splash", "gdn", "nax", "q4a8", "dflash", "ane", "dense"},
     "qwen3.8-flash-next": {"omlx", "gdn", "nax", "q8a8", "moe", "mtp", "oq"},
-    "flux2-klein-4b": {"mflux", "dit-flux"},
-    "flux2-klein-9b": {"mflux", "mps-dit", "dit-flux"},
-    "minimax-h3-image": {"mps-dit", "dit-h3"},
-    "qwen-image-2.1": {"mflux", "dit-qwen"},
-    "z-image-turbo": {"mflux", "dit-zimage"},
+    "flux2-klein-4b": {"mflux", "draw-things", "dit-flux"},
+    "flux2-klein-9b": {"mflux", "mps-dit", "draw-things-candidate", "dit-flux"},
+    "minimax-h3-image": {"mps-dit", "draw-things", "dit-h3"},
+    "qwen-image-2.1": {"mflux", "draw-things-candidate", "dit-qwen"},
+    "z-image-turbo": {"mflux", "draw-things", "dit-zimage"},
     "minimax-h3": {"mps-dit", "dit-h3-video"},
-    "wan2.2-t2v-a14b": {"mps-dit", "mlx-video", "dit-wan"},
+    "wan2.2-t2v-a14b": {"mps-dit", "mlx-video", "draw-things-candidate", "dit-wan"},
 }
+
+# Explicit model-family tokens inside Splash / Draw Things release notes & commit messages
+SPLASH_MODEL_MATCHERS: dict[str, tuple[str, ...]] = {
+    "qwen4-35b-a3b": ("qwen4", "qwen 4", "ple"),
+    "qwen3.6-35b-a3b": ("qwen3.6", "qwen 3.6", "qwen3.5", "qwen3_5", "gdn", "state-format"),
+    "qwen3.8-27b": ("qwen3.8", "qwen 3.8", "27b", "gdn", "state-format"),
+    "inkling-2-mini": ("inkling",),
+    "gemma-4-26b-a4b": ("gemma-4", "gemma4", "gemma 4"),
+    "glm-5.3": ("glm-5", "glm5", "glm 5"),
+    "glm-5.3-flash": ("glm-5", "glm5", "glm 5"),
+    "deepseek-v4.1-flash": ("deepseek-v4", "deepseek v4", "deepseek 4"),
+}
+SPLASH_GENERIC_PERF_TOKENS: tuple[str, ...] = (
+    "dflash", "nvfp4", "4-bit kv", "kv-format", "state-format", "bf16 state",
+    "metal", "mpp", "ane", "decode", "prefill", "verify", "kernel",
+)
+DRAWTHINGS_MODEL_MATCHERS: dict[str, tuple[str, ...]] = {
+    "flux2-klein-4b": ("flux.2", "flux2", "flux 2", "klein"),
+    "flux2-klein-9b": ("flux.2", "flux2", "flux 2", "klein", "9b"),
+    "z-image-turbo": ("z-image", "zimage", "z image"),
+    "minimax-h3-image": ("minimax h3", "h3 image", "h3-image", "minimax-h3"),
+    "qwen-image-2.1": ("qwen-image", "qwen image"),
+    "wan2.2-t2v-a14b": ("wan2.2", "wan 2.2", "wan-2.2"),
+}
+DRAWTHINGS_GENERIC_PERF_TOKENS: tuple[str, ...] = (
+    "i8x", "q8p", "q6p", "q4p", "mfa", "flashattention", "flash attention",
+    "metal", "ane", "draw-things-cli", "kernel", "speed", "vae",
+)
 
 
 def load_env_file(env_path: Path) -> None:
@@ -269,6 +327,14 @@ def http_get_text(url: str, timeout: int = 20) -> str:
         return r.read(131072).decode("utf-8", errors="ignore")
 
 
+def _format_tier_label(chip_family: str, ram_gb: int) -> str:
+    pretty_chip = " ".join(
+        p.upper() if re.fullmatch(r"m\d+", p) else p.capitalize()
+        for p in chip_family.split("-")
+    )
+    return f"{pretty_chip} {ram_gb}GB" if pretty_chip else f"{ram_gb}GB"
+
+
 def build_local_baselines(repo_root: Path) -> tuple[dict[str, dict[str, Any]], set[str]]:
     records = load_registry(repo_root)
     baselines: dict[str, dict[str, Any]] = {}
@@ -279,27 +345,40 @@ def build_local_baselines(repo_root: Path) -> tuple[dict[str, dict[str, Any]], s
             known_repos.add(sr)
         for p in rec.profiles:
             raw_p = json.dumps(p, ensure_ascii=False)
-            for m_repo in re.findall(r"\b(?:mlx-community|unsloth|jundot|z-lab)/[A-Za-z0-9._-]+", raw_p):
+            for m_repo in re.findall(
+                r"\b(?:mlx-community|unsloth|jundot|z-lab|incoai|radixark|modal-labs)/[A-Za-z0-9._-]+",
+                raw_p,
+                flags=re.I,
+            ):
                 known_repos.add(m_repo.lower())
         is_llm = rec.category in ("llm", "vlm")
         best_tg = 0.0
         best_gen = 999999.0
+        tier_bests: dict[tuple[str, int], float] = {}
         for p in rec.profiles:
             m = p.get("metrics", {})
+            fam = normalize_chip_family(str(p.get("chip", "")))
+            ram = int(p.get("ram_gb") or 0)
+            tier_key = (fam, ram) if fam and ram else None
             if is_llm:
                 tg = float(m.get("tg_peak_tok_s") or m.get("tg_128_tok_s") or 0.0)
                 if tg > best_tg:
                     best_tg = tg
+                if tier_key and tg > 0.0 and tg > tier_bests.get(tier_key, 0.0):
+                    tier_bests[tier_key] = tg
             else:
                 gs = float(m.get("gen_s") if "gen_s" in m else m.get("total_s", 999999.0))
                 if gs < best_gen:
                     best_gen = gs
+                if tier_key and 0.0 < gs < tier_bests.get(tier_key, 999999.0):
+                    tier_bests[tier_key] = gs
         baselines[rec.slug] = {
             "slug": rec.slug,
             "name": rec.name,
             "category": rec.category,
             "best_tg_tok_s": best_tg if is_llm else None,
             "best_gen_s": best_gen if not is_llm else None,
+            "tier_bests": tier_bests,
         }
     return baselines, known_repos
 
@@ -311,12 +390,31 @@ def match_model_family(text: str) -> str | None:
     return None
 
 
+# Short ambiguous keywords that MUST match on non-alphanumeric token boundaries
+# so "ple" does not match "/v1/completions" and "ane" does not match "decode lane".
+WORD_BOUNDARY_KEYWORDS: frozenset[str] = frozenset({
+    "ple", "ane", "kv", "fa", "cli", "dit", "h3", "m4", "m5", "m6", "mpp", "mfa",
+    "vae", "moe", "mtp", "gdn", "nax", "mla", "kda", "qsa", "qmm", "ltx", "wan",
+    "glm", "fp4", "fp8", "bf16", "i8x", "q8p", "q6p", "q4p", "sdpa", "lora",
+    "fuse", "q4a8", "q8a8", "w8a8", "iq1", "iq2",
+})
+
+
+def _keyword_matches(text_lower: str, kw: str) -> bool:
+    kw_low = kw.lower()
+    if kw_low in WORD_BOUNDARY_KEYWORDS:
+        return bool(re.search(rf"(?<![a-z0-9]){re.escape(kw_low)}(?![a-z0-9])", text_lower))
+    if kw_low == "fast":
+        return bool(re.search(r"(?<![a-z0-9])fast", text_lower))
+    return kw_low in text_lower
+
+
 def is_high_signal_commit(message: str, keywords: tuple[str, ...]) -> list[str]:
     """Return matched Apple Silicon performance keywords, or [] if commit is infra/CUDA noise."""
     low = message.lower()
     if any(noise in low for noise in COMMIT_NOISE_SUBSTRINGS):
         return []
-    return [kw for kw in keywords if kw in low]
+    return [kw for kw in keywords if _keyword_matches(low, kw)]
 
 
 def is_apple_silicon_hf_candidate(model_id: str, downloads: int = 0, likes: int = 0) -> bool:
@@ -331,6 +429,9 @@ def is_apple_silicon_hf_candidate(model_id: str, downloads: int = 0, likes: int 
         # Exclude plain NVIDIA FP8/NVFP4 from unsloth unless paired with MLX or GGUF
         if author == "unsloth" and ("nvfp4" in low or low.endswith("-fp8")) and "gguf" not in low and "mlx" not in low:
             return False
+        # Exclude plain NVIDIA NVFP4/train-state dumps from RadixArk / incoai unless Apple Silicon DFlash/MLX/GGUF/MTP
+        if author in ("radixark", "incoai") and not any(k in low for k in ("dflash", "mlx", "gguf", "mtp", "splash")):
+            return False
         return True
     # Non-core community authors: must be an Apple Silicon format AND have proven community adoption
     is_mac_fmt = any(k in low for k in ("mlx", "gguf", "oq", "optiq", "dflash"))
@@ -343,9 +444,9 @@ def hf_topic_bucket(slug: str, model_id: str, quant_tags: list[str]) -> str:
     tags_set = {t.lower() for t in quant_tags}
     if any(t.startswith("oq") or t == "optiq" for t in tags_set):
         qfam = "oq-mtp" if "mtp" in tags_set else "oq"
-    elif "dflash" in tags_set:
+    elif any("dflash" in t for t in tags_set):
         qfam = "dflash"
-    elif any("iq" in t or "q2" in t for t in tags_set) or "gguf" in model_id.lower():
+    elif any("iq" in t or "q2" in t or "q3" in t for t in tags_set) or "gguf" in model_id.lower():
         qfam = "gguf"
     else:
         qfam = "mlx-quant"
@@ -356,7 +457,7 @@ def scan_upstream_engines(
     state: dict[str, Any],
     include_recent_known: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, str], list[str]]:
-    """Scan 6 core engines for new releases and high-signal Apple Silicon Metal/kernel commits."""
+    """Scan all tracked core engines for new releases and high-signal Apple Silicon Metal/kernel commits."""
     findings: list[dict[str, Any]] = []
     latest_releases: dict[str, str] = {}
     latest_commits: list[str] = []
@@ -383,18 +484,20 @@ def scan_upstream_engines(
         if tag:
             latest_releases[repo] = tag
             sig_id = f"release:{repo}@{tag}"
-            if seen_rel.get(repo) and seen_rel.get(repo) != tag and sig_id not in pushed_ids:
+            is_unseen_rel = bool(seen_rel.get(repo) and seen_rel.get(repo) != tag and sig_id not in pushed_ids)
+            if is_unseen_rel or include_recent_known:
                 findings.append({
                     "signal_id": sig_id,
                     "type": "engine_release",
                     "repo": repo,
                     "label": eng["label"],
                     "tag": tag,
-                    "prev_tag": seen_rel.get(repo),
+                    "prev_tag": seen_rel.get(repo) or "",
                     "title": str(rel.get("name") or tag),
                     "url": str(rel.get("html_url") or f"https://github.com/{repo}/releases/tag/{tag}"),
                     "date": str(rel.get("published_at") or ""),
-                    "summary": str(rel.get("body") or "")[:360].replace("\r", " ").strip(),
+                    "summary": str(rel.get("body") or "")[:480].replace("\r", " ").strip(),
+                    "is_new": is_unseen_rel,
                 })
 
         try:
@@ -445,7 +548,7 @@ def scan_huggingface_weights(
     pushed_ids = set(state.get("pushed_signal_ids", []))
     seen_this_run: set[str] = set()
 
-    queries = [f"author={a}&limit=50" for a in ("mlx-community", "unsloth", "jundot", "z-lab")]
+    queries = [f"author={a}&limit=50" for a in ("mlx-community", "unsloth", "jundot", "z-lab", "incoai", "RadixArk")]
 
     for q in queries:
         url = f"https://huggingface.co/api/models?{q}&sort=lastModified&direction=-1"
@@ -513,8 +616,26 @@ def scan_huggingface_weights(
 
 
 M5U_CONTEXT_RE = re.compile(r"\bm5\s*ultra\b", re.I)
+HARDWARE_CONTEXT_PATTERNS: list[tuple[tuple[str, int], re.Pattern[str]]] = [
+    (("m5-ultra", 256), re.compile(r"\bm5\s*ultra\b", re.I)),
+    (("m4-pro", 24), re.compile(r"\bm4\s*pro\b[^.\n]{0,36}\b24\s*g(?:b)?\b|\b24\s*g(?:b)?\b[^.\n]{0,36}\bm4\s*pro\b", re.I)),
+    (("m4", 24), re.compile(r"\bm4\b(?!\s*(?:pro|max|ultra))[^.\n]{0,36}\b24\s*g(?:b)?\b|\b24\s*g(?:b)?\b[^.\n]{0,36}\bm4\b(?!\s*(?:pro|max|ultra))", re.I)),
+    (("m4", 16), re.compile(r"\bm4\b(?!\s*(?:pro|max|ultra))[^.\n]{0,36}\b16\s*g(?:b)?\b|\b16\s*g(?:b)?\b[^.\n]{0,36}\bm4\b(?!\s*(?:pro|max|ultra))", re.I)),
+    (("m6", 32), re.compile(r"\bm6\b(?!\s*(?:pro|max|ultra))[^.\n]{0,36}\b32\s*g(?:b)?\b|\b32\s*g(?:b)?\b[^.\n]{0,36}\bm6\b(?!\s*(?:pro|max|ultra))", re.I)),
+    (("m4-pro", 48), re.compile(r"\bm4\s*pro\b[^.\n]{0,36}\b48\s*g(?:b)?\b|\b48\s*g(?:b)?\b[^.\n]{0,36}\bm4\s*pro\b", re.I)),
+    (("m4-max", 128), re.compile(r"\bm4\s*max\b[^.\n]{0,36}\b128\s*g(?:b)?\b|\b128\s*g(?:b)?\b[^.\n]{0,36}\bm4\s*max\b", re.I)),
+    (("m5-max", 128), re.compile(r"\bm5\s*max\b[^.\n]{0,36}\b128\s*g(?:b)?\b|\b128\s*g(?:b)?\b[^.\n]{0,36}\bm5\s*max\b", re.I)),
+]
 TOK_S_CLAIM_RE = re.compile(r"\b(\d{2,4}(?:\.\d+)?)\s*(?:tok/s|tokens/s|t/s)\b", re.I)
 GEN_S_CLAIM_RE = re.compile(r"\b(\d{1,3}\.\d{1,2})\s*(?:s|sec|seconds)\b", re.I)
+
+
+def _detect_hardware_tier_in_text(text: str) -> tuple[str, int] | None:
+    """Return the most specific Apple Silicon (chip_family, ram_gb) context mentioned in text."""
+    for tier_key, pat in HARDWARE_CONTEXT_PATTERNS:
+        if pat.search(text):
+            return tier_key
+    return None
 
 
 def evaluate_speed_claims_in_text(
@@ -525,7 +646,8 @@ def evaluate_speed_claims_in_text(
     default_slug: str | None = None,
 ) -> list[dict[str, Any]]:
     alerts: list[dict[str, Any]] = []
-    if not M5U_CONTEXT_RE.search(text):
+    doc_tier = _detect_hardware_tier_in_text(text)
+    if doc_tier is None:
         return alerts
 
     for line in text.splitlines():
@@ -535,41 +657,56 @@ def evaluate_speed_claims_in_text(
         if not slug or slug not in baselines:
             continue
         base = baselines[slug]
+        line_tier = _detect_hardware_tier_in_text(line) or doc_tier
+        tier_bests = base.get("tier_bests") or {}
+        if line_tier in tier_bests:
+            our_metric = float(tier_bests[line_tier])
+            tier_label = _format_tier_label(*line_tier)
+        elif line_tier == ("m5-ultra", 256):
+            # Fallback to global top baseline for M5 Ultra backward compatibility
+            our_metric = float(base["best_tg_tok_s"] or 0.0) if base["category"] in ("llm", "vlm") else float(base["best_gen_s"] or 0.0)
+            tier_label = "M5 Ultra 256GB"
+        else:
+            # Never compare an unverified hardware tier against a different tier's baseline
+            continue
+        if our_metric <= 0.0:
+            continue
+
         low_line = line.lower()
-        if base["category"] in ("llm", "vlm") and base["best_tg_tok_s"]:
-            if any(w in low_line for w in ("prefill", "pp@", "pp ", "prompt eval", "pp4096", "pp1024", "batch")):
+        if base["category"] in ("llm", "vlm"):
+            if any(w in low_line for w in ("prefill", "pp@", "pp ", "prompt eval", "pp4096", "pp1024", "batch", "c=4", "c4")):
                 continue
             for m in TOK_S_CLAIM_RE.finditer(line):
                 val = float(m.group(1))
-                our = float(base["best_tg_tok_s"])
-                if our * 1.03 <= val <= 1200.0:
+                if our_metric * 1.03 <= val <= 1200.0:
                     alerts.append({
                         "type": "sota_speed_beat",
                         "slug": slug,
                         "model_name": base["name"],
+                        "hardware_tier": tier_label,
                         "metric": "decode_tok_s",
                         "claimed_val": val,
-                        "our_val": our,
-                        "delta_pct": round(((val - our) / our) * 100.0, 1),
+                        "our_val": our_metric,
+                        "delta_pct": round(((val - our_metric) / our_metric) * 100.0, 1),
                         "source_title": source_title[:140],
                         "source_url": source_url,
                         "excerpt": line.strip()[:200],
                     })
-        elif base["category"] in ("image", "video") and base["best_gen_s"]:
+        elif base["category"] in ("image", "video"):
             if any(w in low_line for w in ("load", "compile", "per step", "s/step")):
                 continue
             for m in GEN_S_CLAIM_RE.finditer(line):
                 val = float(m.group(1))
-                our = float(base["best_gen_s"])
-                if 0.4 <= val <= our * 0.95:
+                if 0.4 <= val <= our_metric * 0.95:
                     alerts.append({
                         "type": "sota_speed_beat",
                         "slug": slug,
                         "model_name": base["name"],
+                        "hardware_tier": tier_label,
                         "metric": "gen_s",
                         "claimed_val": val,
-                        "our_val": our,
-                        "delta_pct": round(((our - val) / our) * 100.0, 1),
+                        "our_val": our_metric,
+                        "delta_pct": round(((our_metric - val) / our_metric) * 100.0, 1),
                         "source_title": source_title[:140],
                         "source_url": source_url,
                         "excerpt": line.strip()[:200],
@@ -587,25 +724,34 @@ def scan_external_benchmarks(
     pushed_ids = set(state.get("pushed_signal_ids", []))
     new_keys: list[str] = []
 
-    try:
-        q = urllib.parse.quote('"M5 Ultra" ("tok/s" OR "t/s" OR "mflux")')
-        search_res = gh_api_json(f"search/issues?q={q}&sort=updated&order=desc&per_page=15")
-        for item in (search_res.get("items") or []):
-            repo_url = str(item.get("repository_url") or "")
-            if GITHUB_REPO.lower() in repo_url.lower():
-                continue
-            body = f"{item.get('title') or ''}\n{item.get('body') or ''}"
-            url = str(item.get("html_url") or "")
-            title = str(item.get("title") or url)
-            for al in evaluate_speed_claims_in_text(body, url, title, baselines):
-                key = f"{al['slug']}:{al['claimed_val']}:{url}"
-                sig_id = f"speed:{key}"
-                new_keys.append(key)
-                if key not in seen_keys and sig_id not in pushed_ids:
-                    al["signal_id"] = sig_id
-                    alerts.append(al)
-    except Exception:
-        pass
+    search_queries = [
+        '"M5 Ultra" ("tok/s" OR "t/s" OR "mflux")',
+        '("Splash" OR "Draw Things") ("M4 Pro" OR "M4") ("tok/s" OR "t/s" OR "i8x")',
+    ]
+    seen_issue_urls: set[str] = set()
+    for raw_q in search_queries:
+        try:
+            q = urllib.parse.quote(raw_q)
+            search_res = gh_api_json(f"search/issues?q={q}&sort=updated&order=desc&per_page=12")
+            for item in (search_res.get("items") or []):
+                repo_url = str(item.get("repository_url") or "")
+                if GITHUB_REPO.lower() in repo_url.lower():
+                    continue
+                url = str(item.get("html_url") or "")
+                if not url or url in seen_issue_urls:
+                    continue
+                seen_issue_urls.add(url)
+                body = f"{item.get('title') or ''}\n{item.get('body') or ''}"
+                title = str(item.get("title") or url)
+                for al in evaluate_speed_claims_in_text(body, url, title, baselines):
+                    key = f"{al['slug']}:{al.get('hardware_tier', '')}:{al['claimed_val']}:{url}"
+                    sig_id = f"speed:{key}"
+                    new_keys.append(key)
+                    if key not in seen_keys and sig_id not in pushed_ids:
+                        al["signal_id"] = sig_id
+                        alerts.append(al)
+        except Exception:
+            pass
 
     for hf in hf_findings[:8]:
         mid = hf["model_id"]
@@ -614,7 +760,7 @@ def scan_external_benchmarks(
         except Exception:
             continue
         for al in evaluate_speed_claims_in_text(card, hf["url"], f"HF Card: {mid}", baselines, default_slug=hf["matched_slug"]):
-            key = f"{al['slug']}:{al['claimed_val']}:{hf['url']}"
+            key = f"{al['slug']}:{al.get('hardware_tier', '')}:{al['claimed_val']}:{hf['url']}"
             sig_id = f"speed:{key}"
             new_keys.append(key)
             if key not in seen_keys and sig_id not in pushed_ids:
@@ -624,9 +770,134 @@ def scan_external_benchmarks(
     return alerts, new_keys
 
 
-def _parse_semver_tuple(ver_str: str) -> tuple[int, ...]:
-    nums = [int(x) for x in re.findall(r"\d+", ver_str)]
-    return tuple(nums[:3]) if nums else (0,)
+def _parse_semver_tuple(ver_str: str) -> tuple[int, int, int, int, int]:
+    """Parse semver with pre-release awareness so v0.8.5 < v0.8.6rc1 < v0.8.6 < v0.8.7."""
+    m = re.search(r"v?\.?(\d+)\.(\d+)(?:\.(\d+))?(?:[-._]?(rc|a|b|alpha|beta|dev)(\d*))?", ver_str or "", re.I)
+    if not m:
+        return (0, 0, 0, 0, 0)
+    major = int(m.group(1))
+    minor = int(m.group(2))
+    patch = int(m.group(3) or 0)
+    pre_tag = (m.group(4) or "").lower()
+    if not pre_tag:
+        return (major, minor, patch, 1, 0)
+    pre_rank = {"dev": 1, "a": 2, "alpha": 2, "b": 3, "beta": 3, "rc": 4}.get(pre_tag, 0)
+    pre_num = int(m.group(5) or 0)
+    return (major, minor, patch, 0, pre_rank * 1000 + pre_num)
+
+
+def _parse_drawthings_calver(ver_str: str) -> tuple[int, int, int, int]:
+    """Normalize Draw Things versions to comparable (YYYY, MM, DD, patch).
+
+    Supports both GitHub release CalVer (`v26.1128.0` -> `(2026, 11, 28, 0)`) and
+    Homebrew CLI CalVer (`Draw Things CLI v1.20260430` -> `(2026, 4, 30, 0)`).
+    """
+    s = ver_str or ""
+    m_cli = re.search(r"\b(?:v)?\d+\.(20\d{2})(\d{2})(\d{2})(?:\.(\d+))?\b", s, re.I)
+    if m_cli:
+        return (int(m_cli.group(1)), int(m_cli.group(2)), int(m_cli.group(3)), int(m_cli.group(4) or 0))
+    m_rel = re.search(r"\bv?(2\d)\.(\d{2})(\d{2})(?:\.(\d+))?\b", s, re.I)
+    if m_rel:
+        return (2000 + int(m_rel.group(1)), int(m_rel.group(2)), int(m_rel.group(3)), int(m_rel.group(4) or 0))
+    return (0, 0, 0, 0)
+
+
+def _signal_text(sig: dict[str, Any]) -> str:
+    return " ".join(
+        str(sig.get(k) or "")
+        for k in ("message", "title", "summary", "tag")
+    ).lower()
+
+
+def _signal_ref(sig: dict[str, Any]) -> str:
+    if sig.get("type") == "engine_release":
+        return str(sig.get("tag") or "release")
+    return str(sig.get("sha") or sig.get("tag") or "unknown")[:7]
+
+
+def _extract_profile_engine_versions(
+    category: str,
+    meta: dict[str, Any],
+    profiles: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Summarize verified Splash, Draw Things, and oMLX versions & hardware tiers across all profiles."""
+    splash_tiers: list[str] = []
+    splash_max_ver: tuple[int, int, int, int, int] = (0, 0, 0, 0, 0)
+    splash_max_str = ""
+    splash_min_rf = 100.0
+    dt_tiers: list[str] = []
+    dt_max_ver: tuple[int, int, int, int] = (0, 0, 0, 0)
+    dt_max_str = ""
+    dt_min_rf = 100.0
+    omlx_tiers: list[str] = []
+    omlx_max_ver: tuple[int, int, int, int, int] = (0, 0, 0, 0, 0)
+    omlx_max_str = ""
+
+    for p in profiles:
+        eng = str(p.get("engine") or "")
+        low = eng.lower()
+        fam = normalize_chip_family(str(p.get("chip") or ""))
+        ram = int(p.get("ram_gb") or 0)
+        tier = _format_tier_label(fam, ram) if fam and ram else str(p.get("chip") or "")
+        rf = compute_profile_roofline(category, meta, p)
+        rf_pct = float(rf.get("primary_pct") or 0.0)
+
+        if "splash" in low:
+            if tier and tier not in splash_tiers:
+                splash_tiers.append(tier)
+            if 0.0 < rf_pct < splash_min_rf:
+                splash_min_rf = rf_pct
+            ver_part = eng.split("(")[0]
+            sv = _parse_semver_tuple(ver_part)
+            if sv > splash_max_ver:
+                splash_max_ver = sv
+                m_v = re.search(r"v?\d+\.\d+(?:\.\d+)?(?:rc\d+)?", ver_part, re.I)
+                splash_max_str = m_v.group(0) if m_v else ver_part.strip()
+
+        if "draw things" in low or "draw-things" in low:
+            if tier and tier not in dt_tiers:
+                dt_tiers.append(tier)
+            if 0.0 < rf_pct < dt_min_rf:
+                dt_min_rf = rf_pct
+            ver_part = eng.split("(")[0]
+            cv = _parse_drawthings_calver(ver_part)
+            if cv > dt_max_ver:
+                dt_max_ver = cv
+                m_v = re.search(r"v?\d+\.\d+(?:\.\d+)?", ver_part, re.I)
+                dt_max_str = m_v.group(0) if m_v else ver_part.strip()
+
+        if "omlx" in low:
+            if tier and tier not in omlx_tiers:
+                omlx_tiers.append(tier)
+            ver_part = eng.split("(")[0]
+            ov = _parse_semver_tuple(ver_part)
+            if ov > omlx_max_ver:
+                omlx_max_ver = ov
+                m_v = re.search(r"v?\d+\.\d+(?:\.\d+)?(?:rc\d+)?", ver_part, re.I)
+                omlx_max_str = m_v.group(0) if m_v else ver_part.strip()
+
+    return {
+        "splash": {
+            "count": len(splash_tiers),
+            "tiers": splash_tiers,
+            "max_ver": splash_max_ver,
+            "max_ver_str": splash_max_str,
+            "min_rf_pct": splash_min_rf if splash_tiers else 100.0,
+        },
+        "draw_things": {
+            "count": len(dt_tiers),
+            "tiers": dt_tiers,
+            "max_ver": dt_max_ver,
+            "max_ver_str": dt_max_str,
+            "min_rf_pct": dt_min_rf if dt_tiers else 100.0,
+        },
+        "omlx": {
+            "count": len(omlx_tiers),
+            "tiers": omlx_tiers,
+            "max_ver": omlx_max_ver,
+            "max_ver_str": omlx_max_str,
+        },
+    }
 
 
 def evaluate_architecture_retests(
@@ -638,7 +909,7 @@ def evaluate_architecture_retests(
     state: dict[str, Any],
     force_audit: bool = False,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Cross-reference upstream engine/kernel/architecture shifts against all 17 models & Roofline gates.
+    """Cross-reference upstream engine/kernel/architecture shifts against all tracked models & Roofline gates.
 
     Returns:
       {
@@ -651,13 +922,44 @@ def evaluate_architecture_retests(
     pushed_retest_keys = set(state.get("pushed_retest_keys", []))
     omlx_latest = latest_releases.get("jundot/omlx", "")
     omlx_latest_ver = _parse_semver_tuple(omlx_latest)
+    splash_latest = latest_releases.get("incoai/splash", "")
+    splash_latest_ver = _parse_semver_tuple(splash_latest)
+    dt_latest = latest_releases.get("drawthingsai/draw-things-community", "")
+    dt_latest_ver = _parse_drawthings_calver(dt_latest)
 
-    # Index upstream commit signals by architectural capability
-    has_gdn_nax = [e for e in engine_signals if any(k in e.get("message", "").lower() for k in ("gated_delta", "nax", "q4a8", "q8a8"))]
-    has_dflash = [e for e in engine_signals if "dflash" in e.get("message", "").lower()]
-    has_llama_fa_kv = [e for e in engine_signals if e.get("repo") == "ggml-org/llama.cpp" and any(k in e.get("message", "").lower() for k in ("kv_rows", "fa ", "flash"))]
-    has_llama_fp8 = [e for e in engine_signals if e.get("repo") == "ggml-org/llama.cpp" and any(k in e.get("message", "").lower() for k in ("f8_e4m3", "fp8"))]
-    has_qwen4_arch = [e for e in engine_signals if "qwen4" in e.get("message", "").lower() or "qsa" in e.get("message", "").lower()]
+    # Index upstream release & commit signals by architectural capability
+    has_gdn_nax = [
+        e for e in engine_signals
+        if e.get("repo") in ("ml-explore/mlx", "ml-explore/mlx-lm", "jundot/omlx")
+        and any(k in _signal_text(e) for k in ("gated_delta", "nax", "q4a8", "q8a8"))
+    ]
+    has_omlx_dflash = [
+        e for e in engine_signals
+        if e.get("repo") in ("jundot/omlx", "ml-explore/mlx-lm")
+        and "dflash" in _signal_text(e)
+    ]
+    has_llama_fa_kv = [
+        e for e in engine_signals
+        if e.get("repo") == "ggml-org/llama.cpp"
+        and any(k in _signal_text(e) for k in ("kv_rows", "fa ", "flash"))
+    ]
+    has_llama_fp8 = [
+        e for e in engine_signals
+        if e.get("repo") == "ggml-org/llama.cpp"
+        and any(k in _signal_text(e) for k in ("f8_e4m3", "fp8"))
+    ]
+    has_qwen4_arch = [
+        e for e in engine_signals
+        if "qwen4" in _signal_text(e) or "qsa" in _signal_text(e)
+    ]
+    splash_signals = [e for e in engine_signals if e.get("repo") == "incoai/splash"]
+    splash_releases = [e for e in splash_signals if e.get("type") == "engine_release"]
+    splash_commits = [e for e in splash_signals if e.get("type") != "engine_release"]
+    splash_rel_date = max((str(e.get("date") or "") for e in splash_releases), default="")
+    dt_signals = [e for e in engine_signals if e.get("repo") == "drawthingsai/draw-things-community"]
+    dt_releases = [e for e in dt_signals if e.get("type") == "engine_release"]
+    dt_commits = [e for e in dt_signals if e.get("type") != "engine_release"]
+    dt_rel_date = max((str(e.get("date") or "") for e in dt_releases), default="")
 
     hf_by_slug: dict[str, list[dict[str, Any]]] = {}
     for w in hf_signals:
@@ -680,6 +982,7 @@ def evaluate_architecture_retests(
         gate = rf["gate"]
         rf_pct = float(rf["primary_pct"])
         eng_str = str(rec_prof.get("engine", ""))
+        eng_summary = _extract_profile_engine_versions(rec.category, rec.meta, rec.profiles)
         m = rec_prof.get("metrics", {})
         cur_perf = (
             f"TG {m.get('tg_peak_tok_s')} / PP {m.get('pp_32k_tok_s') or m.get('pp_16k_tok_s') or m.get('pp_4k_tok_s')} tok/s"
@@ -689,52 +992,183 @@ def evaluate_architecture_retests(
 
         reasons: list[str] = []
         trigger_tokens: list[str] = []
+        affected_tiers: list[str] = []
         priority = "skip"
+
+        def _add_tiers(tiers: list[str]) -> None:
+            for t in tiers:
+                if t and t not in affected_tiers:
+                    affected_tiers.append(t)
 
         # 1) External speed beat always forces P0 re-test
         if slug in speed_by_slug:
             top_al = speed_by_slug[slug][0]
-            reasons.append(f"外部公开跑分 `{top_al['claimed_val']}` 高于当前纪录 `{top_al['our_val']}` (+{top_al['delta_pct']}%)")
-            trigger_tokens.append(f"speed:{top_al['claimed_val']}")
+            ht = top_al.get("hardware_tier") or "M5 Ultra 256GB"
+            reasons.append(f"外部公开跑分（{ht}）`{top_al['claimed_val']}` 高于当前纪录 `{top_al['our_val']}` (+{top_al['delta_pct']}%)")
+            trigger_tokens.append(f"speed:{ht}:{top_al['claimed_val']}")
+            _add_tiers([ht])
             priority = "P0"
 
-        # 2) MLX Gated DeltaNet + M5 NAX kernel (`mlx#5074` + `oMLX v0.8.5` vs `0.8.3`)
+        # 2) MLX Gated DeltaNet + M5 NAX kernel (`mlx#5074` + `oMLX` upgrade)
         if "gdn" in arch_tags and "nax" in arch_tags and has_gdn_nax:
-            shas = ",".join(c["sha"][:7] for c in has_gdn_nax[:2])
+            refs = ",".join(_signal_ref(c) for c in has_gdn_nax[:2])
             omlx_gap = ""
             if "omlx" in eng_str.lower():
                 cur_v = _parse_semver_tuple(eng_str.split("(")[0])
                 if omlx_latest_ver > cur_v:
                     omlx_gap = f" + oMLX `{eng_str.split()[1]}→{omlx_latest}`"
-            reasons.append(f"MLX 新增 M5 NAX 融合算子 `gated_delta_fused_nax` (`{shas}`){omlx_gap}，直击 Gated DeltaNet 线性注意力路径")
-            trigger_tokens.append(f"gdn_nax:{shas}:{omlx_latest}")
+            reasons.append(f"MLX 新增 M5 NAX 融合算子 `gated_delta_fused_nax` (`{refs}`){omlx_gap}，直击 Gated DeltaNet 线性注意力路径")
+            trigger_tokens.append(f"gdn_nax:{refs}:{omlx_latest}")
+            _add_tiers(eng_summary["omlx"]["tiers"])
             priority = "P0" if gate == "kernel_bottleneck" else ("P0" if priority == "P0" else "P1")
 
-        # 3) oMLX DFlash nucleus verification optimization (`omlx#6074` + `v0.8.5`)
-        if "dflash" in arch_tags and has_dflash:
-            shas = ",".join(c["sha"][:7] for c in has_dflash[:2])
-            reasons.append(f"oMLX 优化 DFlash 预草拟采样核验 (`{shas}`, `{omlx_latest}`)，可直接提升投机解码净吞吐")
-            trigger_tokens.append(f"dflash:{shas}:{omlx_latest}")
-            priority = "P0"
+        # 3) oMLX / mlx-lm DFlash speculative verification optimization
+        omlx_verified_current = bool(
+            eng_summary["omlx"]["count"] > 0
+            and omlx_latest_ver > (0, 0, 0, 0, 0)
+            and eng_summary["omlx"]["max_ver"] >= omlx_latest_ver
+        )
+        effective_omlx_dflash = [
+            e for e in has_omlx_dflash
+            if not (e.get("type") == "engine_release" and omlx_verified_current)
+        ]
+        if "dflash" in arch_tags and effective_omlx_dflash:
+            refs = ",".join(_signal_ref(c) for c in effective_omlx_dflash[:2])
+            reasons.append(f"oMLX 优化 DFlash 预草拟采样核验 (`{refs}`, `{omlx_latest}`)，可直接提升投机解码净吞吐")
+            trigger_tokens.append(f"dflash:{refs}:{omlx_latest}")
+            _add_tiers(eng_summary["omlx"]["tiers"])
+            priority = "P0" if gate == "kernel_bottleneck" else ("P0" if priority == "P0" else "P1")
 
-        # 4) llama.cpp Metal quantized KV FA buffer fix (`#33887`) & native F8_E4M3 (`#33533`)
+        # 4) llama.cpp Metal quantized KV FA buffer fix & native F8_E4M3
         if "llamacpp-fa" in arch_tags and has_llama_fa_kv:
-            shas = ",".join(c["sha"][:7] for c in has_llama_fa_kv[:2])
-            reasons.append(f"`llama.cpp` 修复量化 KV FlashAttention 行缓冲分配 (`{shas}`)，有望在 256GB 紧平衡下解锁 32K–80K `q8_0` KV 省显存提速")
-            trigger_tokens.append(f"llama_fa_kv:{shas}")
+            refs = ",".join(_signal_ref(c) for c in has_llama_fa_kv[:2])
+            reasons.append(f"`llama.cpp` 修复量化 KV FlashAttention 行缓冲分配 (`{refs}`)，有望在紧平衡内存下解锁长上下文 `q8_0` KV 省显存提速")
+            trigger_tokens.append(f"llama_fa_kv:{refs}")
             priority = "P0" if slug == "glm-5.3" else ("P0" if priority == "P0" else "P1")
 
         if "fp8-hybrid" in arch_tags and has_llama_fp8:
-            shas = ",".join(c["sha"][:7] for c in has_llama_fp8[:2])
-            reasons.append(f"`llama.cpp` 新增原生 Metal `F8_E4M3` 算子 (`{shas}`)，可为 510GB 官方原版 FP8 权重补测原生 Metal 对照档（主档 `oQ2.5e` 已达 75.4% 屋脊线无需重测）")
-            trigger_tokens.append(f"llama_fp8:{shas}")
+            refs = ",".join(_signal_ref(c) for c in has_llama_fp8[:2])
+            reasons.append(f"`llama.cpp` 新增原生 Metal `F8_E4M3` 算子 (`{refs}`)，可为官方原版 FP8 权重补测原生 Metal 对照档（主档 `oQ2.5e` 已达 75.4% 屋脊线无需重测）")
+            trigger_tokens.append(f"llama_fp8:{refs}")
             if priority == "skip":
                 priority = "P1"
 
-        # 5) Trusted new SOTA HF weights (OptiQ / oQ / UD-IQ2) for Kernel-Bottleneck / Near-Roofline models
+        # 5) Splash (`incoai/splash`) release upgrade, kernel commits & new-architecture unlock
+        sp_info = eng_summary["splash"]
+        sp_match_tokens = SPLASH_MODEL_MATCHERS.get(slug, ())
+        matched_sp_releases = [
+            e for e in splash_releases
+            if sp_match_tokens and any(_keyword_matches(_signal_text(e), tok) for tok in sp_match_tokens)
+        ]
+        # Skip commits already shipped inside a Splash release we have already verified
+        sp_verified_current = bool(sp_info["count"] > 0 and splash_latest_ver > (0, 0, 0, 0, 0) and sp_info["max_ver"] >= splash_latest_ver)
+        effective_sp_commits = [
+            e for e in splash_commits
+            if not (sp_verified_current and splash_rel_date and e.get("date") and str(e.get("date")) <= splash_rel_date)
+        ]
+        matched_sp_commits = [
+            e for e in effective_sp_commits
+            if (sp_match_tokens and any(_keyword_matches(_signal_text(e), tok) for tok in sp_match_tokens))
+            or ("splash" in arch_tags and any(_keyword_matches(_signal_text(e), tok) for tok in SPLASH_GENERIC_PERF_TOKENS))
+        ]
+        splash_has_new_rel = any(e.get("is_new", True) for e in splash_releases)
+        splash_version_newer = bool(
+            sp_info["count"] > 0
+            and splash_latest_ver > sp_info["max_ver"]
+            and (splash_has_new_rel or force_audit)
+        )
+        if "splash" in arch_tags and (splash_version_newer or matched_sp_commits):
+            if splash_version_newer:
+                tiers_txt = " / ".join(sp_info["tiers"])
+                reasons.append(
+                    f"Splash 发布新版本 `{sp_info['max_ver_str']} → {splash_latest}`（已验证档位：{tiers_txt}），建议按 ≥5% 门槛复测并核对 DFlash2/KV/状态格式收益"
+                )
+                trigger_tokens.append(f"splash_rel:{splash_latest}")
+                _add_tiers(sp_info["tiers"])
+                if sp_info["min_rf_pct"] < 60.0 or gate == "kernel_bottleneck" or matched_sp_releases:
+                    priority = "P0"
+                elif priority == "skip":
+                    priority = "P1"
+            elif matched_sp_commits:
+                refs = ",".join(_signal_ref(c) for c in matched_sp_commits[:2])
+                reasons.append(
+                    f"Splash 上游命中核心 Metal/DFlash2/PLE 优化提交 (`{refs}`)，可评估 {(' / '.join(sp_info['tiers']) or '多档')} 真机提速空间"
+                )
+                trigger_tokens.append(f"splash_commit:{refs}")
+                _add_tiers(sp_info["tiers"])
+                if sp_info["min_rf_pct"] < 60.0 or gate == "kernel_bottleneck":
+                    priority = "P0"
+                elif priority == "skip":
+                    priority = "P1"
+        elif "splash-candidate" in arch_tags and (matched_sp_releases or matched_sp_commits):
+            ev = matched_sp_releases or matched_sp_commits
+            refs = ",".join(_signal_ref(c) for c in ev[:2])
+            reasons.append(
+                f"Splash (`incoai/splash`) 疑似新增 `{slug}` 架构支持或专属优化 (`{refs}`)，当前库内尚无 Splash 配置，建议纳入多引擎赛马首测"
+            )
+            trigger_tokens.append(f"splash_unlock:{refs}")
+            priority = "P0"
+
+        # 6) Draw Things (`drawthingsai/draw-things-community`) release upgrade & DiT/CLI impact
+        dt_info = eng_summary["draw_things"]
+        dt_match_tokens = DRAWTHINGS_MODEL_MATCHERS.get(slug, ())
+        matched_dt_releases = [
+            e for e in dt_releases
+            if dt_match_tokens and any(_keyword_matches(_signal_text(e), tok) for tok in dt_match_tokens)
+        ]
+        dt_verified_current = bool(dt_info["count"] > 0 and dt_latest_ver > (0, 0, 0, 0) and dt_info["max_ver"] >= dt_latest_ver)
+        effective_dt_commits = [
+            e for e in dt_commits
+            if not (dt_verified_current and dt_rel_date and e.get("date") and str(e.get("date")) <= dt_rel_date)
+        ]
+        matched_dt_commits = [
+            e for e in effective_dt_commits
+            if (dt_match_tokens and any(_keyword_matches(_signal_text(e), tok) for tok in dt_match_tokens))
+            or ("draw-things" in arch_tags and dt_info["count"] > 0 and any(_keyword_matches(_signal_text(e), tok) for tok in DRAWTHINGS_GENERIC_PERF_TOKENS))
+        ]
+        dt_has_new_rel = any(e.get("is_new", True) for e in dt_releases)
+        dt_version_newer = bool(
+            dt_info["count"] > 0
+            and dt_latest_ver > dt_info["max_ver"]
+            and (dt_has_new_rel or force_audit)
+        )
+        if dt_info["count"] > 0 and (dt_version_newer or matched_dt_commits):
+            if dt_version_newer:
+                tiers_txt = " / ".join(dt_info["tiers"])
+                reasons.append(
+                    f"Draw Things 上游版本领先当前已测 CLI (`{dt_info['max_ver_str']} → {dt_latest}`，已验档位：{tiers_txt})，建议核对新版 `draw-things-cli` / `i8x` 算子提速"
+                )
+                trigger_tokens.append(f"drawthings_rel:{dt_latest}")
+                _add_tiers(dt_info["tiers"])
+                if dt_has_new_rel and (dt_info["min_rf_pct"] < 60.0 or matched_dt_releases):
+                    priority = "P0"
+                elif priority == "skip":
+                    priority = "P1"
+            elif matched_dt_commits:
+                refs = ",".join(_signal_ref(c) for c in matched_dt_commits[:2])
+                reasons.append(
+                    f"Draw Things 上游命中 Metal/i8x/CLI 核心提交 (`{refs}`)，可评估 {(' / '.join(dt_info['tiers']))} 端到端出图提速"
+                )
+                trigger_tokens.append(f"drawthings_commit:{refs}")
+                _add_tiers(dt_info["tiers"])
+                if priority == "skip":
+                    priority = "P1"
+        elif ("draw-things" in arch_tags or "draw-things-candidate" in arch_tags) and dt_info["count"] == 0 and (matched_dt_releases or matched_dt_commits):
+            ev = matched_dt_releases or matched_dt_commits
+            refs = ",".join(_signal_ref(c) for c in ev[:2])
+            reasons.append(
+                f"Draw Things (`{refs}`) 已支持或更新 `{slug}`（当前库内尚无 Draw Things `i8x` 对照档），建议择机多引擎赛马核验"
+            )
+            trigger_tokens.append(f"drawthings_unlock:{refs}")
+            if gate == "kernel_bottleneck":
+                priority = "P0"
+            elif priority == "skip":
+                priority = "P1"
+
+        # 7) Trusted new SOTA HF weights (OptiQ / oQ / UD-IQ / DFlash2) for non-Roofline-optimal models
         if slug in hf_by_slug and gate != "roofline_optimal":
             w = hf_by_slug[slug][0]
-            reasons.append(f"上架新量化权重 `{w['model_id']}` ({','.join(w['quant_tags'])})")
+            reasons.append(f"上架新量化/草稿权重 `{w['model_id']}` ({','.join(w['quant_tags'])})")
             trigger_tokens.append(f"hf:{w['topic']}")
             if priority == "skip":
                 priority = "P0" if gate == "kernel_bottleneck" else "P1"
@@ -753,6 +1187,7 @@ def evaluate_architecture_retests(
                 "current_perf": cur_perf,
                 "roofline_gate": gate,
                 "roofline_pct": rf_pct,
+                "affected_tiers": affected_tiers,
                 "reasons": reasons,
             }
             if priority == "P0":
@@ -877,9 +1312,10 @@ def enrich_with_codex(report: dict[str, Any], timeout_s: int = 180) -> str:
 
     prompt = (
         "你是 Model2Metal 与 Pomavia Lab（Apple Silicon 裸金属真机实验室）的首席算子架构师。"
-        "请基于以下去重后的上游新架构/新算子信号与本库 17 款模型的屋脊线（Roofline η_BW / η_FLOPs）状态，"
+        f"请基于以下去重后的上游 8 大引擎（含 Splash / Draw Things / oMLX / MLX / llama.cpp / mflux / mlx-video）"
+        f"新架构/新算子信号与本库 {report['tracked_models']} 款模型的屋脊线（Roofline η_BW / η_FLOPs）状态，"
         "用精炼中文（不超过 5 条要点，总字数 280 字以内）给出真机实验室排期结论：\n"
-        "1) 明确指出哪些模型值得上 M5 Ultra 256GB 真机重测、预估收益来源及关键验证参数；\n"
+        "1) 明确指出哪些模型与硬件档位（M4 16GB/24GB、M4 Pro 24GB、M5 Ultra 256GB 等）值得上真机重测、预估收益来源及关键验证参数；\n"
         "2) 明确指出哪些类别已贴近物理屋脊线无需浪费机时重测。不要寒暄客套。\n\n"
         f"输入数据:\n{compact_input}"
     )
@@ -935,23 +1371,26 @@ def format_lark_markdown(report: dict[str, Any], codex_note: str = "", is_retest
         lines.append("\n**🚨 外部跑分超越本库纪录（P0 立即复现）**")
         for a in sp[:5]:
             u = "tok/s" if a["metric"] == "decode_tok_s" else "s"
-            lines.append(f"- **{a['model_name']}**：外部 `{a['claimed_val']} {u}` vs 本库 `{a['our_val']} {u}` (**+{a['delta_pct']}%**) · [{a['source_title']}]({a['source_url']})")
+            ht = f" · `{a['hardware_tier']}`" if a.get("hardware_tier") else ""
+            lines.append(f"- **{a['model_name']}**{ht}：外部 `{a['claimed_val']} {u}` vs 本库 `{a['our_val']} {u}` (**+{a['delta_pct']}%**) · [{a['source_title']}]({a['source_url']})")
     if issues:
         lines.append("- 已自动创建 GitHub Issue：" + " , ".join(f"[Issue]({u})" for u in issues))
 
     if must:
         lines.append("\n**🔴 建议立即重测模型（存在屋脊线余量 + 上游匹配新算子/引擎升级）**")
         for item in must:
+            tiers = f" · 档位 `{' / '.join(item['affected_tiers'])}`" if item.get("affected_tiers") else ""
             lines.append(
-                f"- **`{item['slug']}`**（当前 `{item['current_perf']}` · 屋脊线 `{item['roofline_pct']}%` `{item['roofline_gate']}` · `{item['current_engine']}`）\n"
+                f"- **`{item['slug']}`**（当前 `{item['current_perf']}` · 屋脊线 `{item['roofline_pct']}%` `{item['roofline_gate']}` · `{item['current_engine']}`{tiers}）\n"
                 f"  ↳ 触发原因：{'；'.join(item['reasons'])}"
             )
 
     if rec:
         lines.append("\n**🟡 建议择机补测（次优优先级 / 专项对照档）**")
         for item in rec:
+            tiers = f" · 档位 `{' / '.join(item['affected_tiers'])}`" if item.get("affected_tiers") else ""
             lines.append(
-                f"- **`{item['slug']}`**（当前 `{item['current_perf']}` · 屋脊线 `{item['roofline_pct']}%`）：{'；'.join(item['reasons'])}"
+                f"- **`{item['slug']}`**（当前 `{item['current_perf']}` · 屋脊线 `{item['roofline_pct']}%`{tiers}）：{'；'.join(item['reasons'])}"
             )
 
     if onboard:
@@ -964,20 +1403,21 @@ def format_lark_markdown(report: dict[str, Any], codex_note: str = "", is_retest
         more = f" 等共 **{len(skipped)}** 款" if len(skipped) > 9 else f" 共 **{len(skipped)}** 款"
         lines.append(
             f"\n**⚪ 无需重测（已达硅片物理屋脊线 ≥75% 或上游无对应算子变更）**\n"
-            f"- {skip_names}{more}模型（含 `deepseek-v4.1-flash oQ2.5e`、`glm-5.3-flash`、全部 `mflux` / `MPS` 生图与视频主档）暂无需消耗真机机时重跑。"
+            f"- {skip_names}{more}模型暂无需消耗真机机时重跑。"
         )
 
     if hf:
-        lines.append("\n**📦 新增可信 Apple Silicon 权重组（已过滤二创微调与非 Mac 格式）**")
+        lines.append("\n**📦 新增可信 Apple Silicon 权重/草稿组（已过滤二创微调与非 Mac 格式）**")
         for w in hf[:5]:
             sib = f" *(合并同系列 {w['sibling_count']} 个量化档)*" if w.get("sibling_count", 1) > 1 else ""
             lines.append(f"- `{w['matched_slug']}` → [{w['model_id']}]({w['url']}) (`{', '.join(w['quant_tags'])}`){sib}")
 
     if eng and not is_retest_audit:
-        lines.append("\n**⚙️ 6 大引擎新增核心 Metal / 投机解码提交**")
+        lines.append(f"\n**⚙️ {len(ENGINE_WATCHLIST)} 大引擎新增核心 Metal / 投机解码 / DiT 更新**")
         for e in eng[:6]:
             if e["type"] == "engine_release":
-                lines.append(f"- **[{e['label']} {e['tag']}]**({e['url']})（前版 `{e.get('prev_tag')}`）：{e['title']}")
+                prev = f"（前版 `{e['prev_tag']}`）" if e.get("prev_tag") else ""
+                lines.append(f"- **[{e['label']} {e['tag']}]**({e['url']}){prev}：{e['title']}")
             else:
                 lines.append(f"- `{e['label']}` [{e['sha'][:8]}]({e['url']})：{e['message']}")
 
@@ -1023,7 +1463,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--env-file", type=Path, default=DEFAULT_ENV_FILE, help="Path to secret env file containing M2M_LARK_WEBHOOK.")
     ap.add_argument("--state-file", type=Path, default=DEFAULT_STATE_FILE, help="Path to persistent deduplication state JSON.")
     ap.add_argument("--notify-lark", action="store_true", help="Push deduplicated actionable findings to M2M_LARK_WEBHOOK.")
-    ap.add_argument("--retest-audit", action="store_true", help="Evaluate all 17 models against recent upstream architectures/kernels for re-test necessity.")
+    ap.add_argument("--retest-audit", action="store_true", help="Evaluate all tracked models against recent upstream architectures/kernels for re-test necessity.")
     ap.add_argument("--force-digest", action="store_true", help="Bypass digest hash check once (manual audit run).")
     ap.add_argument("--codex-enrich", action="store_true", help="Enrich actionable findings via non-interactive `codex exec`.")
     ap.add_argument("--open-github-issue", action="store_true", help="Open deduplicated `[SOTA-Alert]` GitHub issue when external speed beats M2M.")
