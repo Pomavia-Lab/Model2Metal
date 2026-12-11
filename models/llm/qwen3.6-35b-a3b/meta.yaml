@@ -9,10 +9,9 @@ alt_repos:
 - unsloth/Qwen3.6-35B-A3B-GGUF
 - unsloth/Qwen3.6-35B-A3B-UD-MLX-3bit
 license: Apache-2.0
-min_ram_gb: 24
-summary: 'Speed demon 35B sparse MoE: 449.7 tok/s C=1 (597.0 C=4) on M5 Ultra 256GB
-  via oMLX DFlash2, and unlocked on 24GB M4 Pro at 160.6 tok/s C=1 (228.1 C=4, 16.6
-  GB Wired, 0 swap) via Splash v1.7.8 UD-Q2_K_XL + DFlash2.'
+min_ram_gb: 16
+summary: 'Speed demon 35B sparse MoE: 449.7 tok/s C=1 (597.0 C=4) on M5 Ultra 256GB via oMLX DFlash2, and unlocked
+  on 24GB M4 Pro at 160.6 tok/s C=1 (228.1 C=4, 16.6 GB Wired, 0 swap) via Splash v1.7.8 UD-Q2_K_XL + DFlash2.'
 aa_score: 19
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models

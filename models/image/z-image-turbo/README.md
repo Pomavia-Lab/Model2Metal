@@ -32,3 +32,13 @@ Best 32 GB+ bilingual photorealistic speed model: **`7.9s`** (mflux 8-bit, 8 ste
 ## E-005 Engineering Traceability & 24 GB M4 Pro SOTA Upgrade (2026-12-10)
 
 - **Cross-Engine Speed Champion (`m4-pro-24g-draw-things-i8x.yaml`)**: Backtesting **`Draw Things CLI v1.20260430` (`z_image_turbo_1.0_i8x.ckpt`)** on 16-core M4 Pro 24 GB (`macOS 26.3.1` zero-sudo) renders `1024x1024` (8 steps) across 3 independent seeds (`54.54s / 49.83s / 49.58s`) at **`49.83s` warm median** — **`1.62x` (`-38.1%`)** faster than two-stage `mflux BF16` (`80.51s`), **`3.04x`** faster than PyTorch MPS (`151.62s`), and **`1.29x`** faster than base M4 (`64.05s`, confirming shared 16-core ANE utilization) in **`7.46 GB` Wired / `swapouts=0`** (`nan=False`, `std=65.86`). Existing `mflux` BF16/8-bit profiles remain as open-source lossless companions.
+### Mac mini M4 16GB (E-006 · `32G -> 16G` Zero-Swap Unlock)
+
+| Profile / Baseline | Engine & Quant | Warm / Cold (`1024×1024`, 8-step) | Peak MLX / Wired | Swapouts | Speedup |
+|---|---|---:|---:|---:|---:|
+| Stock `mflux CLI --low-ram` Q8 | Stock mflux 0.24.0 | **>600s Timeout** | `— / 5.32 GB` | `7,630,889` | — |
+| PyTorch 2.15 MPS *(baseline)* | Diffusers BF16 seq offload | `653.44s` | `— / 5.72 GB` | `6,788,320` | `1.00×` |
+| [`m4-16g-draw-things-i8x.yaml`](profiles/m4-16g-draw-things-i8x.yaml) ★ | Draw Things CLI v1.20260430 `i8x` | **`74.41s`** / `74.68s` | `— / 4.73 GB` | **`0`** | **`8.78×`** |
+| [`m4-16g-mflux-2stage-4bit.yaml`](profiles/m4-16g-mflux-2stage-4bit.yaml) | `mflux 0.24.0` + `scripts/m2m_dit_16gb.py` Q4 | `152.54s` / `169.12s` | `4.69 / 4.86 GB` | **`0`** | `4.28×` |
+
+- **16GB Quantization Cliff**: Open-source `m2m_dit_16gb.py` is strictly zero-swap at `Q4` (`152.54s`, `4.86 GB`) and `Q6` (`155.44s`, `5.47 GB`), shows minor swap (`464` pages) at `Q8`, and hits the 16GB cliff at `BF16` (`12.93 GB` MLX, `3.70M` swapouts).

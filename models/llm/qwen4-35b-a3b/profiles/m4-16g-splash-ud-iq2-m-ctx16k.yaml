@@ -1,0 +1,46 @@
+profile_id: m4-16g-splash-ud-iq2-m-ctx16k
+chip: Apple M4 (10-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + weights=auto)
+quantization: GGUF UD-IQ2_M + incoai DFlash2 (--weights auto --max-context 16384)
+disk_gb: 25.6
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-11'
+metrics:
+  pp_1k_tok_s: 323.1
+  pp_4k_tok_s: 472.9
+  tg_peak_tok_s: 34.0
+  tg_1k_tok_s: 28.6
+  tg_4k_tok_s: 30.1
+  tg_batch4_tok_s: 51.4
+  peak_wired_gb: 11.94
+  speedup_vs_baseline: 1.06
+baseline:
+  tg_tok_s: 32.0
+  pp_tok_s: 282.2
+  pp_context: 4K
+  peak_wired_gb: 13.05
+  source: llama.cpp b13067 GGUF UD-IQ2_XXS on same M4 16GB (swap=3,300; stock Ollama fails split GGUF)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 11.94 GB Wired.
+notes: 'Higher-precision 2.7-bit Qwen4 companion on 16GB: --weights auto + --max-context 16384 + --max-memory
+  11000M lifts C=1 +59.0% over default auto (21.2 -> 33.6 median / 34.0 peak) and C=4 +59.8% (32.2 -> 51.4
+  tok/s) with zero swap. Trade-off: larger experts stream more from SSD vs UD-IQ2_XXS.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_M --draft-model incoai/Qwen4-35B-A3B-DFlash2
+    --language-only --weights auto --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    language_only: true
+    weights: auto
+    kv_format: int8
+    max_context: 16384
+    max_memory: 11000M

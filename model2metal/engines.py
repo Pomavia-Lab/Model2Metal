@@ -128,7 +128,7 @@ def infer_engine_id(engine_str: str, recipe: dict[str, Any] | None = None) -> st
         return "draw-things-cli"
     if "mlx-video" in low or "wan22_mlx" in cmd or "run_mlx.py" in cmd:
         return "mlx-video"
-    if "mflux" in low or "m2m_dit_24gb" in cmd or "dit_2stage" in cmd:
+    if "mflux" in low or "m2m_dit_24gb" in cmd or "m2m_dit_16gb" in cmd or "dit_2stage" in cmd:
         return "mflux"
     if "llama.cpp" in low or "llama-server" in cmd or "llama-cli" in cmd:
         return "llama.cpp"
@@ -346,6 +346,8 @@ def resolve_profile_weights(meta: dict[str, Any], profile: dict[str, Any]) -> di
             allow_patterns.append("*UD-IQ2_M*")
         elif "ud-iq2-xxs" in pid.lower():
             allow_patterns.append("*UD-IQ2_XXS*")
+        elif "ud-iq3-s" in pid.lower():
+            allow_patterns.append("*UD-IQ3_S*")
 
     return {
         "engine_id": engine_id,
@@ -457,7 +459,7 @@ def build_personalized_launch_cmd(
 
     # 3. Replace packaged 2-stage DiT script path with importable module invocation
     cmd = re.sub(
-        r"\bpython3?\s+scripts/m2m_dit_24gb\.py\b",
+        r"\bpython3?\s+scripts/m2m_dit_(?:24|16)gb\.py\b",
         "python3 -m model2metal.runners.dit_2stage",
         cmd,
     )

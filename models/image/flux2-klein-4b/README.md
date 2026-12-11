@@ -48,3 +48,13 @@ python models/image/flux2-klein-4b/run.py \
 
 - **16-Core ANE Scaling Advantage (`m4-24g-draw-things-i8x.yaml`)**: `Draw Things CLI v1.20260430` (`i8x`) renders `1024x1024` (4 steps) in **`26.61s`** (cold `31.29s`, **`5.98 GB` Wired**, `swapouts=0`, `std=66.09`) — **`2.46x`** faster than PyTorch MPS (`65.42s`, `1.19M` swaps) and only `1.32x` behind 16-core M4 Pro (`20.12s`), far beating pure GPU `1.60x` scaling because base M4 retains the full 16-core ANE.
 - **Open-Source Lossless MLX Companion (`m4-24g-mflux-2stage-bf16.yaml`)**: `scripts/m2m_dit_24gb.py` delivers lossless BF16 in **`47.02s`** while cutting Peak Wired `-43.2%` (`10.46 -> 5.94 GB`, `swapouts=0`, `std=66.64`).
+### Mac mini M4 16GB (E-006 · 10c GPU `9.2 TFLOPS` · Zero-Sudo)
+
+| Profile / Baseline | Engine & Quant | Warm / Cold (`1024×1024`, 4-step) | Peak Wired | Swapouts | Speedup |
+|---|---|---:|---:|---:|---:|
+| PyTorch 2.15 MPS *(baseline)* | Diffusers BF16 CPU offload | `123.09s` / `86.41s` | `11.39 GB` | `2,119,657` | `1.00×` |
+| Stock `mflux CLI --low-ram` | MLX 8-bit | `57.22s` | `5.04 GB` | `3,443` | `2.15×` |
+| [`m4-16g-draw-things-i8x.yaml`](profiles/m4-16g-draw-things-i8x.yaml) ★ | Draw Things CLI v1.20260430 `i8x` | **`27.33s`** / `28.39s` | **`4.75 GB`** | **`0`** | **`4.50×`** |
+| [`m4-16g-mflux-2stage-bf16.yaml`](profiles/m4-16g-mflux-2stage-bf16.yaml) | `mflux 0.24.0` + `scripts/m2m_dit_16gb.py` BF16 | `46.57s` / `55.41s` | `5.12 GB` *(MLX `8.73 GB`)* | **`0`** | `2.64×` |
+
+- **Hardware Split Finding**: On M4's 10C GPU + 16C ANE, Draw Things `i8x` (`27.33s`) is **`1.73×` faster** than palettized `q8p` (`47.14s`) and `q6p` (`47.33s`) because `i8x` maps directly onto ANE + Metal FlashAttention INT8 kernels.

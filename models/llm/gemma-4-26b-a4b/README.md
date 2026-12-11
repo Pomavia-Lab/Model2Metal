@@ -45,3 +45,14 @@ Classic GQA showcase for Law 03 + DFlash speculative decoding: combining **`z-la
 - **Roofline-Optimal 24 GB Base M4 (`81.6%` DRAM Ceiling, `m4-24g-4bit-dflash-q4-tq8.yaml`)**: Under zero-sudo macOS 27.2.1 (`17.76 GiB` stock Metal working set, `120 GB/s` 10c M4), `oMLX 0.8.6rc1 + omlx_kv_roll_fix.py + Q4 (gs=64, b=8) DFlash + TQ8 KV` reaches **`45.64 tok/s` `C=1`** (`1.71x` vs Ollama `UD-Q4_K_XL` `26.66`, **`97.9 GB/s` = `81.6%` Roofline**, `+12.4 pct` higher efficiency than M4 Pro `69.2%`), **`54.10` `C=4`**, `PP@4K 361.9` at `19.92 GB` Wired / `swapouts=0` (`3/3` pass).
 - **Zero-Sudo `32K` Long-Context Unlock (`m4-24g-4bit-dflash-q4-tq4-32k.yaml`)**: Switching to `TQ4 KV` unlocks full **`32K` zero-swap** on macOS 27.2.1 (`PP@32K=277.7`, **`TG@32K=20.48`**, `C=1 44.42`, `79.4%` Roofline, `19.88 GB` Wired).
 - **Negative Ablations**: `DFlash BF16` (`44,944` swapouts) and `DFlash Q8` (`4,268` swapouts) exceed 24 GB zero-swap; `4-bit -> 3-bit` re-quantization again collapses quality (`1/3–2/3` repetition) and is rejected.
+### Mac mini M4 16GB (E-006 · 120 GB/s · Zero-Sudo `11.84 GiB` Metal Cap)
+
+Unlocked 26B MoE from `24 GB -> 16 GB` with **zero swap** (`3/3` pass) on `llama.cpp b13067` (Splash v1.8.0 does not yet support Gemma-4 GGUF):
+
+| Profile / Baseline | Engine & Flags | PP@4K | TG@1K / 4K | C=4 | Peak Wired | Roofline (`120 GB/s`) |
+|---|---|---:|---:|---:|---:|---:|
+| Ollama `UD-Q2_K_XL` / `UD-IQ3_S` *(baseline)* | Stock Ollama 0.40.21 (`IQ3_S` swaps `19,220` pages) | `354.7` | `31.1 / 30.9` | — | `12.58 GB` | — |
+| [`m4-16g-llamacpp-ud-iq2-xxs-ngram.yaml`](profiles/m4-16g-llamacpp-ud-iq2-xxs-ngram.yaml) ★ | `llama-server` `UD-IQ2_XXS` + Q8 KV + `--spec-type ngram-mod` | `331.0` | **`36.3` / `35.3`** *(cold)* | — *(Q4KV `60.6`)* | `12.02 GB` | `69.7 GB/s` (`58.1%`) |
+| [`m4-16g-llamacpp-ud-iq3-s-q4kv.yaml`](profiles/m4-16g-llamacpp-ud-iq3-s-q4kv.yaml) | `llama-server` `UD-IQ3_S` (`3.2 bpw`) + Q4 KV `-np 4` | `332.3` | `29.4 / 27.8` | **`59.2`** | `13.64 GB` | `80.0 GB/s` (`66.7%` Near-Peak) |
+
+- **Negative Ablations & Quality Gate**: Tier-4 MLX `4->2bit` routed-expert surgery (`gemma4-mixed-e2a4`) hit higher raw tok/s in oMLX but failed deterministic quality (`1/3–2/3`) and was rejected. On `llama.cpp`, `--spec-type draft-mtp` hit `38.65` TG@1K but slowed C=1 coding (`23.5`) and C=4 (`43.6`); zero-VRAM `--spec-type ngram-mod` gave clean cold gains (`+9.7%` TG@1K, `+12.8%` TG@4K; warm run #2 prompt-cache artifact strictly excluded).

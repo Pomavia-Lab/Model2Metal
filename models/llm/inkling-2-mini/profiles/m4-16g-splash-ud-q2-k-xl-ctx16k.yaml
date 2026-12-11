@@ -1,0 +1,45 @@
+profile_id: m4-16g-splash-ud-q2-k-xl-ctx16k
+chip: Apple M4 (10-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
+quantization: GGUF UD-Q2_K_XL + DFlash2 (--weights auto --max-context 16384 --disable-ane)
+disk_gb: 10.7
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-11'
+metrics:
+  pp_1k_tok_s: 306.7
+  pp_4k_tok_s: 311.6
+  tg_peak_tok_s: 50.5
+  tg_1k_tok_s: 43.4
+  tg_4k_tok_s: 50.5
+  tg_batch4_tok_s: 64.9
+  peak_wired_gb: 12.05
+  speedup_vs_baseline: 2.99
+baseline:
+  tg_tok_s: 16.9
+  pp_tok_s: 129.9
+  pp_context: 1K
+  peak_wired_gb: 11.76
+  source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (4K context fails)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.05 GB Wired.
+notes: 'Higher-precision 2.8-bit companion on 16GB: --weights auto + --max-context 16384 + --disable-ane boosts
+  TG@4K +29.0% over default Splash auto (39.2 -> 50.5 tok/s, 2.99x Ollama) and C=4 +46.5% (44.3 -> 64.9 tok/s)
+  with zero swap. Avoid --kv-format bf16 on 16GB (crashes C=4 -65.2% to 18.8 tok/s).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL --weights auto --max-context 16384
+    --disable-ane --max-memory 11000M --host 127.0.0.1 --port 8000
+  flags:
+    weights: auto
+    max_context: 16384
+    disable_ane: true
+    max_memory: 11000M
+    kv_format: int8

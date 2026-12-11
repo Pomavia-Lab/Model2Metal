@@ -30,3 +30,13 @@
 ## E-004 Engineering Traceability & 24 GB Base M4 (10c GPU) Benchmark (2026-12-09)
 
 - **Zero-Swap `mflux #832` Fix (`m4-24g-mflux-2stage-8bit.yaml` / `4bit.yaml`)**: Stock PyTorch MPS CPU offload takes `314.50s` (`9.35M` swapouts) and stock `mflux CLI --low-ram` takes `128.06s` (`1.32M` swapouts). `scripts/m2m_dit_24gb.py` achieves **`102.58s` (8-bit, `7.53 GB` Wired)** and **`102.63s` (4-bit, `6.13 GB` Wired, 16 GB-ready)** with **`swapouts=0`** (**`3.07x`** vs MPS, `1.70x` compute scaling vs 16c M4 Pro `60.28s`, `nan=False`, `std=68.6–69.2`).
+### Mac mini M4 16GB (E-006 · `24G -> 16G` Zero-Swap Unlock)
+
+| Profile / Baseline | Engine & Quant | Warm / Cold (`1024×1024`, 4-step) | Peak MLX / Wired | Swapouts | Speedup |
+|---|---|---:|---:|---:|---:|
+| PyTorch 2.15 MPS *(baseline)* | Diffusers BF16 seq offload | `389.12s` | `— / 5.75 GB` | `5,116,434` | `1.00×` |
+| Stock `mflux CLI --low-ram` | MLX 8-bit | `274.19s` | `— / 5.65 GB` | `3,547,408` | `1.42×` |
+| [`m4-16g-mflux-2stage-4bit.yaml`](profiles/m4-16g-mflux-2stage-4bit.yaml) ★ | `mflux 0.24.0` + `scripts/m2m_dit_16gb.py` Q4 | **`103.99s`** / `120.60s` | `6.58 / 4.93 GB` | **`0`** | **`3.74×`** |
+| [`m4-16g-mflux-2stage-8bit.yaml`](profiles/m4-16g-mflux-2stage-8bit.yaml) | `mflux 0.24.0` + `scripts/m2m_dit_16gb.py` Q8 | `104.15s` / `120.54s` | `10.81 / 6.15 GB` | **`0`** | `3.74×` |
+
+- Evicting the 8B Qwen3 text encoder before loading the 9B DiT + `VAEBlockDecoder.LOW_MEMORY` eliminates `3.55M–5.12M` swapouts and matches 24GB M4 compute-bound speed (`103.99s` vs `102.58s`).

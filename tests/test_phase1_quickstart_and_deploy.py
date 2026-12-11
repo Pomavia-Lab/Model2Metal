@@ -84,6 +84,21 @@ def test_schema_validates_tier_recommended_and_role_tag() -> None:
             for p in p24:
                 assert p.get("role_tag") in VALID_ROLE_TAGS, (rec.slug, p["profile_id"])
 
+    # All 16GB M4 profiles across 9 min_ram_gb==16 models have exactly 1 tier_recommended; wan2.2 stays experimental low-ram
+    for rec in records:
+        p16 = [
+            p for p in rec.profiles
+            if int(p["ram_gb"]) == 16 and normalize_chip_family(p["chip"]) == "m4"
+        ]
+        if not p16:
+            continue
+        for p in p16:
+            assert p.get("role_tag") in VALID_ROLE_TAGS, (rec.slug, p["profile_id"])
+        if rec.min_ram_gb <= 16:
+            assert sum(1 for p in p16 if p.get("tier_recommended") is True) == 1, (rec.slug, "m4-16g")
+        else:
+            assert all(p.get("tier_recommended") is False and p.get("role_tag") == "low-ram" for p in p16), rec.slug
+
 
 def test_engine_registry_maps_all_86_profiles_and_weight_strategies() -> None:
     records = load_registry()
@@ -120,6 +135,12 @@ def test_engine_registry_maps_all_86_profiles_and_weight_strategies() -> None:
     p_qimg = by_slug["qwen-image-2.1"].recommended_profiles(ram_gb=24, chip_family="m4-pro")[0]
     w_qimg = resolve_profile_weights(by_slug["qwen-image-2.1"].meta, p_qimg)
     assert w_qimg["hf_repo"] == "Qwen/Qwen-Image-2.1-Turbo"
+
+    # 16GB Gemma-4 llama.cpp profile must resolve exact Unsloth GGUF repo & allow_patterns
+    p_g4_16 = by_slug["gemma-4-26b-a4b"].recommended_profiles(ram_gb=16, chip_family="m4")[0]
+    w_g4_16 = resolve_profile_weights(by_slug["gemma-4-26b-a4b"].meta, p_g4_16)
+    assert w_g4_16["hf_repo"] == "unsloth/gemma-4-26B-A4B-it-GGUF"
+    assert w_g4_16["allow_patterns"] == ["*UD-IQ2_XXS*"]
 
     # Splash macOS < 26.4 version warning
     g_old = resolve_install_guide("splash", q4_24, macos_version="26.3.1")
@@ -158,6 +179,11 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
     assert m4_picks[0]["profile_id"] == "m4-24g-splash-ud-iq3-xxs-ctx16k"
     assert m4_picks[1]["slug"] == "qwen3.6-35b-a3b"
     assert m4_picks[1]["profile_id"] == "m4-24g-splash-ud-q2-k-xl-bf16state"
+
+    # 2b. Base M4 16GB: returns 3 zero-swap picks (excludes experimental wan2.2 min_ram_gb=24)
+    m4_16_picks = recommend_top_picks_for_host(records, ram_gb=16, chip_family="m4")
+    assert [c["slug"] for c in m4_16_picks] == ["qwen4-35b-a3b", "qwen3.6-35b-a3b", "flux2-klein-4b"]
+    assert all(c["ram_gb"] == 16 for c in m4_16_picks)
 
     # 3. Generic --ram 24 (no chip): prefers M4 Pro 24G over alphabetical M4 24G, zero OOM
     by_slug = {r.slug: r for r in records}

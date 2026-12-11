@@ -1,0 +1,45 @@
+profile_id: m4-16g-splash-ud-iq2-xs-noane
+chip: Apple M4 (10-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
+quantization: GGUF UD-IQ2_XS + DFlash2 (--disable-ane --weights auto --state-format bf16)
+disk_gb: 10.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-11'
+metrics:
+  pp_1k_tok_s: 68.2
+  pp_4k_tok_s: 68.6
+  tg_peak_tok_s: 23.1
+  tg_1k_tok_s: 23.1
+  tg_4k_tok_s: 18.9
+  tg_batch4_tok_s: 22.5
+  peak_wired_gb: 12.2
+  speedup_vs_baseline: 2.81
+baseline:
+  tg_tok_s: 8.2
+  pp_tok_s: 61.0
+  pp_context: 1K
+  peak_wired_gb: 10.11
+  source: Ollama 0.40.21 GGUF UD-IQ2_S on same M4 16GB (4K context fails)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.20 GB Wired.
+notes: 'Highest-precision 27B Dense tier that fits Splash''s 10.84 GiB 16GB ceiling: disabling ANE + --weights
+  auto + --max-cache-disk 0 unlocks UD-IQ2_XS (10.5 GB) at 23.1 tok/s TG@1K (2.81x Ollama) and 22.5 C=4 with
+  zero swap (ANE-enabled UD-IQ2_XS fails memory planning by ~340 MiB).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XS --disable-ane --weights auto --state-format
+    bf16 --max-cache-disk 0 --max-memory 11000M --host 127.0.0.1 --port 8000
+  flags:
+    disable_ane: true
+    weights: auto
+    state_format: bf16
+    max_cache_disk: 0
+    max_memory: 11000M

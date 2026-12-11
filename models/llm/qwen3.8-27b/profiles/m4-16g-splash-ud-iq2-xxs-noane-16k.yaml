@@ -1,0 +1,47 @@
+profile_id: m4-16g-splash-ud-iq2-xxs-noane-16k
+chip: Apple M4 (10-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
+quantization: GGUF UD-IQ2_XXS + DFlash2 (--disable-ane --weights auto --state-format bf16)
+disk_gb: 9.4
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-11'
+metrics:
+  pp_1k_tok_s: 66.9
+  pp_4k_tok_s: 67.7
+  pp_16k_tok_s: 64.3
+  tg_peak_tok_s: 26.8
+  tg_1k_tok_s: 26.8
+  tg_4k_tok_s: 24.0
+  tg_16k_tok_s: 21.1
+  tg_batch4_tok_s: 23.6
+  peak_wired_gb: 12.14
+  speedup_vs_baseline: 3.26
+baseline:
+  tg_tok_s: 8.2
+  pp_tok_s: 61.0
+  pp_context: 1K
+  peak_wired_gb: 10.11
+  source: Ollama 0.40.21 GGUF UD-IQ2_S on same M4 16GB (4K context fails)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.14 GB Wired.
+notes: '16K Long-Context + Concurrency Companion: disabling ANE frees working-set runway to unlock full 16K
+  context (PP@16K 64.3, TG@16K 21.1) and lift C=4 concurrency +29.5% (18.3 -> 23.6 tok/s) at 26.8 tok/s TG@1K
+  with zero swap. Trade-off: PP@4K drops from 171.8 to 67.7 without 16C ANE.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --disable-ane --weights auto --state-format
+    bf16 --max-cache-disk 0 --max-memory 11000M --host 127.0.0.1 --port 8000
+  flags:
+    disable_ane: true
+    weights: auto
+    state_format: bf16
+    max_cache_disk: 0
+    max_memory: 11000M

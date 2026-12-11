@@ -38,3 +38,8 @@ Complete 7-configuration sweep on **Apple M5 Ultra 256 GB** (`81 frames = 5.06s 
   - **MLX 6-bit (High-Precision Zero-Swap)**: `832x480 x 81f` in **`2553.42s`** (`18.29 GB` MLX / `13.22 GB` Wired, `swapouts=0`, `std=58.73 / mot=5.886`, `1.73x` GPU compute scaling vs 16c M4 Pro `1478.8s`).
   - **MLX 4-bit (Fastest / Compact)**: `81f` in **`2522.69s`** (`15.02 GB` MLX / `11.12 GB` Wired, `swapouts=0`, `1.13x` vs MPS) and `49f` 3s preview in **`1268.46s`**.
   - **Negative Ablation (MLX 8-bit)**: `peak_mlx=21.57 GB` again triggers **`3,238,118` swapouts** and is rejected on 24 GB Macs.
+### Mac mini M4 16GB (E-006 · Experimental `low-ram` Profile — `min_ram_gb` Kept at `24 GB`)
+
+- **Out-of-Box Baseline**: `PyTorch 2.15 MPS` sequential CPU offload **OOM-crashes on 16GB** while loading shard `8/12` (`2.75M` swapouts).
+- **Experimental 16GB Unlock ([`m4-16g-mlx3-4stage-480p-49f.yaml`](profiles/m4-16g-mlx3-4stage-480p-49f.yaml))**: [`wan22_mlx_16gb.py`](wan22_mlx_16gb.py) fuses LightX2V rank-64 LoRA shard-by-shard (`<2.5 GB` conversion RAM) and isolates all 4 stages (`UMT5-XXL -> High-Noise 14B -> Low-Noise 14B -> Tiled 3D VAE`) in clean OS subprocesses. At **`3-bit 49f` (`832×480`, 3s)**, Peak MLX drops to **`11.00 GiB`** (inside 16GB's `11.84 GiB` Metal limit) / **`6.08 GB` Wired** in **`1306.9s` (`21.8 min`)**, cutting swap `-99.1%` vs 4-bit (`1.28M -> 11,668` one-time Stage-1 UMT5 pages, ~`186 MB`). `6-bit 49f` hits the 16GB cliff (`15.58 GiB`, `2.56M` swaps).
+- **4D Cost Decision**: Because Stage 1 still triggers ~`186 MB` one-time UMT5 swap and takes `21.8 min` per 3s clip, `meta.yaml` keeps `min_ram_gb: 24` and ships `m4-16g-mlx3-4stage-480p-49f.yaml` explicitly as an experimental `low-ram` profile (`tier_recommended: false`).

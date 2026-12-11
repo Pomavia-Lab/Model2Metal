@@ -5,10 +5,10 @@ family: Z-Image
 params: 6B DiT (31 GB total, 8–9 steps)
 source_repo: Tongyi-MAI/Z-Image-Turbo
 license: Apache-2.0
-min_ram_gb: 24
-summary: 'Photorealistic bilingual DiT champion: 5.44s @ 1K on M5 Ultra 256GB, and
-  cross-tier unlocked on 24GB M4 Pro (32G->24G) at 80.51s lossless BF16 (6.81 GB Wired,
-  0 swap) via M2M 2-stage component-evict (1.88x vs PyTorch MPS).'
+min_ram_gb: 16
+summary: 'Photorealistic bilingual DiT champion: 5.44s @ 1K on M5 Ultra 256GB, and cross-tier unlocked on 24GB
+  M4 Pro (32G->24G) at 80.51s lossless BF16 (6.81 GB Wired, 0 swap) via M2M 2-stage component-evict (1.88x
+  vs PyTorch MPS).'
 aa_score: 936
 aa_metric: AA Image Elo
 aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image

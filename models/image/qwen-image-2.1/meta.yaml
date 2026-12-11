@@ -7,10 +7,9 @@ source_repo: Qwen/Qwen-Image-2.1
 alt_repos:
 - Qwen/Qwen-Image-2.1-Turbo
 license: Apache-2.0
-min_ram_gb: 24
-summary: '#2 open-weights image model (1047 Elo): 5.00s @ 1K on M5 Ultra 256GB, and
-  cross-tier unlocked on 24GB M4 Pro (48G->24G) at 102.27s 4-bit / 103.28s 8-bit (12.3-16.2
-  GB Wired, 0 swap) via M2M 2-stage TE-evict.'
+min_ram_gb: 16
+summary: '#2 open-weights image model (1047 Elo): 5.00s @ 1K on M5 Ultra 256GB, and cross-tier unlocked on
+  24GB M4 Pro (48G->24G) at 102.27s 4-bit / 103.28s 8-bit (12.3-16.2 GB Wired, 0 swap) via M2M 2-stage TE-evict.'
 aa_score: 1047
 aa_metric: AA Image Elo
 aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image

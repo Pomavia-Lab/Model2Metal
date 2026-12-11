@@ -1,0 +1,46 @@
+profile_id: m4-16g-llamacpp-ud-iq3-s-q4kv
+chip: Apple M4 (10-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: llama.cpp b13067 (Metal FA + Q4 KV)
+quantization: GGUF UD-IQ3_S (Q4 KV, C=4 zero-swap)
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+disk_gb: 12.4
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-11'
+metrics:
+  pp_1k_tok_s: 364.4
+  pp_4k_tok_s: 332.3
+  tg_peak_tok_s: 30.2
+  tg_1k_tok_s: 29.4
+  tg_4k_tok_s: 27.8
+  tg_batch4_tok_s: 59.2
+  peak_wired_gb: 13.64
+  speedup_vs_baseline: 1.02
+baseline:
+  tg_tok_s: 29.5
+  pp_tok_s: 375.2
+  pp_context: 4K
+  peak_wired_gb: 12.95
+  source: Ollama 0.40.21 GGUF UD-IQ3_S on same M4 16GB (triggers 19,220 swapouts)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.64 GB Wired.
+notes: 'Zero-Swap 3.2-bit High-Precision Tier: eliminates Ollama''s 19,220 swapouts on UD-IQ3_S while delivering
+  59.2 tok/s C=4 aggregate throughput (30.2 C=1) via -ctk q4_0 -ctv q4_0. UD-Q2_K_XL (58.9 C=4, 12.90 GB) and
+  UD-IQ2_M (59.7 C=4, 12.37 GB) also passed 3/3 zero-swap.'
+recipe:
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ3_S.gguf -ngl 99 -fa
+    on -ctk q4_0 -ctv q4_0 -c 16384 -np 4 --host 127.0.0.1 --port 8000
+  flags:
+    flash_attn: 'on'
+    ctk: q4_0
+    ctv: q4_0
+    ctx: 16384
+    parallel: 4

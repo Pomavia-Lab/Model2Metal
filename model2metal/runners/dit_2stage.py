@@ -329,9 +329,17 @@ def run_qwen21_2stage(
         extra_keys=("qwen-image-2.1-turbo",),
     )
     m = QwenImage21(quantize=quantize, model_path=model_dir, model_config=cfg)
+    try:
+        from mflux.models.common.vae.tiling_config import TilingConfig
+        m.tiling_config = TilingConfig()
+    except Exception:
+        pass
     cached_embeds = m._encode_prompt(prompt)
     _eval_tree(mx, cached_embeds)
-    m.text_encoder = None
+    if hasattr(m, "qwen_vl_encoder"):
+        m.qwen_vl_encoder = None
+    if hasattr(m, "text_encoder"):
+        m.text_encoder = None
     m.tokenizers = {}
     gc.collect()
     mx.clear_cache()
@@ -392,7 +400,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         prog="python3 -m model2metal.runners.dit_2stage",
         description="Model2Metal 2-Stage Text-Encoder Eviction Zero-Swap MLX DiT Runner (24 GB+ Macs).",
     )
-    ap.add_argument("--arch", required=True, choices=["flux2-4b", "flux2-9b", "z-image", "qwen21"])
+    ap.add_argument("--arch", required=True, choices=["flux2-4b", "flux2-9b", "z-image", "z-image-turbo", "qwen21"])
     ap.add_argument("--model-dir", required=True)
     ap.add_argument("--quantize", type=int, default=None)
     ap.add_argument("--prompt", required=True)
@@ -418,7 +426,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             res = run_flux2_2stage(
                 a.model_dir, "flux2-klein-9b", a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.small_decoder, a.out_png
             )
-        elif a.arch == "z-image":
+        elif a.arch in ("z-image", "z-image-turbo"):
             res = run_zimage_2stage(
                 a.model_dir, a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.out_png
             )

@@ -87,3 +87,16 @@ All runs were executed on an isolated `oMLX` server with cold KV cache, `vm_stat
   - **`m4-pro-24g-splash-ud-iq3-xxs-ctx32k-nvfp4.yaml` (32K Precision Companion)**: **`C=1 110.81`**, **`C=4 159.17` (`+7.8%`)**, `TG@4K 88.18` (`+5.0%`), `TG@16K 83.50`, `PP@4K 784.8` (`18.74 GB` Wired).
   - **`m4-pro-24g-splash-ud-q4-k-m-nvfp4.yaml` (Full 4-bit 1M Long-Context Tier)**: Without clamping `1M` context, `--kv-format nvfp4` lifts `C=4` **`+30.4%`** (`67.19 -> 87.63`) and `TG@16K` **`+19.3%`** (`46.43 -> 55.39`) in `18.18 GB` Wired (`ctx32K nvfp4` reaches `C=1 67.01` / `TG@16K 63.47`).
 - **Negative Ablation**: Forcing `--kv-format nvfp4` under `ctx16K` still regresses `C=4` on `UD-Q2_K_XL` (`179.19 -> 151.17`, `-15.6%`) and `UD-Q4_K_M` (`91.96 -> 73.65`, `-19.9%`); keep `int8` KV for `ctx16K` profiles.
+### Mac mini M4 16GB (E-006 · 120 GB/s · Triple Cross-Tier `48G -> 16G` Unlock)
+
+Flagship 35B MoE + `11.51 GB` PLE unlocked on a base **16 GB Mac** with **zero swap** (`3/3` pass) via `Splash v1.8.0` + `incoai/Qwen4-35B-A3B-DFlash2` + `--weights auto --max-memory 11000M`:
+
+| Profile / Baseline | Engine & Flags | C=1 Peak | TG@4K / 16K | C=4 | Peak Wired | Roofline (`120 GB/s`) |
+|---|---|---:|---:|---:|---:|---:|
+| `llama.cpp b13067` `UD-IQ2_XXS` *(baseline)* | Stock llama.cpp *(swap=3,300; Ollama fails split GGUF)* | `32.0` | `31.0 / —` | — | `13.05 GB` | — |
+| [`m4-16g-splash-ud-iq2-xxs-ple256-ctx16k.yaml`](profiles/m4-16g-splash-ud-iq2-xxs-ple256-ctx16k.yaml) ★ | `--weights auto --ple-memory 256M --kv-format nvfp4 --max-context 16384` | **`58.3`** (`+59.6%`) | `47.7 / —` | `65.5` *(int8 `72.7`)* | `11.66 GB` | `55.6 GB/s` (`46.3%`) |
+| [`m4-16g-splash-ud-iq2-xxs-ctx32k-nvfp4.yaml`](profiles/m4-16g-splash-ud-iq2-xxs-ctx32k-nvfp4.yaml) | `--weights auto --kv-format nvfp4 --max-context 32768` | `56.6` | `51.2` / **`51.8`** (`+76.2%`) | `60.0` *(1M `64.7`)* | `11.75 GB` | `54.0 GB/s` (`45.0%`) |
+| [`m4-16g-splash-ud-iq2-m-ctx16k.yaml`](profiles/m4-16g-splash-ud-iq2-m-ctx16k.yaml) | `UD-IQ2_M` (`2.7 bpw`) + `--weights auto --max-context 16384` | `34.0` | `30.1 / —` | `51.4` | `11.94 GB` | `41.4 GB/s` (`34.5%`) |
+| [`m4-16g-splash-ud-iq1-m-ple256-ctx16k.yaml`](profiles/m4-16g-splash-ud-iq1-m-ple256-ctx16k.yaml) | `UD-IQ1_M` + `--weights auto --ple-memory 256M --kv-format nvfp4 --max-context 16384` | **`73.0`** *(beats 24G M4!)* | `57.7 / —` | **`100.1`** *(int8 `101.0`)* | `11.77 GB` | `61.4 GB/s` (`51.2%`) |
+
+- **Why 16GB Beats 24GB on Compact Quants**: Capping PLE RAM to `256M` + `--weights auto` + `nvfp4` KV keeps hot routed experts resident inside `10.74 GiB` Metal RAM, lifting `UD-IQ2_XXS` `+59.6%` over default Splash auto (`36.5 -> 58.3`) and letting `UD-IQ1_M` reach `73.0 tok/s` C=1 / `101.0` C=4 zero-swap.
