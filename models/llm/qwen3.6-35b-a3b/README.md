@@ -59,3 +59,15 @@ On M5 Ultra, keep **Dual-ANE OFF** (Law 02) and **TurboQuant KV OFF** (Law 03), 
 
 - **3-bit Precision Upgrade (`m4-pro-24g-splash-ud-iq3-xxs.yaml`, `Splash v1.8.0`)**: On M4 Pro 24 GB (`273 GB/s`, `macOS 26.3.1`), `UD-IQ3_XXS` with default `fp32` state delivers **`202.15 tok/s` `TG@4K`**, **`180.70 tok/s` `TG@16K` (`+4.8%` vs `UD-MLX-3bit` `172.5`)**, and **`219.95 tok/s` `C=4`** (`118.9 GB/s`, `43.6%` DRAM Roofline) while cutting Wired RAM by **`1.18 GB`** (`18.83 -> 17.65 GB`, `swapouts=0`, `3/3` pass).
 - **Controlled State-Format Ablation**: Because `UD-IQ3_XXS` already has memory headroom on 24 GB, switching to `--state-format bf16` slightly regresses `TG@16K` (`180.70 -> 158.00`, `-12.6%`) — keep default `fp32` state here. `UD-Q2_K_XL` (`bf16` state hits `C=4 229.90`, `TG@4K 199.43` within `<5%` of `E-003` `203.1`) retains its original profile.
+### Mac mini M4 16GB (E-006 · 120 GB/s · Zero-Sudo `11.84 GiB` Metal Cap)
+
+Unlocked 35B MoE from `32 GB -> 16 GB` above **100+ tok/s** with **zero swap** (`3/3` pass):
+
+| Profile / Baseline | Engine & Flags | PP@4K | TG@4K / 16K | C=4 | Peak Wired | Roofline (`120 GB/s`) |
+|---|---|---:|---:|---:|---:|---:|
+| Ollama `UD-IQ2_XXS` *(baseline)* | Stock Ollama 0.40.21 (`4K` fails; llama.cpp `41.1`) | `388.6` *(1K)* | `41.1` *(1K)* / `—` | — | `12.22 GB` | — |
+| [`m4-16g-splash-ud-iq2-xxs-bf16state.yaml`](profiles/m4-16g-splash-ud-iq2-xxs-bf16state.yaml) ★ | Splash 1.8.0 + `--weights auto --state-format bf16 --max-memory 11000M` | `539.4` | **`104.2`** / `92.8` | `95.2` *(ctx16K `124.4`)* | `11.92 GB` | `49.9 GB/s` (`41.6%`) |
+| [`m4-16g-splash-ud-iq2-m-bf16state.yaml`](profiles/m4-16g-splash-ud-iq2-m-bf16state.yaml) | Splash 1.8.0 `UD-IQ2_M` (`2.7 bpw`) + `--state-format bf16` | `548.4` | `92.5` / **`96.3`** | `72.9` *(ctx16K `118.9`)* | `11.94 GB` | `53.3 GB/s` (`44.4%`) |
+| [`m4-16g-splash-ud-iq1-m-bf16state.yaml`](profiles/m4-16g-splash-ud-iq1-m-bf16state.yaml) | Splash 1.8.0 `UD-IQ1_M` (`1.75 bpw`) + `--state-format bf16` | `536.3` | **`112.9`** / **`109.7`** | `103.7` *(ctx16K `132.5`)* | `12.04 GB` | `46.1 GB/s` (`38.4%`) |
+
+- **Serving Tip**: Keeping default context preserves long-context headroom (`TG@16K 92.8–109.7`); for 4-stream batch serving add `--max-context 16384` to lift `C=4` to `124.4` (`UD-IQ2_XXS`, `3.01×` Ollama) or `132.5` (`UD-IQ1_M`, `3.20×`).

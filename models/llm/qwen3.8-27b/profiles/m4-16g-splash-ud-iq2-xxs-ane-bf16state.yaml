@@ -1,0 +1,44 @@
+profile_id: m4-16g-splash-ud-iq2-xxs-ane-bf16state
+chip: Apple M4 (10-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + ANE FFN + DFlash2)
+quantization: GGUF UD-IQ2_XXS + DFlash2 (ANE + --state-format bf16)
+disk_gb: 9.4
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-11'
+metrics:
+  pp_1k_tok_s: 177.1
+  pp_4k_tok_s: 171.8
+  tg_peak_tok_s: 27.0
+  tg_1k_tok_s: 26.3
+  tg_4k_tok_s: 27.0
+  tg_batch4_tok_s: 18.3
+  peak_wired_gb: 12.38
+  speedup_vs_baseline: 3.27
+baseline:
+  tg_tok_s: 8.2
+  pp_tok_s: 61.0
+  pp_context: 1K
+  peak_wired_gb: 10.11
+  source: Ollama 0.40.21 GGUF UD-IQ2_S on same M4 16GB (4K fails; llama.cpp b13067 UD-IQ2_XXS = 8.12 tok/s,
+    PP@4K = 59.1)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.38 GB Wired.
+notes: '24G->16G 27B Dense Breakthrough! Splash v1.8.0 + DFlash2 + --state-format bf16 + 16C ANE hits 27.0
+  tok/s TG@4K (3.27x Ollama, 3.32x llama.cpp) and 171.8 tok/s PP@4K (2.91x llama.cpp) with zero swap. Exact
+  16GB boundary verified: UD-IQ3_XXS (14.47 GB), UD-Q2_K_XL (13.33 GB), and UD-IQ2_S (11.94 GB, 288 MiB over
+  cap) cleanly exceed Splash''s 10.84 GiB 16GB limit.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --state-format bf16 --host 127.0.0.1
+    --port 8000
+  flags:
+    state_format: bf16
+    ane: true

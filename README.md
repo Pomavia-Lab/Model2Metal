@@ -17,8 +17,8 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
 [![Models](https://img.shields.io/badge/Models-18_Frontier_Models-brightgreen.svg)](LEADERBOARD.md)
-[![Profiles](https://img.shields.io/badge/Pomavia_Verified-86_Configs-orange.svg)](CONTRIBUTORS.md)
-[![Hardware](https://img.shields.io/badge/Verified_Macs-3_Mac_Tiers-8b5cf6.svg)](MATRIX.md)
+[![Profiles](https://img.shields.io/badge/Pomavia_Verified-109_Configs-orange.svg)](CONTRIBUTORS.md)
+[![Hardware](https://img.shields.io/badge/Verified_Macs-4_Mac_Tiers-8b5cf6.svg)](MATRIX.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-ff69b4.svg)](CONTRIBUTING.md)
 <!-- M2M:BADGES:END -->
 
@@ -31,10 +31,10 @@
 ## 🔥 What's New
 
 <!-- M2M:WHATS_NEW:START -->
+- **`2026-12-11` · Apple M4 · 16 GB** (*23 configs across 10 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m4-16g-splash-ud-iq1-m-bf16state.yaml) **112.9 tok/s** (2.73×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m4-16g-splash-ud-iq1-m-ple256-ctx16k.yaml) **73.0 tok/s** (2.14×) · [**Inkling-2-Mini**](models/llm/inkling-2-mini/profiles/m4-16g-splash-ud-iq1-m.yaml) **63.7 tok/s** (3.77×) · [**Z-Image-Turbo**](models/image/z-image-turbo/profiles/m4-16g-draw-things-i8x.yaml) **74.41s** (8.78×) *(+6 more models)*
 - **`2026-12-10` · Apple M4 Pro · 24 GB** (*11 configs across 5 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m4-pro-24g-splash-ud-iq3-xxs.yaml) **202.2 tok/s** (3.46×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m4-pro-24g-splash-ud-q2-k-xl-ctx32k-nvfp4.yaml) **119.5 tok/s** (2.67×) · [**Inkling-2-Mini**](models/llm/inkling-2-mini/profiles/m4-pro-24g-splash-ud-q3-k-xl.yaml) **92.3 tok/s** (4.71×) · [**Z-Image-Turbo**](models/image/z-image-turbo/profiles/m4-pro-24g-draw-things-i8x.yaml) **49.83s** (3.04×) *(+1 more model)*
 - **`2026-12-09` · Apple M4 · 24 GB** (*22 configs across 10 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m4-24g-splash-ud-q2-k-xl-bf16state.yaml) **130.5 tok/s** (3.98×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m4-24g-splash-ud-q2-k-xl-ctx16k.yaml) **68.8 tok/s** (2.37×) · [**Inkling-2-Mini**](models/llm/inkling-2-mini/profiles/m4-24g-splash-ud-q3-k-xl.yaml) **56.1 tok/s** (3.63×) · [**Z-Image-Turbo**](models/image/z-image-turbo/profiles/m4-24g-draw-things-i8x.yaml) **64.05s** (3.25×) *(+6 more models)*
 - **`2026-12-09` · Apple M4 Pro · 24 GB** (*15 configs across 8 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m4-pro-24g-splash-ud-q2-k-xl.yaml) **203.1 tok/s** (3.47×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m4-pro-24g-splash-ud-iq3-xxs-ctx16k.yaml) **111.3 tok/s** (2.46×) · [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/profiles/m4-pro-24g-4bit-dflash-q4-tq4.yaml) **88.1 tok/s** (1.64×) · [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/profiles/m4-pro-24g-mflux-2stage-4bit.yaml) **59.11s** (4.06×) *(+4 more models)*
-- **`2026-12-08` · Apple M5 Ultra · 256 GB** (*15 configs across 12 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) **449.7 tok/s** (2.75×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m5-ultra-256g-oq4e-dflash2.yaml) **345.4 tok/s** (1.74×) · [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) **339.7 tok/s** (2.31×) · [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-2step-dwd-5s-te-offload.yaml) **91.91s** (24.3×) *(+8 more models)*
 
 > Auto-updated from `models/*/*/profiles/*.yaml` by `m2m leaderboard` · Explore full records in **[MATRIX.md](MATRIX.md)** · **[LEADERBOARD.md](LEADERBOARD.md)** · **[CONTRIBUTORS.md](CONTRIBUTORS.md)**.
 <!-- M2M:WHATS_NEW:END -->
@@ -117,7 +117,29 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | diffusers 0.43.0 + torch 2.15.0 · `BF16 DiT + BF16 VAE + lightx2v 4-…` | `832x480` · 5.06s (4-step) | [**82.50s**](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) *(+5)* | **21.4×** | 90.0 GB |
 | [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | Video | diffusers 0.43.0 + LakonLab + Model2Metal MPS patches · `BF16 + Online Rank-8 AdaLN Fold +…` | `1344x768` · 5.17s (4-step) | [**162.2s**](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-4step-dwd-5s.yaml) *(+4)* | **13.8×** | 147.5 GB |
 
-> Full **86-profile** breakdown across all **18** frontier models, Three-Point Baseline Rulers, and exact commands: see **[LEADERBOARD.md](LEADERBOARD.md)**, 2D lookup **[MATRIX.md](MATRIX.md)**, and **[model2metal.dev](https://model2metal.dev)**.
+### 3. Verified Tier (Apple M4 · 16 GB — 23 Configs)
+
+#### 3.1 Frontier LLMs
+
+| Model | Winning Engine & Recipe | Peak Prefill | Peak Decode | Long-Ctx Decode | vs Stock | Peak Wired |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | Splash v1.8.0 · `GGUF UD-IQ1_M + DFlash2` | **456.2** (@16K) | [**112.9 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-16g-splash-ud-iq1-m-bf16state.yaml) *(+2)* | 16K: `109.7` | **2.73×** | 12.0 GB |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | Splash v1.8.0 · `GGUF UD-IQ1_M + incoai DFlash2` | **460.4** (@4K) | [**73.0 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-16g-splash-ud-iq1-m-ple256-ctx16k.yaml) *(+3)* | — | **2.14×** | 11.8 GB |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | Splash v1.8.0 · `GGUF UD-IQ1_M + DFlash2` | **281.0** (@16K) | [**63.7 tok/s**](models/llm/inkling-2-mini/profiles/m4-16g-splash-ud-iq1-m.yaml) *(+2)* | 16K: `63.7` | **3.77×** | 11.9 GB |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | llama.cpp b13067 · `GGUF UD-IQ2_XXS` | **331.0** (@4K) | [**36.3 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-16g-llamacpp-ud-iq2-xxs-ngram.yaml) *(+1)* | — | **1.10×** | 12.0 GB |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **171.8** (@4K) | [**27.0 tok/s**](models/llm/qwen3.8-27b/profiles/m4-16g-splash-ud-iq2-xxs-ane-bf16state.yaml) *(+2)* | — | **3.27×** | 12.4 GB |
+
+#### 3.2 Image & Video Generation
+
+| Model | Modality | Winning Engine & Recipe | Target Spec | Verified Latency | vs Stock | Peak Wired |
+| :--- | :--- | :--- | :--- | ---: | ---: | ---: |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | `1024x1024` (4-step) | [**27.33s**](models/image/flux2-klein-4b/profiles/m4-16g-draw-things-i8x.yaml) *(+1)* | **4.50×** | 4.8 GB |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | `1024x1024` (8-step) | [**74.41s**](models/image/z-image-turbo/profiles/m4-16g-draw-things-i8x.yaml) *(+1)* | **8.78×** | 4.7 GB |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict · `MLX 4-bit` | `1024x1024` (4-step) | [**104.0s**](models/image/flux2-klein-9b/profiles/m4-16g-mflux-2stage-4bit.yaml) *(+1)* | **3.74×** | 4.9 GB |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | mflux 0.24.0 CLI --low-ram · `MLX 4-bit Turbo 8-step` | `1024x1024` (8-step) | [**194.3s**](models/image/qwen-image-2.1/profiles/m4-16g-mflux-lowram-turbo-4bit.yaml) | — | 7.3 GB |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · `MLX 3-bit pre-fused 4-step LightX…` | `832x480x49f` (4-step) | [**1252.2s**](models/video/wan2.2-t2v-a14b/profiles/m4-16g-mlx3-4stage-480p-49f.yaml) | — | 6.1 GB |
+
+> Full **109-profile** breakdown across all **18** frontier models, Three-Point Baseline Rulers, and exact commands: see **[LEADERBOARD.md](LEADERBOARD.md)**, 2D lookup **[MATRIX.md](MATRIX.md)**, and **[model2metal.dev](https://model2metal.dev)**.
 <!-- M2M:HEADLINES:END -->
 
 ---
@@ -201,7 +223,7 @@ See the auto-generated 2D **Chip × RAM × Model** quick-lookup table & Three-Po
 | **Apple M5 Ultra · 256 GB** | ✅ 18 verified | ✅ 9 verified | ✅ 11 verified | [**✅ 38 Configs Verified**](MATRIX.md) |
 | **Apple M4 Pro · 24 GB** | ✅ 15 verified | ✅ 9 verified | ✅ 2 verified | [**✅ 26 Configs Verified**](MATRIX.md) |
 | **Apple M4 · 24 GB** | ✅ 12 verified | ✅ 8 verified | ✅ 2 verified | [**✅ 22 Configs Verified**](MATRIX.md) |
-| **M1–M6 · 16 GB Entry Macs** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | High-volume entry baseline (Mac mini / MacBook Air 16 GB) |
+| **Apple M4 · 16 GB** | ✅ 15 verified | ✅ 7 verified | ✅ 1 verified | [**✅ 23 Configs Verified**](MATRIX.md) |
 | **M3 / M5 Ultra · 512 GB** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | Needed for pure-RAM 4-bit 552B / 753B / 816B |
 | **M2 Ultra · 192 GB** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | Cross-gen 800 GB/s bandwidth & Hy4-Flash 224B scaling |
 | **M4 Max / M5 Max · 128 GB** | 🟡 PR Welcome | 🟡 PR Welcome | 🟡 PR Welcome | High demand (`Wan2.2` 720p & unlocked `MiniMax-H3` 82.9–88.4 GB) |

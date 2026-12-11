@@ -28,3 +28,11 @@
 ## E-004 Engineering Traceability & 24 GB Base M4 (10c GPU) Benchmark (2026-12-09)
 
 - **Zero-Swap `48 GB -> 24 GB` Base M4 (`m4-24g-mflux-2stage-turbo-8bit.yaml` / `4bit.yaml`)**: `scripts/m2m_dit_24gb.py` runs 8-step Turbo `1024x1024` zero-swap in **`174.06s` (near-lossless 8-bit, `12.80 GB` Wired)** and **`174.37s` (4-bit, `16.20 GB` Wired)** vs `190.11–190.77s` single-shot cold `mflux CLI --low-ram` (`1.09x`, exact `1.69x` GPU compute ratio vs 16c M4 Pro `103.28s`, `nan=False`, `std=65.5–69.2`).
+### Mac mini M4 16GB (E-006 · Triple Cross-Tier `48G -> 16G` Zero-Swap Unlock)
+
+| Profile / Ablation | Engine & Quant | Gen (`1024×1024`, 8-step) | Peak MLX / Wired | Swapouts | Status |
+|---|---|---:|---:|---:|---|
+| [`m4-16g-mflux-lowram-turbo-4bit.yaml`](profiles/m4-16g-mflux-lowram-turbo-4bit.yaml) ★ | Stock `mflux CLI --low-ram` Q4 (`MemorySaver`) | **`194.29s`** *(Q8 `194.94s`)* | `— / 7.35 GB` | **`0`** | **Accepted (Zero-Swap)** |
+| `m2m_dit_16gb.py` VL-Evict Q4 *(ablation)* | `m.qwen_vl_encoder = None` + `TilingConfig()` | `179.50s` warm | `8.70 GB` *(-53.2% vs 18.58 GB)* / `7.19 GB` | `170,352` *(stage handoff)* | Rejected on 16GB (transient swap) |
+
+- **4D Cost Decision**: While fixing `mflux 0.24.0`'s `m.qwen_vl_encoder` leak slashed Peak MLX by `-53.2%` (`18.58 -> 8.70 GB`), it still incurred `170K` transient swapouts during initial VL->DiT handoff on 16GB; we therefore ship only the strictly **zero-swap** `mflux CLI --low-ram` profile (`194.29s`, `7.35 GB` Wired) for 16GB Macs.

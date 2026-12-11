@@ -8,8 +8,9 @@ alt_repos:
 - z-lab/gemma-4-26B-A4B-it-DFlash
 - google/gemma-4-26B-A4B-it-qat-q4_0-unquantized-assistant
 license: Gemma License
-min_ram_gb: 24
-summary: '16.3 GB sparse MoE + DFlash adaptive drafter on oMLX 0.8.5: 6,482.8 tok/s PP@16K, 328.9 tok/s speculative decode (+19.6% vs 0.8.3, 4.19 tok/cycle @ 85.6% accept), and 122.3 tok/s @ 64K in 32.6 GB Wired.'
+min_ram_gb: 16
+summary: '16.3 GB sparse MoE + DFlash adaptive drafter on oMLX 0.8.5: 6,482.8 tok/s PP@16K, 328.9 tok/s speculative
+  decode (+19.6% vs 0.8.3, 4.19 tok/cycle @ 85.6% accept), and 122.3 tok/s @ 64K in 32.6 GB Wired.'
 aa_score: 4
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models

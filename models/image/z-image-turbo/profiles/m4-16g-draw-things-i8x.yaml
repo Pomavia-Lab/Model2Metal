@@ -1,0 +1,37 @@
+profile_id: m4-16g-draw-things-i8x
+chip: Apple M4 (10-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Draw Things CLI v1.20260430 (Metal FlashAttention + ANE)
+quantization: Draw Things i8x (8-bit S)
+disk_gb: 10.5
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-11'
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 74.41
+  cold_total_s: 74.68
+  peak_wired_gb: 4.73
+  speedup_vs_baseline: 8.78
+baseline:
+  gen_s: 653.44
+  peak_wired_gb: 5.72
+  source: PyTorch 2.15 MPS Diffusers BF16 seq CPU offload on same M4 16GB (swap=6,788,320; stock mflux CLI
+    --low-ram Q8 timed out >600s w/ 7.63M swaps)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=65.86 @ 1024x1024 (8 steps), zero swap (swapouts_delta=0) in only 4.73 GB Wired.
+notes: 32G->16G MEGA BREAKTHROUGH (8.78x)! Draw Things CLI v1.20260430 i8x renders 1024x1024 in 74.41s warm
+  (74.68s cold) in only 4.73 GB Wired with zero swap — 8.78x faster than 16GB PyTorch MPS (653.44s, 6.79M swaps),
+  rescuing stock mflux CLI --low-ram from >600s swap thrashing, and even beating 16-core M4 Pro mflux BF16
+  (80.51s)!
+recipe:
+  launch_cmd: draw-things-cli generate --model z_image_turbo_1.0_i8x.ckpt --prompt '...' --steps 8 --width
+    1024 --height 1024 --seed 42 --output out.png

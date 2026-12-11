@@ -37,3 +37,15 @@
 - **Splash v1.8.0 Upgrade on M4 Pro 24 GB (`273 GB/s`, `macOS 26.3.1` via 2-line build patch)**:
   - **`UD-Q3_K_XL` (`m4-pro-24g-splash-ud-q3-k-xl.yaml`, `--disable-ane`)**: Surpasses `1.7.8` across every headline metric with zero regression — **`TG@4K 92.34`**, `C=1 76.00`, **`C=4 118.26` (`+3.2%`)**, `PP@4K 498.27`, `PP@16K 475.29`, `TG@16K 80.70` (`135.2 GB/s`, `49.5%` DRAM Roofline, `18.86 GB` Wired / `swapouts=0`, `3/3` pass). Enabling ANE raises `PP@4K` to **`512.66` (`+7.3%`)** and `TG@16K` to **`85.94` (`+7.4%`)** at `18.74 GB` Wired.
   - **`UD-IQ3_XXS` (`m4-pro-24g-splash-ud-iq3-xxs.yaml`)**: Jumps `TG@1K` **`+12.5%`** (`79.3 -> 89.24 tok/s`) and sets a new 24 GB concurrency peak of **`124.20 tok/s` `C=4` (`+4.3%`)** (`123.5 GB/s`, `45.2%` Roofline) in only **`16.53 GB` Wired** (`swapouts=0`, `3/3` pass).
+### Mac mini M4 16GB (E-006 · 120 GB/s · Zero-Sudo `11.84 GiB` Metal Cap)
+
+Unlocked from `24 GB -> 16 GB` with **zero swap** (`swapouts_delta = 0`, `3/3` quality pass) under `macOS 27.2.1` default zero-sudo limits (`Splash v1.8.0` max `--max-memory 11000M`):
+
+| Profile / Baseline | Engine & Flags | TG@4K | TG@16K | C=4 | Peak Wired | Roofline (`120 GB/s`) |
+|---|---|---:|---:|---:|---:|---:|
+| Ollama `UD-Q2_K_XL` *(baseline)* | Stock Ollama 0.40.21 (`4K` fails) | `16.9` *(C=1)* | — | — | `11.76 GB` | — |
+| [`m4-16g-splash-ud-iq2-xxs-ctx32k.yaml`](profiles/m4-16g-splash-ud-iq2-xxs-ctx32k.yaml) ★ | Splash 1.8.0 + `--weights auto --max-context 32768 --max-memory 11000M` | **`62.1`** (`3.67×`) | `52.7` | `59.6` *(ctx16K `74.4`)* | `12.18 GB` | `67.4 GB/s` (`56.2%`) |
+| [`m4-16g-splash-ud-q2-k-xl-ctx16k.yaml`](profiles/m4-16g-splash-ud-q2-k-xl-ctx16k.yaml) | Splash 1.8.0 + `--weights auto --max-context 16384 --disable-ane` | `50.5` (`2.99×`) | — | `64.9` (`+46.5%`) | `12.05 GB` | `62.1 GB/s` (`51.7%`) |
+| [`m4-16g-splash-ud-iq1-m.yaml`](profiles/m4-16g-splash-ud-iq1-m.yaml) | Splash 1.8.0 `UD-IQ1_M` extreme speed | **`63.0`** (`3.77×`) | **`63.7`** | `70.9` | `11.90 GB` | `60.3 GB/s` (`50.2%`) |
+
+- **Key Mechanism & Negative Ablation**: Combining `--weights auto` (Q8_0 non-expert projections) with `--max-memory 11000M` flips Splash out of partial SSD streaming into resident Metal execution (`+29.0%` TG@4K / `+46.5%` C=4 on `UD-Q2_K_XL`), letting 16GB M4 `UD-IQ2_XXS` (`62.1`) even outrun 24GB M4 `UD-Q3_K_XL` (`56.1`). Never set `--kv-format bf16` on 16GB: it crashes `C=4` by `-65.2%` (`53.99 -> 18.81 tok/s`).

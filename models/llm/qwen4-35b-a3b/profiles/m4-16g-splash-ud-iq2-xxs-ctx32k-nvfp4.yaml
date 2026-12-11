@@ -1,0 +1,49 @@
+profile_id: m4-16g-splash-ud-iq2-xxs-ctx32k-nvfp4
+chip: Apple M4 (10-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV)
+quantization: GGUF UD-IQ2_XXS + incoai DFlash2 (--weights auto --kv-format nvfp4 --max-context 32768)
+disk_gb: 24.2
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-11'
+metrics:
+  pp_1k_tok_s: 467.1
+  pp_4k_tok_s: 465.2
+  pp_16k_tok_s: 431.2
+  tg_peak_tok_s: 56.6
+  tg_1k_tok_s: 47.4
+  tg_4k_tok_s: 51.2
+  tg_16k_tok_s: 51.8
+  tg_batch4_tok_s: 60.0
+  peak_wired_gb: 11.75
+  speedup_vs_baseline: 1.77
+baseline:
+  tg_tok_s: 32.0
+  pp_tok_s: 282.2
+  pp_context: 4K
+  peak_wired_gb: 13.05
+  source: llama.cpp b13067 GGUF UD-IQ2_XXS on same M4 16GB (swap=3,300; stock Ollama fails split GGUF)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 11.75 GB Wired.
+notes: '32K Long-Context Flagship Tier on 16GB: sustains 51.8 tok/s at 16K context (+76.2% vs default auto
+  29.4) and 56.6 C=1 peak (56.2 median) with zero swap in 11.75 GB Wired. For full unclamped 1M context, drop
+  --max-context and keep --kv-format nvfp4 (64.7 C=4 / 39.4 TG@16K, 11.44 GB Wired).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --draft-model incoai/Qwen4-35B-A3B-DFlash2
+    --language-only --weights auto --kv-format nvfp4 --max-context 32768 --max-memory 11000M --host 127.0.0.1
+    --port 8000
+  flags:
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    language_only: true
+    weights: auto
+    kv_format: nvfp4
+    max_context: 32768
+    max_memory: 11000M

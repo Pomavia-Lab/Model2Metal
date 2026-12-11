@@ -41,3 +41,15 @@ Headline proof of M5 Law 02: pure GPU M5 `Q4A8(m64)` hits **`2,768.6 tok/s`** PP
   - **`m4-pro-24g-splash-ud-q3-k-xl-no-ane.yaml` (`--disable-ane --state-format bf16`, Near-Roofline)**: Lifts `TG@4K` **`+13.9%`** (`35.1 -> 39.97 tok/s`), crosses **`50.14 tok/s` `C=4` (`+7.8%`)**, `TG@16K 37.25` (`170.2 GB/s` = **`62.3%` DRAM Roofline**, `19.02 GB` Wired, `3/3` pass).
   - **`m4-pro-24g-splash-ud-iq3-xxs-ane.yaml` (`ANE On`)**: Lifts `TG@4K` **`+8.9%`** (`36.45 -> 39.70 tok/s`), `PP@4K 278.09`, `PP@16K 254.65`, `TG@16K 37.05`, `C=4 46.42` (`47.56` w/ `bf16` state; `150.7 GB/s`, `55.2%` Roofline, `19.16 GB` Wired, `3/3` pass).
   - **`m4-pro-24g-splash-ud-q3-k-xl-ane-bf16state.yaml` (New Unlock)**: Unlocks `3.6-bit + 16C ANE` at **`PP@4K 274.03` (`+138.8%` vs no-ANE)**, `TG@4K 33.00`, `C=4 42.97` (`19.19 GB` Wired, `3/3` pass; max single-request context `16,369` tokens).
+### Mac mini M4 16GB (E-006 · 120 GB/s · Zero-Sudo `11.84 GiB` Metal Cap)
+
+Unlocked 27B Dense from `24 GB -> 16 GB` with **zero swap** (`3/3` pass) on `macOS 27.2.1` zero-sudo:
+
+| Profile / Baseline | Engine & Flags | PP@4K | TG@1K / 4K / 16K | C=4 | Peak Wired | Roofline (`120 GB/s`) |
+|---|---|---:|---:|---:|---:|---:|
+| Ollama `UD-IQ2_S` *(baseline)* | Stock Ollama 0.40.21 (`4K` fails; llama.cpp `8.12`) | `61.0` *(1K)* | `8.1 / FAIL / —` | — | `10.11 GB` | — |
+| [`m4-16g-splash-ud-iq2-xxs-ane-bf16state.yaml`](profiles/m4-16g-splash-ud-iq2-xxs-ane-bf16state.yaml) ★ | Splash 1.8.0 + 16C ANE + `--state-format bf16` | **`171.8`** (`2.91×`) | `26.3 / 27.0 / —` | `18.3` | `12.38 GB` | `87.2 GB/s` (`72.7%` Near-Peak) |
+| [`m4-16g-splash-ud-iq2-xxs-noane-16k.yaml`](profiles/m4-16g-splash-ud-iq2-xxs-noane-16k.yaml) | Splash 1.8.0 + `--disable-ane --weights auto --max-cache-disk 0` | `67.7` | `26.8 / 24.0 / 21.1` | **`23.6`** (`+29.5%`) | `12.14 GB` | `86.6 GB/s` (`72.2%` Near-Peak) |
+| [`m4-16g-splash-ud-iq2-xs-noane.yaml`](profiles/m4-16g-splash-ud-iq2-xs-noane.yaml) | Splash 1.8.0 `UD-IQ2_XS` (`10.5 GB`) + `--disable-ane --weights auto` | `68.6` | `23.1 / 18.9 / —` | `22.5` | `12.20 GB` | `88.2 GB/s` (`73.5%` Near-Peak) |
+
+- **Exact 16GB Boundary**: `UD-IQ3_XXS` (`14.47 GB`), `UD-Q2_K_XL` (`13.33 GB`), and `UD-IQ2_S` (`11.94 GB`, just `288 MiB` over Splash's `10.84 GiB` cap) cleanly fail memory planning. Disabling ANE trades `PP@4K` (`171.8 -> 67.7`) to unlock full `16K` context + `+29.5%` C=4 on `UD-IQ2_XXS`, and unlocks higher-precision `UD-IQ2_XS`.
