@@ -7,7 +7,7 @@
   pip install "mlx>=0.32.5" mlx-video safetensors transformers huggingface_hub pillow "imageio[ffmpeg]"
   m2m deploy wan2.2-t2v-a14b --cn && m2m run wan2.2-t2v-a14b
   ```
-- **24 GB Mac mini (`M4 Pro` `24.2 min` @ 81f / `12.2 min` @ 49f · `M4` `41.9 min`, `11–13 GB` Wired, zero swap)**: Uses [`wan22_mlx_24gb.py`](wan22_mlx_24gb.py) (`--bits 4` or `--bits 6`) to eliminate PyTorch MPS's 14.85M swapouts.
+- **24 GB Mac mini (`M4 Pro` `12.2 min` @ 49f Usable / `24.2 min` @ 81f Exp · `M4` `21.1 min` @ 49f Exp, `11–13 GB` Wired, zero swap)**: Uses [`wan22_mlx_24gb.py`](wan22_mlx_24gb.py) (`--bits 4` or `--bits 6`) to eliminate PyTorch MPS's 14.85M swapouts. (M4 24GB 81f clips exceed the 30-minute usability gate at `41.9 min` and are documented below as negative ablations rather than admitted profiles.)
 - **256 GB Mac Studio (`M5 Ultra` `82.5s` @ 480p / `357.3s` @ 720p)**: See [`m5-ultra-256g-lightning4-480p-bf16vae.yaml`](profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
 
 ---
@@ -34,11 +34,11 @@ Complete 7-configuration sweep on **Apple M5 Ultra 256 GB** (`81 frames = 5.06s 
   - **Negative Ablation (MLX 8-bit)**: `15.78 GB`/expert pushes `peak_mlx` to `21.57 GB`, crossing the 24 GB cliff and triggering **`3,368,474` swapouts**—rejected on 24 GB Macs.
 ## E-004 Engineering Traceability & 24 GB Base M4 (10c GPU) Benchmark (2026-12-09)
 
-- **Exact 24 GB Zero-Swap Cliff Reproduced (`m4-24g-mlx6-seq-480p.yaml` / `mlx4-seq-480p.yaml`)**: `wan22_mlx_24gb.py` cuts cold load **`40.3x`** (`385.13s -> 9.56s`) and eliminates PyTorch MPS's **`14.89M` swapouts** (`2861.13s` total):
-  - **MLX 6-bit (High-Precision Zero-Swap)**: `832x480 x 81f` in **`2553.42s`** (`18.29 GB` MLX / `13.22 GB` Wired, `swapouts=0`, `std=58.73 / mot=5.886`, `1.73x` GPU compute scaling vs 16c M4 Pro `1478.8s`).
-  - **MLX 4-bit (Fastest / Compact)**: `81f` in **`2522.69s`** (`15.02 GB` MLX / `11.12 GB` Wired, `swapouts=0`, `1.13x` vs MPS) and `49f` 3s preview in **`1268.46s`**.
+- **Exact 24 GB Zero-Swap Cliff Reproduced (`m4-24g-mlx4-seq-480p-49f.yaml` Experimental; 81f archived below as >30 min unusable)**: `wan22_mlx_24gb.py` cuts cold load **`40.3x`** (`385.13s -> 9.56s`) and eliminates PyTorch MPS's **`14.89M` swapouts** (`2861.13s` total):
+  - **MLX 4-bit 49f (Admitted Experimental 3s Profile)**: `832x480 x 49f` in **`1268.46s`** (`21.1 min`, `12.63 GB` MLX / `11.26 GB` Wired, `swapouts=0`, `std=44.66 / mot=4.884`, `tier_recommended: false`).
+  - **81f Usability Gate Archive (Rejected >30 min)**: `81f` 4-bit (`2512.29s`, `41.9 min`) and 6-bit (`2543.43s`, `42.4 min`) run zero-swap (`15.02–18.29 GB` MLX) but exceed the 30-minute hard usability ceiling and are intentionally excluded from admitted YAML profiles.
   - **Negative Ablation (MLX 8-bit)**: `peak_mlx=21.57 GB` again triggers **`3,238,118` swapouts** and is rejected on 24 GB Macs.
-### Mac mini M4 16GB (E-006 · Experimental `low-ram` Profile — `min_ram_gb` Kept at `24 GB`)
+### Mac mini M4 16GB (E-006 · Experimental `experimental` Profile — `min_ram_gb` Kept at `24 GB`)
 
 - **Out-of-Box Baseline**: `PyTorch 2.15 MPS` sequential CPU offload **OOM-crashes on 16GB** while loading shard `8/12` (`2.75M` swapouts).
 - **Experimental 16GB Unlock ([`m4-16g-mlx3-4stage-480p-49f.yaml`](profiles/m4-16g-mlx3-4stage-480p-49f.yaml))**: [`wan22_mlx_16gb.py`](wan22_mlx_16gb.py) fuses LightX2V rank-64 LoRA shard-by-shard (`<2.5 GB` conversion RAM) and isolates all 4 stages (`UMT5-XXL -> High-Noise 14B -> Low-Noise 14B -> Tiled 3D VAE`) in clean OS subprocesses. At **`3-bit 49f` (`832×480`, 3s)**, Peak MLX drops to **`11.00 GiB`** (inside 16GB's `11.84 GiB` Metal limit) / **`6.08 GB` Wired** in **`1306.9s` (`21.8 min`)**, cutting swap `-99.1%` vs 4-bit (`1.28M -> 11,668` one-time Stage-1 UMT5 pages, ~`186 MB`). `6-bit 49f` hits the 16GB cliff (`15.58 GiB`, `2.56M` swaps).

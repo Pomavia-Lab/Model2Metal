@@ -25,7 +25,7 @@ from model2metal.registry import (
     recommend_top_picks_for_host,
 )
 from model2metal.roofline import compute_profile_roofline, compute_three_point_ruler, extract_baseline_short_label
-from model2metal.schema import FORBIDDEN_INTERNAL_TERMS, VALID_ROLE_TAGS, validate_profile
+from model2metal.schema import FORBIDDEN_INTERNAL_TERMS, VALID_ROLE_TAGS, classify_usability_tier, validate_profile
 
 
 def test_normalize_chip_family_and_baseline_short_label() -> None:
@@ -70,7 +70,9 @@ def test_schema_validates_tier_recommended_and_role_tag() -> None:
     assert any("tier_recommended" in e for e in errs)
     assert any("role_tag" in e for e in errs)
 
-    # All 48 24GB profiles in repo must have valid tier_recommended + role_tag, with 1 tier_recommended per model/chip
+    # All 24GB profiles must have valid tier_recommended + role_tag:
+    # - tiers with >=1 smooth/usable profile must have exactly 1 tier_recommended=True
+    # - experimental-only tiers (e.g. Wan2.2 on base M4 24GB) must have 0 tier_recommended
     records = load_registry()
     for rec in records:
         for chip_tag in ("m4-pro", "m4"):
@@ -80,11 +82,14 @@ def test_schema_validates_tier_recommended_and_role_tag() -> None:
             ]
             if not p24:
                 continue
-            assert sum(1 for p in p24 if p.get("tier_recommended") is True) == 1, (rec.slug, chip_tag)
+            has_usable = any(classify_usability_tier(rec.category, p)["is_recommendable"] for p in p24)
+            expected_rec_cnt = 1 if has_usable else 0
+            assert sum(1 for p in p24 if p.get("tier_recommended") is True) == expected_rec_cnt, (rec.slug, chip_tag)
             for p in p24:
                 assert p.get("role_tag") in VALID_ROLE_TAGS, (rec.slug, p["profile_id"])
 
-    # All 16GB M4 profiles across 9 min_ram_gb==16 models have exactly 1 tier_recommended; wan2.2 stays experimental low-ram
+    # All 16GB M4 profiles across min_ram_gb<=16 models have exactly 1 tier_recommended;
+    # experimental-only 16GB models (qwen-image-2.1 194.3s, wan2.2 1252.2s) keep min_ram_gb=24 & tier_recommended=False.
     for rec in records:
         p16 = [
             p for p in rec.profiles
@@ -97,7 +102,7 @@ def test_schema_validates_tier_recommended_and_role_tag() -> None:
         if rec.min_ram_gb <= 16:
             assert sum(1 for p in p16 if p.get("tier_recommended") is True) == 1, (rec.slug, "m4-16g")
         else:
-            assert all(p.get("tier_recommended") is False and p.get("role_tag") == "low-ram" for p in p16), rec.slug
+            assert all(p.get("tier_recommended") is False and p.get("role_tag") in ("experimental", "low-ram") for p in p16), rec.slug
 
 
 def test_engine_registry_maps_all_86_profiles_and_weight_strategies() -> None:
@@ -161,6 +166,8 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
     assert m4p_picks[1]["profile_id"] == "m4-pro-24g-splash-ud-iq3-xxs"
     assert m4p_picks[2]["slug"] == "flux2-klein-4b"
     assert m4p_picks[3]["slug"] == "wan2.2-t2v-a14b"
+    assert m4p_picks[3]["profile_id"] == "m4-pro-24g-mlx4-seq-480p-49f"
+    assert m4p_picks[3]["usability_tier"] == "usable"
 
     for r in records:
         if r.min_ram_gb <= 24:
@@ -173,12 +180,12 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
             assert top.get("tier_recommended") is True, (r.slug, top["profile_id"])
             assert "m5-ultra" not in top["profile_id"]
 
-    # 2. Base M4 24GB: picks m4-24g tier_recommended profiles
+    # 2. Base M4 24GB: picks m4-24g tier_recommended profiles and excludes experimental-only Wan2.2 (21.1 min)
     m4_picks = recommend_top_picks_for_host(records, ram_gb=24, chip_family="m4")
-    assert m4_picks[0]["slug"] == "qwen4-35b-a3b"
+    assert [c["slug"] for c in m4_picks] == ["qwen4-35b-a3b", "qwen3.6-35b-a3b", "flux2-klein-4b"]
     assert m4_picks[0]["profile_id"] == "m4-24g-splash-ud-iq3-xxs-ctx16k"
-    assert m4_picks[1]["slug"] == "qwen3.6-35b-a3b"
     assert m4_picks[1]["profile_id"] == "m4-24g-splash-ud-q2-k-xl-bf16state"
+    assert all(c["usability_tier"] in ("smooth", "usable") for c in m4_picks)
 
     # 2b. Base M4 16GB: returns 3 zero-swap picks (excludes experimental wan2.2 min_ram_gb=24)
     m4_16_picks = recommend_top_picks_for_host(records, ram_gb=16, chip_family="m4")

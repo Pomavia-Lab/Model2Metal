@@ -9,7 +9,129 @@ VALID_CATEGORIES = {"llm", "vlm", "image", "video"}
 VALID_MODES = {"pure-ram", "table-offload", "moe-offload", "double-hybrid", "distilled", "training-free-cache", "baseline"}
 VALID_PATCH_KINDS = {"python-hook", "git-diff", "metal-kernel", "weight-surgery"}
 VALID_BASELINE_PRIMARY = {"tg", "pp", "tg_64k", "gen_s"}
-VALID_ROLE_TAGS = {"daily-best", "speed-max", "long-ctx", "high-precision", "low-ram"}
+VALID_ROLE_TAGS = {"daily-best", "speed-max", "long-ctx", "high-precision", "low-ram", "experimental"}
+VALID_USABILITY_TIERS = ("smooth", "usable", "experimental", "unusable")
+
+# Minimum usability thresholds (D-20261211-02, Option A):
+# Separates bare-metal runnable configs into smooth / usable / experimental / unusable.
+USABILITY_THRESHOLDS: dict[str, dict[str, float]] = {
+    "llm": {
+        "smooth_min_tg": 30.0,
+        "smooth_min_pp": 150.0,
+        "usable_min_tg": 15.0,
+        "usable_min_pp": 60.0,
+        "experimental_min_tg": 8.0,
+        "experimental_min_pp": 30.0,
+    },
+    "image": {
+        "smooth_max_s": 45.0,
+        "usable_max_s": 180.0,
+        "experimental_max_s": 300.0,
+    },
+    "video": {
+        "smooth_max_s": 180.0,
+        "usable_max_s": 900.0,
+        "experimental_max_s": 1800.0,
+    },
+}
+
+_USABILITY_META: dict[str, tuple[str, str, str]] = {
+    "smooth": ("🟢", "Smooth", "丝滑主力"),
+    "usable": ("🟡", "Usable", "流畅可用"),
+    "experimental": ("🟠", "Experimental (Slow)", "极客挂机(偏慢)"),
+    "unusable": ("🔴", "Unusable", "不可用"),
+}
+
+
+def _extract_primary_llm_metrics(metrics: dict[str, Any]) -> tuple[float | None, str | None, float | None, str | None]:
+    tg_val: float | None = None
+    tg_key: str | None = None
+    for k in ("tg_peak_tok_s", "tg_4k_tok_s", "tg_1k_tok_s", "tg_128_tok_s", "tg_16k_tok_s"):
+        if isinstance(metrics.get(k), (int, float)) and not isinstance(metrics.get(k), bool):
+            tg_val = float(metrics[k])
+            tg_key = k
+            break
+    if tg_val is None:
+        for k, v in metrics.items():
+            if k.startswith("tg_") and isinstance(v, (int, float)) and not isinstance(v, bool):
+                tg_val = float(v)
+                tg_key = k
+                break
+
+    pp_val: float | None = None
+    pp_key: str | None = None
+    for k in ("pp_4k_tok_s", "pp_2k_tok_s", "pp_1k_tok_s", "pp_16k_tok_s", "pp_32k_tok_s"):
+        if isinstance(metrics.get(k), (int, float)) and not isinstance(metrics.get(k), bool):
+            pp_val = float(metrics[k])
+            pp_key = k
+            break
+    if pp_val is None:
+        for k, v in metrics.items():
+            if k.startswith("pp_") and isinstance(v, (int, float)) and not isinstance(v, bool):
+                pp_val = float(v)
+                pp_key = k
+                break
+    return tg_val, tg_key, pp_val, pp_key
+
+
+def classify_usability_tier(category: str, profile: dict[str, Any]) -> dict[str, Any]:
+    """Classify a verified profile into smooth / usable / experimental / unusable (D-20261211-02)."""
+    metrics = profile.get("metrics") if isinstance(profile, dict) else None
+    if not isinstance(metrics, dict):
+        tier = "unusable"
+        reason = "missing metrics mapping"
+    elif category in ("llm", "vlm"):
+        th = USABILITY_THRESHOLDS["llm"]
+        tg, tgk, pp, ppk = _extract_primary_llm_metrics(metrics)
+        if tg is None:
+            tier = "unusable"
+            reason = "missing tg_* metric"
+        elif tg < th["experimental_min_tg"] or (pp is not None and pp < th["experimental_min_pp"]):
+            tier = "unusable"
+            reason = f"{tgk}={tg:.1f} tok/s, {ppk}={pp:.1f} tok/s (floor: TG>={th['experimental_min_tg']}, PP>={th['experimental_min_pp']})" if pp is not None else f"{tgk}={tg:.1f} tok/s < {th['experimental_min_tg']}"
+        elif tg < th["usable_min_tg"] or (pp is not None and pp < th["usable_min_pp"]):
+            tier = "experimental"
+            reason = f"{tgk}={tg:.1f} tok/s, {ppk}={pp:.1f} tok/s (usable floor: TG>={th['usable_min_tg']}, PP>={th['usable_min_pp']})" if pp is not None else f"{tgk}={tg:.1f} tok/s < {th['usable_min_tg']}"
+        elif tg >= th["smooth_min_tg"] and (pp is None or pp >= th["smooth_min_pp"]):
+            tier = "smooth"
+            reason = f"{tgk}={tg:.1f} tok/s" + (f", {ppk}={pp:.1f} tok/s" if pp is not None else "")
+        else:
+            tier = "usable"
+            reason = f"{tgk}={tg:.1f} tok/s" + (f", {ppk}={pp:.1f} tok/s" if pp is not None else "")
+    elif category in ("image", "video"):
+        th = USABILITY_THRESHOLDS[category]
+        raw_t = metrics.get("gen_s") if "gen_s" in metrics else metrics.get("total_s")
+        if not isinstance(raw_t, (int, float)) or isinstance(raw_t, bool) or float(raw_t) <= 0:
+            tier = "unusable"
+            reason = "missing positive gen_s/total_s"
+        else:
+            t = float(raw_t)
+            if t > th["experimental_max_s"]:
+                tier = "unusable"
+                reason = f"gen_s={t:.1f}s > {th['experimental_max_s']:.0f}s ceiling"
+            elif t > th["usable_max_s"]:
+                tier = "experimental"
+                reason = f"gen_s={t:.1f}s in ({th['usable_max_s']:.0f}s, {th['experimental_max_s']:.0f}s]"
+            elif t <= th["smooth_max_s"]:
+                tier = "smooth"
+                reason = f"gen_s={t:.1f}s <= {th['smooth_max_s']:.0f}s"
+            else:
+                tier = "usable"
+                reason = f"gen_s={t:.1f}s <= {th['usable_max_s']:.0f}s"
+    else:
+        tier = "usable"
+        reason = f"unknown category '{category}'"
+
+    emoji, label_en, label_zh = _USABILITY_META[tier]
+    return {
+        "tier": tier,
+        "emoji": emoji,
+        "label_en": label_en,
+        "label_zh": label_zh,
+        "reason": reason,
+        "is_recommendable": tier in ("smooth", "usable"),
+        "is_admissible": tier != "unusable",
+    }
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -150,6 +272,32 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                         errs.append(f"{path}: recipe.patches[{idx}] missing '{req_k}'")
                 if pt.get("kind") and pt["kind"] not in VALID_PATCH_KINDS:
                     errs.append(f"{path}: recipe.patches[{idx}] invalid kind '{pt['kind']}' (valid: {sorted(VALID_PATCH_KINDS)})")
+
+    if "usability_tier" in profile and profile["usability_tier"] is not None:
+        ut_decl = str(profile["usability_tier"])
+        if ut_decl not in VALID_USABILITY_TIERS:
+            errs.append(f"{path}: invalid usability_tier '{ut_decl}' (valid: {list(VALID_USABILITY_TIERS)})")
+
+    if isinstance(metrics, dict) and category in VALID_CATEGORIES:
+        ut = classify_usability_tier(category, profile)
+        if "usability_tier" in profile and profile["usability_tier"] is not None:
+            if str(profile["usability_tier"]) != ut["tier"]:
+                errs.append(
+                    f"{path}: declared usability_tier '{profile['usability_tier']}' disagrees with metrics classification '{ut['tier']}' ({ut['reason']})"
+                )
+        if ut["tier"] == "unusable":
+            errs.append(
+                f"{path}: fails minimum usability gate (unusable: {ut['reason']}); do not admit unusable slow configs"
+            )
+        elif ut["tier"] == "experimental":
+            if profile.get("recommended") is True:
+                errs.append(f"{path}: experimental profile ({ut['reason']}) cannot set recommended=true")
+            if profile.get("tier_recommended") is True:
+                errs.append(f"{path}: experimental profile ({ut['reason']}) cannot set tier_recommended=true")
+            if profile.get("role_tag") == "daily-best":
+                errs.append(
+                    f"{path}: experimental profile ({ut['reason']}) cannot use role_tag='daily-best' (use 'experimental' or 'low-ram')"
+                )
 
     raw = str(profile).lower()
     for term in FORBIDDEN_INTERNAL_TERMS:

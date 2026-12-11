@@ -7,7 +7,7 @@
 - **2D Hardware × Model Matrix**: **[MATRIX.md](MATRIX.md)** — quick lookup across every Apple Silicon chip & Unified Memory tier + Three-Point Baseline Ruler
 - **Permanent Attribution Ledger**: **[CONTRIBUTORS.md](CONTRIBUTORS.md)** — every verified result and `@contributor` is permanently recorded
 - **Tracked Models**: `18` (`llm`, `image`, `video`)
-- **Verified Hardware Profiles**: `109` (100% quality-checked, real `vm_stat` wired memory)
+- **Verified Hardware Profiles**: `108` (100% quality-checked, real `vm_stat` wired memory)
 - **Verified Hardware Platforms**: `Apple M4 (10-core GPU) (16 GB)`, `Apple M4 (10-core GPU) (24 GB)`, `Apple M4 Pro (16-core GPU) (24 GB)`, `Apple M5 Ultra (80-core GPU) (256 GB)`
 - **Submit a faster recipe or new Mac tier**: See [CONTRIBUTING.md](CONTRIBUTING.md) — submit via PR/Issue, reproduced on bare metal by **Pomavia Lab**!
 
@@ -76,7 +76,6 @@ Sorted by peak decode throughput (`tok/s`). `⭐` marks the recommended default 
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M4 (10-core GPU) / 24GB | `pure-ram` | Splash v1.8.0 (Metal 4 MPP + DFlash2 + ANE FFN + BF16 State) · `GGUF UD-Q3_K_XL + DFlash2 (--language-only --state-format bf16)` | **151.6** (@16K) | **25.4** | 19.1 GB | **4.00x** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | ⭐ [`m4-24g-splash-ud-q3-k-xl-ane-bf16state`](models/llm/qwen3.8-27b/profiles/m4-24g-splash-ud-q3-k-xl-ane-bf16state.yaml) |
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M4 (10-core GPU) / 16GB | `pure-ram` | Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto) · `GGUF UD-IQ2_XS + DFlash2 (--disable-ane --weights auto --state-format bf16)` | **68.6** (@4K) | **23.1** | 12.2 GB | **2.81x** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-16g-splash-ud-iq2-xs-noane`](models/llm/qwen3.8-27b/profiles/m4-16g-splash-ud-iq2-xs-noane.yaml) |
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M4 (10-core GPU) / 24GB | `pure-ram` | Splash v1.8.0 (Metal 4 MPP + DFlash2 + ANE FFN + BF16 State) · `GGUF UD-IQ3_XXS + DFlash2 (--language-only --state-format bf16)` | **151.4** (@16K) | **22.7** | 18.8 GB | **3.58x** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-24g-splash-ud-iq3-xxs-ane-bf16state`](models/llm/qwen3.8-27b/profiles/m4-24g-splash-ud-iq3-xxs-ane-bf16state.yaml) |
-| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | M5 Ultra / 256GB | `moe-offload` | oMLX 0.8.3 · `MLX 4-bit (418.3 GB)` | **89.0** (@16K) | **2.3** | 232.8 GB | **1.53x** | [`@hiddendevj`](https://github.com/hiddendevj) · `Pomavia Lab` | [`m5-ultra-256g-4bit-moe-offload`](models/llm/glm-5.3/profiles/m5-ultra-256g-4bit-moe-offload.yaml) |
 
 ## 2. Image Generation (MLX `mflux` & PyTorch MPS)
 
@@ -116,7 +115,7 @@ Sorted by primary generation latency (seconds). All outputs visually inspected b
 | [**Z-Image-Turbo**](models/image/z-image-turbo/) | M4 (10-core GPU) / 16GB | mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict · `MLX 4-bit (Zero-Swap 2-Stage TE-Evict)` | `1024x1024` (8 steps) | **152.54s** | 4.9 GB | — | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-16g-mflux-2stage-4bit`](models/image/z-image-turbo/profiles/m4-16g-mflux-2stage-4bit.yaml) |
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M4 (10-core GPU) / 24GB | mflux 0.24.0 + M2M 2-Stage TE-Evict · `MLX 8-bit Turbo 8-step (TE-evicted warm prompt-cached)` | `1024x1024` (8 steps) | **174.06s** | 12.8 GB | — | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | ⭐ [`m4-24g-mflux-2stage-turbo-8bit`](models/image/qwen-image-2.1/profiles/m4-24g-mflux-2stage-turbo-8bit.yaml) |
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M4 (10-core GPU) / 24GB | mflux 0.24.0 + M2M 2-Stage TE-Evict · `MLX 4-bit Turbo 8-step (TE-evicted warm prompt-cached)` | `1024x1024` (8 steps) | **174.37s** | 16.2 GB | — | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-24g-mflux-2stage-turbo-4bit`](models/image/qwen-image-2.1/profiles/m4-24g-mflux-2stage-turbo-4bit.yaml) |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M4 (10-core GPU) / 16GB | mflux 0.24.0 CLI --low-ram (MemorySaver) · `MLX 4-bit Turbo 8-step (--low-ram Zero-Swap)` | `1024x1024` (8 steps) | **194.29s** | 7.3 GB | — | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | ⭐ [`m4-16g-mflux-lowram-turbo-4bit`](models/image/qwen-image-2.1/profiles/m4-16g-mflux-lowram-turbo-4bit.yaml) |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | M4 (10-core GPU) / 16GB | mflux 0.24.0 CLI --low-ram (MemorySaver) · `MLX 4-bit Turbo 8-step (--low-ram Zero-Swap)` | `1024x1024` (8 steps) | **194.29s** | 7.3 GB | — | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | 🟠 [`m4-16g-mflux-lowram-turbo-4bit`](models/image/qwen-image-2.1/profiles/m4-16g-mflux-lowram-turbo-4bit.yaml) |
 
 ## 3. Video & Audio-Video Generation (MLX & PyTorch MPS)
 
@@ -133,27 +132,27 @@ Sorted by model and wall-clock generation time. Reproduced on physical Apple Sil
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `distilled` · MLX 8-bit Fused Dual-LoRA DiT + BF16 VAE | `832x480` · 81f (5.06s) · 4 steps | **88.7s** | **19.9x** | 31.5 GB | [`@hiddendevj`](https://github.com/hiddendevj) · `Pomavia Lab` | [`m5-ultra-256g-mlx8-seq-480p`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-mlx8-seq-480p.yaml) |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `distilled` · BF16 DiT + BF16 VAE + lightx2v 4-step Dual LoRA | `1280x720` · 81f (5.06s) · 4 steps | **357.3s** | — | 109.8 GB | [`@hiddendevj`](https://github.com/hiddendevj) · `Pomavia Lab` | [`m5-ultra-256g-lightning4-720p-bf16vae`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-720p-bf16vae.yaml) |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `distilled` · MLX 8-bit Fused Dual-LoRA DiT (Both Experts Resident) + BF16 VAE | `1280x720` · 81f (5.06s) · 4 steps | **373.7s** | **10.7x** | 99.8 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m5-ultra-256g-mlx8-dual-720p`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-mlx8-dual-720p.yaml) |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 Pro (16-core GPU) / 24GB | `distilled` · MLX 4-bit Fused Dual-LoRA DiT (480p 49f Usable) + BF16 Tiled VAE | `832x480` · 49f (3.06s) · 4 steps | **730.2s** | — | 13.4 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | ⭐ [`m4-pro-24g-mlx4-seq-480p-49f`](models/video/wan2.2-t2v-a14b/profiles/m4-pro-24g-mlx4-seq-480p-49f.yaml) |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `training-free-cache` · BF16 DiT + FP32 VAE (Zero-Training FirstBlockCache) | `832x480` · 81f (5.06s) · 40 steps | **819.4s** | **2.15x** | 105.0 GB | [`@hiddendevj`](https://github.com/hiddendevj) · `Pomavia Lab` | [`m5-ultra-256g-fbcache-480p`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-fbcache-480p.yaml) |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M5 Ultra / 256GB | `training-free-cache` · BF16 DiT + FP32 VAE (TaylorSeerCache w/ blocks.* fix) | `832x480` · 81f (5.06s) · 40 steps | **843.9s** | **2.09x** | 100.9 GB | [`@hiddendevj`](https://github.com/hiddendevj) · `Pomavia Lab` | [`m5-ultra-256g-taylorseer-480p`](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-taylorseer-480p.yaml) |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 (10-core GPU) / 16GB | `distilled` · MLX 3-bit pre-fused 4-step LightX2V (480p 49f) | `832x480x49f` · —f (—s) · 4 steps | **1252.2s** | — | 6.1 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-16g-mlx3-4stage-480p-49f`](models/video/wan2.2-t2v-a14b/profiles/m4-16g-mlx3-4stage-480p-49f.yaml) |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 Pro (16-core GPU) / 24GB | `distilled` · MLX 4-bit Fused Dual-LoRA DiT (Low-RAM 81f & 49f) + BF16 Tiled VAE | `832x480` · 81f (5.06s) · 4 steps | **1453.9s** | **1.30x** | 13.3 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | ⭐ [`m4-pro-24g-mlx4-seq-480p`](models/video/wan2.2-t2v-a14b/profiles/m4-pro-24g-mlx4-seq-480p.yaml) |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 Pro (16-core GPU) / 24GB | `distilled` · MLX 6-bit Fused Dual-LoRA DiT (High-Precision Zero-Swap) + BF16 Tiled VAE | `832x480` · 81f (5.06s) · 4 steps | **1469.9s** | **1.29x** | 13.3 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-pro-24g-mlx6-seq-480p`](models/video/wan2.2-t2v-a14b/profiles/m4-pro-24g-mlx6-seq-480p.yaml) |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 (10-core GPU) / 24GB | `distilled` · MLX 4-bit pre-fused 4-step LightX2V (480p 81f / 49f) | `832x480x81f` · —f (—s) · 4 steps | **2512.3s** | **1.13x** | 11.1 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | ⭐ [`m4-24g-mlx4-seq-480p`](models/video/wan2.2-t2v-a14b/profiles/m4-24g-mlx4-seq-480p.yaml) |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 (10-core GPU) / 24GB | `distilled` · MLX 6-bit pre-fused 4-step LightX2V (480p 81f) | `832x480x81f` · —f (—s) · 4 steps | **2543.4s** | **1.12x** | 13.2 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-24g-mlx6-seq-480p`](models/video/wan2.2-t2v-a14b/profiles/m4-24g-mlx6-seq-480p.yaml) |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 (10-core GPU) / 16GB | `distilled` · MLX 3-bit pre-fused 4-step LightX2V (480p 49f) | `832x480x49f` · —f (—s) · 4 steps | **1252.2s** | — | 6.1 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | 🟠 [`m4-16g-mlx3-4stage-480p-49f`](models/video/wan2.2-t2v-a14b/profiles/m4-16g-mlx3-4stage-480p-49f.yaml) |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 (10-core GPU) / 24GB | `distilled` · MLX 4-bit pre-fused 4-step LightX2V (480p 49f Experimental) | `832x480` · 49f (3.06s) · 4 steps | **1268.5s** | — | 11.3 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | 🟠 [`m4-24g-mlx4-seq-480p-49f`](models/video/wan2.2-t2v-a14b/profiles/m4-24g-mlx4-seq-480p-49f.yaml) |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 Pro (16-core GPU) / 24GB | `distilled` · MLX 4-bit Fused Dual-LoRA DiT (Low-RAM 81f & 49f) + BF16 Tiled VAE | `832x480` · 81f (5.06s) · 4 steps | **1453.9s** | **1.30x** | 13.3 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | 🟠 [`m4-pro-24g-mlx4-seq-480p`](models/video/wan2.2-t2v-a14b/profiles/m4-pro-24g-mlx4-seq-480p.yaml) |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M4 Pro (16-core GPU) / 24GB | `distilled` · MLX 6-bit Fused Dual-LoRA DiT (High-Precision Zero-Swap) + BF16 Tiled VAE | `832x480` · 81f (5.06s) · 4 steps | **1469.9s** | **1.29x** | 13.3 GB | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | 🟠 [`m4-pro-24g-mlx6-seq-480p`](models/video/wan2.2-t2v-a14b/profiles/m4-pro-24g-mlx6-seq-480p.yaml) |
 
 ## 4. Hardware Coverage & Permanent Contributor Summary
 
 | Hardware Platform | Unified Memory | Pomavia Lab Verified Profiles |
 | :--- | ---: | ---: |
-| Apple M5 Ultra (80-core GPU) | 256 GB | 38 |
-| Apple M4 Pro (16-core GPU) | 24 GB | 26 |
+| Apple M5 Ultra (80-core GPU) | 256 GB | 37 |
+| Apple M4 Pro (16-core GPU) | 24 GB | 27 |
 | Apple M4 (10-core GPU) | 16 GB | 23 |
-| Apple M4 (10-core GPU) | 24 GB | 22 |
+| Apple M4 (10-core GPU) | 24 GB | 21 |
 
 | Contributor | Verified Profiles | Permanent Ledger |
 | :--- | ---: | :--- |
 | [`@nnzbw`](https://github.com/nnzbw) | 80 | [View in CONTRIBUTORS.md](CONTRIBUTORS.md) |
-| [`@hiddendevj`](https://github.com/hiddendevj) | 29 | [View in CONTRIBUTORS.md](CONTRIBUTORS.md) |
+| [`@hiddendevj`](https://github.com/hiddendevj) | 28 | [View in CONTRIBUTORS.md](CONTRIBUTORS.md) |
 
 ---
 

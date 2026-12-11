@@ -14,7 +14,7 @@ from .roofline import (
     extract_baseline_short_label,
     resolve_chip_ceilings,
 )
-from .schema import VALID_CATEGORIES, validate_meta, validate_profile
+from .schema import VALID_CATEGORIES, classify_usability_tier, validate_meta, validate_profile
 
 
 def find_repo_root(start: Optional[Path] = None) -> Path:
@@ -87,6 +87,7 @@ class ModelRecord:
         self,
         ram_gb: Optional[int] = None,
         chip_family: Optional[str] = None,
+        include_experimental: bool = True,
     ) -> list[dict[str, Any]]:
         """Return hardware-safe profiles ranked best-first for `(ram_gb, chip_family)`.
 
@@ -97,14 +98,18 @@ class ModelRecord:
         """
         norm_chip = normalize_chip_family(chip_family or "")
 
+        pool = list(self.profiles)
+        if not include_experimental:
+            pool = [p for p in pool if classify_usability_tier(self.category, p)["is_recommendable"]]
+
         if ram_gb is None and not norm_chip:
-            recs = [p for p in self.profiles if p.get("recommended")]
+            recs = [p for p in pool if p.get("recommended")]
             if recs:
                 return recs
-            tier_recs = [p for p in self.profiles if p.get("tier_recommended")]
-            return tier_recs or list(self.profiles)
+            tier_recs = [p for p in pool if p.get("tier_recommended")]
+            return tier_recs or pool
 
-        cands = list(self.profiles)
+        cands = pool
         if ram_gb is not None:
             cands = [p for p in cands if is_profile_safe_for_ram(p, ram_gb)]
         if not cands:
@@ -116,6 +121,7 @@ class ModelRecord:
             p_chip = normalize_chip_family(str(p.get("chip", "")))
             p_ram = int(p.get("ram_gb") or 0)
             is_tier_rec = bool(p.get("tier_recommended") or p.get("recommended"))
+            is_usable = classify_usability_tier(self.category, p)["is_recommendable"]
             perf = _primary_perf_score(self.category, p)
 
             exact_chip_ram = (
@@ -141,6 +147,7 @@ class ModelRecord:
 
             return (
                 exact_chip_ram,
+                0 if is_usable else 1,
                 verified_fit,
                 ram_dist,
                 exact_chip,
@@ -167,10 +174,27 @@ def recommend_top_picks_for_host(
     for r in records:
         if r.min_ram_gb > ram_gb:
             continue
-        profs = r.recommended_profiles(ram_gb=ram_gb, chip_family=norm_chip or None)
+        # Beginner 'Best Picks' strictly exclude experimental/unusable slow profiles (D-20261211-02).
+        profs = r.recommended_profiles(
+            ram_gb=ram_gb,
+            chip_family=norm_chip or None,
+            include_experimental=False,
+        )
         if not profs:
             continue
         best = profs[0]
+        # Guard against slow experimental host falling back to a faster chip's profile when
+        # this exact (chip_family, ram_gb) was already bare-metal tested as experimental-only.
+        if norm_chip:
+            exact_host_profs = [
+                p for p in r.profiles
+                if int(p.get("ram_gb") or 0) == ram_gb
+                and normalize_chip_family(str(p.get("chip", ""))) == norm_chip
+            ]
+            if exact_host_profs and not any(
+                classify_usability_tier(r.category, p)["is_recommendable"] for p in exact_host_profs
+            ):
+                continue
         rf = compute_profile_roofline(r.category, r.meta, best)
         tp = compute_three_point_ruler(r.category, best, rf, r.meta)
         matched.append((r, best, rf, tp))
@@ -194,6 +218,7 @@ def recommend_top_picks_for_host(
         b_label = tp.get("baseline_short_label") or extract_baseline_short_label(
             str((prof.get("baseline") or {}).get("source") or "")
         )
+        ut = classify_usability_tier(rec.category, prof)
         return {
             "slot": slot,
             "badge_en": badge_en,
@@ -210,6 +235,9 @@ def recommend_top_picks_for_host(
             "engine": prof["engine"],
             "quantization": prof["quantization"],
             "role_tag": prof.get("role_tag") or "daily-best",
+            "usability_tier": ut["tier"],
+            "usability_label_en": ut["label_en"],
+            "usability_label_zh": ut["label_zh"],
             "headline_metric": headline_metric,
             "peak_wired_gb": m.get("peak_wired_gb") or m.get("peak_mlx_gb"),
             "speedup": tp.get("speedup"),
@@ -356,6 +384,19 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
                 errors.extend(validate_profile(prof, cat_dir.name, pf))
                 prof["_file"] = str(pf.relative_to(repo))
                 profiles.append(prof)
+
+            # Enforce D-20261211-02: meta.yaml min_ram_gb cannot be lowered using experimental-only profiles.
+            min_ram_val = meta.get("min_ram_gb")
+            if isinstance(min_ram_val, int):
+                at_or_below = [p for p in profiles if int(p.get("ram_gb") or 0) <= min_ram_val]
+                if at_or_below and not any(
+                    classify_usability_tier(cat_dir.name, p)["is_recommendable"] for p in at_or_below
+                ):
+                    errors.append(
+                        f"{meta_file}: min_ram_gb={min_ram_val} cannot rely solely on experimental profiles "
+                        f"({[p.get('profile_id') for p in at_or_below]}); raise min_ram_gb to a tier with a smooth/usable profile"
+                    )
+
             records.append(ModelRecord(slug=slug, category=cat_dir.name, path=mdir, meta=meta, profiles=profiles))
 
     return records, errors
