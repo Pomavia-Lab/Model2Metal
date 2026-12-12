@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict
 quantization: MLX 4-bit (Zero-Swap 2-Stage TE-Evict)
 disk_gb: 11.2
@@ -29,10 +32,10 @@ baseline:
 quality_check:
   passed: true
   summary: Zero NaN, std=68.59 @ 1024x1024 (4 steps), zero swap (swapouts_delta=0) in only 4.93 GB Wired.
-notes: 24G->16G Cross-Tier Unlock! M2M 16GB 2-Stage TE-Evict + LOW_MEMORY VAE runs 9B DiT + 8B Qwen3 TE on
-  16GB in 103.99s warm — 3.74x faster than PyTorch MPS (389.12s, 5.12M swaps) and 2.64x faster than stock mflux
-  --low-ram (274.19s, 3.55M swaps) while eliminating 100% of swap (4.93 GB Wired, 6.58 GB Peak MLX).
+notes: 24G->16G Cross-Tier Unlock! M2M 16GB 2-Stage TE-Evict + LOW_MEMORY VAE runs 9B DiT + 8B Qwen3 TE on 16GB
+  in 103.99s warm — 3.74x faster than PyTorch MPS (389.12s, 5.12M swaps) and 2.64x faster than stock mflux --low-ram
+  (274.19s, 3.55M swaps) while eliminating 100% of swap (4.93 GB Wired, 6.58 GB Peak MLX).
 recipe:
   script: scripts/m2m_dit_16gb.py
-  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --quantize
-    4 --steps 4 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --quantize 4
+    --steps 4 --width 1024 --height 1024 --prompt '...'

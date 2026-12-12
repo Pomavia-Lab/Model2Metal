@@ -3,6 +3,9 @@ chip: Apple M4 Pro (16-core GPU)
 ram_gb: 24
 min_ram_gb: 16
 macos: 26.3.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 + M2M 2-Stage TE-Evict (MLX 0.32.5)
 quantization: Lossless BF16 (TE-Evicted Zero-Swap)
 disk_gb: 16.0
@@ -25,17 +28,14 @@ metrics:
 baseline:
   gen_s: 36.42
   peak_wired_gb: 18.99
-  source: PyTorch 2.15 MPS Diffusers BF16 on same M4 Pro 24GB (stock mflux BF16 = 28.21s / 13.54 GB Wired
-    / swap=32)
+  source: PyTorch 2.15 MPS Diffusers BF16 on same M4 Pro 24GB (stock mflux BF16 = 28.21s / 13.54 GB Wired / swap=32)
 quality_check:
   passed: true
-  summary: Lossless BF16, zero NaN, std=62.08 @ 1024x1024, zero swap; cuts Wired -47.8% (13.54 -> 7.07
-    GB).
-notes: 'Open-source MLX lossless BF16 companion: M2M 2-stage TE eviction cuts peak Wired -47.8% (13.54
-  -> 7.07 GB), eliminates swap (32 -> 0), and speeds up BF16 from 28.21s -> 26.74s (faster than MLX 8-bit
-  29.38s / 6-bit 33.18s / 4-bit 30.67s because M4 Pro 16-core GPU is compute-bound with zero BF16 dequant
-  overhead).'
+  summary: Lossless BF16, zero NaN, std=62.08 @ 1024x1024, zero swap; cuts Wired -47.8% (13.54 -> 7.07 GB).
+notes: 'Open-source MLX lossless BF16 companion: M2M 2-stage TE eviction cuts peak Wired -47.8% (13.54 -> 7.07
+  GB), eliminates swap (32 -> 0), and speeds up BF16 from 28.21s -> 26.74s (faster than MLX 8-bit 29.38s / 6-bit
+  33.18s / 4-bit 30.67s because M4 Pro 16-core GPU is compute-bound with zero BF16 dequant overhead).'
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --steps
-    4 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --steps 4 --width
+    1024 --height 1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

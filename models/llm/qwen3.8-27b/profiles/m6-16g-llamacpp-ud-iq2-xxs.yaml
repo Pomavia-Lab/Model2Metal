@@ -1,0 +1,45 @@
+profile_id: m6-16g-llamacpp-ud-iq2-xxs
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: llama.cpp b13170 (Metal FA)
+quantization: GGUF UD-IQ2_XXS (macOS 14+ / M1+ Compat)
+hf_repo: unsloth/Qwen3.8-27B-GGUF
+disk_gb: 8.9
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: compat
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 219.9
+  pp_4k_tok_s: 226.3
+  tg_peak_tok_s: 15.7
+  tg_1k_tok_s: 15.5
+  tg_4k_tok_s: 15.0
+  peak_wired_gb: 10.08
+  speedup_vs_baseline: 1.09
+baseline:
+  tg_tok_s: 14.4
+  pp_tok_s: 223.5
+  pp_context: 1K
+  peak_wired_gb: 10.87
+  source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (4K fails)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 10.08 GB Wired (E-007 cold-cache
+    verified).
+notes: 'Non-Splash llama.cpp Zero-Swap Companion on Apple M6 16 GB: Usable 15.7 tok/s (226.3 PP@4K) in only 10.08
+  GB Wired without Splash or sudo. Splash v1.8.0 + DFlash2 reaches 64.1 tok/s on macOS 26.4+.'
+recipe:
+  launch_cmd: llama-server -m /path/to/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-IQ2_XXS.gguf -ngl 99 -fa on -c 8192 --host
+    127.0.0.1 --port 18080
+  flags:
+    flash_attn: 'on'
+    ctx: 8192

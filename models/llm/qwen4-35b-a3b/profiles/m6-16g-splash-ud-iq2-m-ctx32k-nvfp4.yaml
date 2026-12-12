@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV)
 quantization: GGUF UD-IQ2_M + incoai DFlash2 (32K, 2.7-bit)
 disk_gb: 25.6
@@ -34,12 +37,12 @@ quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.46 GB Wired.
 notes: 'Zero-Sudo 2.7-bit High-Precision 32K Tier: 55.0 C=1 (+59% vs stock auto 34.6), 47.3 TG@16K, and 65.2 C=4
-  zero-swap (16K PLE256 no-ANE reaches 50.8 TG@4K / 66.7 C=4). See the optional 13.5G wired companion for 77.0 C=1
-  / 70.8 TG@16K.'
+  zero-swap (16K PLE256 no-ANE reaches 50.8 TG@4K / 66.7 C=4). See the optional 13.5G wired companion for 77.0
+  C=1 / 70.8 TG@16K.'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_M --draft-model incoai/Qwen4-35B-A3B-DFlash2
-    --language-only --weights auto --kv-format nvfp4 --max-context 32768 --max-memory 11000M --host 127.0.0.1 --port
-    8000
+    --language-only --weights auto --kv-format nvfp4 --max-context 32768 --max-memory 11000M --host 127.0.0.1
+    --port 8000
   flags:
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true

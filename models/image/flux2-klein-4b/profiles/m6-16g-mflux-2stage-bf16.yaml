@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 + M2M 16GB 2-Stage TE-Evict
 quantization: Lossless BF16 (Zero-Swap 2-Stage TE-Evict)
 disk_gb: 15.6

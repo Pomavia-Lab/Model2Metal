@@ -3,6 +3,9 @@ chip: Apple M4 Pro (16-core GPU)
 ram_gb: 24
 min_ram_gb: 16
 macos: 26.3.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: Draw Things CLI v1.20260430 (Metal FlashAttention + ANE)
 quantization: Draw Things i8x (8-bit S)
 disk_gb: 10.5

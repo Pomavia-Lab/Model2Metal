@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 CLI --low-ram (MemorySaver)
 quantization: MLX 4-bit Turbo 8-step (--low-ram Zero-Swap)
 disk_gb: 14.8
@@ -22,9 +25,9 @@ metrics:
 quality_check:
   passed: true
   summary: Zero NaN, std=59.21 @ 1024x1024 (8 steps), 100% zero swap (swapouts_delta=0) in 7.35 GB Wired.
-notes: 48G->16G TRIPLE CROSS-TIER ZERO-SWAP UNLOCK! Stock mflux CLI --low-ram (MemorySaver) runs 20B DiT +
-  7B Qwen2.5-VL on a 16GB Mac in 194.29s with strictly zero swapouts in 7.35 GB Wired (8-bit --low-ram also
-  passes zero-swap at 194.94s / 7.29 GB Wired!).
+notes: 48G->16G TRIPLE CROSS-TIER ZERO-SWAP UNLOCK! Stock mflux CLI --low-ram (MemorySaver) runs 20B DiT + 7B
+  Qwen2.5-VL on a 16GB Mac in 194.29s with strictly zero swapouts in 7.35 GB Wired (8-bit --low-ram also passes
+  zero-swap at 194.94s / 7.29 GB Wired!).
 recipe:
   launch_cmd: mflux-generate-qwen --model /path/to/Qwen-Image-2.1-Turbo --quantize 4 --low-ram --steps 8 --width
     1024 --height 1024 --prompt '...' --output out.png

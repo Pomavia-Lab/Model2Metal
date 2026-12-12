@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 96
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: oMLX 0.8.6rc1 (DFlash2 Q8 + BF16 KV + kv_roll Fix)
 quantization: oQ8h (8-bit near-lossless) + DFlash2 Q8 (0.40 GB)
 disk_gb: 61.0
@@ -34,12 +37,11 @@ baseline:
   source: oMLX 0.8.6rc1 stock oQ8h single-step decode (speculative=off, BF16 KV)
 quality_check:
   passed: true
-  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; 2.78 tok/cycle @ 76.7% DFlash2
-    accept)
-notes: 'High-precision 8-bit companion (60.16 GB weights + 0.40 GB Q8 DFlash2, 68.2 GB Wired): lossless
-  Q8 drafter quantization + omlx_kv_roll_fix.py nudges single-stream decode to 239.1 tok/s (+96.6% vs
-  121.6 stock; Batch-4 355.4) while trimming 0.7 GB Wired. Upstream oMLX 0.8.6rc1 enforces a8_prefill_enabled=false
-  and ANE=false for oQh weights.'
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; 2.78 tok/cycle @ 76.7% DFlash2 accept)
+notes: 'High-precision 8-bit companion (60.16 GB weights + 0.40 GB Q8 DFlash2, 68.2 GB Wired): lossless Q8 drafter
+  quantization + omlx_kv_roll_fix.py nudges single-stream decode to 239.1 tok/s (+96.6% vs 121.6 stock; Batch-4
+  355.4) while trimming 0.7 GB Wired. Upstream oMLX 0.8.6rc1 enforces a8_prefill_enabled=false and ANE=false for
+  oQh weights.'
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UlluwjAQvYu_C2UJiOYP1Au0Fxg58Tix4g3bSaFV715ngQJJ-2fNW_TejL8I3YF1yIWUgJpmEhlJOZUen24hJTQEU6H2JN0mEcqDaGgQRgO3y-1IyhCtR6ygSZYRLBxV4D0Dw7k09IbHJfUlZNLkFXjxiSTdXafMUR5AGYaSpOSdMnHau-r57QN1MltvDrP9-jB77bgr8qA61lQHyETwY8ceu0YOrsZJRuFMbYdUbemBMi1s0Al-7tLGsP0whuLG5QieKiuFLq69y3Py31qkMTZno60OY18JC6EUurq1VAYBTxZduNiN9BMUh14wjGW5a29qNEkX89UmcoMFyqiNd0ZQ9AQMbShJOkCP1sd4lPUGqMY_v1NLScBKnKzsLeZ_KQOqGJqG2sXdLueLOBnaQ1azAsNYYSxUJF0t-qdtW73E6NEiM_11q2b4HklneAeM7O5Qn5eo2iv_jskdpztQ_ADh8kcaqWC8te8fwKRG8A
   flags:

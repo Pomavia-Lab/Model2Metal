@@ -8,7 +8,8 @@ from typing import Any, Optional
 
 import yaml
 
-from .hardware import normalize_chip_family
+from .engines import infer_engine_id, infer_profile_requirements
+from .hardware import is_chip_at_least, is_macos_at_least, normalize_chip_family
 from .roofline import (
     compute_profile_roofline,
     compute_three_point_ruler,
@@ -68,6 +69,158 @@ def is_profile_safe_for_ram(profile: dict[str, Any], ram_gb: int) -> bool:
     return True
 
 
+def get_profile_requirements(profile: dict[str, Any]) -> dict[str, Any]:
+    """Return canonical `(min_macos, min_chip, requires_sudo)` for both full YAML and stripped catalog profiles."""
+    if profile.get("min_macos") and profile.get("min_chip") and isinstance(profile.get("requires_sudo"), bool):
+        return {
+            "min_macos": str(profile["min_macos"]),
+            "min_chip": str(profile["min_chip"]).lower(),
+            "requires_sudo": bool(profile["requires_sudo"]),
+        }
+    # When full YAML has `engine` or `recipe`, infer accurately; for stripped catalog entries lacking
+    # explicit fields, derive safely from profile_id naming.
+    if profile.get("engine") or profile.get("recipe"):
+        reqs = infer_profile_requirements(None, profile)
+        return {
+            "min_macos": reqs["min_macos"],
+            "min_chip": reqs["min_chip"],
+            "requires_sudo": reqs["requires_sudo"],
+        }
+    pid = str(profile.get("profile_id") or "").lower()
+    if "splash" in pid:
+        mm, mc = "26.4", "m3"
+    elif "draw-things" in pid or "mps" in pid or "pih3" in pid or "fbcache" in pid or "lightning4" in pid or "taylorseer" in pid:
+        mm, mc = "15.0", "m1"
+    elif "llamacpp" in pid or "mflux" in pid or "mlx" in pid:
+        mm, mc = "14.0", "m1"
+    else:
+        mm, mc = "15.0", "m1"
+    ram_gb = int(profile.get("ram_gb") or 0)
+    metrics = profile.get("metrics") or {}
+    peak_w = float(metrics.get("peak_wired_gb") or metrics.get("peak_mlx_gb") or 0.0)
+    req_sudo = pid.endswith("-sudo") or (ram_gb > 24 and peak_w > ram_gb * 0.72)
+    return {
+        "min_macos": str(profile.get("min_macos") or mm),
+        "min_chip": str(profile.get("min_chip") or mc).lower(),
+        "requires_sudo": bool(profile["requires_sudo"]) if isinstance(profile.get("requires_sudo"), bool) else req_sudo,
+    }
+
+
+def check_profile_compatibility(
+    profile: dict[str, Any],
+    *,
+    ram_gb: Optional[int] = None,
+    chip_family: Optional[str] = None,
+    macos_version: Optional[str] = None,
+    free_disk_gb: Optional[float] = None,
+    metal_working_set_mb: Optional[int] = None,
+) -> dict[str, Any]:
+    """Evaluate RAM, macOS version, Apple Silicon generation, free disk, and Metal working set compatibility."""
+    reqs = get_profile_requirements(profile)
+    min_macos = reqs["min_macos"]
+    min_chip = reqs["min_chip"]
+    requires_sudo = reqs["requires_sudo"]
+
+    ram_ok = is_profile_safe_for_ram(profile, ram_gb) if ram_gb is not None else True
+    os_check = is_macos_at_least(macos_version, min_macos) if macos_version else None
+    os_ok = os_check is not False
+    chip_check = is_chip_at_least(chip_family, min_chip) if chip_family else None
+    chip_ok = chip_check is not False
+
+    incompatible_reasons: list[str] = []
+    warnings: list[str] = []
+    if not ram_ok:
+        incompatible_reasons.append(f"Requires >= {profile.get('min_ram_gb', profile.get('ram_gb'))} GB Unified Memory (host: {ram_gb} GB).")
+    if not os_ok:
+        incompatible_reasons.append(f"Requires macOS {min_macos}+ (host: macOS {macos_version}).")
+    if not chip_ok:
+        incompatible_reasons.append(f"Requires Apple {min_chip.upper()} or newer (host: {chip_family}).")
+
+    disk_gb = profile.get("disk_gb")
+    disk_status = "unknown"
+    disk_warning = ""
+    if isinstance(disk_gb, (int, float)) and free_disk_gb is not None:
+        need = float(disk_gb)
+        free = float(free_disk_gb)
+        if free < need + 2.0:
+            disk_status = "insufficient"
+            disk_warning = (
+                f"Insufficient disk space: profile needs ~{need:.1f} GB, only {free:.1f} GB free "
+                "(free up space, choose a smaller quantization, or pass dest_dir on an external SSD)."
+            )
+            warnings.append(disk_warning)
+        elif free < need + 15.0:
+            disk_status = "tight"
+            disk_warning = (
+                f"Tight disk headroom: profile needs ~{need:.1f} GB out of {free:.1f} GB free "
+                f"(~{max(0.0, free - need):.1f} GB left for macOS virtual memory/updates)."
+            )
+            warnings.append(disk_warning)
+        else:
+            disk_status = "ok"
+
+    metal_limit_warning = ""
+    if metal_working_set_mb and metal_working_set_mb > 0:
+        metrics = profile.get("metrics") or {}
+        pw = metrics.get("peak_wired_gb")
+        metal_gib = metal_working_set_mb / 1024.0
+        if pw is not None and float(pw) > metal_gib * 1.08 and not requires_sudo:
+            metal_limit_warning = (
+                f"Host Metal working set is {metal_gib:.2f} GiB ({metal_working_set_mb} MiB), tighter than "
+                f"lab peak wired {float(pw):.1f} GB; runner will auto-clamp --max-memory where supported."
+            )
+            warnings.append(metal_limit_warning)
+
+    return {
+        "compatible": ram_ok and os_ok and chip_ok,
+        "ram_ok": ram_ok,
+        "os_ok": os_ok,
+        "chip_ok": chip_ok,
+        "min_macos": min_macos,
+        "min_chip": min_chip,
+        "requires_sudo": requires_sudo,
+        "disk_gb": float(disk_gb) if isinstance(disk_gb, (int, float)) else None,
+        "disk_status": disk_status,
+        "disk_warning": disk_warning,
+        "metal_limit_warning": metal_limit_warning,
+        "incompatible_reasons": incompatible_reasons,
+        "warnings": warnings,
+    }
+
+
+def _priority_role_rank(priority: str, profile: dict[str, Any]) -> int:
+    role = str(profile.get("role_tag") or "")
+    is_rec = bool(profile.get("tier_recommended") or profile.get("recommended"))
+    if priority == "quality":
+        if role == "high-precision":
+            return 0
+        if role == "daily-best" or is_rec:
+            return 1
+        if role == "long-ctx":
+            return 2
+        if role == "compat":
+            return 3
+        return 4
+    if priority == "speed":
+        if role == "speed-max":
+            return 0
+        if role == "daily-best" or is_rec:
+            return 1
+        return 2
+    if priority == "long-context":
+        if role == "long-ctx":
+            return 0
+        if role == "daily-best" or is_rec:
+            return 1
+        return 2
+    # Default "balanced"
+    if is_rec or role == "daily-best":
+        return 0
+    if role == "compat":
+        return 2
+    return 1
+
+
 @dataclass
 class ModelRecord:
     slug: str
@@ -89,19 +242,35 @@ class ModelRecord:
         ram_gb: Optional[int] = None,
         chip_family: Optional[str] = None,
         include_experimental: bool = True,
+        macos_version: Optional[str] = None,
+        free_disk_gb: Optional[float] = None,
+        priority: str = "balanced",
     ) -> list[dict[str, Any]]:
-        """Return hardware-safe profiles ranked best-first for `(ram_gb, chip_family)`.
+        """Return hardware- and OS-safe profiles ranked best-first for `(ram_gb, chip_family, macos_version, priority)`.
 
         Three-level matching:
-          - Level 1: Exact `(chip_family, ram_gb)` bare-metal match (`tier_recommended` / `recommended` first).
+          - Level 1: Exact `(chip_family, ram_gb)` bare-metal match (`tier_recommended` / `recommended` or `priority` first).
           - Level 2: Verified at `<= ram_gb` (closest RAM & bandwidth), preferring `tier_recommended`.
           - Level 3: OOM-safe cross-tier fallback (`min_ram_gb <= ram_gb` and `peak_wired_gb <= ram_gb * 0.92`).
         """
         norm_chip = normalize_chip_family(chip_family or "")
+        eff_priority = priority if priority in ("balanced", "quality", "speed", "long-context") else "balanced"
 
         pool = list(self.profiles)
         if not include_experimental:
             pool = [p for p in pool if classify_usability_tier(self.category, p)["is_recommendable"]]
+
+        # Enforce hard macOS version & Apple Silicon chip-generation compatibility gates
+        if macos_version or norm_chip:
+            filtered: list[dict[str, Any]] = []
+            for p in pool:
+                reqs = get_profile_requirements(p)
+                if macos_version and is_macos_at_least(macos_version, reqs["min_macos"]) is False:
+                    continue
+                if norm_chip and is_chip_at_least(norm_chip, reqs["min_chip"]) is False:
+                    continue
+                filtered.append(p)
+            pool = filtered
 
         if ram_gb is None and not norm_chip:
             recs = [p for p in pool if p.get("recommended")]
@@ -124,6 +293,8 @@ class ModelRecord:
             is_tier_rec = bool(p.get("tier_recommended") or p.get("recommended"))
             is_usable = classify_usability_tier(self.category, p)["is_recommendable"]
             perf = _primary_perf_score(self.category, p)
+            prio_rank = _priority_role_rank(eff_priority, p)
+            req_sudo = get_profile_requirements(p)["requires_sudo"]
 
             exact_chip_ram = (
                 0 if (norm_chip and p_chip == norm_chip and (ram_gb is None or p_ram == ram_gb)) else 1
@@ -131,7 +302,6 @@ class ModelRecord:
             exact_chip = 0 if (norm_chip and p_chip == norm_chip) else 1
 
             if ram_gb is not None:
-                # Prefer profiles verified directly on <= target RAM before down-projected > target RAM profiles
                 verified_fit = 0 if p_ram <= ram_gb else 1
                 ram_dist = abs(ram_gb - p_ram)
             else:
@@ -142,18 +312,51 @@ class ModelRecord:
             if target_bw is not None:
                 bw_metric = abs(p_bw - target_bw)
             else:
-                # Without explicit chip, prefer the higher-bandwidth verified SKU in the same RAM tier
-                # (e.g. M4 Pro 24GB over base M4 24GB rather than alphabetical filename order)
                 bw_metric = -p_bw
+
+            # Disk fit tie-breaker: prefer profiles that fit available disk when free_disk_gb is given
+            disk_fit = 0
+            if free_disk_gb is not None and isinstance(p.get("disk_gb"), (int, float)):
+                if float(free_disk_gb) < float(p["disk_gb"]) + 2.0:
+                    disk_fit = 1
+
+            if eff_priority == "speed":
+                return (
+                    exact_chip_ram,
+                    0 if is_usable else 1,
+                    disk_fit,
+                    verified_fit,
+                    ram_dist,
+                    exact_chip,
+                    1 if (req_sudo and (ram_gb or 0) <= 24) else 0,
+                    -perf,
+                    prio_rank,
+                    bw_metric,
+                )
+            if eff_priority in ("quality", "long-context"):
+                return (
+                    exact_chip_ram,
+                    0 if is_usable else 1,
+                    disk_fit,
+                    verified_fit,
+                    ram_dist,
+                    exact_chip,
+                    1 if (req_sudo and (ram_gb or 0) <= 24) else 0,
+                    prio_rank,
+                    bw_metric,
+                    -perf,
+                )
 
             return (
                 exact_chip_ram,
                 0 if is_usable else 1,
+                disk_fit,
                 verified_fit,
                 ram_dist,
                 exact_chip,
                 bw_metric if norm_chip else (0 if is_tier_rec else 1),
                 0 if is_tier_rec else 1,
+                1 if (req_sudo and (ram_gb or 0) <= 24) else 0,
                 bw_metric,
                 -perf,
             )
@@ -165,13 +368,17 @@ def recommend_top_picks_for_host(
     records: list[ModelRecord],
     ram_gb: int,
     chip_family: Optional[str] = None,
+    *,
+    macos_version: Optional[str] = None,
+    free_disk_gb: Optional[float] = None,
+    priority: str = "balanced",
 ) -> list[dict[str, Any]]:
-    """Compute 3-4 curated beginner 'Best Picks' cards for a given `(chip_family, ram_gb)` host.
+    """Compute 3-4 curated beginner 'Best Picks' cards for a given `(chip_family, ram_gb, macos_version)` host.
 
     Shared by `m2m recommend`, `m2m quickstart`, `m2m_recommend_models` (MCP), and `model2metal.dev`.
     """
     norm_chip = normalize_chip_family(chip_family or "")
-    matched: list[tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any]]] = []
+    matched: list[tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]]] = []
     for r in records:
         if r.min_ram_gb > ram_gb:
             continue
@@ -180,6 +387,9 @@ def recommend_top_picks_for_host(
             ram_gb=ram_gb,
             chip_family=norm_chip or None,
             include_experimental=False,
+            macos_version=macos_version,
+            free_disk_gb=free_disk_gb,
+            priority=priority,
         )
         if not profs:
             continue
@@ -198,7 +408,7 @@ def recommend_top_picks_for_host(
                 continue
         rf = compute_profile_roofline(r.category, r.meta, best)
         tp = compute_three_point_ruler(r.category, best, rf, r.meta)
-        matched.append((r, best, rf, tp))
+        matched.append((r, best, rf, tp, profs))
 
     def _to_card(
         slot: str,
@@ -206,9 +416,9 @@ def recommend_top_picks_for_host(
         badge_zh: str,
         reason_en: str,
         reason_zh: str,
-        item: tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any]],
+        item: tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]],
     ) -> dict[str, Any]:
-        rec, prof, rf, tp = item
+        rec, prof, rf, tp, all_profs = item
         m = prof.get("metrics") or {}
         if rec.category in ("llm", "vlm"):
             tg = float(m.get("tg_peak_tok_s") or m.get("tg_128_tok_s") or m.get("tg_16k_tok_s") or 0.0)
@@ -220,7 +430,8 @@ def recommend_top_picks_for_host(
             str((prof.get("baseline") or {}).get("source") or "")
         )
         ut = classify_usability_tier(rec.category, prof)
-        return {
+        reqs = get_profile_requirements(prof)
+        card: dict[str, Any] = {
             "slot": slot,
             "badge_en": badge_en,
             "badge_zh": badge_zh,
@@ -233,9 +444,13 @@ def recommend_top_picks_for_host(
             "profile_id": prof["profile_id"],
             "chip": prof["chip"],
             "ram_gb": int(prof["ram_gb"]),
+            "disk_gb": prof.get("disk_gb"),
             "engine": prof.get("engine", ""),
             "quantization": prof.get("quantization", ""),
             "role_tag": prof.get("role_tag") or "daily-best",
+            "min_macos": reqs["min_macos"],
+            "min_chip": reqs["min_chip"],
+            "requires_sudo": reqs["requires_sudo"],
             "usability_tier": ut["tier"],
             "usability_label_en": ut["label_en"],
             "usability_label_zh": ut["label_zh"],
@@ -243,9 +458,23 @@ def recommend_top_picks_for_host(
             "peak_wired_gb": m.get("peak_wired_gb") or m.get("peak_mlx_gb"),
             "speedup": tp.get("speedup"),
             "baseline_short_label": b_label,
-            "zero_sudo": int(prof["ram_gb"]) <= 24 and "sudo sysctl" not in str((prof.get("recipe") or {}).get("launch_cmd") or "").lower(),
+            "zero_sudo": not reqs["requires_sudo"],
             "deploy_cmd": f"m2m deploy {rec.slug} --cn",
         }
+        # Surface companion high-precision / compat alternatives for the same hardware tier when available
+        same_tier = [
+            p for p in all_profs
+            if p["profile_id"] != prof["profile_id"]
+            and int(p.get("ram_gb") or 0) == int(prof["ram_gb"])
+            and normalize_chip_family(str(p.get("chip", ""))) == normalize_chip_family(str(prof["chip"]))
+        ]
+        hp = next((p for p in same_tier if p.get("role_tag") == "high-precision" and not get_profile_requirements(p)["requires_sudo"]), None)
+        if hp and rec.category in ("llm", "vlm"):
+            hm = hp.get("metrics") or {}
+            htg = float(hm.get("tg_peak_tok_s") or hm.get("tg_128_tok_s") or 0.0)
+            card["alt_quality_profile_id"] = hp["profile_id"]
+            card["alt_quality_metric"] = f"{htg:.1f} tok/s"
+        return card
 
     picks: list[dict[str, Any]] = []
     llms = [x for x in matched if x[0].category in ("llm", "vlm")]
@@ -253,7 +482,11 @@ def recommend_top_picks_for_host(
     vids = [x for x in matched if x[0].category == "video"]
 
     # 1. Best Overall Flagship LLM: highest AA intelligence among fluent (>= 35 tok/s) LLMs
-    fluent_llms = [x for x in llms if _primary_perf_score("llm", x[1]) >= 35.0] or llms
+    #    (When priority="quality", consider all smooth/usable LLMs so higher-precision tiers aren't skipped.)
+    if priority == "quality":
+        fluent_llms = llms
+    else:
+        fluent_llms = [x for x in llms if _primary_perf_score("llm", x[1]) >= 35.0] or llms
     best_overall = None
     if fluent_llms:
         best_overall = max(
@@ -323,6 +556,35 @@ def recommend_top_picks_for_host(
         )
 
     return picks
+
+
+PUBLIC_CATALOG_PROFILE_FIELDS: tuple[str, ...] = (
+    "profile_id", "chip", "ram_gb", "min_ram_gb", "disk_gb", "metrics", "mode",
+    "recommended", "tier_recommended", "role_tag", "baseline", "verified_date",
+    "verified_by", "contributor", "min_macos", "min_chip", "requires_sudo",
+)
+
+
+def build_public_catalog(repo: Optional[Path] = None) -> list[dict[str, Any]]:
+    """Build the stripped public index embedded into wheel/uvx builds (no private recipes or flags)."""
+    records = load_registry(find_repo_root(repo))
+    out: list[dict[str, Any]] = []
+    for rec in records:
+        profiles: list[dict[str, Any]] = []
+        for p in rec.profiles:
+            reqs = infer_profile_requirements(None, p)
+            entry = {k: p[k] for k in PUBLIC_CATALOG_PROFILE_FIELDS if k in p}
+            entry.setdefault("min_macos", reqs["min_macos"])
+            entry.setdefault("min_chip", reqs["min_chip"])
+            entry.setdefault("requires_sudo", reqs["requires_sudo"])
+            profiles.append(entry)
+        out.append({
+            "slug": rec.slug,
+            "category": rec.category,
+            "meta": rec.meta,
+            "profiles": profiles,
+        })
+    return out
 
 
 def load_registry(root: Optional[Path] = None) -> list[ModelRecord]:

@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: true
 engine: llama.cpp b12991 (Metal 4 fa_tensor)
 quantization: GGUF UD-IQ2_XXS (2.06 bpw)
 disk_gb: 225.6
@@ -27,14 +30,11 @@ baseline:
   source: llama.cpp b12991 default (-b 2048 -ub 512, without Metal 4 ubatch=8192 tuning)
 quality_check:
   passed: true
-  summary: 6/6 hard reasoning & coding checks (incl. 12-ball puzzle & LRU cache) with
-    anti-loop sampling
-notes: Use `-b 8192 -ub 8192 -ctk f16 -ctv f16 -lm mmap` for <=32K (+32.6% PP vs default
-  -ub 512; lossless f16 beats q8_0 by +7.6% on Metal 4 fa_tensor). Switch to `-ctk
-  q4_0 -ctv q4_0 -ub 4096` for 48K–80K zero-swap. Never sample at temp=0 (causes thinking-loop);
-  use temp=0.6, top_p=0.95, min_p=0.01, presence_penalty=0.5.
+  summary: 6/6 hard reasoning & coding checks (incl. 12-ball puzzle & LRU cache) with anti-loop sampling
+notes: Use `-b 8192 -ub 8192 -ctk f16 -ctv f16 -lm mmap` for <=32K (+32.6% PP vs default -ub 512; lossless f16
+  beats q8_0 by +7.6% on Metal 4 fa_tensor). Switch to `-ctk q4_0 -ctv q4_0 -ub 4096` for 48K–80K zero-swap. Never
+  sample at temp=0 (causes thinking-loop); use temp=0.6, top_p=0.95, min_p=0.01, presence_penalty=0.5.
 recipe:
-  launch_cmd: llama-server -m Muse-Spark-Open-816B-A42B-UD-IQ2_XXS-00001-of-00006.gguf
-    --host 127.0.0.1 --port 18080 -ngl 999 -fa on -lm mmap -b 8192 -ub 8192 -ctk f16
-    -ctv f16 -c 32768 --jinja
+  launch_cmd: llama-server -m Muse-Spark-Open-816B-A42B-UD-IQ2_XXS-00001-of-00006.gguf --host 127.0.0.1 --port
+    18080 -ngl 999 -fa on -lm mmap -b 8192 -ub 8192 -ctk f16 -ctv f16 -c 32768 --jinja
   script: models/llm/muse-spark-open-816b/run.sh

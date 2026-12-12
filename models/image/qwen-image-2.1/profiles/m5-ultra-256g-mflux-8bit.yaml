@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 48
 macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 Resident Warm (MLX 0.32.5)
 quantization: MLX 8-bit (30-step + StepCache 0.2)
 disk_gb: 31.0
@@ -28,12 +31,10 @@ baseline:
   source: diffusers 0.43.0 PyTorch MPS BF16 30-step baseline @ 1024x1024
 quality_check:
   passed: true
-  summary: Matches BF16 quality (std=33.3 vs 34.0 uncached); exact Chinese/English
-    typography at 1K & 2K
-notes: Resident warm MLX + step_cache_ratio=0.2 cuts 30-step generation from 26.6s
-  (MPS) / 21.1s (cold CLI) -> 16.21s! Avoid 4-bit (garbles signage).
+  summary: Matches BF16 quality (std=33.3 vs 34.0 uncached); exact Chinese/English typography at 1K & 2K
+notes: Resident warm MLX + step_cache_ratio=0.2 cuts 30-step generation from 26.6s (MPS) / 21.1s (cold CLI) ->
+  16.21s! Avoid 4-bit (garbles signage).
 recipe:
-  launch_cmd: python models/image/qwen-image-2.1/run_warm.py --model-path /path/to/Qwen-Image-2.1
-    --base-model qwen-image-2.1 -q 8 --warmup --steps 30 --guidance 4.0 --step-cache-ratio
-    0.2 --width 1024 --height 1024
+  launch_cmd: python models/image/qwen-image-2.1/run_warm.py --model-path /path/to/Qwen-Image-2.1 --base-model
+    qwen-image-2.1 -q 8 --warmup --steps 30 --guidance 4.0 --step-cache-ratio 0.2 --width 1024 --height 1024
   script: models/image/qwen-image-2.1/run_warm.py

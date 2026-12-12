@@ -23,12 +23,14 @@ from .hardware import detect_hardware, normalize_chip_family, recommend_wired_li
 from .recipe_api import RecipeError, child_env
 from .registry import (
     find_repo_root,
+    get_profile_requirements,
     load_registry,
     recommend_top_picks_for_host,
     validate_repository,
 )
 from .roofline import compute_profile_roofline, compute_three_point_ruler
 from .schema import classify_usability_tier
+from .verify import verify_local_endpoint
 
 ROLE_LABELS_ZH: dict[str, str] = {
     "daily-best": "日常首选",
@@ -36,6 +38,7 @@ ROLE_LABELS_ZH: dict[str, str] = {
     "long-ctx": "长上下文",
     "high-precision": "高精度",
     "low-ram": "省显存",
+    "compat": "跨系统兼容",
     "experimental": "极客挂机(偏慢)",
 }
 
@@ -84,10 +87,12 @@ def cmd_detect(args: argparse.Namespace) -> int:
     print(f"RAM              : {hw.ram_gb} GB" if hw.ram_gb else "RAM              : (non-macOS host; pass --ram <GB> to simulate)")
     print(f"macOS            : {hw.macos_version}")
     print(f"Free Disk        : {hw.free_disk_gb} GB")
+    if hw.metal_working_set_mb:
+        print(f"Metal Limit      : {hw.metal_working_set_mb} MiB ({hw.metal_working_set_mb / 1024.0:.2f} GiB live working set)")
     if hw.ram_gb:
         lim, lwm = recommend_wired_limits_mb(hw.ram_gb)
         print(f"Current Wired    : limit={hw.wired_limit_mb} MB, lwm={hw.wired_lwm_mb} MB")
-        print(f"Recommended Wired: limit={lim} MB, lwm={lwm} MB")
+        print(f"Recommended Wired: limit={lim} MB, lwm={lwm} MB" + (" (optional; default profiles are zero-sudo)" if hw.ram_gb <= 24 else ""))
     installed_names = [k for k, v in engines.items() if v]
     print(f"Installed Engines: {', '.join(installed_names) if installed_names else '(none detected)'}")
     return 0
@@ -102,10 +107,15 @@ def cmd_sys_tune(args: argparse.Namespace) -> int:
     lim, lwm = recommend_wired_limits_mb(ram)
     print(f"# Recommended Apple Silicon system tuning for {ram} GB Unified Memory")
     if ram <= 24:
-        print("# Note: All verified 24 GB profiles run zero-swap under stock macOS Metal limits (no sudo required).")
-    print(f"sudo sysctl iogpu.wired_limit_mb={lim}")
-    print(f"sudo sysctl iogpu.wired_lwm_mb={lwm}")
-    print("sudo pmset -a lowpowermode 0 sleep 0 disksleep 0 powernap 0")
+        print(f"# Note: All default {ram} GB profiles run zero-swap under stock macOS Metal limits (no sudo required).")
+        print("# Optional advanced commands (ONLY if you explicitly use a *-sudo companion profile):")
+        print(f"# sudo sysctl iogpu.wired_limit_mb={lim}")
+        print(f"# sudo sysctl iogpu.wired_lwm_mb={lwm}")
+        print("# sudo pmset -a lowpowermode 0 sleep 0 disksleep 0 powernap 0")
+    else:
+        print(f"sudo sysctl iogpu.wired_limit_mb={lim}")
+        print(f"sudo sysctl iogpu.wired_lwm_mb={lwm}")
+        print("sudo pmset -a lowpowermode 0 sleep 0 disksleep 0 powernap 0")
     print("touch ~/Models/.metadata_never_index")
     return 0
 
@@ -130,7 +140,14 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 
 def cmd_recommend(args: argparse.Namespace) -> int:
-    _, ram, chip_fam = _resolve_cli_hw(args)
+    hw, ram, chip_fam = _resolve_cli_hw(args)
+    explicit_macos = str(getattr(args, "macos", "") or "").strip()
+    simulating = bool(getattr(args, "ram", 0) and hw.ram_gb and int(args.ram) != hw.ram_gb) or bool(
+        getattr(args, "chip", "") and hw.chip_family and chip_fam != hw.chip_family
+    )
+    eff_macos = explicit_macos or (hw.macos_version if (not simulating and hw.os_name == "Darwin" and hw.macos_version not in ("", "N/A", "unknown")) else None)
+    priority = str(getattr(args, "priority", "balanced") or "balanced")
+
     records = load_registry()
     if args.category:
         records = [r for r in records if r.category == args.category]
@@ -141,16 +158,28 @@ def cmd_recommend(args: argparse.Namespace) -> int:
         if r.min_ram_gb > ram:
             too_big.append(r)
             continue
-        best = r.recommended_profiles(ram_gb=ram, chip_family=chip_fam)
+        best = r.recommended_profiles(
+            ram_gb=ram,
+            chip_family=chip_fam,
+            macos_version=eff_macos,
+            priority=priority,
+        )
         if best:
             runnable_items.append((r, best[0]))
         else:
             too_big.append(r)
 
     chip_banner = f"{chip_fam} · {ram} GB" if chip_fam else f"{ram} GB"
-    print(f"=== Model2Metal Recommendations for {chip_banner} Apple Silicon ({len(runnable_items)} runnable, {len(too_big)} require more RAM) ===\n")
+    os_banner = f" · macOS {eff_macos}" if eff_macos else ""
+    print(f"=== Model2Metal Recommendations for {chip_banner}{os_banner} Apple Silicon ({len(runnable_items)} runnable, {len(too_big)} require more RAM/OS) ===\n")
 
-    picks = recommend_top_picks_for_host(records, ram_gb=ram, chip_family=chip_fam)
+    picks = recommend_top_picks_for_host(
+        records,
+        ram_gb=ram,
+        chip_family=chip_fam,
+        macos_version=eff_macos,
+        priority=priority,
+    )
     if picks and not args.category:
         print("👑 Best Picks for This Mac:")
         for idx, pk in enumerate(picks, start=1):
@@ -159,19 +188,22 @@ def cmd_recommend(args: argparse.Namespace) -> int:
                 vs_lbl = f" vs {pk['baseline_short_label']}" if pk.get("baseline_short_label") else " vs stock"
                 sp_txt = f" | {pk['speedup']:.2f}x{vs_lbl}"
             aa_txt = f" | AA {pk['aa_score']}" if pk.get("aa_score") and pk["category"] in ("llm", "vlm") else ""
+            os_tag = f" | macOS {pk['min_macos']}+" + (f" ({pk['min_chip'].upper()}+)" if pk.get("min_chip", "m1") != "m1" else "")
             print(f"  {idx}. [{pk['badge_en']} / {pk['badge_zh']}] {pk['name']} ({pk['slug']})")
-            print(f"     {pk['headline_metric']}{sp_txt}{aa_txt} | Profile: {pk['profile_id']}")
+            print(f"     {pk['headline_metric']}{sp_txt}{aa_txt}{os_tag} | Profile: {pk['profile_id']}")
         print()
 
     for r, p in runnable_items:
         rf = compute_profile_roofline(r.category, r.meta, p)
         tp = compute_three_point_ruler(r.category, p, rf, r.meta)
+        reqs = get_profile_requirements(p)
         role = p.get("role_tag") or ("daily-best" if (p.get("tier_recommended") or p.get("recommended")) else "")
         role_badge = f" [{role}]" if role else ""
+        os_badge = f" [macOS {reqs['min_macos']}+" + (f" · {reqs['min_chip'].upper()}+" if reqs["min_chip"] != "m1" else "") + "]"
         vs_txt = ""
         if tp.get("speedup") and tp.get("baseline_short_label"):
             vs_txt = f" | {tp['speedup']:.2f}x vs {tp['baseline_short_label']}"
-        print(f"[{r.category.upper():<5}] {r.slug:<24}{role_badge} | {r.name}")
+        print(f"[{r.category.upper():<5}] {r.slug:<24}{role_badge}{os_badge} | {r.name}")
         print(f"        Profile: {p['profile_id']} ({p['chip']} / {p['ram_gb']}GB)")
         print(f"        {_fmt_metric_summary(r.category, p)}{vs_txt}")
     if too_big and args.show_all:
@@ -537,120 +569,40 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
-    _, ram, chip_fam = _resolve_cli_hw(args)
-    records = load_registry()
-    match = next((r for r in records if r.slug == args.slug or r.name.lower() == args.slug.lower()), None)
-    if not match:
-        print(f"Model '{args.slug}' not found. Run `m2m list` to see available slugs.", file=sys.stderr)
-        return 1
-    if match.category not in ("llm", "vlm"):
-        print(f"Model '{match.slug}' is a {match.category} model; run its generated script and inspect the saved image/video.", file=sys.stderr)
-        return 2
-
-    base_url = args.url.rstrip("/")
-    model_id = args.model or match.slug
-
-    # 1. Discover active model ID from /models
+    hw, ram, chip_fam = _resolve_cli_hw(args)
     try:
-        req_models = urllib.request.Request(f"{base_url}/models", method="GET")
-        with urllib.request.urlopen(req_models, timeout=min(10, args.timeout)) as resp:
-            mdata = json.loads(resp.read().decode("utf-8"))
-            items = mdata.get("data") or []
-            if not args.model and items and isinstance(items[0], dict) and items[0].get("id"):
-                model_id = str(items[0]["id"])
-    except urllib.error.URLError as exc:
-        print(
-            f"[Verify] Cannot reach local OpenAI server at {base_url} ({exc.reason}).\n"
-            f"Start the model first (e.g. `bash ~/Models/{match.slug}/run_m2m_optimized.sh` or `m2m run {match.slug}`).",
-            file=sys.stderr,
+        res = verify_local_endpoint(
+            args.slug,
+            url=args.url,
+            model=args.model,
+            max_tokens=args.max_tokens,
+            ram_gb=ram,
+            chip_family=chip_fam,
+            macos_version=hw.macos_version if hw.os_name == "Darwin" else None,
+            timeout=args.timeout,
+            allow_remote=True,
         )
-        return 1
-    except Exception:
-        pass
+    except ValueError as exc:
+        msg = str(exc)
+        print(msg, file=sys.stderr)
+        return 2 if "image" in msg or "video" in msg else 1
 
-    # 2. Stream a deterministic coding/explanation completion to measure TTFT and decode tok/s
-    payload = json.dumps({
-        "model": model_id,
-        "messages": [
-            {
-                "role": "user",
-                "content": "Write a concise Python function implementing merge sort with type annotations and explain its O(n log n) time complexity in 3 bullet points.",
-            }
-        ],
-        "max_tokens": args.max_tokens,
-        "temperature": 0.0,
-        "stream": True,
-        "stream_options": {"include_usage": True},
-    }).encode("utf-8")
-
-    req = urllib.request.Request(
-        f"{base_url}/chat/completions",
-        data=payload,
-        headers={"Content-Type": "application/json", "Authorization": "Bearer m2m"},
-        method="POST",
-    )
-
-    t_start = time.perf_counter()
-    t_first: Optional[float] = None
-    chunk_tokens = 0
-    usage_tokens: Optional[int] = None
-
-    try:
-        with urllib.request.urlopen(req, timeout=args.timeout) as resp:
-            for raw_line in resp:
-                line = raw_line.decode("utf-8", errors="ignore").strip()
-                if not line.startswith("data:"):
-                    continue
-                data_str = line[5:].strip()
-                if data_str == "[DONE]":
-                    break
-                try:
-                    evt = json.loads(data_str)
-                except json.JSONDecodeError:
-                    continue
-                usage_obj = evt.get("usage")
-                if isinstance(usage_obj, dict) and usage_obj.get("completion_tokens"):
-                    usage_tokens = int(usage_obj["completion_tokens"])
-                choices = evt.get("choices") or []
-                if choices:
-                    delta = choices[0].get("delta") or {}
-                    piece = delta.get("content") or delta.get("reasoning_content") or ""
-                    if piece:
-                        if t_first is None:
-                            t_first = time.perf_counter()
-                        chunk_tokens += 1
-    except Exception as exc:
-        print(f"[Verify] Streaming request failed against {base_url}/chat/completions: {exc}", file=sys.stderr)
+    if not res.get("ok"):
+        print(f"[Verify] {res.get('error', 'Verification failed.')}", file=sys.stderr)
+        for tip in res.get("suggestions") or []:
+            print(tip, file=sys.stderr)
         return 1
 
-    t_end = time.perf_counter()
-    tokens = usage_tokens if (usage_tokens and usage_tokens > 0) else chunk_tokens
-    if tokens <= 0 or t_first is None:
-        print("[Verify] Server returned 0 completion tokens.", file=sys.stderr)
-        return 1
-
-    ttft_ms = (t_first - t_start) * 1000.0
-    decode_s = max(0.001, t_end - t_first)
-    # When >1 token arrived, steady decode spans (tokens - 1) intervals after first token
-    eff_toks = max(1, tokens - 1) if tokens > 1 else tokens
-    live_tps = eff_toks / decode_s
-
-    profs = match.recommended_profiles(ram_gb=ram, chip_family=chip_fam) or match.recommended_profiles()
-    ref_p = profs[0]
-    rf = compute_profile_roofline(match.category, match.meta, ref_p)
-    tp = compute_three_point_ruler(match.category, ref_p, rf, match.meta)
-
-    print(f"=== ⚡ Model2Metal Live Speed Verification: {match.name} ===")
-    print(f"Endpoint        : {base_url} (model: {model_id})")
-    print(f"Generated       : {tokens} tokens | TTFT: {ttft_ms:.0f} ms | Live Decode: {live_tps:.1f} tok/s")
-    print(f"Reference Tier  : {ref_p['profile_id']} ({ref_p['chip']} / {ref_p['ram_gb']} GB)")
-    if tp.get("has_baseline") and tp.get("baseline_val"):
-        vs_lbl = tp.get("baseline_short_label") or "Stock"
-        live_vs_base = live_tps / float(tp["baseline_val"])
-        print(f"Out-of-Box Base : {tp['baseline_val']:.1f} tok/s ({vs_lbl}) -> Your Mac is {live_vs_base:.2f}x faster!")
-    if tp.get("tuned_val"):
-        match_pct = (live_tps / float(tp["tuned_val"])) * 100.0
-        print(f"Pomavia Target  : {tp['tuned_val']:.1f} tok/s (Your run: {match_pct:.1f}% of lab reference)")
+    print(f"=== ⚡ Model2Metal Live Speed Verification: {res['name']} ===")
+    print(f"Endpoint        : {res['endpoint']} (model: {res['model_id']})")
+    print(f"Generated       : {res['tokens']} tokens | TTFT: {res['ttft_ms']:.0f} ms | Live Decode: {res['live_decode_tok_s']:.1f} tok/s")
+    print(f"Reference Tier  : {res['reference_profile_id']} ({res['reference_chip']} / {res['reference_ram_gb']} GB)")
+    if res.get("baseline_tok_s") and res.get("live_vs_baseline_x"):
+        print(f"Out-of-Box Base : {res['baseline_tok_s']:.1f} tok/s ({res.get('baseline_label') or 'Stock'}) -> Your Mac is {res['live_vs_baseline_x']:.2f}x faster!")
+    if res.get("lab_target_tok_s") and res.get("pct_of_lab_target") is not None:
+        print(f"Pomavia Target  : {res['lab_target_tok_s']:.1f} tok/s (Your run: {res['pct_of_lab_target']:.1f}% of lab reference | {res['verdict']})")
+    for tip in res.get("suggestions") or []:
+        print(f"Hint            : {tip}")
     return 0
 
 
@@ -759,9 +711,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     ls.add_argument("--category", choices=["llm", "vlm", "image", "video"])
     ls.add_argument("--json", action="store_true")
 
-    rc = sub.add_parser("recommend", help="List matching models, benchmarks and profile IDs for a Mac chip & RAM tier.")
+    rc = sub.add_parser("recommend", help="List matching models, benchmarks and profile IDs for a Mac chip, RAM & macOS version.")
     rc.add_argument("--ram", type=int, default=0, help="Target Unified Memory in GB.")
     rc.add_argument("--chip", default="", help="Target Apple Silicon chip family (e.g. m4-pro, m4, m5-ultra).")
+    rc.add_argument("--macos", default="", help="Target macOS version (e.g. 15.3, 26.4, 27.2.1).")
+    rc.add_argument("--priority", choices=["balanced", "quality", "speed", "long-context"], default="balanced", help="Ranking preference.")
     rc.add_argument("--category", choices=["llm", "vlm", "image", "video"])
     rc.add_argument("--show-all", action="store_true", help="Also display models exceeding RAM.")
 

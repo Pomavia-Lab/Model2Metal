@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 32
 macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: Native MLX 0.32.5 (mlx-video + wan22_mlx.py)
 quantization: MLX 8-bit Fused Dual-LoRA DiT + BF16 VAE
 disk_gb: 32.1
@@ -29,19 +32,16 @@ baseline:
   source: Official Diffusers 40-step CFG=4.0/3.0 + FP32 VAE @ 832x480 81f (29.4 min)
 quality_check:
   passed: true
-  summary: 40-layer forward cosine_similarity=0.99885 vs PyTorch BF16; sharp 81f video
-    (std=41.66, zero NaN)
-notes: Pre-fuses lightx2v rank-64 Dual LoRAs in BF16 BEFORE 8-bit quantization (avoiding
-  upstream mlx-video's 57 GB BF16 dequantization trap) and swaps High/Low-Noise 15.78
-  GB experts sequentially. Slashes peak memory from 90.0 GB -> 21.57 GB MLX (31.49
-  GB Wired), unlocking 32 GB / 48 GB / 64 GB Macs!
+  summary: 40-layer forward cosine_similarity=0.99885 vs PyTorch BF16; sharp 81f video (std=41.66, zero NaN)
+notes: Pre-fuses lightx2v rank-64 Dual LoRAs in BF16 BEFORE 8-bit quantization (avoiding upstream mlx-video's
+  57 GB BF16 dequantization trap) and swaps High/Low-Noise 15.78 GB experts sequentially. Slashes peak memory
+  from 90.0 GB -> 21.57 GB MLX (31.49 GB Wired), unlocking 32 GB / 48 GB / 64 GB Macs!
 recipe:
   script: models/video/wan2.2-t2v-a14b/run_mlx.py
-  launch_cmd: python models/video/wan2.2-t2v-a14b/run_mlx.py --model /path/to/Wan2.2-T2V-A14B-Diffusers
-    --lora-dir /path/to/Wan2.2-Distill-Loras --sequential --width 832 --height 480
+  launch_cmd: python models/video/wan2.2-t2v-a14b/run_mlx.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
+    /path/to/Wan2.2-Distill-Loras --sequential --width 832 --height 480
   patches:
   - path: model2metal/patches/wan22_mlx.py
     kind: weight-surgery
     target_pkg: mlx-video>=0.0.1
-    description: Pre-quantization BF16 Dual-LoRA fusion + 1,095-key Diffusers->MLX
-      WanModel bridge (norm2->norm3)
+    description: Pre-quantization BF16 Dual-LoRA fusion + 1,095-key Diffusers->MLX WanModel bridge (norm2->norm3)

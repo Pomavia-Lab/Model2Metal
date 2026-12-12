@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
 quantization: GGUF UD-IQ1_M + DFlash2
 disk_gb: 7.5
@@ -33,9 +36,9 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 11.90 GB Wired.
-notes: 'Extreme-speed 1.75-bit companion: hits 63.7 tok/s TG@16K, 63.0 TG@4K (3.77x Ollama), 51.4 C=1 median
-  (52.6 peak), and 70.9 C=4 without clamping context in only 11.90 GB Wired. Use UD-IQ2_XXS or UD-Q2_K_XL when
-  maximum coding precision is preferred.'
+notes: 'Extreme-speed 1.75-bit companion: hits 63.7 tok/s TG@16K, 63.0 TG@4K (3.77x Ollama), 51.4 C=1 median (52.6
+  peak), and 70.9 C=4 without clamping context in only 11.90 GB Wired. Use UD-IQ2_XXS or UD-Q2_K_XL when maximum
+  coding precision is preferred.'
 recipe:
   launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ1_M --host 127.0.0.1 --port 8000
   flags:

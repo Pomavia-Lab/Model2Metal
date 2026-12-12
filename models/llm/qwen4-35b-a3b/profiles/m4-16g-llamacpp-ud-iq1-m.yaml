@@ -1,0 +1,39 @@
+profile_id: m4-16g-llamacpp-ud-iq1-m
+chip: Apple M4 (10-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: llama.cpp b13067 (Metal FA)
+quantization: GGUF UD-IQ1_M (macOS 14+ / M1+ Compat)
+hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+disk_gb: 19.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: compat
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-11'
+metrics:
+  pp_1k_tok_s: 317.9
+  pp_4k_tok_s: 284.1
+  tg_peak_tok_s: 34.2
+  tg_1k_tok_s: 33.5
+  tg_4k_tok_s: 33.0
+  peak_wired_gb: 12.0
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.00 GB Wired (E-006 cold-cache
+    verified).
+notes: macOS 14+/15+ & M1/M2 Compatible Companion for 16 GB Macs! Runs Qwen4-35B-A3B zero-swap in 12.00 GB Wired
+  at 34.2 tok/s without Splash or sudo. On macOS 26.4+ with Apple M3+, Splash v1.8.0 + DFlash2 reaches 58.3-73.0
+  tok/s.
+recipe:
+  launch_cmd: llama-server -m /path/to/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ1_M.gguf -ngl 99 -fa on -c 8192 --host
+    127.0.0.1 --port 18080
+  flags:
+    flash_attn: 'on'
+    ctx: 8192

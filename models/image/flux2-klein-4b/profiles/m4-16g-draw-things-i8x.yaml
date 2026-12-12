@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: Draw Things CLI v1.20260430 (Metal FlashAttention + ANE)
 quantization: Draw Things i8x (8-bit S)
 disk_gb: 5.8
@@ -23,15 +26,15 @@ metrics:
 baseline:
   gen_s: 123.09
   peak_wired_gb: 11.39
-  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M4 16GB (swap=2,119,657; stock mflux --low-ram
-    Q8 = 57.22s w/ 3,443 swaps)
+  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M4 16GB (swap=2,119,657; stock mflux --low-ram Q8
+    = 57.22s w/ 3,443 swaps)
 quality_check:
   passed: true
   summary: Zero NaN, std=66.09 @ 1024x1024 (4 steps), zero swap (swapouts_delta=0) in only 4.75 GB Wired.
-notes: 16GB Base M4 Image Speed Champion! Draw Things CLI v1.20260430 i8x renders 1024x1024 in 27.33s warm
-  (28.39s cold) — 4.50x faster than PyTorch MPS (123.09s, 2.12M swaps), 2.09x faster than stock mflux --low-ram
-  (57.22s), and 1.73x faster than Draw Things q8p (47.14s) / q6p (47.33s) because i8x hits Apple Silicon's
-  16C ANE + Metal FA INT8 path.
+notes: 16GB Base M4 Image Speed Champion! Draw Things CLI v1.20260430 i8x renders 1024x1024 in 27.33s warm (28.39s
+  cold) — 4.50x faster than PyTorch MPS (123.09s, 2.12M swaps), 2.09x faster than stock mflux --low-ram (57.22s),
+  and 1.73x faster than Draw Things q8p (47.14s) / q6p (47.33s) because i8x hits Apple Silicon's 16C ANE + Metal
+  FA INT8 path.
 recipe:
   launch_cmd: draw-things-cli generate --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width 1024
     --height 1024 --seed 42 --output out.png

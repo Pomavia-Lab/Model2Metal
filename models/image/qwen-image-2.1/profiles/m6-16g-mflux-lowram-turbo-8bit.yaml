@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 CLI --low-ram (MemorySaver)
 quantization: MLX 8-bit Turbo 8-step (Zero-Swap)
 disk_gb: 21.5
@@ -29,9 +32,9 @@ quality_check:
   summary: Zero NaN, std=50.58 @ 1024x1024 (8 steps), near-lossless 8-bit, strictly zero swap (swapouts_delta=0)
     in 7.71 GB Wired.
 notes: 'Legally Unlocks 16GB Usable Tier (min_ram_gb: 24 -> 16)! M6''s NAX GPU slashes stock zero-swap mflux --low-ram
-  8-bit from M4 16GB''s 194.94s (experimental) down to 56.71s (3.44x faster, and 1.82x faster than 16-core M4 Pro
-  24GB 103.28s!) with strictly zero swap in 7.71 GB Wired (4-bit = 58.51s zero-swap). Warm VL-Evict reaches 44.01-46.64s
-  but incurs 204K-225K stage-switch swapouts and is excluded per strict zero-swap standard.'
+  8-bit from M4 16GB''s 194.94s (experimental) down to 56.71s (3.44x faster, and 1.82x faster than 16-core M4
+  Pro 24GB 103.28s!) with strictly zero swap in 7.71 GB Wired (4-bit = 58.51s zero-swap). Warm VL-Evict reaches
+  44.01-46.64s but incurs 204K-225K stage-switch swapouts and is excluded per strict zero-swap standard.'
 recipe:
   launch_cmd: mflux-generate-qwen --model /path/to/Qwen-Image-2.1-Turbo --quantize 8 --low-ram --steps 8 --width
     1024 --height 1024 --prompt '...' --output out.png

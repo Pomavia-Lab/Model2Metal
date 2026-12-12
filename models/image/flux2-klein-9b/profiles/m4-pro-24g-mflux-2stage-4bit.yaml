@@ -3,6 +3,9 @@ chip: Apple M4 Pro (16-core GPU)
 ram_gb: 24
 min_ram_gb: 16
 macos: 26.3.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: 'mflux 0.24.0 + M2M 2-Stage Component-Evict (Fixes #832)'
 quantization: MLX 4-bit (Zero-Swap 2-Stage)
 disk_gb: 34.7
@@ -25,18 +28,16 @@ metrics:
 baseline:
   gen_s: 239.75
   peak_wired_gb: 20.51
-  source: PyTorch 2.15 MPS Diffusers BF16 + CPU offload on same M4 Pro 24GB (swap=9.49M; stock mflux CLI
-    --low-ram = 106.35s, swap=1.39M; stock mflux Python API = >420s timeout)
+  source: PyTorch 2.15 MPS Diffusers BF16 + CPU offload on same M4 Pro 24GB (swap=9.49M; stock mflux CLI --low-ram
+    = 106.35s, swap=1.39M; stock mflux Python API = >420s timeout)
 quality_check:
   passed: true
-  summary: Zero NaN, std=66.10 @ 1024x1024 (4 steps), zero swap (swapouts_delta=0 vs 9.49M MPS / 1.39M
-    stock CLI).
-notes: '24GB M4 Pro Champion! Root-caused upstream mflux #832 eager 34 GB BF16 load bug in Flux2Initializer
-  causing 5.75M-8.40M swapouts (>420s timeout) in Python API and 1.39M swapouts (106.35s) even in stock
-  CLI --low-ram. M2M 2-stage isolated TE load -> prompt cache -> TE eviction -> quantized DiT slashes
-  time 4.06x vs MPS (1.80x vs stock CLI --low-ram) to 59.11s in only 6.58 GB MLX / 6.81 GB Wired with
-  zero swap (unlocks 16 GB Macs!).'
+  summary: Zero NaN, std=66.10 @ 1024x1024 (4 steps), zero swap (swapouts_delta=0 vs 9.49M MPS / 1.39M stock CLI).
+notes: '24GB M4 Pro Champion! Root-caused upstream mflux #832 eager 34 GB BF16 load bug in Flux2Initializer causing
+  5.75M-8.40M swapouts (>420s timeout) in Python API and 1.39M swapouts (106.35s) even in stock CLI --low-ram.
+  M2M 2-stage isolated TE load -> prompt cache -> TE eviction -> quantized DiT slashes time 4.06x vs MPS (1.80x
+  vs stock CLI --low-ram) to 59.11s in only 6.58 GB MLX / 6.81 GB Wired with zero swap (unlocks 16 GB Macs!).'
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --quantize
-    4 --steps 4 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --quantize 4
+    --steps 4 --width 1024 --height 1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict
 quantization: MLX 4-bit (Zero-Swap 2-Stage TE-Evict)
 disk_gb: 8.2
@@ -24,8 +27,8 @@ metrics:
 baseline:
   gen_s: 480.0
   peak_wired_gb: 3.28
-  source: PyTorch 2.15 MPS Diffusers BF16 seq offload on same M6 16GB (Option-A redline timeout >480s w/ 4.79M swaps;
-    stock mflux --low-ram >420s w/ 5.08M swaps)
+  source: PyTorch 2.15 MPS Diffusers BF16 seq offload on same M6 16GB (Option-A redline timeout >480s w/ 4.79M
+    swaps; stock mflux --low-ram >420s w/ 5.08M swaps)
 quality_check:
   passed: true
   summary: Zero NaN, std=63.38 @ 1024x1024 (8 steps), zero swap (swapouts_delta=0) in 4.89 GB Wired.

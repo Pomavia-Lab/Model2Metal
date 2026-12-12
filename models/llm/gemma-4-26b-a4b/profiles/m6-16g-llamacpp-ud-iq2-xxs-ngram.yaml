@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: llama.cpp b13170 (Metal FA + ngram-mod Speculative)
 quantization: GGUF UD-IQ2_XXS (Q8 KV, ngram-mod)
 hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
@@ -37,8 +40,8 @@ notes: 'M6 16GB Zero-Swap Gemma-4 Champion! Eliminates Ollama''s 31,560 swapouts
   concurrency, use -ctk q4_0 -ctv q4_0 -np 4 without spec (106.1 tok/s C=4, 13.05 GB Wired, 0 swap). Note: draft-mtp
   regresses UD-IQ2_XXS C=1 to 37-39 due to quant divergence (use draft-mtp on UD-Q2_K_XL instead).'
 recipe:
-  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf -ngl 99 -fa on
-    -ctk q8_0 -ctv q8_0 -c 8192 --spec-type ngram-mod --host 127.0.0.1 --port 8000
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf -ngl 99 -fa
+    on -ctk q8_0 -ctv q8_0 -c 8192 --spec-type ngram-mod --host 127.0.0.1 --port 8000
   flags:
     flash_attn: 'on'
     ctk: q8_0

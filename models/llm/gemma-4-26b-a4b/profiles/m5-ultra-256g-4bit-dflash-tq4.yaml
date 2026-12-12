@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 24
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: oMLX 0.8.6rc1 (DFlash Q8 + TQ4 + kv_roll Fix)
 quantization: MLX 4-bit + DFlash Q8 Drafter (0.43 GB)
 disk_gb: 16.3
@@ -34,13 +37,13 @@ baseline:
   source: oMLX 0.8.3 stock 4-bit single-token decode (dflash=off, BF16 GQA KV)
 quality_check:
   passed: true
-  summary: Verified on oMLX 0.8.6rc1 + omlx_kv_roll_fix.py (Python fib(n) & logic pass; bit-identical
-    to 0.8.5 with lossless Q8 drafter)
-notes: Model2Metal E-002 root-caused oMLX 0.8.6rc1's -28% 64K regression to kv_roll.reserve_append_room
-  unconditionally concatenating full KVCache every speculative cycle. Applying our 2-line O(1) guard (model2metal/patches/omlx_kv_roll_fix.py)
-  + lossless Q8 (gs=64) DFlash drafter quantization pushes TG@64K from 88.0 -> 151.0 tok/s (+71.6% vs
-  stock 0.8.6rc1, +23.5% vs 0.8.5 122.3) and C=1 coding to 339.7 tok/s (single-run peak 345.3, Batch-4
-  290.8) in 27.8-29.8 GB Wired. Keep block=9 (b=12 drops to 310.0; Q4 drafter drops to 319.0) and a8_prefill_enabled=false.
+  summary: Verified on oMLX 0.8.6rc1 + omlx_kv_roll_fix.py (Python fib(n) & logic pass; bit-identical to 0.8.5
+    with lossless Q8 drafter)
+notes: Model2Metal E-002 root-caused oMLX 0.8.6rc1's -28% 64K regression to kv_roll.reserve_append_room unconditionally
+  concatenating full KVCache every speculative cycle. Applying our 2-line O(1) guard (model2metal/patches/omlx_kv_roll_fix.py)
+  + lossless Q8 (gs=64) DFlash drafter quantization pushes TG@64K from 88.0 -> 151.0 tok/s (+71.6% vs stock 0.8.6rc1,
+  +23.5% vs 0.8.5 122.3) and C=1 coding to 339.7 tok/s (single-run peak 345.3, Batch-4 290.8) in 27.8-29.8 GB
+  Wired. Keep block=9 (b=12 drops to 310.0; Q4 drafter drops to 319.0) and a8_prefill_enabled=false.
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UstuwjAQ_BefGwo0RTS3oqq_sdrE68SKX9hO-lL_vQ4ECiTtzdqZWc3M-ovhFpwnIZUCMlgq4qwQqALdXUJaGoi2JRNYsckTVEXZY5TWgHCrzUTKiVwgaqHPVwmsPWoIgYMVQlm84AmFoYFS2aqFID-JFU_nKfcoImjLSbGCfWYKy_uatMYsz9abXfac7zIZs5fXgc1uZPsOTYRSxuR4O4udPUff0Syj9rZzo60h9UiZF_bkpfg42E1ukaNLFVGyJayvCAJqp6Spz9Gbj_y_ZpS1ruKTYsdxaKWD2EjTXq7UloDeHfl4WjfRz1A8BckpxRV-OKs1rFgu1o-JGx2ccoDGd-DkYsOKEbpdvX8j8_AIaOjPHzVQcnCKZiMHR9Vfykg6mcbY-dTuarFMkzE9lB2vKU4V1kHLivXy-HRDqqdkPa0o7fG-bT9-kPyw8Aq4OfI1GKqG9HDm3zG74hzuk75FPOl7pWFa2vcPxzVHlA
   flags:

@@ -3,6 +3,9 @@ chip: Apple M4 Pro (16-core GPU)
 ram_gb: 24
 min_ram_gb: 16
 macos: 26.3.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: 'mflux 0.24.0 + M2M 2-Stage Component-Evict (Fixes #832)'
 quantization: MLX 8-bit (1K & 1344x768, 16GB-Friendly)
 disk_gb: 32.9
@@ -29,11 +32,11 @@ baseline:
   source: PyTorch 2.15 MPS Diffusers BF16 + CPU offload on same M4 Pro 24GB
 quality_check:
   passed: true
-  summary: Zero NaN, std=63.06 (1K) / 63.72 (1344x768), zero swap in 7.56 GB MLX (4-bit drops further
-    to 4.69 GB MLX @ 87.82s).
-notes: Low-RAM companion cutting MLX memory from 12.93 -> 7.56 GB (and 1344x768 widescreen in 87.23s)
-  with zero swap; unlocks even 16 GB Macs.
+  summary: Zero NaN, std=63.06 (1K) / 63.72 (1344x768), zero swap in 7.56 GB MLX (4-bit drops further to 4.69
+    GB MLX @ 87.82s).
+notes: Low-RAM companion cutting MLX memory from 12.93 -> 7.56 GB (and 1344x768 widescreen in 87.23s) with zero
+  swap; unlocks even 16 GB Macs.
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch z-image --model-dir /path/to/Z-Image-Turbo --quantize
-    8 --steps 8 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch z-image --model-dir /path/to/Z-Image-Turbo --quantize 8 --steps
+    8 --width 1024 --height 1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

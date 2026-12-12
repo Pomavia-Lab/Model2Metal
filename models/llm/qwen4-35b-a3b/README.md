@@ -105,3 +105,11 @@ Flagship 35B MoE + `11.51 GB` PLE unlocked on a base **16 GB Mac** with **zero s
 - **Hardware Baseline**: `Apple M6 (12-core NAX GPU Family 11, 153.0 GB/s, macOS 27.2.1)` — full 4-quant sweep (`UD-IQ1_M`, `UD-IQ2_XXS`, `UD-IQ2_M`, `UD-Q2_K_XL`) under both zero-`sudo` (`11000M`) and optional `sudo` (`12800M`), all `3/3` and zero swap.
 - **Zero-`sudo` Breakthroughs**: `UD-IQ2_XXS ctx32K nvfp4` hits **`1,681.8 PP@4K`** (`1.52x` M4 Pro 24GB!), `92.3 C=1` (`ple256` **`98.0`**), `84.6 TG@4K`, `80.4 TG@16K` (`55%` experts resident); `ctx16K int8` surges `C=4` `+64.6%` to **`126.1 tok/s`**; `UD-IQ1_M` hits **`120.2 C=1`** (beating M4 Pro 24GB `119.5`!) and **`151.7 C=4` @ 1M**; and M6 unlocks **Smooth 2.8-bit `UD-Q2_K_XL`** (`46.8 C=1 / 44.5 TG@4K / 40.2 TG@16K`, `+86.5%` vs stock auto `25.1`).
 - **Expert Residency Boost (`sudo` Contrast)**: Raising `iogpu.wired_limit_mb=13824` (`12800M`) increases resident routed experts from `55% -> 76%` (`UD-IQ2_XXS`) and `34% -> 48%` (`UD-Q2_K_XL`), lifting `UD-IQ2_XXS` to **`118.0 C=1 (+22.5%) / 102.6 TG@1K (+63.1%) / 102.3 TG@16K`**, `UD-IQ2_M` to **`77.0 C=1 (+40.0%) / 68.1 TG@4K (+54.0%)`**, and `UD-Q2_K_XL` to **`65.6 C=1 (+40.1%) / 59.0 TG@4K (+57.7%)`** at zero swap.
+
+## Cross-macOS & M1/M2 Compatibility Companion Profiles (`macOS 14+` / `M1+`)
+
+Because Splash requires **macOS 26.4+ & Apple M3+**, four bare-metal cold-cache verified zero-swap `llama.cpp` `compat` companion profiles (`min_macos: "14.0"`, `min_chip: "m1"`, `3/3` quality) are provided alongside Splash for Macs on macOS 14/15 or M1/M2:
+- `24GB M4 Pro`: [`m4-pro-24g-llamacpp-ud-iq3-xxs.yaml`](profiles/m4-pro-24g-llamacpp-ud-iq3-xxs.yaml) — `45.2 tok/s` TG / `485.6` PP@4K (`18.93 GB` Wired, `Smooth`)
+- `24GB M4`: [`m4-24g-llamacpp-ud-q2-k-xl.yaml`](profiles/m4-24g-llamacpp-ud-q2-k-xl.yaml) — `29.1 tok/s` TG / `278.3` PP@4K (`17.79 GB` Wired, `Usable`)
+- `16GB M4`: [`m4-16g-llamacpp-ud-iq1-m.yaml`](profiles/m4-16g-llamacpp-ud-iq1-m.yaml) — `34.2 tok/s` TG / `284.1` PP@4K (`12.0 GB` Wired, `Smooth`)
+- `16GB M6`: [`m6-16g-llamacpp-ud-iq1-m.yaml`](profiles/m6-16g-llamacpp-ud-iq1-m.yaml) — `52.4 tok/s` TG / `717.5` PP@4K (`12.76 GB` Wired, `Smooth`)

@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: true
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + 13.5G Wired)
 quantization: GGUF UD-IQ2_XXS + incoai DFlash2 (16K, 13.5G Wired)
 disk_gb: 24.2
@@ -32,9 +35,9 @@ quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.71 GB Wired.
 notes: 'Optional Elevated Wired-Limit Companion (requires sudo sysctl iogpu.wired_limit_mb=13824): raises resident
-  routed experts from 55% to 76% (6,759 MiB), lifting C=1 +22.5% to 118.0 tok/s (matching M4 Pro 24GB 119.5!), TG@1K
-  +63.1% to 102.6, and TG@4K +21.4% to 100.1 zero-swap. Adding --max-context 32768 --kv-format nvfp4 sustains 102.3
-  TG@16K / 116.7 C=4.'
+  routed experts from 55% to 76% (6,759 MiB), lifting C=1 +22.5% to 118.0 tok/s (matching M4 Pro 24GB 119.5!),
+  TG@1K +63.1% to 102.6, and TG@4K +21.4% to 100.1 zero-swap. Adding --max-context 32768 --kv-format nvfp4 sustains
+  102.3 TG@16K / 116.7 C=4.'
 recipe:
   launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
     --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only --weights auto --kv-format int8 --max-context 16384

@@ -70,8 +70,8 @@ Send this prompt to your local AI coding assistant:
 brew install incoai/tap/splash
 ```
 
-- **Native auto-pull**: `splash serve --model repo:quant --draft-model ...` automatically fetches only the target GGUF shard and DFlash 2 drafter (respecting `HF_ENDPOINT=https://hf-mirror.com` when set).
-- **macOS version note**: `Splash v1.8.0` runs natively on **macOS 26.4+ / 27+**. On **macOS 26.3.x**, upgrade to macOS 26.4+ or build from source using [`model2metal/patches/splash_macos26_3_build.patch`](../model2metal/patches/splash_macos26_3_build.patch).
+- **Native auto-pull**: `splash serve --model repo:quant --draft-model ...` automatically fetches only the target GGUF shard and DFlash 2 drafter on first launch (supports custom `HF_ENDPOINT` / `https://hf-mirror.com`; actual download speed varies by ISP/CDN).
+- **macOS & chip requirements**: `Splash v1.8.0` runs natively on **macOS 26.4+ / 27+** and **Apple M3 or newer** (Metal 4 MPP + Sparse Buffers; unsupported on M1/M2). On **macOS 26.3.x**, upgrade to macOS 26.4+ or build from source using [`model2metal/patches/splash_macos26_3_build.patch`](../model2metal/patches/splash_macos26_3_build.patch). Users on **macOS 14/15** or **M1/M2** automatically receive verified zero-swap `llama.cpp` (`min_macos: 14.0`) or `oMLX` (`min_macos: 15.0`) `compat` profiles from `m2m recommend` / `m2m-mcp`.
 - **24 GB Zero-Swap Launch (`Qwen4-35B-A3B` 32K)**:
   ```bash
   splash serve \
@@ -91,7 +91,7 @@ pip install "omlx==0.8.6rc1"
 pip install "omlx==0.8.3"
 ```
 
-- Running `m2m deploy gemma-4-26b-a4b` writes `m2m_omlx_settings.json` (Q4 DFlash drafter + TurboQuant KV), `m2m_omlx_recipe.txt`, and `run_m2m_optimized.sh` with the 2-line `omlx_kv_roll_fix` hook pre-wired.
+- **macOS requirement**: `oMLX` requires **macOS 15.0+ (Sequoia)** on Apple Silicon (`M1+`). Running `m2m deploy gemma-4-26b-a4b` writes `m2m_omlx_settings.json` (Q4 DFlash drafter + TurboQuant KV), `m2m_omlx_recipe.txt`, and `run_m2m_optimized.sh` with the 2-line `omlx_kv_roll_fix` hook pre-wired.
 
 ### ③ `Draw Things CLI` (Fastest 24 GB Local Image Generation)
 
@@ -99,7 +99,7 @@ pip install "omlx==0.8.3"
 brew install drawthingsai/draw-things/draw-things-cli
 ```
 
-- Uses compact hardware-accelerated `i8x` `.ckpt` weights (auto-fetched or shared with the Draw Things macOS app Models folder), skipping 30+ GB Diffusers downloads:
+- **macOS requirement**: `draw-things-cli` requires **macOS 15.0+ (Sequoia)** on Apple Silicon (`M1+`). Uses compact hardware-accelerated `i8x` `.ckpt` weights (auto-fetched on first run or shared with the Draw Things macOS app Models folder), skipping 30+ GB Diffusers downloads:
   ```bash
   draw-things-cli generate --model flux_2_klein_4b_i8x.ckpt \
     --prompt "A cinematic studio photo of a sleek silver Mac mini on oak desk" \
@@ -112,7 +112,7 @@ brew install drawthingsai/draw-things/draw-things-cli
 pip install "mflux==0.24.0" "mlx>=0.32.5"
 ```
 
-- Invoke directly from any working directory via `python3 -m model2metal.runners.dit_2stage`:
+- **macOS requirement**: `mflux` (`MLX >= 0.32.5`) and `llama.cpp` run on **macOS 14.0+ (Sonoma)** across **all Apple Silicon (`M1–M6`)**. Invoke directly from any working directory via `python3 -m model2metal.runners.dit_2stage`:
   ```bash
   python3 -m model2metal.runners.dit_2stage \
     --arch flux2-9b --model-dir ~/Models/flux2-klein-9b \

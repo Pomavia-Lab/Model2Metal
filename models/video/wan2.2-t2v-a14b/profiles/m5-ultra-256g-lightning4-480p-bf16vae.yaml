@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 96
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: true
 engine: diffusers 0.43.0 + torch 2.15.0 (MPS)
 quantization: BF16 DiT + BF16 VAE + lightx2v 4-step Dual LoRA
 disk_gb: 128.8
@@ -27,18 +30,16 @@ baseline:
   source: Official Diffusers 40-step CFG=4.0/3.0 + FP32 VAE @ 832x480 81f (29.4 min)
 quality_check:
   passed: true
-  summary: Pixel-identical to FP32 VAE (zero NaN/banding), crisp CJK signage & natural
-    motion
-notes: 21.4x faster than official 40-step CFG baseline (1,765.3s) and saves 10.6 GB
-  wired vs FP32 VAE (100.6 -> 90.0 GB). Fits comfortably on 128 GB Mac Studio!
+  summary: Pixel-identical to FP32 VAE (zero NaN/banding), crisp CJK signage & natural motion
+notes: 21.4x faster than official 40-step CFG baseline (1,765.3s) and saves 10.6 GB wired vs FP32 VAE (100.6 ->
+  90.0 GB). Fits comfortably on 128 GB Mac Studio!
 recipe:
   script: models/video/wan2.2-t2v-a14b/run.py
-  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers
-    --lora-dir /path/to/Wan2.2-Distill-Loras --mode lightning4 --vae-bf16 --width
-    832 --height 480
+  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
+    /path/to/Wan2.2-Distill-Loras --mode lightning4 --vae-bf16 --width 832 --height 480
   patches:
   - path: model2metal/patches/wan22_mps.py
     kind: python-hook
     target_pkg: diffusers>=0.43
-    description: Dual-LoRA weight-delta fusion guard + TaylorSeer blocks.\d+/proj_out
-      regex fix + FirstBlockCache helper
+    description: Dual-LoRA weight-delta fusion guard + TaylorSeer blocks.\d+/proj_out regex fix + FirstBlockCache
+      helper
