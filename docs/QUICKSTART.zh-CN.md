@@ -19,6 +19,10 @@
 
 ## 2. 两条一键安装路径（任选其一）
 
+**获取部署配方前**，请打开 [Model2Metal 账户](https://model2metal.dev/#account)。免费注册或登录 Model2Metal 后立即自动获得 API Key，无须另外申请。将已填好密钥的 MCP 配置复制到本地 AI 客户端并重启 MCP 服务。终端用户请在本地通过密钥管理器设置环境变量 `MODEL2METAL_API_KEY`。不要把密钥发到聊天中、写进命令参数或提交到仓库。
+
+硬件检测、模型搜索和公开跑分无需密钥。`m2m_get_model_recipe`、`m2m_download_model` 和 `m2m_setup_optimized_runner` 需要个人密钥，包含命令预览。先运行 `m2m recommend` 查看适配机型的配置编号。默认获取一套推荐方案，也可在 MCP 中指定 `profile_id`，或在 `m2m show`、`m2m deploy` 后附加 `--profile <profile_id>`。如遇密钥无效，请从账户页重新复制配置并重启客户端。
+
 ### 方式 A：Mac 原生终端一行命令（推荐给所有用户，无需 Cursor / Claude Code）
 
 打开 macOS「终端（Terminal）」，复制粘贴下面任意一行回车即可启动交互式向导（自动识别你的芯片与内存、展示抄作业首选、按需确认安装引擎并生成专属启动脚本，不污染系统 Python、不要求 `sudo`）：

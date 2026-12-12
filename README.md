@@ -148,6 +148,10 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 
 > Full step-by-step guide (Splash, oMLX, Draw Things CLI, mflux 2-stage, Cherry Studio / Chatbox setup & China mirrors): **[docs/QUICKSTART.md](docs/QUICKSTART.md)** · **[中文新手指南](docs/QUICKSTART.zh-CN.md)**
 
+**Before fetching a deployment recipe**, [register for free or sign in to Model2Metal](https://model2metal.dev/#account). You automatically receive a personal API key immediately. No separate application is needed. Copy the prefilled MCP configuration into your local AI client and restart the MCP server. For terminal use, set `MODEL2METAL_API_KEY` locally using your secret manager. Never paste the key into chat, command arguments, or source control.
+
+Hardware detection, model search, and benchmark results stay public. `m2m_get_model_recipe`, `m2m_download_model`, and `m2m_setup_optimized_runner` require a key, including previews. Use `m2m recommend` to find compatible profile IDs. One recommended profile is returned by default. Select another with `profile_id` in MCP or `--profile <profile_id>` on `m2m show` or `m2m deploy`. If your key is rejected, copy the updated configuration from your account and restart the client.
+
 ### Option A: 1-Command Interactive Terminal Wizard *(Recommended — No Cursor / Claude Needed)*
 ```bash
 # Auto-detects your Mac chip & RAM -> shows Best Picks -> generates zero-swap runner

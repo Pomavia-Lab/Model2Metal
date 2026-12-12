@@ -8,6 +8,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import Optional
 
+from .recipe_api import child_env
+
 
 # Canonical Apple Silicon chip families, ordered longest-phrase first so
 # "M5 Ultra" never matches base "M5" and "M4 Pro" never matches base "M4".
@@ -91,7 +93,7 @@ class HostHardware:
 
 def _sysctl(key: str) -> Optional[str]:
     try:
-        out = subprocess.check_output(["sysctl", "-n", key], stderr=subprocess.DEVNULL, text=True).strip()
+        out = subprocess.check_output(["sysctl", "-n", key], stderr=subprocess.DEVNULL, text=True, env=child_env()).strip()
         return out or None
     except Exception:
         return None
@@ -102,6 +104,7 @@ def _detect_gpu_cores() -> Optional[int]:
     try:
         out = subprocess.check_output(
             ["ioreg", "-r", "-d", "1", "-k", "gpu-core-count"],
+            env=child_env(),
             stderr=subprocess.DEVNULL,
             text=True,
             timeout=2.0,

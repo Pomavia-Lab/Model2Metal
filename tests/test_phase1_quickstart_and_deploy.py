@@ -213,7 +213,7 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
     assert by_slug["glm-5.3"].recommended_profiles(ram_gb=256, chip_family="m5-ultra")[0]["profile_id"] == "m5-ultra-256g-ud-iq2-m-mtp-llamacpp"
 
 
-def test_deploy_and_setup_runner_for_splash_omlx_and_mflux_2stage(tmp_path: Path, capsys) -> None:
+def test_deploy_and_setup_runner_for_splash_omlx_and_mflux_2stage(tmp_path: Path, capsys, recipe_service) -> None:
     # 1. Qwen4 24GB dry-run via CLI locks Splash GGUF + hf-mirror, never 36GB oQ4e-mtp
     rc = cli.main(["deploy", "qwen4-35b-a3b", "--chip", "m4-pro", "--ram", "24", "--cn", "--dry-run"])
     assert rc == 0
@@ -270,7 +270,7 @@ def test_deploy_and_setup_runner_for_splash_omlx_and_mflux_2stage(tmp_path: Path
             assert "/path/to/" not in cmd, (rec.slug, p["profile_id"], cmd)
 
 
-def test_quickstart_interactive_wizard_simulated_m4_pro_24gb(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_quickstart_interactive_wizard_simulated_m4_pro_24gb(tmp_path: Path, monkeypatch, capsys, recipe_service) -> None:
     fake_hw = HostHardware(
         os_name="Darwin",
         arch="arm64",

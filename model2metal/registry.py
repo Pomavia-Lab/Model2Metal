@@ -1,6 +1,7 @@
 """Model2Metal model & hardware profile registry loader and hardware-aware recommender."""
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -232,8 +233,8 @@ def recommend_top_picks_for_host(
             "profile_id": prof["profile_id"],
             "chip": prof["chip"],
             "ram_gb": int(prof["ram_gb"]),
-            "engine": prof["engine"],
-            "quantization": prof["quantization"],
+            "engine": prof.get("engine", ""),
+            "quantization": prof.get("quantization", ""),
             "role_tag": prof.get("role_tag") or "daily-best",
             "usability_tier": ut["tier"],
             "usability_label_en": ut["label_en"],
@@ -325,6 +326,12 @@ def recommend_top_picks_for_host(
 
 
 def load_registry(root: Optional[Path] = None) -> list[ModelRecord]:
+    catalog = Path(__file__).with_name("catalog.json")
+    if root is None and catalog.is_file():
+        return [
+            ModelRecord(path=catalog.parent / rec["category"] / rec["slug"], **rec)
+            for rec in json.loads(catalog.read_text(encoding="utf-8"))
+        ]
     repo = find_repo_root(root)
     models_dir = repo / "models"
     records: list[ModelRecord] = []

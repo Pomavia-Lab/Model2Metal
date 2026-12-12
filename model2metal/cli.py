@@ -20,6 +20,7 @@ from .engines import (
     resolve_install_guide,
 )
 from .hardware import detect_hardware, normalize_chip_family, recommend_wired_limits_mb
+from .recipe_api import RecipeError, child_env
 from .registry import (
     find_repo_root,
     load_registry,
@@ -151,7 +152,7 @@ def cmd_recommend(args: argparse.Namespace) -> int:
 
     picks = recommend_top_picks_for_host(records, ram_gb=ram, chip_family=chip_fam)
     if picks and not args.category:
-        print("👑 Best Picks for This Mac (Copy-Paste Ready):")
+        print("👑 Best Picks for This Mac:")
         for idx, pk in enumerate(picks, start=1):
             sp_txt = ""
             if pk.get("speedup"):
@@ -160,7 +161,6 @@ def cmd_recommend(args: argparse.Namespace) -> int:
             aa_txt = f" | AA {pk['aa_score']}" if pk.get("aa_score") and pk["category"] in ("llm", "vlm") else ""
             print(f"  {idx}. [{pk['badge_en']} / {pk['badge_zh']}] {pk['name']} ({pk['slug']})")
             print(f"     {pk['headline_metric']}{sp_txt}{aa_txt} | Profile: {pk['profile_id']}")
-            print(f"     Deploy: {pk['deploy_cmd']}")
         print()
 
     for r, p in runnable_items:
@@ -171,11 +171,9 @@ def cmd_recommend(args: argparse.Namespace) -> int:
         vs_txt = ""
         if tp.get("speedup") and tp.get("baseline_short_label"):
             vs_txt = f" | {tp['speedup']:.2f}x vs {tp['baseline_short_label']}"
-        print(f"[{r.category.upper():<5}] {r.slug:<24}{role_badge} | {p['engine']} ({p['quantization']})")
+        print(f"[{r.category.upper():<5}] {r.slug:<24}{role_badge} | {r.name}")
         print(f"        Profile: {p['profile_id']} ({p['chip']} / {p['ram_gb']}GB)")
         print(f"        {_fmt_metric_summary(r.category, p)}{vs_txt}")
-        if p.get("notes"):
-            print(f"        Tip: {p['notes']}")
     if too_big and args.show_all:
         print("\n--- Requires more Unified Memory ---")
         for r in too_big:
@@ -184,22 +182,27 @@ def cmd_recommend(args: argparse.Namespace) -> int:
 
 
 def cmd_show(args: argparse.Namespace) -> int:
+    from .mcp_server import call_tool_impl
+
     records = load_registry()
     match = next((r for r in records if r.slug == args.slug or r.name.lower() == args.slug.lower()), None)
     if not match:
         print(f"Model '{args.slug}' not found. Run `m2m list` to see available slugs.", file=sys.stderr)
         return 1
+    result = call_tool_impl("m2m_get_model_recipe", {
+        "slug": match.slug, "profile_id": args.profile, "ram_gb": args.ram, "chip": args.chip,
+    })
     print(f"# {match.name} ({match.category}/{match.slug})")
     print(f"Source  : {match.meta['source_repo']} (https://huggingface.co/{match.meta['source_repo']})")
     print(f"License : {match.meta['license']} | Min RAM: {match.min_ram_gb} GB")
     print(f"Summary : {match.meta['summary']}\n")
-    for p in match.profiles:
+    for p in result["profiles"]:
         ut = classify_usability_tier(match.category, p)
         star = " [RECOMMENDED]" if p.get("recommended") else (" [TIER RECOMMENDED]" if p.get("tier_recommended") else "")
         rtag = f" [{p['role_tag']}]" if p.get("role_tag") else ""
         utag = f" [{ut['emoji']} {ut['label_en']}]"
         print(f"## Profile: {p['profile_id']}{star}{rtag}{utag}")
-        print(f"   Hardware : {p['chip']} ({p['ram_gb']} GB) | Engine: {p['engine']} | Quant: {p['quantization']} | Mode: {p['mode']}")
+        print(f"   Hardware : {p['chip']} ({p['ram_gb']} GB) | Engine: {p['engine']} | Quant: {p['quantization']} | Mode: {p.get('mode', '—')}")
         print(f"   Verified : {p.get('verified_by', 'Pomavia Lab')} ({p.get('verified_date', '—')}) | Contributor: {p.get('contributor', '@hiddendevj')}")
         print(f"   Perf     : {_fmt_metric_summary(match.category, p)}")
         rf = compute_profile_roofline(match.category, match.meta, p)
@@ -216,7 +219,8 @@ def cmd_show(args: argparse.Namespace) -> int:
                     f"   3-Point  : Stock {tp['baseline_val']}s -> Tuned {tp['tuned_val']}s{sp_s} "
                     f"| Floor {tp['ceiling_val']}s ({tp['tuned_pct']:.1f}% {rf['short_tag_en']})"
                 )
-        print(f"   Quality  : {'PASS' if p['quality_check']['passed'] else 'FAIL'} — {p['quality_check']['summary']}")
+        if p.get("quality_check"):
+            print(f"   Quality  : {'PASS' if p['quality_check']['passed'] else 'FAIL'} — {p['quality_check']['summary']}")
         rec = p["recipe"]
         if rec.get("omlx_recipe"):
             print(f"   oMLX     : {rec['omlx_recipe']}")
@@ -224,6 +228,9 @@ def cmd_show(args: argparse.Namespace) -> int:
             print(f"   Command  : {rec['launch_cmd']}")
         if rec.get("script"):
             print(f"   Script   : {rec['script']}")
+        for field in ("flags", "patches"):
+            if rec.get(field):
+                print(f"   {field:8} : {json.dumps(rec[field], ensure_ascii=False)}")
         print()
     return 0
 
@@ -273,7 +280,7 @@ def cmd_deploy(args: argparse.Namespace) -> int:
             icmd = (preview.get("install_guide") or {}).get("install_cmd")
             if icmd:
                 print(f"[Model2Metal] Installing required engine: {icmd}", file=sys.stderr)
-                subprocess.check_call(icmd, shell=True)
+                subprocess.check_call(icmd, shell=True, env=child_env())
 
     dl_res = call_tool_impl("m2m_download_model", dl_args)
     print(json.dumps(dl_res, indent=2, ensure_ascii=False))
@@ -307,7 +314,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    return subprocess.call(["bash", str(runner)])
+    return subprocess.call(["bash", str(runner)], env=child_env())
 
 
 def _prompt_input(prompt_text: str, default: str = "") -> str:
@@ -436,7 +443,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
             default="n",
         )
         if ans_inst.lower() in ("y", "yes"):
-            subprocess.check_call(str(guide["install_cmd"]), shell=True)
+            subprocess.check_call(str(guide["install_cmd"]), shell=True, env=child_env())
         else:
             print(
                 f"  已跳过自动安装，请稍后手动运行: {guide.get('install_cmd')}"
@@ -752,13 +759,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     ls.add_argument("--category", choices=["llm", "vlm", "image", "video"])
     ls.add_argument("--json", action="store_true")
 
-    rc = sub.add_parser("recommend", help="Recommend optimal models & recipes for a Mac chip & RAM tier.")
+    rc = sub.add_parser("recommend", help="List matching models, benchmarks and profile IDs for a Mac chip & RAM tier.")
     rc.add_argument("--ram", type=int, default=0, help="Target Unified Memory in GB.")
     rc.add_argument("--chip", default="", help="Target Apple Silicon chip family (e.g. m4-pro, m4, m5-ultra).")
     rc.add_argument("--category", choices=["llm", "vlm", "image", "video"])
     rc.add_argument("--show-all", action="store_true", help="Also display models exceeding RAM.")
 
-    sh = sub.add_parser("show", help="Show full optimization recipes and commands for a model.")
+    sh = sub.add_parser("show", help="Fetch a verified recipe using the local MODEL2METAL_API_KEY.")
+    sh.add_argument("--profile", default="", help="Select a specific profile_id from m2m recommend.")
+    sh.add_argument("--ram", type=int, default=0, help="Target unified memory in GB.")
+    sh.add_argument("--chip", default="", help="Target Apple Silicon chip family.")
     sh.add_argument("slug", help="Model slug (e.g. qwen4-35b-a3b, deepseek-v4.1-flash, minimax-h3).")
 
     sub.add_parser("validate", help="Validate all model meta.yaml and profile YAML files.")
@@ -832,7 +842,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         "run": cmd_run,
         "challenge": cmd_challenge,
     }
-    return dispatch[a.cmd](a)
+    try:
+        return dispatch[a.cmd](a)
+    except RecipeError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

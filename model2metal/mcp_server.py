@@ -29,7 +29,8 @@ from .engines import (
     resolve_profile_weights,
 )
 from .hardware import detect_hardware, normalize_chip_family, recommend_wired_limits_mb
-from .registry import load_registry, recommend_top_picks_for_host
+from .recipe_api import KEY_ENV, RecipeError, child_env, fetch_profile, require_api_key
+from .registry import is_profile_safe_for_ram, load_registry, recommend_top_picks_for_host
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 
@@ -66,11 +67,14 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
     {
         "name": "m2m_get_model_recipe",
-        "description": "Get all verified quantizations, Hugging Face download URLs, omlx-recipe strings, Splash/Draw Things/mflux commands, PyTorch MPS patches, and exact launch commands for a specific model slug.",
+        "description": "Fetch one verified deployment recipe using the local MODEL2METAL_API_KEY. Select a specific version with profile_id. Never ask for a key in chat.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "slug": {"type": "string", "description": "Model slug (e.g. 'qwen4-35b-a3b', 'deepseek-v4.1-flash', 'qwen3.6-35b-a3b', 'flux2-klein-4b', 'z-image-turbo', 'minimax-h3', 'wan2.2-t2v-a14b')."},
+                "profile_id": {"type": "string", "description": "Specific profile from m2m_recommend_models. Omit for a hardware-matched recipe."},
+                "ram_gb": {"type": "integer", "minimum": 1, "description": "Target unified memory in GB."},
+                "chip": {"type": "string", "description": "Target Apple Silicon chip family, e.g. m4-pro."},
             },
             "required": ["slug"],
             "additionalProperties": False,
@@ -78,7 +82,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
     {
         "name": "m2m_download_model",
-        "description": "Plan or download the exact hardware-matched weights for a model into a Spotlight-excluded local folder (.metadata_never_index per Law #1). Splash profiles use native auto-pull and Draw Things profiles use .ckpt without downloading oversized BF16/48G+ repos. Pass execute=true to run, or execute=false to preview.",
+        "description": "Preview or download optimized weights. Both modes require the local MODEL2METAL_API_KEY. Pass execute=true to download. Never ask for a key in chat.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -97,7 +101,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
     {
         "name": "m2m_setup_optimized_runner",
-        "description": "Write ready-to-run Apple Silicon optimized launch script (run_m2m_optimized.sh), Spotlight guard (.metadata_never_index), and oMLX settings/recipe files for a hardware-matched profile.",
+        "description": "Write an optimized launch script and oMLX settings using the local MODEL2METAL_API_KEY. Never ask for a key in chat.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -149,44 +153,37 @@ def _resolve_target_hardware(args: dict[str, Any]) -> tuple[Any, Optional[int], 
     return hw, eff_ram, eff_chip, explicit_ram
 
 
-def _select_profile(
-    rec: Any,
-    profile_id: Optional[str],
-    ram_gb: Optional[int],
-    chip_family: Optional[str],
-    strict_ram: bool = False,
-) -> tuple[Optional[dict[str, Any]], str]:
-    """Select the exact or hardware-matched profile for a model record."""
-    if profile_id:
-        match = next((p for p in rec.profiles if p["profile_id"] == profile_id), None)
-        if not match:
-            raise ValueError(
-                f"Unknown profile_id '{profile_id}' for '{rec.slug}'. "
-                f"Available: {[p['profile_id'] for p in rec.profiles]}"
-            )
-        return match, ""
-
-    cands = rec.recommended_profiles(ram_gb=ram_gb, chip_family=chip_family)
-    if cands:
-        return cands[0], ""
-
-    if strict_ram and ram_gb is not None:
-        return (
-            None,
-            f"Model '{rec.slug}' requires at least {rec.min_ram_gb} GB Unified Memory and has no safe profile for {ram_gb} GB.",
-        )
-
-    fallback = rec.recommended_profiles()[0]
-    warn = (
-        f"Host RAM ({ram_gb} GB) is below {rec.slug}'s minimum verified tier ({rec.min_ram_gb} GB); "
-        f"showing reference profile '{fallback['profile_id']}'."
-        if ram_gb is not None
-        else ""
-    )
-    return fallback, warn
+def _deployment_profile(rec: Any, args: dict[str, Any], ram: int | None, chip: str | None) -> dict[str, Any]:
+    pid = str(args.get("profile_id") or "").strip() or None
+    if not pid and chip:
+        matches = rec.recommended_profiles(ram_gb=ram, chip_family=chip, include_experimental=False)
+        if not matches:
+            raise RecipeError("profile_not_found", "未找到适配目标芯片和内存的部署方案。")
+        pid = matches[0]["profile_id"]
+    remote = fetch_profile(rec.slug, pid, ram)
+    # 本地目录仅提供公开指标。生成脚本所需的所有参数必须由本次鉴权响应提供。
+    public = next((p for p in rec.profiles if p["profile_id"] == remote["profile_id"]), {})
+    profile = {k: public[k] for k in (
+        "chip", "ram_gb", "min_ram_gb", "disk_gb", "metrics", "mode", "verified_by",
+        "verified_date", "contributor", "role_tag", "tier_recommended", "recommended",
+    ) if k in public}
+    profile.update(remote)
+    if not all(profile.get(k) for k in ("chip", "ram_gb", "engine", "quantization")):
+        raise RecipeError("invalid_response", "配方数据不完整，已停止操作。")
+    if ram and not is_profile_safe_for_ram(profile, ram):
+        raise RecipeError("insufficient_memory", "目标内存不足，已停止部署。")
+    return profile
 
 
 def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    if name in {"m2m_get_model_recipe", "m2m_download_model", "m2m_setup_optimized_runner"}:
+        require_api_key()
+        rec = _find_model(str(args.get("slug", "")))
+        if not rec:
+            raise ValueError("Unknown model slug. Call m2m_recommend_models to list slugs.")
+        hw, eff_ram, eff_chip, _ = _resolve_target_hardware(args)
+        prof = _deployment_profile(rec, args, eff_ram, eff_chip)
+
     if name == "m2m_detect_mac":
         hw = detect_hardware()
         ram = hw.ram_gb or 0
@@ -242,8 +239,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             if not best:
                 continue
             p = best[0]
-            weights = resolve_profile_weights(r.meta, p)
-            repo_for_url = weights["hf_repo"] or r.meta["source_repo"]
+            repo_for_url = r.meta["source_repo"]
             runnable.append({
                 "slug": r.slug,
                 "name": r.name,
@@ -253,30 +249,29 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "chip": p["chip"],
                 "profile_ram_gb": int(p["ram_gb"]),
                 "role_tag": p.get("role_tag") or ("daily-best" if (p.get("tier_recommended") or p.get("recommended")) else ""),
-                "weight_strategy": weights["weight_strategy"],
                 "source_repo": repo_for_url,
                 "huggingface_url": hf_url_for_repo(repo_for_url),
-                "recommended_quant": p["quantization"],
-                "engine": p["engine"],
-                "engine_id": weights["engine_id"],
                 "metrics": p["metrics"],
-                "notes": p.get("notes", ""),
             })
         top_picks = recommend_top_picks_for_host(recs, ram_gb=ram, chip_family=eff_chip)
         return {
             "target_ram_gb": ram,
             "target_chip_family": eff_chip or "",
             "runnable_count": len(runnable),
-            "top_picks": top_picks,
+            "top_picks": [
+                {k: pick[k] for k in (
+                    "slot", "badge_en", "badge_zh", "slug", "name", "category", "aa_score",
+                    "profile_id", "chip", "ram_gb", "role_tag", "usability_tier",
+                    "usability_label_en", "usability_label_zh", "headline_metric", "peak_wired_gb", "speedup",
+                )}
+                for pick in top_picks
+            ],
             "models": runnable,
         }
 
     if name == "m2m_get_model_recipe":
-        rec = _find_model(str(args.get("slug", "")))
-        if not rec:
-            raise ValueError(f"Unknown model slug '{args.get('slug')}'. Call m2m_recommend_models to list slugs.")
-        lim, lwm = recommend_wired_limits_mb(rec.min_ram_gb)
-        hw = detect_hardware()
+        lim, lwm = recommend_wired_limits_mb(eff_ram or int(prof["ram_gb"]))
+        engine = infer_engine_id(prof["engine"], prof["recipe"])
         return {
             "slug": rec.slug,
             "name": rec.name,
@@ -287,37 +282,17 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "license": rec.meta["license"],
             "summary": rec.meta["summary"],
             "min_sysctl": f"sudo sysctl iogpu.wired_limit_mb={lim} iogpu.wired_lwm_mb={lwm}",
-            "profiles": [
-                {
-                    **{k: v for k, v in p.items() if k != "_file"},
-                    "engine_id": infer_engine_id(str(p.get("engine", "")), p.get("recipe")),
-                    "install_guide": resolve_install_guide(
-                        infer_engine_id(str(p.get("engine", "")), p.get("recipe")),
-                        p,
-                        macos_version=hw.macos_version,
-                    ),
-                    "weights": resolve_profile_weights(rec.meta, p),
-                }
-                for p in rec.profiles
-            ],
+            "profiles": [{
+                **prof,
+                "engine_id": engine,
+                "install_guide": resolve_install_guide(engine, prof, macos_version=hw.macos_version),
+                "weights": resolve_profile_weights(rec.meta, prof),
+            }],
         }
 
     if name == "m2m_download_model":
-        rec = _find_model(str(args.get("slug", "")))
-        if not rec:
-            raise ValueError(f"Unknown model slug '{args.get('slug')}'.")
-
-        hw, eff_ram, eff_chip, explicit_ram = _resolve_target_hardware(args)
-        pid = str(args.get("profile_id") or "").strip() or None
-        best_p, ram_warn = _select_profile(rec, pid, eff_ram, eff_chip, strict_ram=explicit_ram)
-        if best_p is None:
-            return {
-                "executed": False,
-                "slug": rec.slug,
-                "target_ram_gb": eff_ram,
-                "target_chip_family": eff_chip or "",
-                "error": ram_warn,
-            }
+        best_p = prof
+        ram_warn = ""
 
         weights = resolve_profile_weights(rec.meta, best_p)
         engine_id = weights["engine_id"]
@@ -460,7 +435,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
         base_dest.mkdir(parents=True, exist_ok=True)
         (base_dest / ".metadata_never_index").touch()
-        env = dict(os.environ)
+        env = child_env()
         if use_cn:
             env.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 
@@ -518,18 +493,9 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         }
 
     if name == "m2m_setup_optimized_runner":
-        rec = _find_model(str(args.get("slug", "")))
-        if not rec:
-            raise ValueError(f"Unknown model slug '{args.get('slug')}'.")
         mdir = Path(os.path.expanduser(str(args["model_dir"]))).resolve()
         mdir.mkdir(parents=True, exist_ok=True)
         (mdir / ".metadata_never_index").touch()
-
-        hw, eff_ram, eff_chip, explicit_ram = _resolve_target_hardware(args)
-        pid = str(args.get("profile_id") or "").strip() or None
-        prof, ram_warn = _select_profile(rec, pid, eff_ram, eff_chip, strict_ram=explicit_ram)
-        if prof is None:
-            raise ValueError(ram_warn)
 
         use_cn = bool(args.get("use_cn_mirror", False)) or bool(os.environ.get("HF_ENDPOINT"))
         ram = eff_ram or int(prof["ram_gb"])
@@ -569,6 +535,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "#!/usr/bin/env bash",
             f"# Auto-generated by Model2Metal (profile: {prof['profile_id']} | engine: {engine_id})",
             "set -euo pipefail",
+            f"unset {KEY_ENV}",
             f'echo "=== Model2Metal Optimal Runner: {rec.name} ({prof["quantization"]}) ==="',
             f'echo "Profile : {prof["profile_id"]} ({prof["chip"]} / {prof["ram_gb"]} GB)"',
         ]
@@ -668,7 +635,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "launch_cmd": personalized_cmd,
             "post_start_usage": usage,
             "run_script": str(runner_sh),
-            "ram_warning": ram_warn,
+            "ram_warning": "",
             "notes": prof.get("notes", ""),
         }
 
@@ -718,11 +685,18 @@ def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
             "error": {"code": -32601, "message": f"Method not found: {method}"},
         }
     except Exception as exc:
+        if isinstance(exc, RecipeError):
+            # 预定义提示不含外部输入，不能让错误填写的占位符破坏错误码和账户链接。
+            details = exc.details()
+        else:
+            key = os.environ.get(KEY_ENV)
+            details = {"error": str(exc).replace(key, "[redacted]") if key else str(exc)}
         return {
             "jsonrpc": "2.0",
             "id": req_id,
             "result": {
-                "content": [{"type": "text", "text": json.dumps({"error": str(exc)}, ensure_ascii=False)}],
+                "content": [{"type": "text", "text": json.dumps(details, ensure_ascii=False)}],
+                "structuredContent": details,
                 "isError": True,
             },
         }

@@ -81,7 +81,7 @@ def test_hardware_wired_limits_table_and_fallback() -> None:
     assert 0 < lwm80 < lim80 < 80 * 1024
 
 
-def test_cli_subcommands(capsys) -> None:
+def test_cli_subcommands(capsys, recipe_service) -> None:
     assert cli.main(["validate"]) == 0
     assert "VALIDATION OK" in capsys.readouterr().out
 
@@ -170,7 +170,7 @@ def test_quality_checks_and_wav_inspector(tmp_path: Path) -> None:
     assert cstats["clipped"] is True
 
 
-def test_mcp_server_jsonrpc_and_tools(tmp_path: Path) -> None:
+def test_mcp_server_jsonrpc_and_tools(tmp_path: Path, recipe_service) -> None:
     from model2metal.mcp_server import handle_jsonrpc_message
 
     init_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
