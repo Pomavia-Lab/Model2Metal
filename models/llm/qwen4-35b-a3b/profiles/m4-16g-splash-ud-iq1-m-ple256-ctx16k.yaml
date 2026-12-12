@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + PLE256)
 quantization: GGUF UD-IQ1_M + incoai DFlash2 (--weights auto --ple-memory 256M --kv-format nvfp4 --max-context
   16384)

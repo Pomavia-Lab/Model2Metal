@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 128
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: true
 engine: diffusers 0.43.0 + torch 2.15.0 (MPS)
 quantization: BF16 DiT + FP32 VAE (TaylorSeerCache w/ blocks.* fix)
 disk_gb: 126.2
@@ -27,17 +30,16 @@ baseline:
   source: Official Diffusers 40-step CFG=4.0/3.0 + FP32 VAE @ 832x480 81f (29.4 min)
 quality_check:
   passed: true
-  summary: Film-grade 35mm look verified; requires explicit skip=blocks.* + cache=proj_out
-    regex
-notes: 'PITFALL: Default Diffusers 0.43 TaylorSeerCache matches 0 modules on Wan2.2
-  and runs 0% cached! Always use model2metal.patches.wan22_mps.apply_wan22_taylorseer_cache().'
+  summary: Film-grade 35mm look verified; requires explicit skip=blocks.* + cache=proj_out regex
+notes: 'PITFALL: Default Diffusers 0.43 TaylorSeerCache matches 0 modules on Wan2.2 and runs 0% cached! Always
+  use model2metal.patches.wan22_mps.apply_wan22_taylorseer_cache().'
 recipe:
   script: models/video/wan2.2-t2v-a14b/run.py
-  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers
-    --mode taylorseer --steps 40
+  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --mode taylorseer
+    --steps 40
   patches:
   - path: model2metal/patches/wan22_mps.py
     kind: python-hook
     target_pkg: diffusers>=0.43
-    description: Dual-LoRA weight-delta fusion guard + TaylorSeer blocks.\d+/proj_out
-      regex fix + FirstBlockCache helper
+    description: Dual-LoRA weight-delta fusion guard + TaylorSeer blocks.\d+/proj_out regex fix + FirstBlockCache
+      helper

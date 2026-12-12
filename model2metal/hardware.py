@@ -1,6 +1,8 @@
 """Apple Silicon hardware detection and safe unified-memory tuning formulas."""
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
 import platform
 import re
 import shutil
@@ -38,7 +40,7 @@ CANONICAL_CHIP_FAMILIES: tuple[tuple[str, str], ...] = (
 
 # Verified safe (wired_limit_mb, wired_lwm_mb) pairs by RAM tier in GB.
 WIRED_TABLE_MB: dict[int, tuple[int, int]] = {
-    16: (12288, 10240),
+    16: (13824, 11776),  # E-007 16 GB verified optional sudo companion ceiling (13.5 GiB)
     24: (20480, 18432),
     32: (27648, 25600),
     36: (30720, 28672),
@@ -70,6 +72,47 @@ def normalize_chip_family(chip_str: str) -> str:
     return ""
 
 
+def parse_version_tuple(version_str: str) -> Optional[tuple[int, ...]]:
+    """Parse a dot-separated macOS version string (e.g. '26.4', '15.3.1') into an int tuple."""
+    m = re.match(r"^\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?", str(version_str or ""))
+    if not m:
+        return None
+    parts = [int(m.group(1)), int(m.group(2) or 0)]
+    if m.group(3) is not None:
+        parts.append(int(m.group(3)))
+    return tuple(parts)
+
+
+def is_macos_at_least(actual: str, minimum: str) -> Optional[bool]:
+    """Return True if actual macOS version >= minimum, False if older, None if either is unparseable."""
+    a = parse_version_tuple(actual)
+    b = parse_version_tuple(minimum)
+    if a is None or b is None:
+        return None
+    max_len = max(len(a), len(b))
+    a_pad = a + (0,) * (max_len - len(a))
+    b_pad = b + (0,) * (max_len - len(b))
+    return a_pad >= b_pad
+
+
+def chip_generation(chip_str: str) -> Optional[int]:
+    """Extract numeric Apple Silicon generation (e.g. 'm4-pro' -> 4, 'Apple M6' -> 6)."""
+    fam = normalize_chip_family(chip_str) or str(chip_str or "").strip().lower()
+    m = re.search(r"\bm(\d+)\b", fam)
+    return int(m.group(1)) if m else None
+
+
+def is_chip_at_least(chip_str: str, min_chip: str) -> Optional[bool]:
+    """Return True if chip generation >= min_chip generation, False if older, None if unknown."""
+    if not min_chip:
+        return True
+    actual_gen = chip_generation(chip_str)
+    min_gen = chip_generation(min_chip)
+    if actual_gen is None or min_gen is None:
+        return None
+    return actual_gen >= min_gen
+
+
 @dataclass
 class HostHardware:
     os_name: str
@@ -81,6 +124,7 @@ class HostHardware:
     wired_lwm_mb: Optional[int]
     free_disk_gb: float
     gpu_cores: Optional[int] = None
+    metal_working_set_mb: Optional[int] = None
 
     @property
     def is_apple_silicon(self) -> bool:
@@ -89,6 +133,10 @@ class HostHardware:
     @property
     def chip_family(self) -> str:
         return normalize_chip_family(self.chip)
+
+    @property
+    def chip_gen(self) -> Optional[int]:
+        return chip_generation(self.chip)
 
 
 def _sysctl(key: str) -> Optional[str]:
@@ -112,6 +160,33 @@ def _detect_gpu_cores() -> Optional[int]:
         m = re.search(r'"gpu-core-count"\s*=\s*(\d+)', out)
         if m:
             return int(m.group(1))
+    except Exception:
+        pass
+    return None
+
+
+def _detect_metal_working_set_mb() -> Optional[int]:
+    """Query MTLCreateSystemDefaultDevice().recommendedMaxWorkingSetSize in MiB without dependencies."""
+    if platform.system() != "Darwin":
+        return None
+    try:
+        objc_lib = ctypes.util.find_library("objc")
+        if not objc_lib:
+            return None
+        objc = ctypes.cdll.LoadLibrary(objc_lib)
+        metal = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/Metal.framework/Metal")
+        metal.MTLCreateSystemDefaultDevice.restype = ctypes.c_void_p
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        objc.objc_msgSend.restype = ctypes.c_uint64
+        objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        dev = metal.MTLCreateSystemDefaultDevice()
+        if not dev:
+            return None
+        sel = objc.sel_registerName(b"recommendedMaxWorkingSetSize")
+        val = int(objc.objc_msgSend(dev, sel))
+        if val > 0:
+            return val // (1024 * 1024)
     except Exception:
         pass
     return None
@@ -143,6 +218,7 @@ def detect_hardware() -> HostHardware:
             wired_lwm_mb=None,
             free_disk_gb=free_gb,
             gpu_cores=None,
+            metal_working_set_mb=None,
         )
 
     chip = _sysctl("machdep.cpu.brand_string") or "Apple Silicon"
@@ -152,6 +228,7 @@ def detect_hardware() -> HostHardware:
     wlim = _sysctl("iogpu.wired_limit_mb")
     wlwm = _sysctl("iogpu.wired_lwm_mb")
     gpu_cores = _detect_gpu_cores() if arch == "arm64" else None
+    metal_ws_mb = _detect_metal_working_set_mb() if arch == "arm64" else None
     return HostHardware(
         os_name=os_name,
         arch=arch,
@@ -162,4 +239,5 @@ def detect_hardware() -> HostHardware:
         wired_lwm_mb=int(wlwm) if wlwm and wlwm.isdigit() else None,
         free_disk_gb=free_gb,
         gpu_cores=gpu_cores,
+        metal_working_set_mb=metal_ws_mb,
     )

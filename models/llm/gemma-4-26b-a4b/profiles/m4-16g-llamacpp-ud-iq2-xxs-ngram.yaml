@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: llama.cpp b13067 (Metal FA + ngram-mod Speculative)
 quantization: GGUF UD-IQ2_XXS (Q8 KV + --spec-type ngram-mod)
 hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
@@ -27,17 +30,16 @@ baseline:
   pp_tok_s: 354.7
   pp_context: 4K
   peak_wired_gb: 12.58
-  source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (Ollama UD-IQ3_S swaps 19,220 pages; Splash v1.8.0
-    unsupported)
+  source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (Ollama UD-IQ3_S swaps 19,220 pages; Splash v1.8.0 unsupported)
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.02 GB Wired (honest cold
     metrics only; warm n-gram cache artifact excluded).
 notes: 24G->16G Gemma-4 Champion! Zero-VRAM --spec-type ngram-mod boosts cold TG@1K +9.7% (33.1 -> 36.3 tok/s)
-  and TG@4K +12.8% (31.3 -> 35.3 tok/s) with zero swap (12.02 GB Wired). For 4-stream concurrency use -ctk
-  q4_0 -ctv q4_0 -np 4 without spec (60.6 tok/s C=4, 0 swap); --spec-type draft-mtp hits 38.7 TG@1K but reduces
-  C=4 to 43.6. Tier-4 MLX 4->2bit routed-expert re-quantization (e2a4) reached 50.9 C=1 but failed quality
-  (1/3-2/3) and was rejected.
+  and TG@4K +12.8% (31.3 -> 35.3 tok/s) with zero swap (12.02 GB Wired). For 4-stream concurrency use -ctk q4_0
+  -ctv q4_0 -np 4 without spec (60.6 tok/s C=4, 0 swap); --spec-type draft-mtp hits 38.7 TG@1K but reduces C=4
+  to 43.6. Tier-4 MLX 4->2bit routed-expert re-quantization (e2a4) reached 50.9 C=1 but failed quality (1/3-2/3)
+  and was rejected.
 recipe:
   launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf -ngl 99 -fa
     on -ctk q8_0 -ctv q8_0 -c 8192 --spec-type ngram-mod --host 127.0.0.1 --port 8000

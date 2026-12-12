@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: true
 engine: oMLX 0.8.6rc1 (Q8A8 + BF16 KV + MTP5 + kv_roll Fix)
 quantization: oQ8e-MTP (8-bit gs=64)
 disk_gb: 195.0
@@ -38,11 +41,10 @@ quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; lossless BF16 KV + MTP5)
 notes: 'Law 03 confirmed on hybrid GDN qwen4_exp: disabling TQ8 KV (switching to lossless BF16 KV) + omlx_kv_roll_fix.py
-  on oMLX 0.8.6rc1 boosts C=1 decode +9.4% vs E-001 TQ8 (133.0 -> 145.5 tok/s; +5.0% vs 0.8.3 138.5),
-  Admin Batch-4 +17.3% (157.1 -> 184.2; +50.9% vs 0.8.3 122.1; real coding C=4 187.1), and TG@64K +36.4%
-  (88.8 -> 121.1) in 191.1-209.8 GB Wired. Negative ablation: hooking incoai/Qwen3.8-Flash-Next-DFlash2
-  onto qwen4_exp yields only 107.7 tok/s (50-65% accept due to 4-stream hyper_connection_mixer mismatch).
-  Keep BF16 KV + MTP5.'
+  on oMLX 0.8.6rc1 boosts C=1 decode +9.4% vs E-001 TQ8 (133.0 -> 145.5 tok/s; +5.0% vs 0.8.3 138.5), Admin Batch-4
+  +17.3% (157.1 -> 184.2; +50.9% vs 0.8.3 122.1; real coding C=4 187.1), and TG@64K +36.4% (88.8 -> 121.1) in
+  191.1-209.8 GB Wired. Negative ablation: hooking incoai/Qwen3.8-Flash-Next-DFlash2 onto qwen4_exp yields only
+  107.7 tok/s (50-65% accept due to 4-stream hyper_connection_mixer mismatch). Keep BF16 KV + MTP5.'
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UttuwjAM_Zc8TwhYQVt_xkobh0bNjcQtoGn_PreUS1e2t8jnEh_bX0J-QEyojbWAXlYWlSgpdfj2jDjjgUKLPotyXzBUk-klmeBBx83-odTSZpYqxJgRW-iLDYOHJB3krCBobYN84mkrcwMqSU3ggkIrSiHu9YXttdxjMvoy8pkulYzcDbJMh1QjZOmiNf5wlzWX4r8mbAixVovPpnJuTQRqjG-fLV1AwHPERDe7hf4FJWE2Cj2BTsMEgxflerXdMZci3HKAk2dQGKkR5QT9WszxhP59B9LjcnXT5wOlgGjxZeIcsf5LSei4Z0ld4uFuVmuuTOGh6tQBaakIEVpRbtfXZxxCfXLnbFGFYyc5b9tDZYiPpxgNZ8DCbobmukE3rPlRFjPOuB8-C7pNp7cOZkMbfb9_AN5YEas
   flags:

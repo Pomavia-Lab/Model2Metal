@@ -6,10 +6,14 @@ import importlib.util
 import json
 import re
 import shutil
+import time
+import urllib.request
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
+
+from .hardware import is_chip_at_least, is_macos_at_least, parse_version_tuple
 
 CANONICAL_ENGINE_IDS: tuple[str, ...] = (
     "splash",
@@ -33,6 +37,8 @@ class EngineSpec:
     homepage: str
     notes_en: str
     notes_zh: str
+    min_macos: str = "14.0"
+    min_chip: str = "m1"
 
 
 ENGINE_SPECS: dict[str, EngineSpec] = {
@@ -44,8 +50,10 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         default_port=8000,
         install_cmd="brew install incoai/tap/splash",
         homepage="https://github.com/incoai/splash",
-        notes_en="Auto-downloads quantized GGUF + DFlash 2 drafter on first launch (supports HF_ENDPOINT=https://hf-mirror.com). Splash v1.8.0 requires macOS 26.4+ natively (or source build with model2metal/patches/splash_macos26_3_build.patch on macOS 26.3.x).",
-        notes_zh="启动时自动按需拉取目标量化 GGUF 与 DFlash 2 草稿头（支持 HF_ENDPOINT=https://hf-mirror.com 加速）。Splash v1.8.0 在 macOS 26.4+/27+ 原生即跑；macOS 26.3.x 需升级系统或参考 model2metal/patches/splash_macos26_3_build.patch 编译。",
+        notes_en="Auto-downloads quantized GGUF + DFlash 2 drafter on first launch (supports custom HF_ENDPOINT / hf-mirror.com). Requires macOS 26.4+ and Apple M3 or newer natively (macOS 26.3.x needs source build with model2metal/patches/splash_macos26_3_build.patch; M1/M2 & macOS 15 should use llama.cpp or oMLX profiles).",
+        notes_zh="启动时自动按需拉取目标量化 GGUF 与 DFlash 2 草稿头（支持自定义 HF_ENDPOINT / hf-mirror.com，实际速度受网络与镜像回源影响）。官方包硬要求 macOS 26.4+ 且 Apple M3 及以上芯片（macOS 26.3.x 需打补丁源码编译；macOS 15 或 M1/M2 请改用 llama.cpp / oMLX 兼容方案）。",
+        min_macos="26.4",
+        min_chip="m3",
     ),
     "omlx": EngineSpec(
         engine_id="omlx",
@@ -55,8 +63,10 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         default_port=8000,
         install_cmd='pip install "omlx==0.8.6rc1"',
         homepage="https://github.com/jundot/omlx",
-        notes_en="Use omlx==0.8.6rc1 + Model2Metal kv_roll fix for Gemma-4/Qwen3.6/Qwen4/Inkling; pin omlx==0.8.3 for DeepSeek-V4.1-Flash and GLM-5.3-Flash.",
-        notes_zh="Gemma-4 / Qwen3.6 / Qwen4 / Inkling 推荐 omlx==0.8.6rc1 + M2M kv_roll 补丁；DeepSeek-V4.1-Flash 与 GLM-5.3-Flash 锁定 omlx==0.8.3。",
+        notes_en="Requires macOS 15.0+ (Apple Silicon M1+). Use omlx==0.8.6rc1 + Model2Metal kv_roll fix for Gemma-4/Qwen3.6/Qwen4/Inkling; pin omlx==0.8.3 for DeepSeek-V4.1-Flash and GLM-5.3-Flash.",
+        notes_zh="要求 macOS 15.0+（全系 Apple Silicon M1+）。Gemma-4 / Qwen3.6 / Qwen4 / Inkling 推荐 omlx==0.8.6rc1 + M2M kv_roll 补丁；DeepSeek-V4.1-Flash 与 GLM-5.3-Flash 锁定 omlx==0.8.3。",
+        min_macos="15.0",
+        min_chip="m1",
     ),
     "draw-things-cli": EngineSpec(
         engine_id="draw-things-cli",
@@ -66,8 +76,10 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         default_port=None,
         install_cmd="brew install drawthingsai/draw-things/draw-things-cli",
         homepage="https://github.com/drawthingsai/draw-things-community",
-        notes_en="Uses hardware-accelerated i8x .ckpt weights (auto-fetched or loaded from Draw Things Models folder) with Metal FlashAttention + ANE.",
-        notes_zh="使用硬件加速的 i8x .ckpt 权重（支持 Draw Things CLI 自动拉取或复用 Draw Things 应用的 Models 目录），无需下载几十 GB 的 Diffusers BF16 权重。",
+        notes_en="Requires macOS 15.0+ (Apple Silicon M1+). Uses hardware-accelerated i8x .ckpt weights (auto-fetched on first launch or loaded from Draw Things Models folder) with Metal FlashAttention + ANE.",
+        notes_zh="要求 macOS 15.0+（Apple Silicon M1+）。使用硬件加速的 i8x .ckpt 权重（首次启动自动拉取或复用 Draw Things 应用的 Models 目录），无需下载几十 GB 的 Diffusers BF16 权重。",
+        min_macos="15.0",
+        min_chip="m1",
     ),
     "mflux": EngineSpec(
         engine_id="mflux",
@@ -77,8 +89,10 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         default_port=None,
         install_cmd='pip install "mflux==0.24.0" "mlx>=0.32.5"',
         homepage="https://github.com/filipstrand/mflux",
-        notes_en="On 24 GB Macs, run via `python -m model2metal.runners.dit_2stage` to evict the Text Encoder before loading DiT for zero-swap generation.",
-        notes_zh="24 GB Mac 请通过包内置的 `python -m model2metal.runners.dit_2stage` 分阶段卸载文本编码器，实现零换页满速生图。",
+        notes_en="Requires macOS 14.0+ (Apple Silicon M1+). On 16–24 GB Macs, run via `python -m model2metal.runners.dit_2stage` to evict the Text Encoder before loading DiT for zero-swap generation.",
+        notes_zh="要求 macOS 14.0+（全系 Apple Silicon M1+）。16–24 GB Mac 请通过包内置的 `python -m model2metal.runners.dit_2stage` 分阶段卸载文本编码器，实现零换页满速生图。",
+        min_macos="14.0",
+        min_chip="m1",
     ),
     "mlx-video": EngineSpec(
         engine_id="mlx-video",
@@ -88,19 +102,23 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         default_port=None,
         install_cmd='pip install "mlx>=0.32.5" mlx-video safetensors transformers huggingface_hub pillow "imageio[ffmpeg]"',
         homepage="https://github.com/Pomavia-Lab/Model2Metal",
-        notes_en="3-stage sequential pre-fused dual-LoRA MLX video runner for 24 GB+ Macs (zero swap).",
-        notes_zh="面向 24 GB+ Mac 的三阶段串行预融合双 LoRA 原生 MLX 视频运行器（零换页）。",
+        notes_en="Requires macOS 14.0+ (Apple Silicon M1+). Multi-stage sequential pre-fused dual-LoRA MLX video runner for 16 GB+ Macs (zero swap).",
+        notes_zh="要求 macOS 14.0+（全系 Apple Silicon M1+）。面向 16 GB+ Mac 的多阶段串行预融合双 LoRA 原生 MLX 视频运行器（零换页）。",
+        min_macos="14.0",
+        min_chip="m1",
     ),
     "llama.cpp": EngineSpec(
         engine_id="llama.cpp",
-        display_name="llama.cpp (Metal 4)",
+        display_name="llama.cpp (Metal)",
         weight_strategy="hf-profile-repo",
         zero_sudo_capable=True,
         default_port=18080,
         install_cmd="brew install llama.cpp",
         homepage="https://github.com/ggml-org/llama.cpp",
-        notes_en="OpenAI-compatible `llama-server` with Metal 4 FlashAttention & NextN MTP for ultra-large GGUF models.",
-        notes_zh="支持 Metal 4 FlashAttention 与 NextN MTP 的 OpenAI 兼容 `llama-server`，适合超大参数 GGUF 模型。",
+        notes_en="Requires macOS 14.0+ (Apple Silicon M1+). OpenAI-compatible `llama-server` with Metal FlashAttention (Metal 4 fa_tensor acceleration uses macOS 26+ on M5+, auto-falling back to standard Metal FA on older OS/chips).",
+        notes_zh="要求 macOS 14.0+（全系 Apple Silicon M1+）。OpenAI 兼容 `llama-server`（Metal 4 fa_tensor 算子在 macOS 26+ 且 M5+ 启用，老系统/老芯片自动回退标准 Metal FA 正常运行）。",
+        min_macos="14.0",
+        min_chip="m1",
     ),
     "diffusers-mps": EngineSpec(
         engine_id="diffusers-mps",
@@ -110,8 +128,10 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         default_port=None,
         install_cmd='pip install "torch>=2.10" "diffusers>=0.40" safetensors transformers accelerate pillow',
         homepage="https://github.com/huggingface/diffusers",
-        notes_en="High-memory BF16 MPS pipeline with Model2Metal AdaLN rank-8 online folding & TE offload patches.",
-        notes_zh="适用于 128 GB / 256 GB 大内存 Mac 的 BF16 PyTorch MPS 管线，配合 Model2Metal 补丁显著降显存提速。",
+        notes_en="Requires macOS 15.0+ (PyTorch 2.15 MPS). High-memory BF16 MPS pipeline with Model2Metal AdaLN rank-8 online folding & TE offload patches.",
+        notes_zh="要求 macOS 15.0+（PyTorch 2.15 MPS）。适用于 128 GB / 256 GB 大内存 Mac 的 BF16 PyTorch MPS 管线，配合 Model2Metal 补丁显著降显存提速。",
+        min_macos="15.0",
+        min_chip="m1",
     ),
 }
 
@@ -195,49 +215,118 @@ def is_engine_installed(engine_id: str, detected: dict[str, bool] | None = None)
 
 
 def _parse_macos_tuple(version_str: str) -> Optional[tuple[int, int]]:
-    m = re.match(r"^\s*(\d+)\.(\d+)", version_str or "")
-    if not m:
+    parsed = parse_version_tuple(version_str)
+    if parsed is None:
         return None
-    return int(m.group(1)), int(m.group(2))
+    return parsed[0], parsed[1]
+
+
+def infer_profile_requirements(
+    engine_id: Optional[str] = None,
+    profile: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Derive authoritative OS, chip-generation, and sudo requirements for any profile."""
+    prof = profile or {}
+    eid = engine_id or infer_engine_id(str(prof.get("engine", "")), prof.get("recipe"))
+    spec = ENGINE_SPECS.get(eid, ENGINE_SPECS["omlx"])
+
+    min_macos = str(prof.get("min_macos") or "").strip() or spec.min_macos
+    min_chip = str(prof.get("min_chip") or "").strip().lower() or spec.min_chip
+
+    cmd_low = str(((prof.get("recipe") or {}).get("launch_cmd")) or "").lower()
+    pid_low = str(prof.get("profile_id") or "").lower()
+    ram_gb = int(prof.get("ram_gb") or 0)
+    metrics = prof.get("metrics") or {}
+    peak_wired = float(metrics.get("peak_wired_gb") or metrics.get("peak_mlx_gb") or 0.0)
+
+    if isinstance(prof.get("requires_sudo"), bool):
+        requires_sudo = bool(prof["requires_sudo"])
+    elif "sudo sysctl" in cmd_low or pid_low.endswith("-sudo"):
+        requires_sudo = True
+    elif ram_gb > 24 and (peak_wired > ram_gb * 0.72 or eid == "diffusers-mps"):
+        requires_sudo = True
+    else:
+        requires_sudo = False
+
+    eng_low = str(prof.get("engine") or "").lower()
+    recommended_macos = min_macos
+    if eid == "llama.cpp" and ("metal 4" in eng_low or "fa_tensor" in eng_low):
+        recommended_macos = "26.0"
+    elif pid_low == "m4-24g-4bit-dflash-q4-tq4-32k":
+        recommended_macos = "27.0"
+
+    return {
+        "engine_id": eid,
+        "min_macos": min_macos,
+        "min_chip": min_chip,
+        "recommended_macos": recommended_macos,
+        "requires_sudo": requires_sudo,
+    }
 
 
 def resolve_install_guide(
     engine_id: str,
     profile: dict[str, Any] | None = None,
     macos_version: str = "",
+    chip_family: str = "",
 ) -> dict[str, Any]:
-    """Return structured 1-line install command and macOS/version caveats for an engine + profile."""
+    """Return structured 1-line install command and macOS/chip compatibility caveats for an engine + profile."""
     spec = ENGINE_SPECS.get(engine_id, ENGINE_SPECS["omlx"])
+    reqs = infer_profile_requirements(engine_id, profile)
     install_cmd = spec.install_cmd
     notes_en = spec.notes_en
     notes_zh = spec.notes_zh
     macos_warning = ""
+    chip_warning = ""
 
     prof_engine = str((profile or {}).get("engine") or "")
     if engine_id == "omlx" and "0.8.3" in prof_engine:
         install_cmd = 'pip install "omlx==0.8.3"'
-        notes_en = "Pinned to oMLX 0.8.3 (avoids 0.8.6rc1 regression on this model)."
-        notes_zh = "该模型锁定安装 oMLX 0.8.3（规避 0.8.6rc1 回归）。"
+        notes_en = "Requires macOS 15.0+ (Apple Silicon M1+). Pinned to oMLX 0.8.3 (avoids 0.8.6rc1 regression on this model)."
+        notes_zh = "要求 macOS 15.0+（Apple Silicon M1+）。该模型锁定安装 oMLX 0.8.3（规避 0.8.6rc1 回归）。"
 
-    if engine_id == "splash":
-        ver = _parse_macos_tuple(macos_version)
-        if ver is not None and ver < (26, 4):
+    os_ok = is_macos_at_least(macos_version, reqs["min_macos"]) if macos_version else None
+    if os_ok is False:
+        if engine_id == "splash":
+            ver = _parse_macos_tuple(macos_version)
+            if ver is not None and ver == (26, 3):
+                macos_warning = (
+                    f"Detected macOS {macos_version}: Splash v1.8.0 requires macOS 26.4+ natively. "
+                    "Upgrade macOS to 26.4+/27+, or build Splash from source with "
+                    "model2metal/patches/splash_macos26_3_build.patch."
+                )
+            else:
+                macos_warning = (
+                    f"Incompatible OS (detected macOS {macos_version}): Splash requires macOS {reqs['min_macos']}+ "
+                    "(Metal 4 MPP + Sparse Buffers). Upgrade macOS or select a llama.cpp/oMLX compat profile."
+                )
+        else:
             macos_warning = (
-                f"Detected macOS {macos_version}: Splash v1.8.0 requires macOS 26.4+ natively. "
-                "Upgrade macOS to 26.4+/27+, or build Splash from source with "
-                "model2metal/patches/splash_macos26_3_build.patch."
+                f"Detected macOS {macos_version}: {spec.display_name} requires macOS {reqs['min_macos']}+."
             )
+
+    chip_ok = is_chip_at_least(chip_family, reqs["min_chip"]) if chip_family else None
+    if chip_ok is False:
+        chip_warning = (
+            f"Incompatible chip ({chip_family}): {spec.display_name} requires Apple {reqs['min_chip'].upper()} or newer. "
+            "Select a llama.cpp/oMLX compat profile for M1/M2 Macs."
+        )
 
     return {
         "engine_id": spec.engine_id,
         "display_name": spec.display_name,
         "weight_strategy": spec.weight_strategy,
-        "zero_sudo_capable": spec.zero_sudo_capable,
+        "zero_sudo_capable": not reqs["requires_sudo"],
+        "requires_sudo": reqs["requires_sudo"],
+        "min_macos": reqs["min_macos"],
+        "min_chip": reqs["min_chip"],
+        "recommended_macos": reqs["recommended_macos"],
         "install_cmd": install_cmd,
         "homepage": spec.homepage,
         "notes_en": notes_en,
         "notes_zh": notes_zh,
         "macos_warning": macos_warning,
+        "chip_warning": chip_warning,
     }
 
 
@@ -342,12 +431,16 @@ def resolve_profile_weights(meta: dict[str, Any], profile: dict[str, Any]) -> di
         extra_repos.append("Lakonik/pi-H3")
 
     if engine_id == "llama.cpp":
-        if "ud-iq2-m" in pid.lower():
+        if "ud-iq1-m" in pid.lower():
+            allow_patterns.append("*UD-IQ1_M*")
+        elif "ud-iq2-m" in pid.lower():
             allow_patterns.append("*UD-IQ2_M*")
         elif "ud-iq2-xxs" in pid.lower():
             allow_patterns.append("*UD-IQ2_XXS*")
         elif "ud-iq3-s" in pid.lower():
             allow_patterns.append("*UD-IQ3_S*")
+        elif "ud-iq3-xxs" in pid.lower():
+            allow_patterns.append("*UD-IQ3_XXS*")
         elif "ud-q2-k-xl" in pid.lower():
             allow_patterns.append("*UD-Q2_K_XL*")
         if "mtp" in pid.lower() and slug == "gemma-4-26b-a4b":
@@ -409,6 +502,95 @@ def encode_omlx_recipe(flags: dict[str, Any]) -> str:
     payload = json.dumps(norm, separators=(",", ":"), sort_keys=True).encode("utf-8")
     b64 = base64.urlsafe_b64encode(zlib.compress(payload)).decode("ascii").rstrip("=")
     return f"omlx-recipe:1:{b64}"
+
+
+def clamp_splash_max_memory(
+    cmd: str,
+    metal_working_set_mb: Optional[int],
+) -> tuple[str, Optional[dict[str, Any]]]:
+    """Clamp Splash `--max-memory` to the host Mac's live Metal working set ceiling if it would exceed it.
+
+    Preserves verified lab values on Macs whose Metal limit already accommodates them (e.g. 18G on
+    macOS 26/27 24 GB where recommendedMaxWorkingSetSize is 18,186 MiB / 19.07 GB), while preventing
+    startup crashes on hosts with tighter Metal ceilings (e.g. ~16.8 GB).
+    """
+    if not cmd or not metal_working_set_mb or metal_working_set_mb <= 0:
+        return cmd, None
+    m = re.search(r"(--max-memory\s+)(\d+(?:\.\d+)?)([GgMm])\b", cmd)
+    if not m:
+        return cmd, None
+    val = float(m.group(2))
+    unit = m.group(3).upper()
+    # Splash parses `18G` as decimal GB (~17,166 MiB) and `11000M` as MiB; compare in MiB.
+    req_mib = int(round(val * (1000 ** 3) / (1024 ** 2))) if unit == "G" else int(round(val))
+    ceiling_mib = int(metal_working_set_mb * 0.96)
+    if req_mib <= ceiling_mib:
+        return cmd, None
+    safe_mib = max(4096, (int(metal_working_set_mb * 0.93) // 256) * 256)
+    orig_token = f"{m.group(2)}{m.group(3)}"
+    new_token = f"{safe_mib}M"
+    updated = cmd[: m.start(2)] + new_token + cmd[m.end(3) :]
+    return updated, {
+        "flag": "--max-memory",
+        "original": orig_token,
+        "adjusted": new_token,
+        "host_metal_working_set_mb": metal_working_set_mb,
+        "reason": (
+            f"Profile requested --max-memory {orig_token} (~{req_mib} MiB), exceeding this Mac's live "
+            f"Metal recommendedMaxWorkingSetSize ({metal_working_set_mb} MiB); clamped to {new_token} to prevent startup failure."
+        ),
+    }
+
+
+def probe_hf_mirrors(
+    custom_endpoint: Optional[str] = None,
+    timeout: float = 2.0,
+) -> dict[str, Any]:
+    """Quickly probe reachability and TTFB of Hugging Face vs hf-mirror.com (no auth headers sent)."""
+    targets = ["https://huggingface.co", "https://hf-mirror.com"]
+    if custom_endpoint and custom_endpoint.strip().rstrip("/") not in targets:
+        targets.insert(0, custom_endpoint.strip().rstrip("/"))
+
+    results: list[dict[str, Any]] = []
+    for base in targets:
+        t0 = time.perf_counter()
+        try:
+            req = urllib.request.Request(f"{base}/api/models?limit=1", method="HEAD")
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                ms = round((time.perf_counter() - t0) * 1000.0, 1)
+                results.append({"endpoint": base, "reachable": True, "status": resp.status, "ttfb_ms": ms})
+        except Exception as exc:
+            ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            results.append({"endpoint": base, "reachable": False, "error": str(exc)[:120], "ttfb_ms": ms})
+
+    ok = [r for r in results if r["reachable"]]
+    recommended = min(ok, key=lambda r: float(r["ttfb_ms"]))["endpoint"] if ok else (custom_endpoint or "https://huggingface.co")
+    return {
+        "probes": results,
+        "recommended_endpoint": recommended,
+        "note": (
+            "HEAD latency only reflects API reachability; actual large-file LFS throughput varies by ISP/CDN. "
+            "Set custom HF_ENDPOINT or install hf_transfer/hf_xet if speeds are slow."
+        ),
+    }
+
+
+def build_personalized_launch_cmd_with_info(
+    rec: Any,
+    profile: dict[str, Any],
+    model_dir: Path,
+    use_cn: bool = False,
+    metal_working_set_mb: Optional[int] = None,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Generate a ready-to-run shell command plus any host-specific safety adjustments."""
+    cmd = build_personalized_launch_cmd(rec, profile, model_dir, use_cn=use_cn)
+    adjustments: list[dict[str, Any]] = []
+    engine_id = infer_engine_id(str(profile.get("engine", "")), profile.get("recipe"))
+    if engine_id == "splash" and metal_working_set_mb:
+        cmd, adj = clamp_splash_max_memory(cmd, metal_working_set_mb)
+        if adj:
+            adjustments.append(adj)
+    return cmd, adjustments
 
 
 def build_personalized_launch_cmd(

@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 48
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: oMLX 0.8.6rc1 (DFlash2 Q8 b8 Fixed + Q4A8 + kv_roll Fix)
 quantization: oQ4e-MTP (4-bit gs=64) + DFlash2 Q8 Fixed b8 (0.40 GB)
 disk_gb: 36.0
@@ -32,12 +35,11 @@ baseline:
   source: oMLX 0.8.6rc1 stock oQ4e-mtp out-of-box load (a8=off, speculative=off, BF16 KV)
 quality_check:
   passed: true
-  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; exact rejection-sampled
-    fixed b8)
-notes: 'Optional coding-extreme companion: setting dflash_verify_mode=''dflash'' (fixed block=8) bypasses
-  DraftDepthController throttling on causal DFlash2 (adaptive b8 drops to 299.9 tok/s) and unlocks 360.6
-  tok/s peak coding decode (+16.7% vs E-001 308.9, 1.81x vs stock). Trade-off: median across lower-acceptance
-  prose prompts is 303.9 tok/s (vs 342.0 on the recommended b4 adaptive profile).'
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; exact rejection-sampled fixed b8)
+notes: 'Optional coding-extreme companion: setting dflash_verify_mode=''dflash'' (fixed block=8) bypasses DraftDepthController
+  throttling on causal DFlash2 (adaptive b8 drops to 299.9 tok/s) and unlocks 360.6 tok/s peak coding decode (+16.7%
+  vs E-001 308.9, 1.81x vs stock). Trade-off: median across lower-acceptance prose prompts is 303.9 tok/s (vs
+  342.0 on the recommended b4 adaptive profile).'
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UlluwjAQvYu_C2UJiOYP1Au0Fxg58Tix4g3bSaFV715ngQZC-2fNWzRvnr8I3YF1yIWUgJpmEhlJg6vxaYwooSGYCrUn6TaJUB5EQ4MwGrhdbn-VnEofpQzResQKmmQZwcJRBd4zMJxLQ0c8LqkvIZMmr8CLTyTp7jpljvIAyjCUJCXvlInT3lXPbx-ok9l6c5jt14fZa8ddkTvVsaY6QCaCnzr22F3YB4zCmdoOW7WhB8pjYYNO8HO3bVy2H8aluHE5gqfKSqGLa-7ynPx3FmmMzdnkqsPYV8JCKIWuxpbKIODJogsXu4n-AcWhFwxjWO7aTo0m6WK-2kRusEAZtbFnBEVPwNCGkqQDdG99jKWsN0A1Tn_TiJKAlfgwsreY_6UMqOLSNNQu3nY5X8TJkB6ymhUYpgpjoSLpatE_bZvqJa4eLTLTt1s1w_dIOsMbYGJ3g_q8RNW2_DsmN5yuoPgBwuWPNFLB9GrfP7juRqU
   flags:

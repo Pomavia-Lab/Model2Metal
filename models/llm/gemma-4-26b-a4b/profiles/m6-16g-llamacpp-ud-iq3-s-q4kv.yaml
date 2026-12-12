@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: llama.cpp b13170 (Metal FA + Q4 KV)
 quantization: GGUF UD-IQ3_S (Q4 KV, C=4 zero-swap)
 hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
@@ -36,8 +39,8 @@ notes: 'Roofline-Optimal 3.2-bit High-Precision Concurrent Tier: sustains 79.7% 
   GB/s) at 45.9 C=1 and 103.8 tok/s C=4 aggregate throughput (1.75x M4 16GB) with strict zero swap. Honest contrast:
   raising iogpu.wired_limit_mb=13824 yields zero benefit for llama.cpp on 16GB.'
 recipe:
-  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ3_S.gguf -ngl 99 -fa on -ctk
-    q4_0 -ctv q4_0 -c 16384 -np 4 --host 127.0.0.1 --port 8000
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ3_S.gguf -ngl 99 -fa on
+    -ctk q4_0 -ctv q4_0 -c 16384 -np 4 --host 127.0.0.1 --port 8000
   flags:
     flash_attn: 'on'
     ctk: q4_0

@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 32
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: oMLX 0.8.6rc1 (M5 NAX + Q4A8)
 quantization: MLX 4-bit (gs=64)
 disk_gb: 20.4
@@ -27,11 +30,16 @@ baseline:
   pp_tok_s: 8029.3
   pp_context: 2K
   peak_wired_gb: 42.5
-  source: oMLX 0.8.3 stock 4-bit baseline (112.4 tok/s w/ Dual-ANE; 163.3 tok/s default A16; 181.1 tok/s 0.8.3 Q4A8)
+  source: oMLX 0.8.3 stock 4-bit baseline (112.4 tok/s w/ Dual-ANE; 163.3 tok/s default A16; 181.1 tok/s 0.8.3
+    Q4A8)
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (drafter-free single-step on oMLX 0.8.6rc1 + mlx 0.32.5)
-notes: 'Drafter-free companion upgraded to oMLX 0.8.6rc1 (mlx 0.32.5 M5 NAX fused GDN): lifts single-step decode +46.0% over 0.8.3 (181.1 -> 264.4 tok/s, 254.2 E2E) and sustains 410.9 tok/s on synthetic high-entropy Batch-4 in 30.0 GB Wired without extra drafter weights. Keep Dual-ANE and TurboQuant KV disabled. For peak real-world coding/chat throughput (305.3 tok/s C=1, 195.9 tok/s @ 64K, 497.0 tok/s Batch-4), use the recommended DFlash profile.'
+notes: 'Drafter-free companion upgraded to oMLX 0.8.6rc1 (mlx 0.32.5 M5 NAX fused GDN): lifts single-step decode
+  +46.0% over 0.8.3 (181.1 -> 264.4 tok/s, 254.2 E2E) and sustains 410.9 tok/s on synthetic high-entropy Batch-4
+  in 30.0 GB Wired without extra drafter weights. Keep Dual-ANE and TurboQuant KV disabled. For peak real-world
+  coding/chat throughput (305.3 tok/s C=1, 195.9 tok/s @ 64K, 497.0 tok/s Batch-4), use the recommended DFlash
+  profile.'
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNVO1uwjAMfJf-niYKBTFexjKNQ6OmScgHH5r27nNZgXZtEf8q--4SX3z9znALzpNUWgMZ3GsS2S76RB_9TqMMRFuTCdluU3CrjOqEUVkD0uWbJ1OiDkwVRC4Q1XAqcm4ePDYQggArpbbYw0mNoRrRpfUlQcDGaWUOj3J1LV6JaWtdKUZiXTnUykGslKn7ko0loIsjH-9yI_4ExFNQgkwE6VsnrMl2i8_lmrHRjfjHM5nVGtDQw87SJRD2bAb8xSz0TcW-WL5az-IO4t2DQ4WebuPaxC9yX4wZdKw8oeAN2U5CRELdFl6ovDGoTIFv1Jr3CsUjvjjmvwHrWVSDF9B4Jc9TFdNj9SFtNCYggY6JDG-05u2NVbZbLmbEOsOfl8tnXiei0uBQCF7mQTo7eAFO02RKgqNyzu9IDe85xuSpO_oeGNgncaA4ZlgHdTvQ36dr7fxiP1lib48JOSP1CfYqtgbeBAeNkdygG8qKGr5Jr5wNMLdM8x8k3h_7pBsYZ_DnF6hKzGA
   flags:

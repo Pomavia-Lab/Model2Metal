@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: true
 engine: Splash v1.8.0 (Metal 4 MPP + 16C ANE + 13.5G Wired)
 quantization: GGUF UD-IQ2_XS + DFlash2 (57K, ANE, 13.5G Wired)
 disk_gb: 10.5

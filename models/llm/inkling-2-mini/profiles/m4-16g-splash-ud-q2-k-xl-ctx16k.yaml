@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-Q2_K_XL + DFlash2 (--weights auto --max-context 16384 --disable-ane)
 disk_gb: 10.7
@@ -35,8 +38,8 @@ notes: 'Higher-precision 2.8-bit companion on 16GB: --weights auto + --max-conte
   TG@4K +29.0% over default Splash auto (39.2 -> 50.5 tok/s, 2.99x Ollama) and C=4 +46.5% (44.3 -> 64.9 tok/s)
   with zero swap. Avoid --kv-format bf16 on 16GB (crashes C=4 -65.2% to 18.8 tok/s).'
 recipe:
-  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL --weights auto --max-context 16384
-    --disable-ane --max-memory 11000M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL --weights auto --max-context 16384 --disable-ane
+    --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     weights: auto
     max_context: 16384

@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 32
 macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 (MLX 0.32.5)
 quantization: MLX 8-bit / BF16
 disk_gb: 31.0
@@ -24,10 +27,10 @@ baseline:
 quality_check:
   passed: true
   summary: Photorealistic with accurate CJK+EN signage at <=1536; avoid 2048² (text duplication)
-notes: 'Single-shot cold CLI baseline (includes ~2.5s CLI init & Metal JIT): mflux BF16 (9 steps) = 8.9s;
-  mflux 8-bit (8 steps) = 7.9s (10.8s @ 1344x768). For steady-state 5.44s (1K) / 5.33s (16:9), use the
-  recommended resident warm profile (`models/image/z-image-turbo/run_warm.py`).'
+notes: 'Single-shot cold CLI baseline (includes ~2.5s CLI init & Metal JIT): mflux BF16 (9 steps) = 8.9s; mflux
+  8-bit (8 steps) = 7.9s (10.8s @ 1344x768). For steady-state 5.44s (1K) / 5.33s (16:9), use the recommended resident
+  warm profile (`models/image/z-image-turbo/run_warm.py`).'
 recipe:
-  launch_cmd: mflux-generate-z-image-turbo --model /path/to/Z-Image-Turbo -q 8 --steps 8 --width 1024
-    --height 1024 --seed 42 --prompt '...'
+  launch_cmd: mflux-generate-z-image-turbo --model /path/to/Z-Image-Turbo -q 8 --steps 8 --width 1024 --height
+    1024 --seed 42 --prompt '...'
   script: models/image/z-image-turbo/run.sh

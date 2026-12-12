@@ -28,7 +28,7 @@
 打开 macOS「终端（Terminal）」，复制粘贴下面任意一行回车即可启动交互式向导（自动识别你的芯片与内存、展示抄作业首选、按需确认安装引擎并生成专属启动脚本，不污染系统 Python、不要求 `sudo`）：
 
 ```bash
-# 国内高速镜像一键启动（推荐）
+# 国内镜像启动（无代理环境可选 hf-mirror.com，实际速度受运营商与回源影响）
 curl -fsSL https://model2metal.dev/quickstart.sh | bash -s -- --cn
 
 # 或使用 uvx 直接运行（无需手动建虚拟环境）
@@ -65,8 +65,8 @@ m2m verify qwen4-35b-a3b                    # 10 秒实测本机 tok/s 并与榜
 brew install incoai/tap/splash
 ```
 
-- **自动拉取权重 + 国内加速**：`Splash` 支持直接传入 `--model unsloth/...:UD-IQ3_XXS`，启动时自动只拉取所需量化分片和草稿头（**无需**手动下载 36 GB 完整仓库）。大陆网络在命令前加上 `HF_ENDPOINT=https://hf-mirror.com` 即可满速下载。
-- **macOS 版本说明**：`Splash v1.8.0`（Metal 4 MPP）在 **macOS 26.4+ / 27+** 原生即跑；如果你的机器停留在 **macOS 26.3.x**，请升级系统至 26.4+，或按 [`model2metal/patches/splash_macos26_3_build.patch`](../model2metal/patches/splash_macos26_3_build.patch) 从源码编译。
+- **自动拉取权重 + 镜像说明**：`Splash` 支持直接传入 `--model unsloth/...:UD-IQ3_XXS`，**首次启动时自动拉取**所需量化分片和草稿头（**无需**提前下载 36 GB 完整仓库）。大陆无代理环境可加 `HF_ENDPOINT=https://hf-mirror.com`（也支持自定义 `HF_ENDPOINT`，实际下载速度受运营商与镜像回源影响）。
+- **macOS 与芯片硬门槛**：`Splash v1.8.0`（Metal 4 MPP）原生硬要求 **macOS 26.4+ / 27+** 且 **Apple M3 及以上芯片**（不支持 M1/M2）；停留在 **macOS 26.3.x** 可升级系统或按 [`model2metal/patches/splash_macos26_3_build.patch`](../model2metal/patches/splash_macos26_3_build.patch) 源码编译。**macOS 14/15 或 M1/M2 用户**运行 `m2m recommend` / MCP 会自动匹配零换页 `llama.cpp`（`macOS 14+`）或 `oMLX`（`macOS 15+`）兼容方案。
 - **24 GB 零换页启动示例（`Qwen4-35B-A3B` 32K 上下文）**：
   ```bash
   HF_ENDPOINT=https://hf-mirror.com splash serve \
@@ -86,7 +86,7 @@ pip install "omlx==0.8.6rc1"
 pip install "omlx==0.8.3"
 ```
 
-- 运行 `m2m deploy gemma-4-26b-a4b --cn` 会自动生成 `m2m_omlx_settings.json`、`m2m_omlx_recipe.txt` 和 `run_m2m_optimized.sh`，自动挂载 `omlx_kv_roll_fix` 2 行长上下文补丁，并自动写入 Q4 草稿量化 + TurboQuant KV 参数。
+- **系统要求**：`oMLX` 要求 **macOS 15.0+（Sequoia）**，支持全系 Apple Silicon（M1+）。运行 `m2m deploy gemma-4-26b-a4b --cn` 会自动生成 `m2m_omlx_settings.json`、`m2m_omlx_recipe.txt` 和 `run_m2m_optimized.sh`，自动挂载 `omlx_kv_roll_fix` 2 行长上下文补丁，并自动写入 Q4 草稿量化 + TurboQuant KV 参数。
 
 ### ③ `Draw Things CLI`（24 GB 最快本地生图：`FLUX.2-klein-4B` `20.1s`、`Z-Image-Turbo` `49.8s`）
 
@@ -94,7 +94,7 @@ pip install "omlx==0.8.3"
 brew install drawthingsai/draw-things/draw-things-cli
 ```
 
-- 引擎使用硬件加速的 `i8x` `.ckpt` 权重（可由 Draw Things CLI 自动拉取，或直接复用 Draw Things macOS App 的 Models 目录），无需下载几十 GB 的 PyTorch Diffusers BF16 权重。
+- **系统要求**：`Draw Things CLI` 要求 **macOS 15.0+（Sequoia）**（Apple Silicon M1+）。引擎使用硬件加速的 `i8x` `.ckpt` 权重（首次启动自动拉取，或直接复用 Draw Things macOS App 的 Models 目录），无需下载几十 GB 的 PyTorch Diffusers BF16 权重。
 - 示例：
   ```bash
   draw-things-cli generate --model flux_2_klein_4b_i8x.ckpt \
@@ -108,7 +108,7 @@ brew install drawthingsai/draw-things/draw-things-cli
 pip install "mflux==0.24.0" "mlx>=0.32.5"
 ```
 
-- 直接运行包内集成的两阶段运行器（先编码 Prompt 后彻底释放 Text Encoder，再加载 DiT，彻底解决 `mflux #832` 24GB 换页卡死）：
+- **系统要求**：`mflux`（`MLX >= 0.32.5`）与 `llama.cpp` 均支持 **macOS 14.0+（Sonoma）** 全系 Apple Silicon（M1–M6）。直接运行包内集成的两阶段运行器（先编码 Prompt 后彻底释放 Text Encoder，再加载 DiT，彻底解决 `mflux #832` 24GB 换页卡死）：
   ```bash
   python3 -m model2metal.runners.dit_2stage \
     --arch flux2-9b --model-dir ~/Models/flux2-klein-9b \

@@ -78,3 +78,11 @@ Unlocked 35B MoE from `32 GB -> 16 GB` above **100+ tok/s** with **zero swap** (
   - Daily Champion `UD-IQ2_XXS ctx32K --disable-ane`: **`167.7 tok/s` TG@16K**, `165.9` TG@4K (`2.70x` Ollama `62.0`), `1,894.0` PP@4K; switching to `ctx16K` with ANE ON lifts `C=4` to **`253.6 tok/s`** (beating 24GB M4 Pro `228.1`!).
   - Extreme Speed `UD-IQ1_M ctx16K --disable-ane`: **`188.4 tok/s` TG@4K** (`3.04x` Ollama, `273.7 C=4` with ANE ON).
   - High-Precision `UD-Q2_K_XL ctx16K --disable-ane`: **`107.7 C=1 / 99.1 TG@4K / 183.6 C=4`** (`UD-IQ2_M` hits `133.7 TG@4K / 145.4 C=4`; `llama.cpp` `UD-IQ2_M / Q2_K_XL` swap `10.6K-26.1K` pages).
+
+## Cross-macOS & M1/M2 Compatibility Companion Profiles (`macOS 14+` / `M1+`)
+
+For Macs on macOS 14/15 or M1/M2 where Splash (`macOS 26.4+ · M3+`) is unavailable, four bare-metal verified zero-swap `llama.cpp` `compat` companion profiles (`min_macos: "14.0"`, `min_chip: "m1"`, `3/3` quality, all `Smooth`) are included:
+- `24GB M4 Pro`: [`m4-pro-24g-llamacpp-ud-q2-k-xl.yaml`](profiles/m4-pro-24g-llamacpp-ud-q2-k-xl.yaml) — `61.0 tok/s` TG / `637.0` PP@4K (`14.3 GB` Wired)
+- `24GB M4`: [`m4-24g-llamacpp-ud-q2-k-xl.yaml`](profiles/m4-24g-llamacpp-ud-q2-k-xl.yaml) — `40.1 tok/s` TG / `397.8` PP@4K (`14.2 GB` Wired)
+- `16GB M4`: [`m4-16g-llamacpp-ud-iq2-xxs.yaml`](profiles/m4-16g-llamacpp-ud-iq2-xxs.yaml) — `41.1 tok/s` TG / `378.9` PP@4K (`12.36 GB` Wired)
+- `16GB M6`: [`m6-16g-llamacpp-ud-iq2-xxs.yaml`](profiles/m6-16g-llamacpp-ud-iq2-xxs.yaml) — `62.3 tok/s` TG / `1,152.4` PP@4K (`13.09 GB` Wired)

@@ -3,6 +3,9 @@ chip: Apple M4 Pro (16-core GPU)
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 + M2M 2-Stage TE-Evict (MLX 0.32.5)
 quantization: MLX 4-bit Turbo 8-step (Fastest Resident)
 disk_gb: 32.5
@@ -28,9 +31,9 @@ baseline:
 quality_check:
   passed: true
   summary: Zero NaN, std=57.12 @ 1024x1024 (8 steps), zero swap; saves 3.3 GB peak MLX vs 8-bit.
-notes: 'Fastest 4-bit resident companion (102.27s warm, 18.58 GB peak MLX, zero swap). For single-shot
-  16GB Macs, use stock CLI: mflux-generate-qwen-2.1 --model /path/to/Qwen-Image-2.1-Turbo --base-model
-  qwen-image-2.1-turbo -q 8 --low-ram (113.44s, 7.41 GB Wired, zero swap).'
+notes: 'Fastest 4-bit resident companion (102.27s warm, 18.58 GB peak MLX, zero swap). For single-shot 16GB Macs,
+  use stock CLI: mflux-generate-qwen-2.1 --model /path/to/Qwen-Image-2.1-Turbo --base-model qwen-image-2.1-turbo
+  -q 8 --low-ram (113.44s, 7.41 GB Wired, zero swap).'
 recipe:
   launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize
     4 --steps 8 --width 1024 --height 1024 --prompt '...'

@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 32
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: oMLX 0.8.6rc1 (DFlash2 Q4 + Q4A8 + kv_roll Fix)
 quantization: MLX 4-bit (gs=64) + incoai DFlash2 Q4 (0.96 GB)
 disk_gb: 19.7
@@ -34,12 +37,11 @@ quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (Python fib(n), arithmetic 47*83=3901, logic; exact rejection-sampled
     DFlash2 Q4)
-notes: 'Drafter Quantization Law breakthrough on 27B Dense: attaching incoai/Qwen3.8-27B-DFlash2 (3.85
-  GB BF16 on disk) with lossless Q4 (gs=64, block=8) drafter quantization + omlx_kv_roll_fix.py rockets
-  C=1 coding decode to 154.5 tok/s (2.96x vs 0.8.3 52.1; 3.45x vs 0.8.6rc1 single-step 44.8; sampled 135.3),
-  real coding C=4 to 300.2 tok/s (+91.8%; synth Batch-4 207.2), and TG@64K to 124.1 tok/s (2.98x vs 41.6)
-  while slashing Wired RAM from 43.8 -> 25.3-31.7 GB. Drafter ablation: BF16 (119.7) -> Q8 (137.2) ->
-  Q4 (154.5).'
+notes: 'Drafter Quantization Law breakthrough on 27B Dense: attaching incoai/Qwen3.8-27B-DFlash2 (3.85 GB BF16
+  on disk) with lossless Q4 (gs=64, block=8) drafter quantization + omlx_kv_roll_fix.py rockets C=1 coding decode
+  to 154.5 tok/s (2.96x vs 0.8.3 52.1; 3.45x vs 0.8.6rc1 single-step 44.8; sampled 135.3), real coding C=4 to
+  300.2 tok/s (+91.8%; synth Batch-4 207.2), and TG@64K to 124.1 tok/s (2.98x vs 41.6) while slashing Wired RAM
+  from 43.8 -> 25.3-31.7 GB. Drafter ablation: BF16 (119.7) -> Q8 (137.2) -> Q4 (154.5).'
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UttygjAQ_Zc8V6sUreWx0-l7v2AnkA1kyM0kUG2n_96goCi0b5mcy5yzu9-E7sA65EJKQE1ziYxkwTX4MEaU0BBMjdqTbJtGqAiipUEYDdyut1clp9JHKUO0HrGGNl1HsHRUgfcMDOfS0BGPS-oryKUpavDiC0m2u_wyR3kAZRhKkhGhC0PF48cn6qflbpE8vy7e3jteQu4U-4bqALkIMWw6i90VnWGUzjS2T7S9mswLW3SCH09JY1DKqI3TwRiLG1cgeKqsFLq8tK6O6X9DkcbYgk1m2n_7WlgIldD12FIZBDxYdGGwm-hnKA69YBjrctdt1GiSrZbJJnKDhaEHKHoAhjZUJOuhe-t9t5QNUI3TWxpRUrASZyt7i8VfyoAqhqahcXG66-Uq_vTtIW9YiWGqMBZqkiWr89N2rV5i9GiRm_N-63Y4kJPhDTCxu0F9UaHq9nz9Jjec04LiXYThSlqpYDq1n18AX0Y9
   flags:

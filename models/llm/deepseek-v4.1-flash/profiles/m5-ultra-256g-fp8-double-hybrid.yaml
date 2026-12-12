@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: true
 engine: oMLX 0.8.3
 quantization: Official Unquantized FP8 (510.3 GB)
 disk_gb: 510.3
@@ -27,9 +30,9 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (12.8s / 17.3s / 6.0s)
-notes: 'CRITICAL: Enable Engram SSD offload FIRST (-212.86 GB), lifting MoE resident_fraction
-  ceiling from 5% to 75%. Optimal safe setting: resident_fraction=0.70 + A8(m64) +
-  CED + MTP5 + lossless BF16 KV (0.72+TQ4 hits 1,031.1 PP@32K).'
+notes: 'CRITICAL: Enable Engram SSD offload FIRST (-212.86 GB), lifting MoE resident_fraction ceiling from 5%
+  to 75%. Optimal safe setting: resident_fraction=0.70 + A8(m64) + CED + MTP5 + lossless BF16 KV (0.72+TQ4 hits
+  1,031.1 PP@32K).'
 recipe:
   flags:
     deepseek_v41_engram_ssd_offload: true

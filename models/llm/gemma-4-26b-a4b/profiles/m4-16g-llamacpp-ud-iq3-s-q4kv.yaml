@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: llama.cpp b13067 (Metal FA + Q4 KV)
 quantization: GGUF UD-IQ3_S (Q4 KV, C=4 zero-swap)
 hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
@@ -36,8 +39,8 @@ notes: 'Zero-Swap 3.2-bit High-Precision Tier: eliminates Ollama''s 19,220 swapo
   59.2 tok/s C=4 aggregate throughput (30.2 C=1) via -ctk q4_0 -ctv q4_0. UD-Q2_K_XL (58.9 C=4, 12.90 GB) and
   UD-IQ2_M (59.7 C=4, 12.37 GB) also passed 3/3 zero-swap.'
 recipe:
-  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ3_S.gguf -ngl 99 -fa
-    on -ctk q4_0 -ctv q4_0 -c 16384 -np 4 --host 127.0.0.1 --port 8000
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ3_S.gguf -ngl 99 -fa on
+    -ctk q4_0 -ctv q4_0 -c 16384 -np 4 --host 127.0.0.1 --port 8000
   flags:
     flash_attn: 'on'
     ctk: q4_0

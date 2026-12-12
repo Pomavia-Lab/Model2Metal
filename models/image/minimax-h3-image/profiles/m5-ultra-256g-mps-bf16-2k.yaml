@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 192
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: true
 engine: diffusers 0.43.0 + torch 2.15.0 (MPS)
 quantization: BF16
 disk_gb: 126.0
@@ -28,10 +31,10 @@ baseline:
 quality_check:
   passed: true
   summary: 'Visually verified at 1K, 2K, and 4K (16MP): photorealistic with exact CJK+EN calligraphy'
-notes: Resident warm BF16 steady-state on 256 GB Macs cuts 2048x2048 latency -9.7% (14.6s cold 1st run
-  -> 13.18s warm, [13.15, 13.18, 13.18]; 1024x1024 3.6s -> 3.38s; 4096x4096 70.8s). Keep BF16 (FP16 is
-  slower at 15.7s). On 128 GB M4/M5 Max Macs, use the companion 2-stage TE-offload profile (82.9 GB Wired).
+notes: Resident warm BF16 steady-state on 256 GB Macs cuts 2048x2048 latency -9.7% (14.6s cold 1st run -> 13.18s
+  warm, [13.15, 13.18, 13.18]; 1024x1024 3.6s -> 3.38s; 4096x4096 70.8s). Keep BF16 (FP16 is slower at 15.7s).
+  On 128 GB M4/M5 Max Macs, use the companion 2-stage TE-offload profile (82.9 GB Wired).
 recipe:
   script: models/image/minimax-h3-image/run.py
-  launch_cmd: python models/image/minimax-h3-image/run.py --model /path/to/MiniMax-H3-Image --width 2048
-    --height 2048
+  launch_cmd: python models/image/minimax-h3-image/run.py --model /path/to/MiniMax-H3-Image --width 2048 --height
+    2048

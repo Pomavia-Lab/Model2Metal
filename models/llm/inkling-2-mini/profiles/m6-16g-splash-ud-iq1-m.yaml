@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-IQ1_M + DFlash2 (32K, 1.75-bit)
 disk_gb: 7.5
@@ -33,8 +36,8 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.12 GB Wired.
-notes: 'Extreme-Speed 1.75-bit 16GB Tier: hits 123.8 tok/s TG@4K (4.40x Ollama, 1.97x M4 16GB) and 93.2 C=4 in only
-  12.12 GB Wired with zero swap. Adding --disable-ane lifts C=1 peak to 93.1 and TG@16K to 116.4 tok/s. Trade-off:
+notes: 'Extreme-Speed 1.75-bit 16GB Tier: hits 123.8 tok/s TG@4K (4.40x Ollama, 1.97x M4 16GB) and 93.2 C=4 in
+  only 12.12 GB Wired with zero swap. Adding --disable-ane lifts C=1 peak to 93.1 and TG@16K to 116.4 tok/s. Trade-off:
   1.75 bpw has lower nuance on complex reasoning.'
 recipe:
   launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ1_M --weights auto --max-context 32768 --max-memory

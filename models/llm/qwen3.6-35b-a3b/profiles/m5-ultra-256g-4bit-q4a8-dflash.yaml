@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 32
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: oMLX 0.8.6rc1 (DFlash2 Q8 + Q4A8 + kv_roll Fix)
 quantization: MLX 4-bit (gs=64) + incoai DFlash2 Q8 (0.50 GB)
 disk_gb: 21.5
@@ -31,17 +34,17 @@ baseline:
   pp_tok_s: 8029.3
   pp_context: 2K
   peak_wired_gb: 42.5
-  source: oMLX 0.8.3 stock 4-bit baseline (112.4 tok/s w/ Dual-ANE; 163.3 tok/s default A16; 181.1 tok/s
-    0.8.3 Q4A8)
+  source: oMLX 0.8.3 stock 4-bit baseline (112.4 tok/s w/ Dual-ANE; 163.3 tok/s default A16; 181.1 tok/s 0.8.3
+    Q4A8)
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (Python fib(n), arithmetic 47*83=3901, logic; exact rejection-sampled
     incoai DFlash2 Q8)
-notes: 'Upgrading from DFlash v1 (305.3 tok/s) to incoai/Qwen3.6-35B-A3B-DFlash2 with lossless Q8 (gs=64)
-  drafter quantization (block=8) + omlx_kv_roll_fix.py lifts C=1 coding decode +47.3% to 449.7 tok/s (2.75x
-  vs stock 163.3; 430.2 sampled; 417.6 E2E), real-coding C=4 to 597.0 tok/s (+20.1%), and TG@64K to 332.1
-  tok/s (+69.5% vs E-001 195.9) in 29.0-31.5 GB Wired. Ablation: Q8 drafter (449.7) beats BF16 (448.5)
-  and Q4 (425.0) while halving drafter memory.'
+notes: 'Upgrading from DFlash v1 (305.3 tok/s) to incoai/Qwen3.6-35B-A3B-DFlash2 with lossless Q8 (gs=64) drafter
+  quantization (block=8) + omlx_kv_roll_fix.py lifts C=1 coding decode +47.3% to 449.7 tok/s (2.75x vs stock 163.3;
+  430.2 sampled; 417.6 E2E), real-coding C=4 to 597.0 tok/s (+20.1%), and TG@64K to 332.1 tok/s (+69.5% vs E-001
+  195.9) in 29.0-31.5 GB Wired. Ablation: Q8 drafter (449.7) beats BF16 (448.5) and Q4 (425.0) while halving drafter
+  memory.'
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UsluwjAQ_RefC2UJiOZWVPXeLxhN4jGx4g3bSaFV_70OhDW0N8tv0Xsz881wBc6TkEoBGSwUcZZH39DTNaKlgWhrMoHlyyxBZZQtRmkNCDddXpQCVUhSTuQCUQ1tNk3gxqOGEDhYIZTFK55QGCoolC1rCPKLWL46_3KPIoK2nBTLmTSlRfn88UlmPl6O5ov16HW-Hr29d9wZu1NtGzQRChnD0PGI3ZV9wNh427g-VVe6pzwWtuSl2B_SprDI0aUJUYolrC8JAmqnpNmcm1f77L_BKGtdyQdz7b9DLR3ESpr62lJbAto58vFkN9A_oHgKklOqK3y3VWtYPhnPFokbHZx6gMYdcHKxYnkP3Vtvu8UsAA0N7-mKkoFT9LBycFT-pYykU2iMjU_TnY4n6advD0XDNxSHCuugZvlscny6rtVLip4sCnvcb932B5IdDG-Agd0NGsqKdLfnyze74RwWlO4inq6kVRqGU_v5BYKQRyE
   flags:

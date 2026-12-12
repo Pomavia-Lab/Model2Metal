@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 24
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: oMLX 0.8.6rc1 (DSpark MTP7 + kv_roll Fix)
 quantization: oQ4e-MTP (4-bit)
 disk_gb: 16.9
@@ -32,11 +35,10 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; DSpark MTP7 lossless)
-notes: Upgrading to oMLX 0.8.6rc1 + omlx_kv_roll_fix.py and expanding built-in DSpark speculative depth
-  from MTP5 (158.4) to MTP7 with lossless BF16 KV lifts decode +67.1% vs 0.8.3 (102.8 -> 171.8 tok/s,
-  3.69x vs stock 46.5), PP@64K +92.6% (2,788 -> 5,370.3), and real coding C=4 to 216.8 tok/s (synth B4
-  168.8), while slashing Wired RAM 46.5 -> 30.8 GB. Keep mtp_enabled=true (forcing dflash_enabled=true
-  regresses to 105.6).
+notes: Upgrading to oMLX 0.8.6rc1 + omlx_kv_roll_fix.py and expanding built-in DSpark speculative depth from MTP5
+  (158.4) to MTP7 with lossless BF16 KV lifts decode +67.1% vs 0.8.3 (102.8 -> 171.8 tok/s, 3.69x vs stock 46.5),
+  PP@64K +92.6% (2,788 -> 5,370.3), and real coding C=4 to 216.8 tok/s (synth B4 168.8), while slashing Wired
+  RAM 46.5 -> 30.8 GB. Keep mtp_enabled=true (forcing dflash_enabled=true regresses to 105.6).
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UttugzAM_Zc8TxXtaLfxM5YhTonIrYlhrab9-wK9Mrq9RT6X-Nj-EvgOIZLSxgA5rA1JUXHs6eURsdoB-45cEtWuzFDDekDW3oEK691dqdCkLJVEIRF1MJTrDO4jWkhJglfKeHzgKYOpBRlRMVgvyYhKiFt9YXsuDxS1Ok38TEeJIXdDWaZ8bAgS2mC0299k7an8rwnjfWjk4rNLOXU6ALfadY-W1hPQMVDkq91C_4QSKWlJjkHFcYLeiapYbbaZywGuOcDiESQFbkX1doZ-LebwSe51C-houbrL5yOlhGDoaeIUqPlLyWRzz8h9zMNdr4pcuYSHupd74qXCB-hEtSnOzzCG-sihskXtDz3mvN0AteZ8POVkOAMWdjM0NS3Zcc33sphxpv3ks-DrdAZjYTa0yff7B-DuEa0
   flags:

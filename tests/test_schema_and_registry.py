@@ -180,7 +180,9 @@ def test_mcp_server_jsonrpc_and_tools(tmp_path: Path, recipe_service) -> None:
     assert "m2m_get_model_recipe" in guidance and "profile_id" in guidance
 
     tools_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-    assert tools_resp and len(tools_resp["result"]["tools"]) == 6
+    assert tools_resp and len(tools_resp["result"]["tools"]) == 7
+    tool_names = [t["name"] for t in tools_resp["result"]["tools"]]
+    assert "m2m_verify_deployment" in tool_names
 
     rec_resp = handle_jsonrpc_message({
         "jsonrpc": "2.0", "id": 3, "method": "tools/call",

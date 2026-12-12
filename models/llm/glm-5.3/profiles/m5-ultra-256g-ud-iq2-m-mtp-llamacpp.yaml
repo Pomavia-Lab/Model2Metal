@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: true
 engine: llama.cpp b13056 (Metal 4 fa_tensor + NextN MTP)
 quantization: GGUF UD-IQ2_M (222.2 GiB + built-in NextN)
 disk_gb: 238.6
@@ -29,15 +32,14 @@ baseline:
   source: oMLX 0.8.3 default 4-bit MoE offload (resident_fraction=0.25, NVMe swap-bound)
 quality_check:
   passed: true
-  summary: 6/6 reasoning & coding checks passed (math 3.07s vs 56.6s offload; fib 5.21s vs 114.1s; 80–83%
-    MTP acceptance)
-notes: 'Upgrading llama.cpp b12991 -> b13056 (commit d7e1e799b) pushes peak NextN MTP (n_max=4) decode
-  +8.2% to 46.8 tok/s (31.2x vs NVMe offload 1.5 tok/s), PP@1.65K +5.0% (318.9), PP@7.25K +3.1% (206.2;
-  16K chunk throughput hits 393.4 tok/s), and TG@7.25K +7.0% (24.9) with zero swap up to ~16K. MEMORY
-  BOUNDARY (E-002): on 256 GB Macs, f16 KV stays zero-swap <=16K; at 30K prompt Wired crosses 259.3 GB
-  and swaps—switch to `-ctk q8_0 -ctv q8_0` above 20K context.'
+  summary: 6/6 reasoning & coding checks passed (math 3.07s vs 56.6s offload; fib 5.21s vs 114.1s; 80–83% MTP
+    acceptance)
+notes: 'Upgrading llama.cpp b12991 -> b13056 (commit d7e1e799b) pushes peak NextN MTP (n_max=4) decode +8.2% to
+  46.8 tok/s (31.2x vs NVMe offload 1.5 tok/s), PP@1.65K +5.0% (318.9), PP@7.25K +3.1% (206.2; 16K chunk throughput
+  hits 393.4 tok/s), and TG@7.25K +7.0% (24.9) with zero swap up to ~16K. MEMORY BOUNDARY (E-002): on 256 GB Macs,
+  f16 KV stays zero-swap <=16K; at 30K prompt Wired crosses 259.3 GB and swaps—switch to `-ctk q8_0 -ctv q8_0`
+  above 20K context.'
 recipe:
-  launch_cmd: llama-server -m GLM-5.3-UD-IQ2_M-00001-of-00006.gguf --host 127.0.0.1 --port 18080 -ngl
-    999 -fa on -lm mmap -b 8192 -ub 8192 -ctk f16 -ctv f16 -c 32768 --jinja --spec-type draft-mtp --spec-draft-n-max
-    4
+  launch_cmd: llama-server -m GLM-5.3-UD-IQ2_M-00001-of-00006.gguf --host 127.0.0.1 --port 18080 -ngl 999 -fa
+    on -lm mmap -b 8192 -ub 8192 -ctk f16 -ctv f16 -c 32768 --jinja --spec-type draft-mtp --spec-draft-n-max 4
   script: models/llm/glm-5.3/run_pure_ram.sh

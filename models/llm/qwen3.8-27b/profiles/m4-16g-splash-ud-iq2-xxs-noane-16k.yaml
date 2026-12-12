@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-IQ2_XXS + DFlash2 (--disable-ane --weights auto --state-format bf16)
 disk_gb: 9.4
@@ -33,9 +36,9 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.14 GB Wired.
-notes: '16K Long-Context + Concurrency Companion: disabling ANE frees working-set runway to unlock full 16K
-  context (PP@16K 64.3, TG@16K 21.1) and lift C=4 concurrency +29.5% (18.3 -> 23.6 tok/s) at 26.8 tok/s TG@1K
-  with zero swap. Trade-off: PP@4K drops from 171.8 to 67.7 without 16C ANE.'
+notes: '16K Long-Context + Concurrency Companion: disabling ANE frees working-set runway to unlock full 16K context
+  (PP@16K 64.3, TG@16K 21.1) and lift C=4 concurrency +29.5% (18.3 -> 23.6 tok/s) at 26.8 tok/s TG@1K with zero
+  swap. Trade-off: PP@4K drops from 171.8 to 67.7 without 16C ANE.'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --disable-ane --weights auto --state-format
     bf16 --max-cache-disk 0 --max-memory 11000M --host 127.0.0.1 --port 8000

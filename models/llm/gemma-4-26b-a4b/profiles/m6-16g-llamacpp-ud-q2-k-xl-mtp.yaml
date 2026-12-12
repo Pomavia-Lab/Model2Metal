@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: llama.cpp b13170 (Metal FA + MTP Speculative)
 quantization: GGUF UD-Q2_K_XL (Q8 KV, draft-mtp)
 hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF

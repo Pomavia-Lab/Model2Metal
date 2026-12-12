@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 24
 min_ram_gb: 24
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State)
 quantization: GGUF UD-Q2_K_XL + DFlash2 (--language-only --state-format bf16)
 disk_gb: 14.3
@@ -33,12 +36,12 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap in only 16.36 GB Wired.
-notes: 32G->24G Cross-Tier World Record on Base M4! Splash v1.8.0 + --state-format bf16 blasts 35B MoE
-  to 130.5 tok/s TG@4K (3.98x Ollama, +8.7% over Splash 1.7.8's 120.1, +6.2% over fp32 state's 122.9),
-  95.5 C=1, 103.9 TG@16K, and 140.2 C=4 in just 16.36 GB Wired (zero swap).
+notes: 32G->24G Cross-Tier World Record on Base M4! Splash v1.8.0 + --state-format bf16 blasts 35B MoE to 130.5
+  tok/s TG@4K (3.98x Ollama, +8.7% over Splash 1.7.8's 120.1, +6.2% over fp32 state's 122.9), 95.5 C=1, 103.9
+  TG@16K, and 140.2 C=4 in just 16.36 GB Wired (zero swap).
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q2_K_XL --language-only --state-format
-    bf16 --max-memory 18G --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q2_K_XL --language-only --state-format bf16
+    --max-memory 18G --host 127.0.0.1 --port 8000
   flags:
     language_only: true
     state_format: bf16

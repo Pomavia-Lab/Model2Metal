@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 192
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
 engine: oMLX 0.8.6rc1 (MTP5 + kv_roll Fix)
 quantization: oQ4h-MTP (4-bit)
 disk_gb: 132.0
@@ -32,10 +35,10 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed
-notes: Upgrading to oMLX 0.8.6rc1 + omlx_kv_roll_fix.py with Pure RAM + MTP5 + lossless BF16 KV lifts
-  PP@16K-64K +8.3% to +10.0% (2,790.8 / 2,765.4 / 2,733.4 tok/s), Admin Batch-4 +15.8% (57.0 -> 66.0;
-  real coding C=4 88.7 tok/s), and C=1 77.2 -> 78.2 while saving 6.3 GB Wired (149.8 -> 143.5 GB). Keep
-  MTP5 (MTP7 drops slightly to 74.7 tok/s).
+notes: Upgrading to oMLX 0.8.6rc1 + omlx_kv_roll_fix.py with Pure RAM + MTP5 + lossless BF16 KV lifts PP@16K-64K
+  +8.3% to +10.0% (2,790.8 / 2,765.4 / 2,733.4 tok/s), Admin Batch-4 +15.8% (57.0 -> 66.0; real coding C=4 88.7
+  tok/s), and C=1 77.2 -> 78.2 while saving 6.3 GB Wired (149.8 -> 143.5 GB). Keep MTP5 (MTP7 drops slightly to
+  74.7 tok/s).
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UttuwjAM_Zc8TwhYQVt_xnIbh0bNjcTtQNP-faZcBirsrTq3-tj5VvgBKZOxzgEFbBxpVRt0hd7uKW8DcOwpFFVvK6FatiOyjQFMWm1nVk2UClEPY7UScpfRQykaojEu4p3OOCwd6IyGwUdNTtVK3fBZ7BkeKVtznPQiR41JpiGxmZhbgoI-ORt2N1t3rP4bwsWYWj372QUuvU3AnQ39faSPBHRIlPkaN_M_kWQqVlNgMPm0wRhUvVysN6LlBNce4PEAmhJ3qr5Qt2jOgyTvvyi8bwADvbzdSVJBcvS0cUnUvnIyeZkZeciy3NViKcilPDSD3hHPHTFBr-r18vyZTqU-ZXKJaOJ-QOnbj9BYlsdTTYEPxCzugS1tR_505j9YPWim-8iz4Ot2RufhYWlT7s8vuv0R9g
   flags:

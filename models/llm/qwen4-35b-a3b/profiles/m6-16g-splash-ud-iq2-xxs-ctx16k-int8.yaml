@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + INT8 KV)
 quantization: GGUF UD-IQ2_XXS + incoai DFlash2 (16K, INT8 KV)
 disk_gb: 24.2
@@ -32,8 +35,8 @@ quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.48 GB Wired.
 notes: 'Zero-Sudo High-Concurrency Flagship Tier: switching to 16K INT8 KV eliminates NVFP4 dequant overhead during
-  multi-stream serving, boosting C=4 throughput +64.6% (76.6 -> 126.1 tok/s) and C=1 peak to 96.4 tok/s (2.01x llama.cpp)
-  zero-swap.'
+  multi-stream serving, boosting C=4 throughput +64.6% (76.6 -> 126.1 tok/s) and C=1 peak to 96.4 tok/s (2.01x
+  llama.cpp) zero-swap.'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --draft-model incoai/Qwen4-35B-A3B-DFlash2
     --language-only --weights auto --kv-format int8 --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port

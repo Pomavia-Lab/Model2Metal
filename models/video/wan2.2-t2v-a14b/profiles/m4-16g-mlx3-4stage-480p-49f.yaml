@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA
 quantization: MLX 3-bit pre-fused 4-step LightX2V (480p 49f)
 disk_gb: 12.8
@@ -23,13 +26,13 @@ metrics:
   peak_wired_gb: 6.08
 quality_check:
   passed: true
-  summary: 'Zero NaN, std=54.32, temporal motion_diff=5.664, Peak MLX 11.00 GiB inside 11.84 GiB Metal cap
-    (6.08 GB Wired); trade-off: 11,668 one-time Stage-1 UMT5-XXL BF16 swapouts (~186 MB, -99.1% vs 4-bit 1.28M).'
+  summary: 'Zero NaN, std=54.32, temporal motion_diff=5.664, Peak MLX 11.00 GiB inside 11.84 GiB Metal cap (6.08
+    GB Wired); trade-off: 11,668 one-time Stage-1 UMT5-XXL BF16 swapouts (~186 MB, -99.1% vs 4-bit 1.28M).'
 notes: 32G->16G Dual-14B Video Unlock! PyTorch 2.15 MPS sequential CPU offload OOM-crashes on 16GB while loading
   shard 8/12 (2.75M swaps). M2M's shard-streaming LoRA fusion (<2.5 GB conversion RAM) + 4-stage OS subprocess
-  isolation (UMT5 -> High-Noise 14B -> Low-Noise 14B -> Tiled 3D VAE) fits 3-bit 49f inside 11.00 GiB Peak
-  MLX / 6.08 GB Wired in 1306.9s (21.8 min) with only ~186 MB one-time Stage-1 UMT5 swap (vs 1.28M swaps on
-  4-bit / 2.56M on 6-bit). 81f 5s clip also completes in 2476.8s at 13.39 GiB Peak MLX (1.54M swaps).
+  isolation (UMT5 -> High-Noise 14B -> Low-Noise 14B -> Tiled 3D VAE) fits 3-bit 49f inside 11.00 GiB Peak MLX
+  / 6.08 GB Wired in 1306.9s (21.8 min) with only ~186 MB one-time Stage-1 UMT5 swap (vs 1.28M swaps on 4-bit
+  / 2.56M on 6-bit). 81f 5s clip also completes in 2476.8s at 13.39 GiB Peak MLX (1.54M swaps).
 recipe:
   script: models/video/wan2.2-t2v-a14b/wan22_mlx_16gb.py
   launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_16gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers

@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: true
 engine: oMLX 0.8.3
 quantization: MLX 4-bit + MTP
 disk_gb: 182.0
@@ -31,8 +34,7 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed
-notes: Pure RAM + MTP depth=5 + TurboQuant 8-bit KV keeps 128K decode nearly flat
-  (168.1 -> 155.9 tok/s).
+notes: Pure RAM + MTP depth=5 + TurboQuant 8-bit KV keeps 128K decode nearly flat (168.1 -> 155.9 tok/s).
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNU1tywjAMvEu-mQ6BhKG5jEbEMnHj2MYPHtPp3aswQAkklF9rtdautN8ZrsF5kkpr6JSBaFsyIavyxXqWYR3VHqOyBqTLV0AGN5pEVknUgWaZIHKBqIV9kXNx67GDEARYKbXFO5zUGJqndml9TRCwc1qZ7e25ORWvyDpLQEdHPl5LT8QjEE9BCTIRpO9VWZNV849FydjoAAU6VkrQ4REEudhk1aV0o44-MfPuQGZZAhq6uVa7BMIezIB5Pgl9nHUCdk-WL8tJ3Fa8-3Fo0NPZCJvY938UxcYTCj6E9ShEJNT9wwuWN4TKFHii3rxXKJb44ptHA8pJVL9cjSfyrKoYl3UPWRWjkEC7RIbvVvON9oeymE-QXQz_Gy6f2E5EpcGhEJyCQQgv8OI8vqDaCoIDnzF32q-BZQU4TaNxCY7qqZVE6jgkGJOny3SxUabtx9gksaX43GEduN7mT_aZ-zZ2l5BT1e5ho2J_LmeWQeEhQsNiqBvq-Pe752yACa1yvJMQr_173cEgmefRfn4BizHDDA
   flags:

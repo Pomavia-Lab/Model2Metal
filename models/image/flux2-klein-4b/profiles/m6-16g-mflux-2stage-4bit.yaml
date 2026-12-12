@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 + M2M 16GB 2-Stage TE-Evict
 quantization: MLX 4-bit (Zero-Swap 2-Stage TE-Evict)
 disk_gb: 5.5
@@ -28,10 +31,10 @@ baseline:
 quality_check:
   passed: true
   summary: Zero NaN, std=66.62 @ 1024x1024 (4 steps), zero swap (swapouts_delta=0) in 4.97 GB Wired.
-notes: 'Ultra-Light 4.97 GB Wired Companion: cuts Peak MLX -59.5% (8.73 -> 3.54 GB) and Wired -40.6% (8.37 -> 4.97
-  GB) while holding 15.40s warm (8-bit = 15.50s / 6.21 GB Wired, both 0 swap). Ideal when keeping an LLM open alongside
-  image gen.'
+notes: 'Ultra-Light 4.97 GB Wired Companion: cuts Peak MLX -59.5% (8.73 -> 3.54 GB) and Wired -40.6% (8.37 ->
+  4.97 GB) while holding 15.40s warm (8-bit = 15.50s / 6.21 GB Wired, both 0 swap). Ideal when keeping an LLM
+  open alongside image gen.'
 recipe:
   script: scripts/m2m_dit_16gb.py
-  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --quantize 4 --steps
-    4 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --quantize 4
+    --steps 4 --width 1024 --height 1024 --prompt '...'

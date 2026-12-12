@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-IQ2_XXS + DFlash2 (--weights auto --max-context 32768)
 disk_gb: 9.4
@@ -34,12 +37,12 @@ quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.18 GB Wired.
 notes: '24G->16G Cross-Tier Breakthrough! Combining --weights auto + --max-memory 11000M + --max-context 32768
-  flips Splash into near-100% resident Metal mode: 62.1 tok/s TG@4K (3.67x Ollama, even faster than 24GB M4
-  UD-Q3_K_XL 56.1!) and 52.7 TG@16K with zero swap. Switching to --max-context 16384 lifts C=4 concurrency
-  to 74.4 tok/s (60.4 TG@4K, 12.06 GB Wired).'
+  flips Splash into near-100% resident Metal mode: 62.1 tok/s TG@4K (3.67x Ollama, even faster than 24GB M4 UD-Q3_K_XL
+  56.1!) and 52.7 TG@16K with zero swap. Switching to --max-context 16384 lifts C=4 concurrency to 74.4 tok/s
+  (60.4 TG@4K, 12.06 GB Wired).'
 recipe:
-  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ2_XXS --weights auto --max-context 32768
-    --max-memory 11000M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ2_XXS --weights auto --max-context 32768 --max-memory
+    11000M --host 127.0.0.1 --port 8000
   flags:
     weights: auto
     max_context: 32768

@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-IQ2_XXS + DFlash2 (32K, GPU)
 disk_gb: 9.4
@@ -33,10 +36,10 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.65 GB Wired.
-notes: 'M6 16GB Zero-Sudo Daily Champion! On M6''s 12-core NAX GPU (GPU Family 11), disabling ANE beats ANE ON by
-  +5.0% PP@4K (1157.6 vs 1102.6) and +5.6% TG@16K (104.3 vs 98.8), delivering 115.2 tok/s TG@4K (4.09x Ollama, 1.85x
-  M4 16GB, and 1.25x faster than M4 Pro 24GB 92.3!) with 100% resident routed experts (7,058 MiB) and zero swap.
-  Note: --kv-format nvfp4 is rejected by Inkling (takes int8 or bf16).'
+notes: 'M6 16GB Zero-Sudo Daily Champion! On M6''s 12-core NAX GPU (GPU Family 11), disabling ANE beats ANE ON
+  by +5.0% PP@4K (1157.6 vs 1102.6) and +5.6% TG@16K (104.3 vs 98.8), delivering 115.2 tok/s TG@4K (4.09x Ollama,
+  1.85x M4 16GB, and 1.25x faster than M4 Pro 24GB 92.3!) with 100% resident routed experts (7,058 MiB) and zero
+  swap. Note: --kv-format nvfp4 is rejected by Inkling (takes int8 or bf16).'
 recipe:
   launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ2_XXS --weights auto --max-context 32768 --disable-ane
     --max-memory 11000M --host 127.0.0.1 --port 8000

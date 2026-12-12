@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 16
 macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 Resident Warm (MLX 0.32.5)
 quantization: MLX 8-bit
 disk_gb: 16.0
@@ -27,12 +30,12 @@ baseline:
   source: mflux 0.24.0 cold single-shot CLI @ 1024x1024 (4 steps, includes 1st-run Metal JIT)
 quality_check:
   passed: true
-  summary: Clean photorealistic lighting & crisp English typography (zero NaN, std=53.9);
-    unlocks 16 GB Mac mini / Air!
-notes: Resident Python pipeline separates 1st-run Metal shader compilation (2.40s)
-  from warm generation (2.04s @ 1K, 10.12s @ 2048x2048). Uses only 11.76 GiB MLX memory
-  at 1K (14.11 GiB at 2K), fitting comfortably inside entry 16 GB Macs.
+  summary: Clean photorealistic lighting & crisp English typography (zero NaN, std=53.9); unlocks 16 GB Mac mini
+    / Air!
+notes: Resident Python pipeline separates 1st-run Metal shader compilation (2.40s) from warm generation (2.04s
+  @ 1K, 10.12s @ 2048x2048). Uses only 11.76 GiB MLX memory at 1K (14.11 GiB at 2K), fitting comfortably inside
+  entry 16 GB Macs.
 recipe:
-  launch_cmd: python models/image/flux2-klein-4b/run.py --model-path /path/to/FLUX.2-klein-4B
-    --base-model flux2-klein-4b -q 8 --warmup --steps 4 --width 1024 --height 1024
+  launch_cmd: python models/image/flux2-klein-4b/run.py --model-path /path/to/FLUX.2-klein-4B --base-model flux2-klein-4b
+    -q 8 --warmup --steps 4 --width 1024 --height 1024
   script: models/image/flux2-klein-4b/run.py

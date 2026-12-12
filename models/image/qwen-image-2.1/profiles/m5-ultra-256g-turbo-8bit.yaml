@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 48
 macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 Resident Warm (MLX 0.32.5)
 quantization: MLX 8-bit (Turbo 8-step)
 disk_gb: 31.0
@@ -27,13 +30,10 @@ baseline:
   source: diffusers 0.43.0 PyTorch MPS BF16 30-step baseline @ 1024x1024 (11.4s cold Turbo CLI)
 quality_check:
   passed: true
-  summary: 5.32x faster than 30-step MPS (26.6s -> 5.00s @ 1K) and 28.26s @ 2K; crisp
-    CJK & composition
-notes: Resident warm Python MLX cuts 1K latency from 11.4s cold CLI -> 5.00s (-56%)
-  and 2K latency from 35.2s -> 28.26s! Symlink base text_encoder/tokenizer into Qwen-Image-2.1-Turbo
-  to save 17.5 GB on disk.
+  summary: 5.32x faster than 30-step MPS (26.6s -> 5.00s @ 1K) and 28.26s @ 2K; crisp CJK & composition
+notes: Resident warm Python MLX cuts 1K latency from 11.4s cold CLI -> 5.00s (-56%) and 2K latency from 35.2s
+  -> 28.26s! Symlink base text_encoder/tokenizer into Qwen-Image-2.1-Turbo to save 17.5 GB on disk.
 recipe:
-  launch_cmd: python models/image/qwen-image-2.1/run_warm.py --model-path /path/to/Qwen-Image-2.1-Turbo
-    --base-model qwen-image-2.1-turbo -q 8 --warmup --steps 8 --width 1024 --height
-    1024
+  launch_cmd: python models/image/qwen-image-2.1/run_warm.py --model-path /path/to/Qwen-Image-2.1-Turbo --base-model
+    qwen-image-2.1-turbo -q 8 --warmup --steps 8 --width 1024 --height 1024
   script: models/image/qwen-image-2.1/run_warm.py

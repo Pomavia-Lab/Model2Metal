@@ -9,8 +9,10 @@ VALID_CATEGORIES = {"llm", "vlm", "image", "video"}
 VALID_MODES = {"pure-ram", "table-offload", "moe-offload", "double-hybrid", "distilled", "training-free-cache", "baseline"}
 VALID_PATCH_KINDS = {"python-hook", "git-diff", "metal-kernel", "weight-surgery"}
 VALID_BASELINE_PRIMARY = {"tg", "pp", "tg_64k", "gen_s"}
-VALID_ROLE_TAGS = {"daily-best", "speed-max", "long-ctx", "high-precision", "low-ram", "experimental"}
+VALID_ROLE_TAGS = {"daily-best", "speed-max", "long-ctx", "high-precision", "low-ram", "compat", "experimental"}
 VALID_USABILITY_TIERS = ("smooth", "usable", "experimental", "unusable")
+MIN_MACOS_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
+MIN_CHIP_RE = re.compile(r"^m[1-9](?:-(?:pro|max|ultra))?$")
 
 # Minimum usability thresholds (D-20261211-02, Option A):
 # Separates bare-metal runnable configs into smooth / usable / experimental / unusable.
@@ -209,6 +211,17 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
     if "hf_repo" in profile and profile["hf_repo"] is not None:
         if not isinstance(profile["hf_repo"], str) or not profile["hf_repo"].strip():
             errs.append(f"{path}: hf_repo must be a non-empty string")
+    if "min_macos" in profile and profile["min_macos"] is not None:
+        mm = str(profile["min_macos"]).strip()
+        if not MIN_MACOS_RE.match(mm):
+            errs.append(f"{path}: min_macos '{mm}' must match MAJOR.MINOR[.PATCH] (e.g. '14.0', '15.0', '26.4')")
+    if "min_chip" in profile and profile["min_chip"] is not None:
+        mc = str(profile["min_chip"]).strip().lower()
+        if not MIN_CHIP_RE.match(mc):
+            errs.append(f"{path}: min_chip '{mc}' must match e.g. 'm1', 'm3', 'm5'")
+    if "requires_sudo" in profile and profile["requires_sudo"] is not None:
+        if not isinstance(profile["requires_sudo"], bool):
+            errs.append(f"{path}: requires_sudo must be a boolean")
 
     metrics = profile.get("metrics")
     if isinstance(metrics, dict):

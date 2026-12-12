@@ -3,6 +3,9 @@ chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 min_ram_gb: 24
 macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
 engine: mflux 0.24.0 Resident Warm (MLX 0.32.5)
 quantization: MLX 8-bit
 disk_gb: 34.7
@@ -27,12 +30,12 @@ baseline:
   source: mflux 0.24.0 8-bit single-shot cold CLI @ 1024x1024 (4 steps)
 quality_check:
   passed: true
-  summary: Pixel-identical to BF16; crisp English typography; CJK characters garble
-    (use H3-Image or Z-Image-Turbo for CJK)
-notes: Resident warm MLX cuts 1K latency from 5.70s cold CLI -> 3.66s (-35.8%, matching
-  3.45s PyTorch MPS while saving 20 GB RAM!) and cuts 2K latency from 20.3s -> 17.90s
-  in 4.3x less memory than MPS (27.3 GB MLX vs 117.7 GB MPS Wired).
+  summary: Pixel-identical to BF16; crisp English typography; CJK characters garble (use H3-Image or Z-Image-Turbo
+    for CJK)
+notes: Resident warm MLX cuts 1K latency from 5.70s cold CLI -> 3.66s (-35.8%, matching 3.45s PyTorch MPS while
+  saving 20 GB RAM!) and cuts 2K latency from 20.3s -> 17.90s in 4.3x less memory than MPS (27.3 GB MLX vs 117.7
+  GB MPS Wired).
 recipe:
-  launch_cmd: python models/image/flux2-klein-4b/run.py --model-path /path/to/FLUX.2-klein-9B
-    --base-model flux2-klein-9b -q 8 --warmup --steps 4 --width 1024 --height 1024
+  launch_cmd: python models/image/flux2-klein-4b/run.py --model-path /path/to/FLUX.2-klein-9B --base-model flux2-klein-9b
+    -q 8 --warmup --steps 4 --width 1024 --height 1024
   script: models/image/flux2-klein-4b/run.py

@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State)
 quantization: GGUF UD-IQ1_M + DFlash2 (16K, 1.75-bit)
 disk_gb: 10.7
@@ -31,8 +34,8 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.22 GB Wired.
-notes: 16GB 188 tok/s Extreme-Speed MoE Record! Hits 188.4 tok/s TG@4K (3.04x Ollama, 1.67x M4 16GB) and 220.6 C=4
-  (273.7 C=4 with ANE ON; 32K context holds 182.8 TG@16K / 2,001 PP@4K) in 12.22 GB Wired zero-swap.
+notes: 16GB 188 tok/s Extreme-Speed MoE Record! Hits 188.4 tok/s TG@4K (3.04x Ollama, 1.67x M4 16GB) and 220.6
+  C=4 (273.7 C=4 with ANE ON; 32K context holds 182.8 TG@16K / 2,001 PP@4K) in 12.22 GB Wired zero-swap.
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ1_M --weights auto --state-format bf16 --max-context
     16384 --disable-ane --max-memory 11000M --host 127.0.0.1 --port 8000

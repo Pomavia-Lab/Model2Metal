@@ -3,6 +3,9 @@ chip: Apple M6 (12-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State)
 quantization: GGUF UD-IQ2_XXS + DFlash2 (32K, GPU)
 disk_gb: 12.7
@@ -33,12 +36,12 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.35 GB Wired.
-notes: M6 16GB 167+ tok/s MoE Daily Champion! Sustains 167.7 tok/s TG@16K, 165.9 TG@4K (2.70x Ollama, 1.61x M4 16GB),
-  and 1,894 PP@4K with zero swap in 12.35 GB Wired. For peak 4-stream multi-user concurrency, switch to --max-context
-  16384 with ANE enabled to hit 253.6 tok/s C=4 (beating M4 Pro 24GB 228.1!).
+notes: M6 16GB 167+ tok/s MoE Daily Champion! Sustains 167.7 tok/s TG@16K, 165.9 TG@4K (2.70x Ollama, 1.61x M4
+  16GB), and 1,894 PP@4K with zero swap in 12.35 GB Wired. For peak 4-stream multi-user concurrency, switch to
+  --max-context 16384 with ANE enabled to hit 253.6 tok/s C=4 (beating M4 Pro 24GB 228.1!).
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_XXS --weights auto --state-format bf16 --max-context
-    32768 --disable-ane --max-memory 11000M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_XXS --weights auto --state-format bf16
+    --max-context 32768 --disable-ane --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     weights: auto
     state_format: bf16

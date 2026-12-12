@@ -3,6 +3,9 @@ chip: Apple M4 (10-core GPU)
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + weights=auto)
 quantization: GGUF UD-IQ2_M + incoai DFlash2 (--weights auto --max-context 16384)
 disk_gb: 25.6
@@ -32,8 +35,8 @@ quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 11.94 GB Wired.
 notes: 'Higher-precision 2.7-bit Qwen4 companion on 16GB: --weights auto + --max-context 16384 + --max-memory
-  11000M lifts C=1 +59.0% over default auto (21.2 -> 33.6 median / 34.0 peak) and C=4 +59.8% (32.2 -> 51.4
-  tok/s) with zero swap. Trade-off: larger experts stream more from SSD vs UD-IQ2_XXS.'
+  11000M lifts C=1 +59.0% over default auto (21.2 -> 33.6 median / 34.0 peak) and C=4 +59.8% (32.2 -> 51.4 tok/s)
+  with zero swap. Trade-off: larger experts stream more from SSD vs UD-IQ2_XXS.'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_M --draft-model incoai/Qwen4-35B-A3B-DFlash2
     --language-only --weights auto --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port 8000
