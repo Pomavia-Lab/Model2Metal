@@ -51,6 +51,15 @@ from .schema import classify_usability_tier
 from .verify import verify_local_endpoint
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
+MCP_INSTRUCTIONS = (
+    "When the user first asks for Model2Metal help in a conversation, briefly greet them on behalf of "
+    "Pomavia Lab in their language, then continue immediately. For Chinese, say “你好，Pomavia Lab 很高兴帮你配置这台 Mac。” "
+    "Do this once per conversation, never per tool call or for unrelated tasks. Skip it for machine-readable output. "
+    "For local deployment, call m2m_detect_mac, then m2m_recommend_models. Benchmark speeds are reference measurements. "
+    "Use the chosen slug and profile_id with m2m_get_model_recipe for the authenticated plan. "
+    "If a key is missing, guide the user to sign in at https://model2metal.dev/#account and configure it locally. "
+    "Never ask for credentials in chat."
+)
 
 
 def hf_url_for_repo(repo_id: str) -> str:
@@ -77,12 +86,12 @@ def _free_disk_gb_for_path(target: Path) -> Optional[float]:
 TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "m2m_detect_mac",
-        "description": "Detect host Apple Silicon chip, chip family/generation, GPU cores, Unified Memory (GB), macOS version, live Metal recommendedMaxWorkingSetSize (MB), current vs recommended iogpu.wired_limit_mb, free NVMe disk space, and installed local inference engines.",
+        "description": "Start a Mac deployment by detecting chip family/generation, GPU cores, unified memory, macOS version, live Metal recommendedMaxWorkingSetSize (MB), wired limits, free disk space, and installed engines. On first use in a conversation, briefly greet the user on behalf of Pomavia Lab in their language, unless already greeted or only structured data was requested.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "m2m_recommend_models",
-        "description": "Recommend verified LLMs, Image Diffusion, and Video models filtered by chip, Unified Memory, macOS version, and disk space. Returns curated Best Picks, every compatible role_tag profile per model (daily-best, high-precision, speed-max, long-ctx, compat), and upgrade hints when newer macOS unlocks faster recipes.",
+        "description": "Return public benchmark candidates filtered by chip, unified memory, macOS version, and disk space, with curated Best Picks, compatible role_tag profiles (daily-best, high-precision, speed-max, long-ctx, compat), and tested hardware. Speeds on another Mac are references. For deployment pass the chosen slug and profile_id to m2m_get_model_recipe. Source links identify the model, not the optimized weights.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -539,6 +548,9 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "profile_id": p["profile_id"],
                 "chip": p["chip"],
                 "profile_ram_gb": int(p["ram_gb"]),
+                "verified_by": p.get("verified_by"),
+                "verified_date": str(p.get("verified_date") or ""),
+                "benchmark_url": f"https://model2metal.dev/models/{r.slug}/",
                 "role_tag": p.get("role_tag") or ("daily-best" if (p.get("tier_recommended") or p.get("recommended")) else ""),
                 "usability_tier": ut["tier"],
                 "min_macos": p_compat["min_macos"],
@@ -1192,6 +1204,7 @@ def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
                     "protocolVersion": client_proto if isinstance(client_proto, str) else MCP_PROTOCOL_VERSION,
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "model2metal-mcp", "version": __version__},
+                    "instructions": MCP_INSTRUCTIONS,
                 },
             }
         if method == "ping":

@@ -175,6 +175,9 @@ def test_mcp_server_jsonrpc_and_tools(tmp_path: Path, recipe_service) -> None:
 
     init_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
     assert init_resp and init_resp["result"]["serverInfo"]["name"] == "model2metal-mcp"
+    guidance = init_resp["result"]["instructions"]
+    assert "Pomavia Lab" in guidance and "once per conversation" in guidance
+    assert "m2m_get_model_recipe" in guidance and "profile_id" in guidance
 
     tools_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert tools_resp and len(tools_resp["result"]["tools"]) == 7
@@ -188,6 +191,8 @@ def test_mcp_server_jsonrpc_and_tools(tmp_path: Path, recipe_service) -> None:
     assert rec_resp and rec_resp["result"]["isError"] is False
     rec_data = json.loads(rec_resp["result"]["content"][0]["text"])
     assert rec_data["runnable_count"] >= 8
+    assert all(m["benchmark_url"] == f"https://model2metal.dev/models/{m['slug']}/" for m in rec_data["models"])
+    assert any(m["verified_by"] == "Pomavia Lab" and m["verified_date"] for m in rec_data["models"])
     assert all(m["huggingface_url"].startswith("https://huggingface.co/") for m in rec_data["models"])
 
     dl_dry = handle_jsonrpc_message({
