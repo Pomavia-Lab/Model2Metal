@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from . import __version__
 from .engines import (
     detect_installed_engines,
     post_start_usage,
@@ -760,6 +761,7 @@ def cmd_challenge(args: argparse.Namespace) -> int:
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="m2m", description="Model2Metal — Apple Silicon AI model optimization registry CLI.")
+    ap.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("detect", help="Detect host Apple Silicon chip, RAM, wired memory limits, and installed engines.")

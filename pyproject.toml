@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "model2metal"
-version = "0.1.0"
+version = "0.3.0"
 description = "Pushing frontier LLMs, Image & Video models to the bare metal on Apple Silicon — verified recipes, MPS/MLX patches & reproducible benchmarks."
 readme = "README.md"
 license = { text = "Apache-2.0" }
