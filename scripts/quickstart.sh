@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Model2Metal Zero-Config macOS Apple Silicon Quickstart Bootstrap
 # Usage:
-#   curl -fsSL https://model2metal.dev/quickstart.sh | bash
-#   curl -fsSL https://model2metal.dev/quickstart.sh | bash -s -- --cn
+#   bash scripts/quickstart.sh
+#   bash scripts/quickstart.sh --cn
 #
 # Safe by design:
 #   - Never asks for `sudo`
@@ -43,8 +43,8 @@ if command -v uvx >/dev/null 2>&1; then
   exit $?
 fi
 
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "[Error] python3 not found. Install Homebrew (https://brew.sh) or uv (https://docs.astral.sh/uv/) first:"
+if ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
+  echo "[Error] Python 3.10+ or uv is needed. Install Homebrew (https://brew.sh) or uv (https://docs.astral.sh/uv/) first:"
   echo "  curl -LsSf https://astral.sh/uv/install.sh | sh"
   exit 1
 fi

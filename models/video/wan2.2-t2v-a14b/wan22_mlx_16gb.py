@@ -218,7 +218,7 @@ def run_stage_dit(sf_path: Path, bits: int, steps: int, width: int, height: int,
     }), flush=True)
 
 
-def run_stage_vae(model_src: str, width: int, height: int, work_dir: Path):
+def run_stage_vae(model_src: str, width: int, height: int, work_dir: Path, output: str = ""):
     from diffusers import AutoencoderKLWan
     t0 = time.perf_counter()
     vae = AutoencoderKLWan.from_pretrained(model_src, subfolder="vae", torch_dtype=torch.bfloat16).to("mps")
@@ -237,6 +237,13 @@ def run_stage_vae(model_src: str, width: int, height: int, work_dir: Path):
     vid_f = vid[0].float().cpu()
     has_nan = bool(torch.isnan(vid_f).any().item())
     vid_np = ((vid_f.clamp(-1, 1) + 1.0) * 127.5).byte().permute(1, 2, 3, 0).numpy()
+    if output:
+        if has_nan:
+            raise RuntimeError("Invalid video samples. Skipping MP4 export.")
+        import imageio.v2 as imageio
+        with imageio.get_writer(output, fps=16, codec="libx264") as writer:
+            for frame in vid_np:
+                writer.append_data(frame)
     std_val = round(float(vid_np.astype(np.float32).std()), 2)
     motion_diff = round(float(np.abs(vid_np[1:].astype(np.float32) - vid_np[:-1].astype(np.float32)).mean()), 3)
     print("STAGE_JSON:" + json.dumps({
@@ -271,6 +278,7 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--prompt", default="")
     ap.add_argument("--convert-only", action="store_true")
+    ap.add_argument("--output", help="Save the generated clip as an MP4. Omit for benchmark-only runs.")
     ap.add_argument("--stage", default=None, choices=["encode", "high", "low", "vae"])
     ap.add_argument("--work-dir", default="")
     a = ap.parse_args()
@@ -279,6 +287,11 @@ def main():
     hi_sf = cdir / f"high_noise_q{a.bits}.safetensors"
     lo_sf = cdir / f"low_noise_q{a.bits}.safetensors"
 
+    if a.output and not a.convert_only and not a.stage and not (hi_sf.is_file() and lo_sf.is_file()):
+        # Release conversion memory before inference, just like the standalone benchmark.
+        import subprocess
+        print("[WAN] Preparing the quantized cache for the first launch…", flush=True)
+        subprocess.run([sys.executable, __file__, *sys.argv[1:], "--convert-only"], check=True)
     if a.convert_only:
         t0 = time.perf_counter()
         convert_one_streaming(a.model, "transformer", os.path.join(a.lora_dir, "wan2.2_t2v_A14b_high_noise_lora_rank64_lightx2v_4step_1217.safetensors"), hi_sf, a.bits)
@@ -295,7 +308,7 @@ def main():
     if a.stage == "low":
         run_stage_dit(lo_sf, a.bits, a.steps, a.width, a.height, a.frames, a.seed, "low", wdir); return
     if a.stage == "vae":
-        run_stage_vae(a.model, a.width, a.height, wdir); return
+        run_stage_vae(a.model, a.width, a.height, wdir, a.output); return
 
     # Orchestrator: 4 subprocess-isolated stages!
     t_total0 = time.perf_counter()
@@ -305,7 +318,7 @@ def main():
     r1 = _call_stage(base_args + ["--stage", "encode", "--prompt", a.prompt])
     r2 = _call_stage(base_args + ["--stage", "high"])
     r3 = _call_stage(base_args + ["--stage", "low"])
-    r4 = _call_stage(base_args + ["--stage", "vae"])
+    r4 = _call_stage(base_args + ["--stage", "vae"] + (["--output", a.output] if a.output else []))
     dit_s = round(r2["high_s"] + r3["low_s"], 2)
     gen_s = round(dit_s + r4["vae_s"], 2)
     total_s = round(time.perf_counter() - t_total0, 2)

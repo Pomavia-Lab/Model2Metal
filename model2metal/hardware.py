@@ -141,7 +141,8 @@ class HostHardware:
 
 def _sysctl(key: str) -> Optional[str]:
     try:
-        out = subprocess.check_output(["sysctl", "-n", key], stderr=subprocess.DEVNULL, text=True, env=child_env()).strip()
+        exe = shutil.which("sysctl") or "/usr/sbin/sysctl"
+        out = subprocess.check_output([exe, "-n", key], stderr=subprocess.DEVNULL, text=True, env=child_env()).strip()
         return out or None
     except Exception:
         return None
@@ -150,8 +151,9 @@ def _sysctl(key: str) -> Optional[str]:
 def _detect_gpu_cores() -> Optional[int]:
     """Lightweight Apple Silicon GPU core count probe via ioreg (fails silently)."""
     try:
+        exe = shutil.which("ioreg") or "/usr/sbin/ioreg"
         out = subprocess.check_output(
-            ["ioreg", "-r", "-d", "1", "-k", "gpu-core-count"],
+            [exe, "-r", "-d", "1", "-k", "gpu-core-count"],
             env=child_env(),
             stderr=subprocess.DEVNULL,
             text=True,

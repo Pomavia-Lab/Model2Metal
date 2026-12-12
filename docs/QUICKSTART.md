@@ -29,13 +29,10 @@ Open macOS **Terminal** and run:
 
 ```bash
 # Global (Hugging Face)
-curl -fsSL https://model2metal.dev/quickstart.sh | bash
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
 
 # Mainland China mirror (hf-mirror.com)
-curl -fsSL https://model2metal.dev/quickstart.sh | bash -s -- --cn
-
-# Or launch directly via uvx
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn
 ```
 
 The wizard never asks for `sudo`, never modifies system Python, detects your exact chip & RAM, shows your top 3–4 picks, asks before installing any missing engine, and generates a Spotlight-guarded `run_m2m_optimized.sh`.

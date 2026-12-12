@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -9,7 +10,7 @@ import urllib.request
 from typing import Any, Optional
 
 from .hardware import normalize_chip_family
-from .registry import ModelRecord, load_registry
+from .registry import ModelRecord, hardware_match, load_registry
 from .roofline import compute_profile_roofline, compute_three_point_ruler
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -24,7 +25,112 @@ def is_loopback_url(url: str) -> bool:
     if parsed.scheme not in ("http", "https"):
         return False
     host = (parsed.hostname or "").lower()
-    return host in LOOPBACK_HOSTS
+    return host in LOOPBACK_HOSTS and not (parsed.username or parsed.password or parsed.query or parsed.fragment)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _opener(base: str) -> urllib.request.OpenerDirector:
+    if is_loopback_url(base):
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    return urllib.request.build_opener()
+
+
+def choose_model(items: list[dict], requested: str = "", slug: str = "", known_slugs: set[str] | None = None) -> str:
+    """Resolve active model ID without breaking single-model aliases or picking an unrelated model."""
+    ids = [str(row["id"]) for row in items if isinstance(row, dict) and row.get("id")]
+    if requested.strip() and requested.strip() in ids:
+        return requested.strip()
+    if not ids:
+        raise ValueError("No models loaded. Wait for startup, then retry.")
+    if requested.strip():
+        raise ValueError("The requested model is not loaded. Choose an ID from /models: " + ", ".join(ids[:8]))
+    if not slug and len(ids) == 1:
+        return ids[0]
+
+    def key(value: str) -> str:
+        return re.sub("[^a-z0-9]", "", value.lower())
+
+    if slug:
+        for item in ids:
+            if key(slug) == key(item):
+                return item
+        candidates = [m for m in ids if key(slug) in key(m)]
+        if len(candidates) == 1:
+            return candidates[0]
+        if len(ids) == 1:
+            only_key = key(ids[0])
+            fam_prefix = key(slug.split("-")[0])
+            # Reject if the single loaded model clearly identifies a different model family or size
+            other_known = [ks for ks in (known_slugs or set()) if ks != slug and key(ks) in only_key]
+            size_mismatch = bool(
+                re.search(r"\d+[bm]", ids[0], re.I)
+                and fam_prefix in only_key
+                and key(slug) not in only_key
+            )
+            generic_alias = only_key in {"default", "local", "localmodel", "model", "gpt35turbo", "gpt4"}
+            if not other_known and not size_mismatch and (generic_alias or fam_prefix in only_key):
+                return ids[0]
+    raise ValueError("Choose an explicit --model ID from /models: " + ", ".join(ids[:8]))
+
+
+def chat_local(url: str, model: str = "", message: str = "", timeout: int = 120) -> int:
+    """Chat with an already running local server. Keep conversation state in this process only."""
+    base = url.strip().rstrip("/")
+    if not is_loopback_url(base):
+        raise ValueError("m2m chat requires a local endpoint, e.g. http://127.0.0.1:8000/v1.")
+    client = _opener(base)
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer m2m"}
+    try:
+        if not model:
+            with client.open(urllib.request.Request(base + "/models", headers=headers), timeout=10) as resp:
+                model = choose_model(json.load(resp).get("data", []))
+        if not message:
+            print(f"Local · {model} · /exit to quit · /clear to reset")
+        history: list[dict[str, str]] = []
+        while True:
+            try:
+                prompt = message or input("> ").strip()
+            except EOFError:
+                return 0
+            if not message and prompt == "/exit":
+                return 0
+            if not message and prompt == "/clear":
+                history.clear()
+                continue
+            if not prompt:
+                continue
+            history.append({"role": "user", "content": prompt})
+            payload = json.dumps({"model": model, "messages": history, "max_tokens": 1024, "stream": True})
+            request = urllib.request.Request(base + "/chat/completions", data=payload.encode(), headers=headers)
+            parts = []
+            with client.open(request, timeout=timeout) as resp:
+                for line in resp:
+                    if not line.startswith(b"data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if raw == b"[DONE]":
+                        break
+                    event = json.loads(raw)
+                    if event.get("error"):
+                        raise ValueError("Local inference failed. Check the server log and context length.")
+                    choices = event.get("choices") or []
+                    if choices:
+                        text = (choices[0].get("delta") or {}).get("content")
+                        if text:
+                            print(text, end="", flush=True)
+                            parts.append(text)
+            print()
+            if not parts:
+                raise ValueError("No reply. Check server logs and streaming support.")
+            if message:
+                return 0
+            history.append({"role": "assistant", "content": "".join(parts)})
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Cannot chat at {base}. Start the model, wait for loading, then check --url. ({exc})") from None
 
 
 def verify_local_endpoint(
@@ -35,6 +141,7 @@ def verify_local_endpoint(
     max_tokens: int = 128,
     ram_gb: Optional[int] = None,
     chip_family: Optional[str] = None,
+    gpu_cores: Optional[int] = None,
     profile_id: Optional[str] = None,
     macos_version: Optional[str] = None,
     timeout: int = 30,
@@ -61,16 +168,18 @@ def verify_local_endpoint(
             f"Model '{match.slug}' is a {match.category} model; run its generated script and inspect the saved image/video."
         )
 
+    if profile_id and not any(p["profile_id"] == profile_id for p in match.profiles):
+        raise ValueError("Unknown reference profile for this model. Check --profile and the selected model.")
+    client = _opener(base_url)
     model_id = model.strip() or match.slug
 
     # 1. Discover active model ID from /models
+    known_slugs = {r.slug for r in records}
     try:
         req_models = urllib.request.Request(f"{base_url}/models", method="GET")
-        with urllib.request.urlopen(req_models, timeout=min(10, timeout)) as resp:
+        with client.open(req_models, timeout=min(10, timeout)) as resp:
             mdata = json.loads(resp.read().decode("utf-8"))
-            items = mdata.get("data") or []
-            if not model.strip() and items and isinstance(items[0], dict) and items[0].get("id"):
-                model_id = str(items[0]["id"])
+            model_id = choose_model(mdata.get("data") or [], model, match.slug, known_slugs)
     except urllib.error.URLError as exc:
         return {
             "ok": False,
@@ -83,11 +192,13 @@ def verify_local_endpoint(
                 "Confirm the server port matches --url (Splash/oMLX default: 8000; llama-server default: 18080).",
             ],
         }
-    except Exception:
-        pass
+    except ValueError:
+        raise
+    except (OSError, TypeError, AttributeError) as exc:
+        raise ValueError(f"Cannot read model list at {base_url}/models: {exc}") from None
 
     # 2. Stream a deterministic coding/explanation completion to measure TTFT and decode tok/s
-    payload = json.dumps({
+    base_body: dict[str, Any] = {
         "model": model_id,
         "messages": [
             {
@@ -98,23 +209,29 @@ def verify_local_endpoint(
         "max_tokens": int(max_tokens),
         "temperature": 0.0,
         "stream": True,
-        "stream_options": {"include_usage": True},
-    }).encode("utf-8")
-
-    req = urllib.request.Request(
-        f"{base_url}/chat/completions",
-        data=payload,
-        headers={"Content-Type": "application/json", "Authorization": "Bearer m2m"},
-        method="POST",
-    )
+    }
 
     t_start = time.perf_counter()
     t_first: Optional[float] = None
     chunk_tokens = 0
     usage_tokens: Optional[int] = None
 
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+    def _run_stream(include_usage: bool) -> None:
+        nonlocal t_start, t_first, chunk_tokens, usage_tokens
+        body = dict(base_body)
+        if include_usage:
+            body["stream_options"] = {"include_usage": True}
+        req = urllib.request.Request(
+            f"{base_url}/chat/completions",
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer m2m"},
+            method="POST",
+        )
+        t_start = time.perf_counter()
+        t_first = None
+        chunk_tokens = 0
+        usage_tokens = None
+        with client.open(req, timeout=timeout) as resp:
             for raw_line in resp:
                 line = raw_line.decode("utf-8", errors="ignore").strip()
                 if not line.startswith("data:"):
@@ -137,6 +254,15 @@ def verify_local_endpoint(
                         if t_first is None:
                             t_first = time.perf_counter()
                         chunk_tokens += 1
+
+    try:
+        try:
+            _run_stream(include_usage=True)
+        except urllib.error.HTTPError as http_exc:
+            if http_exc.code == 400:
+                _run_stream(include_usage=False)
+            else:
+                raise
     except Exception as exc:
         return {
             "ok": False,
@@ -190,7 +316,13 @@ def verify_local_endpoint(
     match_pct = round((live_tps / tuned_val) * 100.0, 1) if tuned_val else None
 
     suggestions: list[str] = []
-    if match_pct is None:
+    source = hardware_match(ref_p, norm_chip, ram_gb, gpu_cores)
+    if not usage_tokens and chunk_tokens < 2:
+        suggestions.append("Server returned a single streamed chunk without token usage metadata; increase --max-tokens for steadier tok/s measurement.")
+    if source != "same_tier":
+        verdict = "reference_tier"
+        suggestions.append(f"Compared against reference tier ({ref_p['chip']} / {ref_p['ram_gb']} GB).")
+    elif match_pct is None:
         verdict = "measured"
     elif match_pct >= 75.0:
         verdict = "on_target"
@@ -215,6 +347,9 @@ def verify_local_endpoint(
         "endpoint": base_url,
         "model_id": model_id,
         "tokens": tokens,
+        "token_count_source": "usage" if (usage_tokens and usage_tokens > 0) else "stream_chunks",
+        "stream_chunks": chunk_tokens,
+        "hardware_match": source,
         "ttft_ms": ttft_ms,
         "live_decode_tok_s": live_tps,
         "reference_profile_id": ref_p["profile_id"],

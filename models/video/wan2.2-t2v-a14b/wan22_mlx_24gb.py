@@ -128,6 +128,7 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--prompt", required=True)
     ap.add_argument("--convert-only", action="store_true")
+    ap.add_argument("--output", help="Save the generated clip as an MP4. Omit for benchmark-only runs.")
     a = ap.parse_args()
 
     cfg = WanModelConfig(
@@ -138,6 +139,11 @@ def main():
     cdir = Path(a.cache_dir)
     hi_sf = cdir / f"high_noise_q{a.bits}.safetensors"
     lo_sf = cdir / f"low_noise_q{a.bits}.safetensors"
+    if a.output and not a.convert_only and not (hi_sf.is_file() and lo_sf.is_file()):
+        # Release conversion memory before inference, just like the standalone benchmark.
+        import subprocess
+        print("[WAN] Preparing the quantized cache for the first launch…", flush=True)
+        subprocess.run([sys.executable, __file__, *sys.argv[1:], "--convert-only"], check=True)
     if a.convert_only:
         t0 = time.perf_counter()
         convert_one(a.model, "transformer", os.path.join(a.lora_dir, "wan2.2_t2v_A14b_high_noise_lora_rank64_lightx2v_4step_1217.safetensors"), hi_sf, cfg, a.bits)
@@ -220,6 +226,13 @@ def main():
     vid_f = vid[0].float().cpu()
     has_nan = bool(torch.isnan(vid_f).any().item())
     vid_np = ((vid_f.clamp(-1, 1) + 1.0) * 127.5).byte().permute(1, 2, 3, 0).numpy()
+    if a.output:
+        if has_nan:
+            raise RuntimeError("Invalid video samples. Skipping MP4 export.")
+        import imageio.v2 as imageio
+        with imageio.get_writer(a.output, fps=16, codec="libx264") as writer:
+            for frame in vid_np:
+                writer.append_data(frame)
     std_val = round(float(vid_np.astype(np.float32).std()), 2)
     motion_diff = round(float(np.abs(vid_np[1:].astype(np.float32) - vid_np[:-1].astype(np.float32)).mean()), 3)
     gen_s = round(dit_s + vae_s, 2)

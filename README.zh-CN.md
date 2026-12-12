@@ -177,10 +177,10 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 ### 方式 A：Mac 终端一行命令交互安装*（推荐给所有用户，无需 Cursor / Claude Code）*
 ```bash
 # 国内高速镜像一键向导（自动识别芯片与内存 → 展示抄作业首选 → 生成零换页启动脚本，无需 sudo）
-curl -fsSL https://model2metal.dev/quickstart.sh | bash -s -- --cn
-
-# 或直接通过 uvx 免环境运行
 uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn
+
+# 海外 / 代理直连环境
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
 ```
 
 ### 方式 B：一句话发给 AI 助手自动部署*（适合 WorkBuddy / Trae / Cursor / Claude Code）*

@@ -177,13 +177,10 @@ Hardware detection, model search, and benchmark results stay public. `m2m_get_mo
 ### Option A: 1-Command Interactive Terminal Wizard *(Recommended — No Cursor / Claude Needed)*
 ```bash
 # Auto-detects your Mac chip & RAM -> shows Best Picks -> generates zero-swap runner
-curl -fsSL https://model2metal.dev/quickstart.sh | bash
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
 
 # Mainland China high-speed mirror (hf-mirror.com)
-curl -fsSL https://model2metal.dev/quickstart.sh | bash -s -- --cn
-
-# Or run directly via uvx without modifying global Python
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn
 ```
 
 ### Option B: 1-Sentence AI Agent / MCP Deployment *(Cursor / Claude Code / Trae / WorkBuddy)*

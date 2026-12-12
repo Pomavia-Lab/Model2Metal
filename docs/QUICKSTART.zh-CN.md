@@ -28,11 +28,11 @@
 打开 macOS「终端（Terminal）」，复制粘贴下面任意一行回车即可启动交互式向导（自动识别你的芯片与内存、展示抄作业首选、按需确认安装引擎并生成专属启动脚本，不污染系统 Python、不要求 `sudo`）：
 
 ```bash
-# 国内镜像启动（无代理环境可选 hf-mirror.com，实际速度受运营商与回源影响）
-curl -fsSL https://model2metal.dev/quickstart.sh | bash -s -- --cn
-
-# 或使用 uvx 直接运行（无需手动建虚拟环境）
+# 国内镜像一键启动（自动识别芯片与内存，可选 hf-mirror.com，无需手动建虚拟环境）
 uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn
+
+# 海外 / 代理直连环境
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
 ```
 
 也可以克隆仓库后使用完整 `m2m` CLI：
