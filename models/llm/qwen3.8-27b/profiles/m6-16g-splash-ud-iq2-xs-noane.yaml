@@ -1,0 +1,45 @@
+profile_id: m6-16g-splash-ud-iq2-xs-noane
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State)
+quantization: GGUF UD-IQ2_XS + DFlash2 (4K, 2.4-bit)
+disk_gb: 10.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 302.0
+  pp_4k_tok_s: 304.5
+  tg_peak_tok_s: 54.9
+  tg_1k_tok_s: 52.9
+  tg_4k_tok_s: 54.9
+  tg_batch4_tok_s: 38.8
+  peak_wired_gb: 12.71
+  speedup_vs_baseline: 3.8
+baseline:
+  tg_tok_s: 14.4
+  pp_tok_s: 223.5
+  pp_context: 1K
+  peak_wired_gb: 10.87
+  source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (llama.cpp UD-IQ2_XS = 15.2 tok/s)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.71 GB Wired.
+notes: 'Zero-Sudo Highest-Precision 27B Dense Cap: disabling ANE frees headroom to boot 2.4-bit UD-IQ2_XS (10.5
+  GB) at 54.9 tok/s TG@4K (78.9% DRAM Roofline, 2.38x M4 16GB) with zero swap. UD-IQ2_S exceeds zero-sudo 11000M
+  by 336 MiB (unlockable via the optional 13.5G wired profile).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XS --disable-ane --weights auto --state-format
+    bf16 --max-cache-disk 0 --max-memory 11000M --host 127.0.0.1 --port 8000
+  flags:
+    disable_ane: true
+    weights: auto
+    state_format: bf16
+    max_cache_disk: 0
+    max_memory: 11000M

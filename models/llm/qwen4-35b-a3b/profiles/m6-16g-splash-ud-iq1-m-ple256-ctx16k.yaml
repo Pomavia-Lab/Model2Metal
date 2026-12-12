@@ -1,0 +1,48 @@
+profile_id: m6-16g-splash-ud-iq1-m-ple256-ctx16k
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + PLE256)
+quantization: GGUF UD-IQ1_M + incoai DFlash2 (16K, 1.75-bit)
+disk_gb: 22.2
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 1215.0
+  pp_4k_tok_s: 1544.6
+  tg_peak_tok_s: 120.2
+  tg_1k_tok_s: 93.1
+  tg_4k_tok_s: 89.3
+  tg_batch4_tok_s: 111.7
+  peak_wired_gb: 12.25
+  speedup_vs_baseline: 2.29
+baseline:
+  tg_tok_s: 52.5
+  pp_tok_s: 717.5
+  pp_context: 4K
+  peak_wired_gb: 12.76
+  source: llama.cpp b13170 GGUF UD-IQ1_M on same M6 16GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.25 GB Wired.
+notes: '16GB 120 tok/s Extreme-Speed Flagship Record (surpasses 24GB M4 Pro 119.5 C=1!): hits 120.2 tok/s C=1 peak
+  (2.29x llama.cpp) and 111.7 C=4 zero-swap. Unclamped 1M NVFP4 mode hits 151.7 C=4 / 82.2 TG@16K; 32K NVFP4 holds
+  97.5 TG@16K.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ1_M --draft-model incoai/Qwen4-35B-A3B-DFlash2
+    --language-only --weights auto --ple-memory 256M --kv-format nvfp4 --max-context 16384 --max-memory 11000M --host
+    127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    language_only: true
+    weights: auto
+    ple_memory: 256M
+    kv_format: nvfp4
+    max_context: 16384
+    max_memory: 11000M

@@ -40,3 +40,7 @@
 | [`m4-16g-mflux-2stage-8bit.yaml`](profiles/m4-16g-mflux-2stage-8bit.yaml) | `mflux 0.24.0` + `scripts/m2m_dit_16gb.py` Q8 | `104.15s` / `120.54s` | `10.81 / 6.15 GB` | **`0`** | `3.74×` |
 
 - Evicting the 8B Qwen3 text encoder before loading the 9B DiT + `VAEBlockDecoder.LOW_MEMORY` eliminates `3.55M–5.12M` swapouts and matches 24GB M4 compute-bound speed (`103.99s` vs `102.58s`).
+## Apple M6 16GB Bare-Metal Verification (E-007)
+
+- **15.04x Speedup & Clean Zero-IO Recheck**: On `Apple M6 16GB` (12-core NAX GPU), `m2m_dit_16gb.py` `MLX 4-bit` achieves **`28.60s` warm / `28.56s` cold** (`5.88 GB` Wired, `6.58 GB` MLX, strictly **`0` swap**, `nan=False, std=68.67`) — **`15.04x`** faster than PyTorch MPS (`430.04s`, `5.17M` swaps), `10.3x` faster than stock `mflux --low-ram` (`294.45s`, `3.77M` swaps), `3.64x` M4 16GB, and **`2.07x` faster than 16-core M4 Pro 24GB (`59.11s`)**.
+- **Strict Zero-Swap Filtering**: Dedicated zero-background-IO rechecks proved `Q4` is strictly `0` swap while `Q6` (`28.45s`, `7,112` swaps) and `Q8` (`28.75s`, `122,628` swaps) touch swap on display-attached 16GB M6; only zero-swap `Q4` is admitted to primary profiles.

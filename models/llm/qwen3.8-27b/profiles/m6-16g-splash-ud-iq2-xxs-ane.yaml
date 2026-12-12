@@ -1,0 +1,44 @@
+profile_id: m6-16g-splash-ud-iq2-xxs-ane
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + 16C ANE + BF16 State)
+quantization: GGUF UD-IQ2_XXS + DFlash2 (4K, ANE)
+disk_gb: 9.4
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 557.3
+  pp_4k_tok_s: 566.9
+  tg_peak_tok_s: 58.0
+  tg_1k_tok_s: 51.3
+  tg_4k_tok_s: 58.0
+  tg_batch4_tok_s: 45.2
+  peak_wired_gb: 13.06
+  speedup_vs_baseline: 4.02
+baseline:
+  tg_tok_s: 14.4
+  pp_tok_s: 223.5
+  pp_context: 1K
+  peak_wired_gb: 10.87
+  source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (llama.cpp PP@4K = 226.3 tok/s)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.06 GB Wired.
+notes: 'Fast-Prefill 16C ANE Companion: keeping ANE enabled boosts 27B Dense PP@4K +82.3% (311.0 -> 566.9 tok/s,
+  3.30x M4 ANE) at 58.0 tok/s TG@4K with zero swap. Trade-off under zero-sudo 11000M: 16K prompts exceed ANE working-set
+  runway; use the no-ANE daily-best profile (or optional 13.5G wired profile) for 16K context.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --weights auto --state-format bf16 --max-cache-disk
+    0 --max-memory 11000M --host 127.0.0.1 --port 8000
+  flags:
+    weights: auto
+    state_format: bf16
+    max_cache_disk: 0
+    max_memory: 11000M

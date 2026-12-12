@@ -1,0 +1,42 @@
+profile_id: m6-16g-mlx3-4stage-480p-49f
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA
+quantization: MLX 3-bit pre-fused 4-step LightX2V (480p 49f)
+disk_gb: 12.8
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: low-ram
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  resolution: 832x480x49f
+  steps: 4
+  load_s: 95.34
+  gen_s: 378.59
+  total_s: 482.57
+  peak_mlx_gb: 11.0
+  peak_wired_gb: 6.62
+  speedup_vs_baseline: 3.31
+baseline:
+  gen_s: 1252.24
+  peak_wired_gb: 6.08
+  source: M4 16GB 3-bit 4-stage baseline (1,252.2s gen / 1,306.9s total; M4 Pro 24GB 4-bit 49f = 730.2s)
+quality_check:
+  passed: true
+  summary: 'Zero NaN, std=53.78, temporal motion_diff=5.686, Peak MLX 11.00 GiB inside 11.84 GiB Metal cap (6.62
+    GB Wired); disclosed trade-off: 44,436 one-time Stage-1 UMT5-XXL BF16 swapouts (~700 MB; DiT/VAE stages stay
+    clean).'
+notes: 'Legally Unlocks 16GB Usable Video Tier (min_ram_gb: 24 -> 16)! M6''s 12-core NAX GPU accelerates Dual-14B
+  Wan2.2 480p 49f (3.06s clip) to 378.6s gen / 482.6s total (6.3-8.0 min) — 3.31x faster than M4 16GB (1,252.2s
+  experimental) and 1.93x faster than 16-core M4 Pro 24GB 4-bit 49f (730.2s) inside 11.00 GiB Peak MLX / 6.62 GB
+  Wired. 81f / 4-bit variants also finish (746-763s gen) but incur 1.58M-2.22M swapouts and are excluded from main
+  profiles.'
+recipe:
+  script: models/video/wan2.2-t2v-a14b/wan22_mlx_16gb.py
+  launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_16gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
+    /path/to/Wan2.2-Distill-Loras --cache-dir ./wan22_mlx_q3 --bits 3 --frames 49 --prompt '...'

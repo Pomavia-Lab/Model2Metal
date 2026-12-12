@@ -1,0 +1,40 @@
+profile_id: m6-16g-mflux-2stage-4bit
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict
+quantization: MLX 4-bit (Zero-Swap 2-Stage TE-Evict)
+disk_gb: 11.2
+mode: table-offload
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 28.6
+  cold_total_s: 28.56
+  peak_mlx_gb: 6.58
+  peak_wired_gb: 5.88
+  speedup_vs_baseline: 15.04
+baseline:
+  gen_s: 430.04
+  peak_wired_gb: 6.06
+  source: PyTorch 2.15 MPS Diffusers BF16 seq offload on same M6 16GB (swap=5,173,592; stock mflux --low-ram Q8
+    = 294.45s w/ 3.77M swaps)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=68.67 @ 1024x1024 (4 steps), clean zero-IO recheck confirmed zero swap (swapouts_delta=0)
+    in 5.88 GB Wired.
+notes: 15.04x Speedup & 2.07x Faster than 16-Core M4 Pro 24GB! Clean zero-background-IO verification confirms MLX
+  4-bit hits 28.60s warm / 28.56s cold with strictly zero swap in 5.88 GB Wired (3.64x M4 16GB 104.0s, 2.07x M4
+  Pro 24GB 59.1s). Q6 (28.45s, 7,112 swaps) and Q8 (28.75s, 122,628 swaps) touch swap on display-attached 16GB M6
+  and are omitted from main profiles.
+recipe:
+  script: scripts/m2m_dit_16gb.py
+  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --quantize 4 --steps
+    4 --width 1024 --height 1024 --prompt '...'

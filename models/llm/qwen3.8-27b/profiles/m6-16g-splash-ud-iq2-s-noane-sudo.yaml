@@ -1,0 +1,48 @@
+profile_id: m6-16g-splash-ud-iq2-s-noane-sudo
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + 13.5G Wired)
+quantization: GGUF UD-IQ2_S + DFlash2 (49K, 13.5G Wired)
+disk_gb: 11.9
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 314.6
+  pp_4k_tok_s: 316.9
+  pp_16k_tok_s: 302.7
+  tg_peak_tok_s: 58.3
+  tg_1k_tok_s: 58.3
+  tg_4k_tok_s: 57.1
+  tg_16k_tok_s: 54.9
+  tg_batch4_tok_s: 39.6
+  peak_wired_gb: 13.67
+  speedup_vs_baseline: 4.04
+baseline:
+  tg_tok_s: 14.4
+  pp_tok_s: 223.5
+  pp_context: 1K
+  peak_wired_gb: 10.87
+  source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (zero-sudo Splash UD-IQ2_S fails by 336 MiB)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.67 GB Wired.
+notes: 'Optional Elevated Wired-Limit Unlock (requires sudo sysctl iogpu.wired_limit_mb=13824): unlocks 2.5-bit
+  UD-IQ2_S (which cleanly fails zero-sudo 11000M by 336 MiB) with 49K context, 58.3 tok/s TG@1K, 57.1 TG@4K, and
+  54.9 TG@16K (83.0% DRAM Roofline!) at zero swap. UD-Q2_K_XL (12,176 MiB static weights) remains above 12800M.'
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_S --disable-ane
+    --weights auto --state-format bf16 --max-cache-disk 0 --max-memory 12800M --host 127.0.0.1 --port 8000
+  flags:
+    wired_limit_mb: 13824
+    disable_ane: true
+    weights: auto
+    state_format: bf16
+    max_cache_disk: 0
+    max_memory: 12800M

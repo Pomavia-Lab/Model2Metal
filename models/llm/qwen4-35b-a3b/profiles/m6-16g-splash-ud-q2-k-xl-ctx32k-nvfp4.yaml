@@ -1,0 +1,49 @@
+profile_id: m6-16g-splash-ud-q2-k-xl-ctx32k-nvfp4
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV)
+quantization: GGUF UD-Q2_K_XL + incoai DFlash2 (32K, 2.8-bit)
+disk_gb: 27.1
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 462.7
+  pp_4k_tok_s: 1491.8
+  pp_16k_tok_s: 1320.4
+  tg_peak_tok_s: 46.8
+  tg_1k_tok_s: 39.1
+  tg_4k_tok_s: 44.5
+  tg_16k_tok_s: 40.2
+  tg_batch4_tok_s: 35.3
+  peak_wired_gb: 12.26
+  speedup_vs_baseline: 1.87
+baseline:
+  tg_tok_s: 25.1
+  pp_tok_s: 1284.7
+  pp_context: 4K
+  peak_wired_gb: 11.43
+  source: Stock Splash v1.8.0 auto INT8 GGUF UD-Q2_K_XL on same M6 16GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.26 GB Wired.
+notes: First Smooth 2.8-bit Qwen4 on 16GB! Reclaiming context + NVFP4 KV boosts UD-Q2_K_XL +86.5% over stock auto
+  (25.1 -> 46.8 C=1; 44.5 TG@4K, 40.2 TG@16K, 34% routed experts resident) with zero swap. See the optional 13.5G
+  wired companion for 65.6 C=1 / 59.0 TG@4K.
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL --draft-model incoai/Qwen4-35B-A3B-DFlash2
+    --language-only --weights auto --kv-format nvfp4 --max-context 32768 --max-memory 11000M --host 127.0.0.1 --port
+    8000
+  flags:
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    language_only: true
+    weights: auto
+    kv_format: nvfp4
+    max_context: 32768
+    max_memory: 11000M

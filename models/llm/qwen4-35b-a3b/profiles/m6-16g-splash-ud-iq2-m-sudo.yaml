@@ -1,0 +1,48 @@
+profile_id: m6-16g-splash-ud-iq2-m-sudo
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + 13.5G Wired)
+quantization: GGUF UD-IQ2_M + incoai DFlash2 (16K, 13.5G Wired)
+disk_gb: 25.6
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 679.4
+  pp_4k_tok_s: 1623.5
+  tg_peak_tok_s: 77.0
+  tg_1k_tok_s: 59.5
+  tg_4k_tok_s: 68.1
+  tg_batch4_tok_s: 64.5
+  peak_wired_gb: 13.73
+  speedup_vs_baseline: 1.61
+baseline:
+  tg_tok_s: 47.9
+  pp_tok_s: 690.6
+  pp_context: 4K
+  peak_wired_gb: 13.72
+  source: llama.cpp b13170 GGUF UD-IQ2_XXS on same M6 16GB (zero-sudo UD-IQ2_M = 55.0 C=1 / 44.2 TG@4K)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.73 GB Wired.
+notes: 'Optional Elevated Wired-Limit Companion (requires sudo sysctl iogpu.wired_limit_mb=13824): boosts 2.7-bit
+  UD-IQ2_M C=1 +40.0% (55.0 -> 77.0 tok/s) and TG@4K +54.0% (44.2 -> 68.1) zero-swap; 32K NVFP4 mode hits 70.8 TG@16K
+  / 66.7 C=4.'
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_M
+    --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only --weights auto --kv-format int8 --max-context 16384
+    --max-memory 12800M --host 127.0.0.1 --port 8000
+  flags:
+    wired_limit_mb: 13824
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    language_only: true
+    weights: auto
+    kv_format: int8
+    max_context: 16384
+    max_memory: 12800M

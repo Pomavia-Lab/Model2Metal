@@ -88,21 +88,24 @@ def test_schema_validates_tier_recommended_and_role_tag() -> None:
             for p in p24:
                 assert p.get("role_tag") in VALID_ROLE_TAGS, (rec.slug, p["profile_id"])
 
-    # All 16GB M4 profiles across min_ram_gb<=16 models have exactly 1 tier_recommended;
-    # experimental-only 16GB models (qwen-image-2.1 194.3s, wan2.2 1252.2s) keep min_ram_gb=24 & tier_recommended=False.
+    # All 16GB M4 and M6 tiers: every chip tier with at least one non-experimental profile has
+    # exactly 1 tier_recommended (zero-sudo) profile; experimental-only slots (e.g. M4 16GB qwen-image-2.1 / wan2.2) have 0.
     for rec in records:
-        p16 = [
-            p for p in rec.profiles
-            if int(p["ram_gb"]) == 16 and normalize_chip_family(p["chip"]) == "m4"
-        ]
-        if not p16:
-            continue
-        for p in p16:
-            assert p.get("role_tag") in VALID_ROLE_TAGS, (rec.slug, p["profile_id"])
-        if rec.min_ram_gb <= 16:
-            assert sum(1 for p in p16 if p.get("tier_recommended") is True) == 1, (rec.slug, "m4-16g")
-        else:
-            assert all(p.get("tier_recommended") is False and p.get("role_tag") in ("experimental", "low-ram") for p in p16), rec.slug
+        for chip_tag in ("m4", "m6"):
+            p16 = [
+                p for p in rec.profiles
+                if int(p["ram_gb"]) == 16 and normalize_chip_family(p["chip"]) == chip_tag
+            ]
+            if not p16:
+                continue
+            for p in p16:
+                assert p.get("role_tag") in VALID_ROLE_TAGS, (rec.slug, p["profile_id"])
+            has_usable = any(classify_usability_tier(rec.category, p)["is_recommendable"] for p in p16)
+            expected_rec_cnt = 1 if has_usable else 0
+            assert sum(1 for p in p16 if p.get("tier_recommended") is True) == expected_rec_cnt, (rec.slug, f"{chip_tag}-16g")
+            for p in p16:
+                if p.get("tier_recommended") is True:
+                    assert "sudo sysctl" not in str((p.get("recipe") or {}).get("launch_cmd") or "").lower(), (rec.slug, p["profile_id"])
 
 
 def test_engine_registry_maps_all_86_profiles_and_weight_strategies() -> None:
@@ -187,10 +190,18 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
     assert m4_picks[1]["profile_id"] == "m4-24g-splash-ud-q2-k-xl-bf16state"
     assert all(c["usability_tier"] in ("smooth", "usable") for c in m4_picks)
 
-    # 2b. Base M4 16GB: returns 3 zero-swap picks (excludes experimental wan2.2 min_ram_gb=24)
+    # 2b. Base M4 16GB: returns 3 zero-swap picks (exact-host guard still excludes experimental wan2.2 on M4 16GB)
     m4_16_picks = recommend_top_picks_for_host(records, ram_gb=16, chip_family="m4")
     assert [c["slug"] for c in m4_16_picks] == ["qwen4-35b-a3b", "qwen3.6-35b-a3b", "flux2-klein-4b"]
-    assert all(c["ram_gb"] == 16 for c in m4_16_picks)
+    assert all(c["ram_gb"] == 16 and c["zero_sudo"] is True for c in m4_16_picks)
+
+    # 2c. Apple M6 16GB: unlocks all 4 Best Picks (including Usable Wan2.2 378.6s) and uses 153 GB/s SKU ceiling
+    from model2metal.roofline import resolve_chip_ceilings
+    assert resolve_chip_ceilings("Apple M6 (12-core GPU)", ram_gb=16) == (153.0, 20.5)
+    assert resolve_chip_ceilings("Apple M6 (12-core GPU)", ram_gb=32) == (170.0, 20.5)
+    m6_16_picks = recommend_top_picks_for_host(records, ram_gb=16, chip_family="m6")
+    assert [c["slug"] for c in m6_16_picks] == ["qwen4-35b-a3b", "qwen3.6-35b-a3b", "flux2-klein-4b", "wan2.2-t2v-a14b"]
+    assert all(c["ram_gb"] == 16 and c["zero_sudo"] is True and c["profile_id"].startswith("m6-16g-") for c in m6_16_picks)
 
     # 3. Generic --ram 24 (no chip): prefers M4 Pro 24G over alphabetical M4 24G, zero OOM
     by_slug = {r.slug: r for r in records}

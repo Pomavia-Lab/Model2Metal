@@ -1,0 +1,48 @@
+profile_id: m6-16g-splash-ud-iq2-xxs-noane-16k
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State)
+quantization: GGUF UD-IQ2_XXS + DFlash2 (16K, GPU)
+disk_gb: 9.4
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 307.5
+  pp_4k_tok_s: 311.0
+  pp_16k_tok_s: 298.2
+  tg_peak_tok_s: 62.3
+  tg_1k_tok_s: 60.9
+  tg_4k_tok_s: 62.3
+  tg_16k_tok_s: 56.9
+  tg_batch4_tok_s: 44.8
+  peak_wired_gb: 12.63
+  speedup_vs_baseline: 4.32
+baseline:
+  tg_tok_s: 14.4
+  pp_tok_s: 223.5
+  pp_context: 1K
+  peak_wired_gb: 10.87
+  source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (4K context fails; llama.cpp b13170 UD-IQ2_XXS = 15.7 tok/s)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.63 GB Wired.
+notes: 27B Dense Leaps from Usable to Smooth on M6 16GB! M6's 12-core NAX GPU (18.85 TFLOPS BF16) lifts DFlash2
+  speculative acceptance to 7.1 tok/cycle, hitting 62.3 tok/s TG@4K (4.32x Ollama, 2.31x M4 16GB, beating 24GB M4
+  Pro 40.0!), 56.9 TG@16K, and 311.0 PP@4K (4.59x M4 GPU) with zero swap. Adding --max-context 16384 lifts TG@1K
+  to 64.1 and C=4 to 54.0 tok/s.
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --disable-ane --weights auto --state-format
+    bf16 --max-cache-disk 0 --max-memory 11000M --host 127.0.0.1 --port 8000
+  flags:
+    disable_ane: true
+    weights: auto
+    state_format: bf16
+    max_cache_disk: 0
+    max_memory: 11000M

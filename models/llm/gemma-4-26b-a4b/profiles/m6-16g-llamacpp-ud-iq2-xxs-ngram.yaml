@@ -1,0 +1,47 @@
+profile_id: m6-16g-llamacpp-ud-iq2-xxs-ngram
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: llama.cpp b13170 (Metal FA + ngram-mod Speculative)
+quantization: GGUF UD-IQ2_XXS (Q8 KV, ngram-mod)
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+disk_gb: 10.7
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 1019.3
+  pp_4k_tok_s: 1011.5
+  tg_peak_tok_s: 59.5
+  tg_1k_tok_s: 58.0
+  tg_4k_tok_s: 59.5
+  peak_wired_gb: 12.72
+  speedup_vs_baseline: 1.17
+baseline:
+  tg_tok_s: 50.7
+  pp_tok_s: 1035.9
+  pp_context: 4K
+  peak_wired_gb: 13.32
+  source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (triggers 31,560 swapouts; Splash v1.8.0 unsupported)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.72 GB Wired (cold metrics
+    only; warm n-gram artifact excluded).
+notes: 'M6 16GB Zero-Swap Gemma-4 Champion! Eliminates Ollama''s 31,560 swapouts while zero-VRAM ngram-mod lifts
+  cold TG@1K +16.0% (50.0 -> 58.0) and TG@4K +26.6% (47.0 -> 59.5; 1.69x M4 16GB) with strict zero swap. For 4-stream
+  concurrency, use -ctk q4_0 -ctv q4_0 -np 4 without spec (106.1 tok/s C=4, 13.05 GB Wired, 0 swap). Note: draft-mtp
+  regresses UD-IQ2_XXS C=1 to 37-39 due to quant divergence (use draft-mtp on UD-Q2_K_XL instead).'
+recipe:
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf -ngl 99 -fa on
+    -ctk q8_0 -ctv q8_0 -c 8192 --spec-type ngram-mod --host 127.0.0.1 --port 8000
+  flags:
+    flash_attn: 'on'
+    ctk: q8_0
+    ctv: q8_0
+    ctx: 8192
+    spec_type: ngram-mod

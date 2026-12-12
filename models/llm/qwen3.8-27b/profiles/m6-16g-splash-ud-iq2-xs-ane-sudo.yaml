@@ -1,0 +1,47 @@
+profile_id: m6-16g-splash-ud-iq2-xs-ane-sudo
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + 16C ANE + 13.5G Wired)
+quantization: GGUF UD-IQ2_XS + DFlash2 (57K, ANE, 13.5G Wired)
+disk_gb: 10.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 566.3
+  pp_4k_tok_s: 582.0
+  pp_16k_tok_s: 537.4
+  tg_peak_tok_s: 51.4
+  tg_1k_tok_s: 49.1
+  tg_4k_tok_s: 51.4
+  tg_16k_tok_s: 44.7
+  tg_batch4_tok_s: 40.7
+  peak_wired_gb: 13.8
+  speedup_vs_baseline: 3.56
+baseline:
+  tg_tok_s: 14.4
+  pp_tok_s: 223.5
+  pp_context: 1K
+  peak_wired_gb: 10.87
+  source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (zero-sudo UD-IQ2_XS + ANE fails budget audit)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.80 GB Wired.
+notes: 'Optional Elevated Wired-Limit Unlock (requires sudo sysctl iogpu.wired_limit_mb=13824): unlocks 2.4-bit
+  UD-IQ2_XS + 16C ANE + 57K context window simultaneously — 582.0 tok/s PP@4K (+91.1% vs no-ANE 304.5) and 537.4
+  PP@16K at zero swap. On UD-IQ2_XXS under 12800M, no-ANE C=4 concurrency also surges +50.1% (44.8 -> 67.2 tok/s).'
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XS
+    --weights auto --state-format bf16 --max-cache-disk 0 --max-memory 12800M --host 127.0.0.1 --port 8000
+  flags:
+    wired_limit_mb: 13824
+    weights: auto
+    state_format: bf16
+    max_cache_disk: 0
+    max_memory: 12800M

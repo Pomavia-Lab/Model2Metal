@@ -36,3 +36,7 @@
 | `m2m_dit_16gb.py` VL-Evict Q4 *(ablation)* | `m.qwen_vl_encoder = None` + `TilingConfig()` | `179.50s` warm | `8.70 GB` *(-53.2% vs 18.58 GB)* / `7.19 GB` | `170,352` *(stage handoff)* | Rejected on 16GB (transient swap) |
 
 - **4D Cost & Usability Gate Decision**: While fixing `mflux 0.24.0`'s `m.qwen_vl_encoder` leak slashed Peak MLX by `-53.2%` (`18.58 -> 8.70 GB`), it still incurred `170K` transient swapouts during initial VL->DiT handoff on 16GB; we therefore ship only the strictly **zero-swap** `mflux CLI --low-ram` profile (`194.29s`, `7.35 GB` Wired) as an isolated **`experimental`** profile (`tier_recommended: false`, `min_ram_gb` remains `24 GB` since `194.29s > 180s` usable image ceiling).
+## Apple M6 16GB Bare-Metal Verification (E-007) — `min_ram_gb: 24 -> 16` Legally Unlocked
+
+- **From Experimental to Usable (`3.44x` Faster than M4 16GB)**: On `Apple M6 16GB` (12-core NAX GPU), stock zero-swap `mflux CLI --low-ram` runs near-lossless **8-bit Turbo in `56.71s`** (`4-bit`: `58.51s`) with strictly **`0` swap** in `7.71 GB` Wired (`nan=False, std=50.58`) — **`3.44x`** faster than M4 16GB (`194.94s` experimental) and **`1.82x` faster than 16-core M4 Pro 24GB (`103.28s`)**, legally satisfying the `<=180s` Usable gate to lower `min_ram_gb` from `24` to **`16 GB`**.
+- **Strict Zero-Swap Pruning**: Warm `m2m_dit_16gb.py` (`VL-Evict`) reaches `44.01s` (`Q6`) / `44.62s` (`Q4`) / `46.64s` (`Q8`), but still incurs `204K-225K` stage-switch swapouts and is excluded from public profiles in favor of strictly zero-swap `--low-ram 8-bit`.

@@ -1,0 +1,49 @@
+profile_id: m6-16g-splash-ud-q2-k-xl-sudo
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + 13.5G Wired)
+quantization: GGUF UD-Q2_K_XL + DFlash2 (32K, 13.5G Wired)
+disk_gb: 10.7
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 1172.8
+  pp_4k_tok_s: 1134.8
+  pp_16k_tok_s: 1043.5
+  tg_peak_tok_s: 110.7
+  tg_1k_tok_s: 110.7
+  tg_4k_tok_s: 108.0
+  tg_16k_tok_s: 98.6
+  tg_batch4_tok_s: 78.6
+  peak_wired_gb: 13.27
+  speedup_vs_baseline: 3.94
+baseline:
+  tg_tok_s: 28.1
+  pp_tok_s: 273.3
+  pp_context: 1K
+  peak_wired_gb: 12.48
+  source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (zero-sudo Splash = 61.8 tok/s)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.27 GB Wired.
+notes: 'Optional Elevated Wired-Limit Companion (requires one-time per-boot sudo sysctl iogpu.wired_limit_mb=13824):
+  lifts Metal cap from 11.84 to 13.50 GiB so all 7,746 MiB of routed experts cross the 100% resident cliff, rocketing
+  2.8-bit UD-Q2_K_XL TG@4K +74.8% (61.8 -> 108.0 tok/s), TG@1K +94.8% (56.8 -> 110.7), and cutting TTFT 5x (1.0s
+  -> 0.2s) with zero swap. Reset to 0 when running heavy desktop multitasking.'
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL
+    --weights auto --max-context 32768 --disable-ane --max-memory 12800M --host 127.0.0.1 --port 8000
+  flags:
+    wired_limit_mb: 13824
+    weights: auto
+    max_context: 32768
+    disable_ane: true
+    max_memory: 12800M
+    kv_format: int8

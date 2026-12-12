@@ -1,0 +1,49 @@
+profile_id: m6-16g-splash-ud-iq2-xxs-ctx32k-nvfp4
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV)
+quantization: GGUF UD-IQ2_XXS + incoai DFlash2 (32K, NVFP4 KV)
+disk_gb: 24.2
+mode: table-offload
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 926.4
+  pp_4k_tok_s: 1681.8
+  pp_16k_tok_s: 1503.9
+  tg_peak_tok_s: 92.3
+  tg_1k_tok_s: 73.0
+  tg_4k_tok_s: 84.6
+  tg_16k_tok_s: 80.4
+  tg_batch4_tok_s: 76.6
+  peak_wired_gb: 12.25
+  speedup_vs_baseline: 1.93
+baseline:
+  tg_tok_s: 47.9
+  pp_tok_s: 690.6
+  pp_context: 4K
+  peak_wired_gb: 13.72
+  source: llama.cpp b13170 GGUF UD-IQ2_XXS on same M6 16GB (swap=22,260; stock Ollama fails Qwen4 import)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.25 GB Wired.
+notes: Flagship 48G->16G M6 Daily Champion! Combines 32K context, 1,681.8 tok/s PP@4K (3.61x M4 16GB, 1.52x M4 Pro
+  24GB!), 92.3 C=1 peak, 84.6 TG@4K, and 80.4 TG@16K with zero swap (55% routed experts resident in 4,957 MiB).
+  Adding --ple-memory 256M at 16K lifts C=1 peak to 98.0 tok/s; unclamped 1M context holds 108.5 C=4 / 54.3 TG@16K.
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --draft-model incoai/Qwen4-35B-A3B-DFlash2
+    --language-only --weights auto --kv-format nvfp4 --max-context 32768 --max-memory 11000M --host 127.0.0.1 --port
+    8000
+  flags:
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    language_only: true
+    weights: auto
+    kv_format: nvfp4
+    max_context: 32768
+    max_memory: 11000M
