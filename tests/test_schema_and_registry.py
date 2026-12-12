@@ -438,6 +438,27 @@ def test_community_base_ci_license_and_m1_m6_roofline() -> None:
     assert "actions/workflows/ci.yml/badge.svg" in (repo / "README.zh-CN.md").read_text(encoding="utf-8")
 
 
+def test_package_version_synced_across_pyproject_cli_and_mcp(capsys) -> None:
+    import re
+    import pytest
+    import model2metal
+    from model2metal import cli, mcp_server
 
+    repo = find_repo_root()
+    pyproject_txt = (repo / "pyproject.toml").read_text(encoding="utf-8")
+    m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_txt, re.M)
+    assert m is not None
+    pyproject_ver = m.group(1)
 
+    assert pyproject_ver == "0.3.0"
+    assert model2metal.__version__ == pyproject_ver
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["--version"])
+    assert exc.value.code == 0
+    assert f"m2m {pyproject_ver}" in capsys.readouterr().out
+
+    init_resp = mcp_server.handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert init_resp is not None
+    assert init_resp["result"]["serverInfo"]["version"] == pyproject_ver
 
