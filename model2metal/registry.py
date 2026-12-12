@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -67,6 +68,49 @@ def is_profile_safe_for_ram(profile: dict[str, Any], ram_gb: int) -> bool:
     if pm is not None and float(pm) > ram_gb * 0.90:
         return False
     return True
+
+
+def hardware_match(
+    profile: dict[str, Any], chip_family: Optional[str], ram_gb: Optional[int], gpu_cores: Optional[int] = None,
+) -> str:
+    """Compare the lab device tier (chip family + RAM) to the target host."""
+    chip = normalize_chip_family(chip_family or "")
+    if not chip or not ram_gb:
+        return "unspecified"
+    lab = str(profile.get("chip", ""))
+    if normalize_chip_family(lab) != chip or int(profile.get("ram_gb") or 0) != ram_gb:
+        return "reference"
+    return "same_tier"
+
+
+def install_disk_gb(slug: str, profile: dict[str, Any]) -> Optional[float]:
+    """Fresh-install GiB, including source weights needed for local quantization.
+
+    Floors rounded up from upstream file manifests on 2026-12-12. Keep the lab's
+    disk_gb intact. These estimates can change as upstream repos evolve.
+    """
+    recorded = profile.get("disk_gb")
+    prepared = profile.get("install_disk_gb")
+    if isinstance(prepared, (int, float)) and isinstance(recorded, (int, float)):
+        return max(float(recorded), float(prepared))
+    if not isinstance(recorded, (int, float)):
+        return None
+    engine = infer_engine_id(str(profile.get("engine", "")), profile.get("recipe"))
+    floor = 0.0
+    if engine in ("mflux", "diffusers-mps", "mlx-video"):
+        # Use the Diffusers tree without duplicate standalone or alternate model weights.
+        floor = {
+            "flux2-klein-4b": 16, "flux2-klein-9b": 33, "z-image-turbo": 31,
+            "qwen-image-2.1": 31, "wan2.2-t2v-a14b": 120,
+            "minimax-h3-image": 191, "minimax-h3": 160,
+        }.get(slug, 0)
+        if slug == "wan2.2-t2v-a14b" and engine == "mlx-video":
+            # Converted shards are retained for subsequent launches.
+            floor += float(recorded) if recorded < 100 else 32
+    if engine == "llama.cpp" and slug == "qwen4-35b-a3b":
+        pid = profile.get("profile_id", "")
+        floor = 21 if "iq1-m" in pid else 26 if "q2-k-xl" in pid else 27
+    return max(float(recorded), floor)
 
 
 def get_profile_requirements(profile: dict[str, Any]) -> dict[str, Any]:
@@ -136,7 +180,7 @@ def check_profile_compatibility(
     if not chip_ok:
         incompatible_reasons.append(f"Requires Apple {min_chip.upper()} or newer (host: {chip_family}).")
 
-    disk_gb = profile.get("disk_gb")
+    disk_gb = profile.get("install_disk_gb", profile.get("disk_gb"))
     disk_status = "unknown"
     disk_warning = ""
     if isinstance(disk_gb, (int, float)) and free_disk_gb is not None:
@@ -145,15 +189,15 @@ def check_profile_compatibility(
         if free < need + 2.0:
             disk_status = "insufficient"
             disk_warning = (
-                f"Insufficient disk space: profile needs ~{need:.1f} GB, only {free:.1f} GB free "
+                f"Insufficient disk space: profile needs ~{need:.1f} GiB plus 2 GiB headroom, only {free:.1f} GiB free "
                 "(free up space, choose a smaller quantization, or pass dest_dir on an external SSD)."
             )
             warnings.append(disk_warning)
         elif free < need + 15.0:
             disk_status = "tight"
             disk_warning = (
-                f"Tight disk headroom: profile needs ~{need:.1f} GB out of {free:.1f} GB free "
-                f"(~{max(0.0, free - need):.1f} GB left for macOS virtual memory/updates)."
+                f"Tight disk headroom: profile needs ~{need:.1f} GiB out of {free:.1f} GiB free "
+                f"(~{max(0.0, free - need):.1f} GiB left for macOS virtual memory/updates)."
             )
             warnings.append(disk_warning)
         else:
@@ -258,6 +302,9 @@ class ModelRecord:
 
         pool = list(self.profiles)
         if not include_experimental:
+            exact = [p for p in pool if hardware_match(p, norm_chip, ram_gb) == "same_tier"]
+            if exact and not any(classify_usability_tier(self.category, p)["is_recommendable"] for p in exact):
+                return []  # A faster reference machine cannot override an experimental-only local tier.
             pool = [p for p in pool if classify_usability_tier(self.category, p)["is_recommendable"]]
 
         # Enforce hard macOS version & Apple Silicon chip-generation compatibility gates
@@ -315,16 +362,15 @@ class ModelRecord:
                 bw_metric = -p_bw
 
             # Disk fit tie-breaker: prefer profiles that fit available disk when free_disk_gb is given
-            disk_fit = 0
-            if free_disk_gb is not None and isinstance(p.get("disk_gb"), (int, float)):
-                if float(free_disk_gb) < float(p["disk_gb"]) + 2.0:
-                    disk_fit = 1
+            disk_need = p.get("install_disk_gb", p.get("disk_gb"))
+            disk_fit = int(free_disk_gb is not None and isinstance(disk_need, (int, float))
+                           and free_disk_gb < disk_need + 2.0)
 
             if eff_priority == "speed":
                 return (
+                    disk_fit,
                     exact_chip_ram,
                     0 if is_usable else 1,
-                    disk_fit,
                     verified_fit,
                     ram_dist,
                     exact_chip,
@@ -335,9 +381,9 @@ class ModelRecord:
                 )
             if eff_priority in ("quality", "long-context"):
                 return (
+                    disk_fit,
                     exact_chip_ram,
                     0 if is_usable else 1,
-                    disk_fit,
                     verified_fit,
                     ram_dist,
                     exact_chip,
@@ -348,9 +394,9 @@ class ModelRecord:
                 )
 
             return (
+                disk_fit,
                 exact_chip_ram,
                 0 if is_usable else 1,
-                disk_fit,
                 verified_fit,
                 ram_dist,
                 exact_chip,
@@ -364,6 +410,13 @@ class ModelRecord:
         return sorted(cands, key=_sort_key)
 
 
+def public_plan_id(slug: str, profile_id: str) -> str:
+    """Stable site lookup key. Profile IDs alone can repeat across models."""
+    import hashlib
+
+    return hashlib.sha256(f"{slug}/{profile_id}".encode()).hexdigest()[:24]
+
+
 def recommend_top_picks_for_host(
     records: list[ModelRecord],
     ram_gb: int,
@@ -372,6 +425,7 @@ def recommend_top_picks_for_host(
     macos_version: Optional[str] = None,
     free_disk_gb: Optional[float] = None,
     priority: str = "balanced",
+    gpu_cores: Optional[int] = None,
 ) -> list[dict[str, Any]]:
     """Compute 3-4 curated beginner 'Best Picks' cards for a given `(chip_family, ram_gb, macos_version)` host.
 
@@ -391,21 +445,14 @@ def recommend_top_picks_for_host(
             free_disk_gb=free_disk_gb,
             priority=priority,
         )
+        profs = [
+            p for p in profs
+            if check_profile_compatibility(p, free_disk_gb=free_disk_gb)["disk_status"] != "insufficient"
+            and not (ram_gb <= 24 and get_profile_requirements(p)["requires_sudo"])
+        ]
         if not profs:
             continue
         best = profs[0]
-        # Guard against slow experimental host falling back to a faster chip's profile when
-        # this exact (chip_family, ram_gb) was already bare-metal tested as experimental-only.
-        if norm_chip:
-            exact_host_profs = [
-                p for p in r.profiles
-                if int(p.get("ram_gb") or 0) == ram_gb
-                and normalize_chip_family(str(p.get("chip", ""))) == norm_chip
-            ]
-            if exact_host_profs and not any(
-                classify_usability_tier(r.category, p)["is_recommendable"] for p in exact_host_profs
-            ):
-                continue
         rf = compute_profile_roofline(r.category, r.meta, best)
         tp = compute_three_point_ruler(r.category, best, rf, r.meta)
         matched.append((r, best, rf, tp, profs))
@@ -442,9 +489,11 @@ def recommend_top_picks_for_host(
             "category": rec.category,
             "aa_score": rec.meta.get("aa_score"),
             "profile_id": prof["profile_id"],
+            "plan_id": public_plan_id(rec.slug, prof["profile_id"]),
             "chip": prof["chip"],
             "ram_gb": int(prof["ram_gb"]),
-            "disk_gb": prof.get("disk_gb"),
+            "hardware_match": hardware_match(prof, norm_chip, ram_gb, gpu_cores),
+            "disk_gb": prof.get("install_disk_gb", prof.get("disk_gb")),
             "engine": prof.get("engine", ""),
             "quantization": prof.get("quantization", ""),
             "role_tag": prof.get("role_tag") or "daily-best",
@@ -459,7 +508,7 @@ def recommend_top_picks_for_host(
             "speedup": tp.get("speedup"),
             "baseline_short_label": b_label,
             "zero_sudo": not reqs["requires_sudo"],
-            "deploy_cmd": f"m2m deploy {rec.slug} --cn",
+            "deploy_cmd": f"m2m deploy {rec.slug} --profile {prof['profile_id']} --cn",
         }
         # Surface companion high-precision / compat alternatives for the same hardware tier when available
         same_tier = [
@@ -509,8 +558,7 @@ def recommend_top_picks_for_host(
 
     # 2. Fastest Instant-Reply LLM: highest single-stream tok/s (distinct from #1 when possible)
     if llms:
-        other_llms = [x for x in llms if best_overall is None or x[0].slug != best_overall[0].slug]
-        fastest_llm = max(other_llms or llms, key=lambda x: _primary_perf_score("llm", x[1]))
+        fastest_llm = max(llms, key=lambda x: _primary_perf_score("llm", x[1]))
         if best_overall is None or fastest_llm[0].slug != best_overall[0].slug:
             picks.append(
                 _to_card(
@@ -559,7 +607,7 @@ def recommend_top_picks_for_host(
 
 
 PUBLIC_CATALOG_PROFILE_FIELDS: tuple[str, ...] = (
-    "profile_id", "chip", "ram_gb", "min_ram_gb", "disk_gb", "metrics", "mode",
+    "profile_id", "chip", "ram_gb", "min_ram_gb", "disk_gb", "install_disk_gb", "metrics", "mode",
     "recommended", "tier_recommended", "role_tag", "baseline", "verified_date",
     "verified_by", "contributor", "min_macos", "min_chip", "requires_sudo",
 )
@@ -612,6 +660,8 @@ def load_registry(root: Optional[Path] = None) -> list[ModelRecord]:
                 for pf in sorted(pdir.glob("*.yaml")):
                     p = yaml.safe_load(pf.read_text(encoding="utf-8"))
                     p["_file"] = str(pf.relative_to(repo))
+                    if (space := install_disk_gb(mdir.name, p)) is not None:
+                        p["install_disk_gb"] = space
                     profiles.append(p)
             records.append(ModelRecord(slug=mdir.name, category=cat, path=mdir, meta=meta, profiles=profiles))
     return records

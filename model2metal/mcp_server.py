@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shlex
 import shutil
 import stat
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from . import __version__
 from .engines import (
@@ -25,6 +28,7 @@ from .engines import (
     infer_engine_id,
     infer_profile_requirements,
     is_engine_installed,
+    managed_engine_installed,
     normalize_omlx_flags,
     post_start_usage,
     probe_hf_mirrors,
@@ -43,10 +47,14 @@ from .recipe_api import KEY_ENV, RecipeError, child_env, fetch_profile, require_
 from .registry import (
     check_profile_compatibility,
     get_profile_requirements,
+    hardware_match,
+    install_disk_gb,
+    public_plan_id,
     is_profile_safe_for_ram,
     load_registry,
     recommend_top_picks_for_host,
 )
+from .runners.prepare import media_launch, stage_support
 from .schema import classify_usability_tier
 from .verify import verify_local_endpoint
 
@@ -81,6 +89,43 @@ def _free_disk_gb_for_path(target: Path) -> Optional[float]:
         return round(shutil.disk_usage(cand).free / (1024 ** 3), 1)
     except OSError:
         return None
+
+
+def _hub_environment(args: dict[str, Any], access: str) -> dict[str, str]:
+    """Keep license-gated weights on their origin by default and private tokens off mirrors."""
+    explicit_ep = str(args.get("hf_endpoint") or "").strip().rstrip("/")
+    if not explicit_ep and access == "gated":
+        return {"HF_ENDPOINT": "https://huggingface.co"}
+    raw = explicit_ep or str(os.environ.get("HF_ENDPOINT") or "").strip().rstrip("/")
+    if not raw and args.get("use_cn_mirror"):
+        raw = "https://hf-mirror.com"
+    if not raw:
+        return {}
+    parsed = urlsplit(raw)
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.query or parsed.fragment or any(c.isspace() for c in raw)):
+        raise ValueError("Use an HTTP(S) Hugging Face endpoint without credentials or query parameters.")
+    env = {"HF_ENDPOINT": raw}
+    if raw != "https://huggingface.co":
+        env["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
+    return env
+
+
+def _weights_location(engine: str, folder: Path, slug: str) -> tuple[Path, dict[str, str]]:
+    """Reuse normal caches by default. Respect an external destination at first launch."""
+    custom = folder != (Path.home() / "Models" / slug).resolve()
+    if engine == "splash":
+        key = "HF_HUB_CACHE"
+        hf_home = Path(os.environ.get("HF_HOME") or Path(os.environ.get("XDG_CACHE_HOME") or "~/.cache") / "huggingface")
+        default = os.environ.get(key) or os.environ.get("HUGGINGFACE_HUB_CACHE") or hf_home / "hub"
+        location = folder / ".hf-cache" if custom else Path(default).expanduser().resolve()
+    elif engine == "draw-things-cli":
+        key = "DRAWTHINGS_MODELS_DIR"
+        default = os.environ.get(key) or "~/Library/Containers/com.liuliu.draw-things/Data/Documents/Models"
+        location = folder / "checkpoints" if custom else Path(default).expanduser().resolve()
+    else:
+        return folder, {}
+    return location, {key: str(location)} if custom else {}
 
 
 TOOLS_SCHEMA: list[dict[str, Any]] = [
@@ -209,6 +254,8 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "ram_gb": {"type": "integer", "description": "Unified Memory size in GB (auto-detected on macOS if omitted)."},
+                "slug": {"type": "string", "description": "Selected model slug. Pair with profile_id."},
+                "profile_id": {"type": "string", "description": "Selected profile for an exact prerequisite check."},
                 "include_optional": {
                     "type": "boolean",
                     "default": False,
@@ -246,9 +293,9 @@ def _find_model(slug: str):
     return next((r for r in records if r.slug == s or r.name.lower() == s), None)
 
 
-def _resolve_target_hardware(args: dict[str, Any]) -> dict[str, Any]:
+def resolve_target_hardware(args: dict[str, Any], hw: Any = None) -> dict[str, Any]:
     """Resolve effective host/simulated target constraints from tool args + host detection."""
-    hw = detect_hardware()
+    hw = hw or detect_hardware()
     hw_ram = int(getattr(hw, "ram_gb", 0) or 0)
     hw_chip = str(getattr(hw, "chip_family", "") or "")
     hw_os = str(getattr(hw, "os_name", "") or "")
@@ -270,6 +317,12 @@ def _resolve_target_hardware(args: dict[str, Any]) -> dict[str, Any]:
     else:
         eff_chip = None
 
+    if explicit_chip and not eff_chip:
+        raise ValueError("Unknown Apple chip. Specify a family such as m4-pro or m6.")
+    if eff_ram is not None and not 1 <= eff_ram <= 8192:
+        raise ValueError("Specify unified memory in GB, e.g. --ram 16.")
+    if explicit_macos and is_macos_at_least(str(args["macos_version"]), "1") is None:
+        raise ValueError("Invalid macOS version. Use a number such as 15.6 or 26.4.")
     simulating_other_host = (
         (explicit_ram and bool(hw_ram) and eff_ram != hw_ram)
         or (explicit_chip and bool(hw_chip) and eff_chip != hw_chip)
@@ -301,6 +354,7 @@ def _resolve_target_hardware(args: dict[str, Any]) -> dict[str, Any]:
         "metal_working_set_mb": eff_metal_ws_mb,
         "explicit_ram": explicit_ram,
         "simulating_other_host": simulating_other_host,
+        "gpu_cores": None if simulating_other_host else getattr(hw, "gpu_cores", None),
     }
 
 
@@ -316,7 +370,7 @@ def _deployment_profile(
     priority = str(args.get("priority") or "balanced")
 
     pid = str(args.get("profile_id") or "").strip() or None
-    if not pid and (chip or macos_ver or priority != "balanced"):
+    if not pid and rec.profiles and (ram or chip or macos_ver or priority != "balanced"):
         matches = rec.recommended_profiles(
             ram_gb=ram,
             chip_family=chip,
@@ -326,21 +380,17 @@ def _deployment_profile(
             priority=priority,
         )
         if not matches:
-            # Check if profiles exist for RAM/chip but were filtered out by macOS/chip generation
-            unfiltered = rec.recommended_profiles(ram_gb=ram, chip_family=chip, include_experimental=False)
-            if unfiltered and macos_ver:
-                req_os = get_profile_requirements(unfiltered[0])["min_macos"]
-                raise RecipeError(
-                    "incompatible_macos",
-                    f"未找到适配 macOS {macos_ver} 的 {rec.slug} 方案（现有方案需 macOS {req_os}+，请升级系统或在 m2m_recommend_models 中查看其他兼容模型）。",
-                )
-            if unfiltered and chip:
-                req_chip = get_profile_requirements(unfiltered[0])["min_chip"]
-                raise RecipeError(
-                    "incompatible_chip",
-                    f"未找到适配 {chip} 的 {rec.slug} 方案（现有方案需 Apple {req_chip.upper()} 及以上）。",
-                )
-            raise RecipeError("profile_not_found", "未找到适配目标芯片和内存的部署方案。")
+            possible = [p for p in rec.profiles if not ram or is_profile_safe_for_ram(p, ram)]
+            if not possible:
+                raise RecipeError("insufficient_memory", f"没有适合 {ram} GB 内存的 {rec.slug} 配置。")
+            if chip:
+                possible = [p for p in possible if is_chip_at_least(chip, get_profile_requirements(p)["min_chip"]) is not False]
+                if not possible:
+                    raise RecipeError("incompatible_chip", f"当前 {chip} 没有兼容的 {rec.slug} 方案，请重新推荐。")
+            if macos_ver and all(is_macos_at_least(macos_ver, get_profile_requirements(p)["min_macos"]) is False
+                                 for p in possible):
+                raise RecipeError("incompatible_macos", f"没有支持 macOS {macos_ver} 的 {rec.slug} 配置，请重新推荐。")
+            raise RecipeError("profile_not_found", "目标配置没有日用方案。实验档需了解限制后明确指定 profile_id。")
         pid = matches[0]["profile_id"]
     remote = fetch_profile(rec.slug, pid, ram)
     # 本地目录仅提供公开指标。生成脚本所需的所有参数必须由本次鉴权响应提供。
@@ -351,10 +401,16 @@ def _deployment_profile(
         "min_macos", "min_chip", "requires_sudo",
     ) if k in public}
     profile.update(remote)
+    if (space := install_disk_gb(rec.slug, profile)) is not None:
+        profile["install_disk_gb"] = space
     if not all(profile.get(k) for k in ("chip", "ram_gb", "engine", "quantization")):
         raise RecipeError("invalid_response", "配方数据不完整，已停止操作。")
     if ram and not is_profile_safe_for_ram(profile, ram):
         raise RecipeError("insufficient_memory", "目标内存不足，已停止部署。")
+    checks = check_profile_compatibility(profile, ram_gb=ram, chip_family=chip, macos_version=macos_ver)
+    if not checks["compatible"]:
+        code = "incompatible_macos" if not checks["os_ok"] else "incompatible_chip"
+        raise RecipeError(code, " ".join(checks["incompatible_reasons"]) + " Try m2m recommend for a compatible profile.")
     return profile
 
 
@@ -364,12 +420,15 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         rec = _find_model(str(args.get("slug", "")))
         if not rec:
             raise ValueError("Unknown model slug. Call m2m_recommend_models to list slugs.")
-        ctx = _resolve_target_hardware(args)
+        ctx = resolve_target_hardware(args)
         hw = ctx["hw"]
         eff_ram = ctx["ram_gb"]
         eff_chip = ctx["chip_family"]
         eff_macos = ctx["macos_version"]
         eff_metal_ws_mb = ctx["metal_working_set_mb"]
+        if name == "m2m_download_model" and not ctx["simulating_other_host"]:
+            dest = Path(str(args.get("dest_dir") or f"~/Models/{rec.slug}")).expanduser()
+            ctx["free_disk_gb"] = _free_disk_gb_for_path(dest)
         prof = _deployment_profile(rec, args, ctx)
 
     if name == "m2m_detect_mac":
@@ -401,13 +460,22 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name == "m2m_sys_tune_commands":
         hw = detect_hardware()
         ram = int(args.get("ram_gb") or hw.ram_gb or 64)
+        if not 1 <= ram <= 8192:
+            raise ValueError("Cannot determine target memory. Supply the Mac's ram_gb.")
+        needed = ram > 24
+        if args.get("profile_id") or args.get("slug"):
+            rec = _find_model(str(args.get("slug", "")))
+            selected = next((p for p in rec.profiles if p["profile_id"] == args.get("profile_id")), None) if rec else None
+            if not selected:
+                raise ValueError("Supply both slug and profile_id from the selected plan.")
+            needed = get_profile_requirements(selected)["requires_sudo"]
         lim, lwm = recommend_wired_limits_mb(ram)
         tune_cmds = [
             f"sudo sysctl iogpu.wired_limit_mb={lim}",
             f"sudo sysctl iogpu.wired_lwm_mb={lwm}",
             "sudo pmset -a lowpowermode 0 sleep 0 disksleep 0 powernap 0",
         ]
-        if ram <= 24:
+        if not needed:
             include_opt = bool(args.get("include_optional", False))
             return {
                 "ram_gb": ram,
@@ -432,8 +500,10 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         }
 
     if name == "m2m_recommend_models":
-        ctx = _resolve_target_hardware(args)
-        ram = ctx["ram_gb"] or 256
+        ctx = resolve_target_hardware(args)
+        ram = ctx["ram_gb"]
+        if not ram:
+            raise RecipeError("target_required", "Cannot detect target memory. Specify chip, ram_gb and macos_version.")
         eff_chip = ctx["chip_family"]
         eff_macos = ctx["macos_version"]
         eff_disk = ctx["free_disk_gb"]
@@ -451,6 +521,9 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
         for r in recs:
             if r.min_ram_gb > ram:
+                if include_incompatible:
+                    incompatible_models.append({"slug": r.slug, "name": r.name, "category": r.category,
+                                                "reasons": [f"Requires at least {r.min_ram_gb} GB unified memory."]})
                 continue
             compatible_profs = r.recommended_profiles(
                 ram_gb=ram,
@@ -459,7 +532,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 free_disk_gb=eff_disk,
                 priority=priority,
             )
-            unfiltered_profs = r.recommended_profiles(ram_gb=ram, chip_family=eff_chip)
+            unfiltered_profs = [p for p in r.profiles if is_profile_safe_for_ram(p, ram)]
             # Track profiles hidden by OS / chip generation so agents can inform users accurately
             compat_ids = {p["profile_id"] for p in compatible_profs}
             blocked_profs = [p for p in unfiltered_profs if p["profile_id"] not in compat_ids]
@@ -527,6 +600,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 cut = classify_usability_tier(r.category, cand)
                 available_profiles.append({
                     "profile_id": cand["profile_id"],
+                    "plan_id": public_plan_id(r.slug, cand["profile_id"]),
                     "chip": cand["chip"],
                     "profile_ram_gb": int(cand["ram_gb"]),
                     "role_tag": cand.get("role_tag") or ("daily-best" if (cand.get("tier_recommended") or cand.get("recommended")) else ""),
@@ -559,6 +633,9 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "disk_gb": p_compat["disk_gb"],
                 "disk_status": p_compat["disk_status"],
                 "disk_warning": p_compat["disk_warning"],
+                "hardware_match": hardware_match(p, eff_chip, ram, ctx["gpu_cores"]),
+                "plan_id": public_plan_id(r.slug, p["profile_id"]),
+                "ready_for_download": ut["is_recommendable"] and p_compat["disk_status"] != "insufficient",
                 "source_repo": repo_for_url,
                 "huggingface_url": hf_url_for_repo(repo_for_url),
                 "metrics": p["metrics"],
@@ -572,12 +649,13 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             macos_version=eff_macos,
             free_disk_gb=eff_disk,
             priority=priority,
+            gpu_cores=ctx["gpu_cores"],
         )
         upgrade_hints: list[str] = []
         if skipped_by_os_count > 0 and eff_macos:
             upgrade_hints.append(
-                f"Skipped {skipped_by_os_count} faster profile(s) requiring macOS 26.4+ (detected macOS {eff_macos}); "
-                "showing compatible macOS 14+/15+ recipes. Upgrading to macOS 26.4+ on M3+ Macs unlocks 2-4x faster recipes."
+                f"Skipped {skipped_by_os_count} profile(s) incompatible with macOS {eff_macos}. "
+                "Compare compatible options before considering a system upgrade."
             )
         if skipped_by_chip_count > 0 and eff_chip:
             upgrade_hints.append(
@@ -586,7 +664,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             )
 
         pick_public_keys = (
-            "slot", "badge_en", "badge_zh", "slug", "name", "category", "aa_score",
+            "slot", "badge_en", "badge_zh", "slug", "name", "category", "aa_score", "hardware_match", "plan_id",
             "profile_id", "chip", "ram_gb", "disk_gb", "role_tag", "min_macos", "min_chip",
             "requires_sudo", "usability_tier", "usability_label_en", "usability_label_zh",
             "headline_metric", "peak_wired_gb", "speedup", "alt_quality_profile_id", "alt_quality_metric",
@@ -602,7 +680,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "metal_working_set_mb": eff_metal_ws_mb,
                 "priority": priority,
             },
-            "runnable_count": len(runnable),
+            "runnable_count": sum(m["ready_for_download"] for m in runnable),
+            "matched_count": len(runnable),
             "upgrade_hints": upgrade_hints,
             "top_picks": [
                 {k: pick[k] for k in pick_public_keys if k in pick}
@@ -632,6 +711,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "name": rec.name,
             "category": rec.category,
             "min_ram_gb": rec.min_ram_gb,
+            "plan_id": public_plan_id(rec.slug, prof["profile_id"]),
+            "hardware_match": hardware_match(prof, eff_chip, eff_ram, ctx["gpu_cores"]),
             "source_repo": rec.meta["source_repo"],
             "huggingface_url": hf_url_for_repo(rec.meta["source_repo"]),
             "license": rec.meta["license"],
@@ -670,29 +751,31 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             chip_family=eff_chip or hw.chip_family,
         )
         detected = _detect_installed_engines()
-        engine_installed = is_engine_installed(engine_id, detected)
+        engine_installed = managed_engine_installed(install_guide) or is_engine_installed(engine_id, detected)
 
         explicit_hf = str(args.get("hf_repo") or "").strip()
         hf_repo = explicit_hf or weights["hf_repo"] or rec.meta["source_repo"]
 
-        custom_ep = str(args.get("hf_endpoint") or "").strip().rstrip("/")
-        use_cn = bool(args.get("use_cn_mirror", False)) or bool(os.environ.get("HF_ENDPOINT"))
-        if custom_ep:
-            endpoint = custom_ep
-            env_prefix = f"HF_ENDPOINT={endpoint} "
-        elif os.environ.get("HF_ENDPOINT"):
-            endpoint = os.environ["HF_ENDPOINT"].strip().rstrip("/")
-            env_prefix = f"HF_ENDPOINT={endpoint} "
-        elif use_cn:
-            endpoint = "https://hf-mirror.com"
-            env_prefix = "HF_ENDPOINT=https://hf-mirror.com "
-        else:
-            endpoint = "https://huggingface.co"
-            env_prefix = ""
+        access = weights.get("weight_access", "") if hf_repo == weights["hf_repo"] else ""
+        hub_env = _hub_environment(args, access)
+        endpoint = hub_env.get("HF_ENDPOINT", "https://huggingface.co")
+        use_mirror = endpoint != "https://huggingface.co"
+        env_prefix = "".join(f"{name}={shlex.quote(value)} " for name, value in hub_env.items())
 
         base_dest = Path(os.path.expanduser(str(args.get("dest_dir") or f"~/Models/{rec.slug}"))).resolve()
-        disk_need = best_p.get("disk_gb")
-        target_free_gb = ctx["free_disk_gb"] if ctx["simulating_other_host"] else _free_disk_gb_for_path(base_dest)
+        disk_need = best_p.get("install_disk_gb", best_p.get("disk_gb"))
+        weights_path, cache_env = _weights_location(engine_id, base_dest, rec.slug)
+        if explicit_hf:
+            weights_path, cache_env = base_dest, {}
+        if cache_env:
+            env_prefix += "".join(f"{name}={shlex.quote(value)} " for name, value in cache_env.items())
+        target_free_gb = ctx["free_disk_gb"]
+        if not ctx["simulating_other_host"]:
+            target_free_gb = _free_disk_gb_for_path(weights_path)
+        elif args.get("execute"):
+            actual_free = _free_disk_gb_for_path(weights_path)
+            if actual_free is not None:
+                target_free_gb = min(target_free_gb, actual_free) if target_free_gb is not None else actual_free
         compat = check_profile_compatibility(
             best_p,
             ram_gb=eff_ram,
@@ -701,20 +784,23 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             free_disk_gb=target_free_gb,
             metal_working_set_mb=eff_metal_ws_mb,
         )
+        if access == "gated":
+            compat["warnings"].append("Accept the license on Hugging Face and sign in locally before downloading.")
         disk_check = {
+            "weights_path": str(weights_path),
             "required_gb": compat["disk_gb"],
             "free_disk_gb": target_free_gb,
             "status": compat["disk_status"],
             "warning": compat["disk_warning"],
         }
         launch_preview, runtime_adjustments = build_personalized_launch_cmd_with_info(
-            rec, best_p, base_dest, use_cn=bool(env_prefix), metal_working_set_mb=eff_metal_ws_mb
+            rec, best_p, base_dest, use_cn=use_mirror, metal_working_set_mb=eff_metal_ws_mb
         )
-        mirror_probe = probe_hf_mirrors(custom_endpoint=custom_ep or None) if args.get("probe_mirror", False) else None
+        mirror_probe = probe_hf_mirrors(custom_endpoint=endpoint if use_mirror else None) if args.get("probe_mirror", False) else None
         mirror_note = (
             "Mirror throughput varies by ISP/CDN (hf-mirror.com may redirect large LFS files to overseas CDNs). "
             "Pass hf_endpoint to use another mirror, or set HF_HUB_ENABLE_HF_TRANSFER=1 / install hf_xet for faster multi-stream pulls."
-            if (use_cn or custom_ep)
+            if use_mirror
             else ""
         )
 
@@ -749,6 +835,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "ram_gb": int(best_p["ram_gb"]),
                     "engine": best_p["engine"],
                     "engine_id": engine_id,
+                    "weights_path": str(weights_path),
                     "engine_installed": engine_installed,
                     "install_guide": install_guide,
                     "weight_strategy": "native-auto-pull",
@@ -766,7 +853,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "spotlight_guard": str(base_dest / ".metadata_never_index"),
                     "download_command": cli_cmd,
                     "launch_cmd": launch_preview,
-                    "post_start_usage": post_start_usage(engine_id, rec.slug, rec.category, best_p),
+                    "post_start_usage": post_start_usage(engine_id, rec.slug, rec.category, best_p, base_dest),
                     "ram_warning": ram_warn,
                     "hint": "Splash defers weight downloading until `splash serve` starts (first launch pulls only the quantized GGUF + DFlash2 drafter; no separate snapshot_download needed).",
                 }
@@ -782,9 +869,11 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "weights_on_disk": False,
                 "weights_status": "deferred_to_engine_launch",
                 "method": "splash-native-auto-pull",
+                "engine_installed": engine_installed,
                 "slug": rec.slug,
                 "profile_id": best_p["profile_id"],
                 "engine_id": engine_id,
+                "weights_path": str(weights_path),
                 "weight_strategy": "native-auto-pull",
                 "hf_repo": hf_repo,
                 "splash_model_spec": weights["splash_model_spec"],
@@ -821,6 +910,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "ram_gb": int(best_p["ram_gb"]),
                     "engine": best_p["engine"],
                     "engine_id": engine_id,
+                    "weights_path": str(weights_path),
                     "engine_installed": engine_installed,
                     "install_guide": install_guide,
                     "weight_strategy": "draw-things-ckpt",
@@ -835,7 +925,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "spotlight_guard": str(base_dest / ".metadata_never_index"),
                     "download_command": cli_cmd,
                     "launch_cmd": launch_preview,
-                    "post_start_usage": post_start_usage(engine_id, rec.slug, rec.category, best_p),
+                    "post_start_usage": post_start_usage(engine_id, rec.slug, rec.category, best_p, base_dest),
                     "ram_warning": ram_warn,
                     "hint": f"Draw Things CLI defers fetching {ckpt} until first run (or reuses the Draw Things Models folder); skips bulky Diffusers BF16 downloads.",
                 }
@@ -851,9 +941,11 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "weights_on_disk": False,
                 "weights_status": "deferred_to_engine_launch",
                 "method": "draw-things-ckpt",
+                "engine_installed": engine_installed,
                 "slug": rec.slug,
                 "profile_id": best_p["profile_id"],
                 "engine_id": engine_id,
+                "weights_path": str(weights_path),
                 "weight_strategy": "draw-things-ckpt",
                 "ckpt_file": ckpt,
                 "dest_dir": str(base_dest),
@@ -866,9 +958,20 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             }
 
         # Standard Hugging Face profile-specific repo download
-        include_flags = " ".join(f'--include "{pat}"' for pat in weights["allow_patterns"])
-        inc_suffix = f" {include_flags}" if include_flags else ""
-        cli_cmd = f'{env_prefix}huggingface-cli download "{hf_repo}"{inc_suffix} --local-dir "{base_dest}"'
+        def download_args(repo: str, folder: Path, patterns: list[str]) -> list[str]:
+            cmd = ["download", repo, "--local-dir", str(folder)]
+            if patterns:
+                cmd.extend(["--include", *patterns])
+            return cmd
+
+        transfers = [(hf_repo, base_dest, weights["allow_patterns"])]
+        transfers.extend((extra, base_dest.parent / extra.split("/")[-1], []) for extra in weights["extra_repos"])
+        for repo, patterns in weights.get("extra_files", {}).items():
+            transfers.append((repo, base_dest / ".m2m-aux", patterns))
+        cli_cmd = " && ".join(
+            env_prefix + shlex.join(["hf", *download_args(repo, folder, patterns)])
+            for repo, folder, patterns in transfers
+        )
 
         if not args.get("execute", False):
             res_hf_plan: dict[str, Any] = {
@@ -888,6 +991,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "weight_strategy": "hf-profile-repo",
                 "hf_repo": hf_repo,
                 "extra_repos": weights["extra_repos"],
+                "weight_access": access,
+                "extra_files": weights.get("extra_files", {}),
                 "allow_patterns": weights["allow_patterns"],
                 "huggingface_url": hf_url_for_repo(hf_repo),
                 "endpoint": endpoint,
@@ -899,7 +1004,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "spotlight_guard": str(base_dest / ".metadata_never_index"),
                 "download_command": cli_cmd,
                 "launch_cmd": launch_preview,
-                "post_start_usage": post_start_usage(engine_id, rec.slug, rec.category, best_p),
+                "post_start_usage": post_start_usage(engine_id, rec.slug, rec.category, best_p, base_dest),
                 "ram_warning": ram_warn,
                 "hint": "Pass execute=true to create Spotlight-guarded directory and start downloading weights to disk.",
             }
@@ -910,52 +1015,66 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         base_dest.mkdir(parents=True, exist_ok=True)
         (base_dest / ".metadata_never_index").touch()
         env = child_env()
-        if custom_ep:
-            env["HF_ENDPOINT"] = custom_ep
-        elif use_cn:
-            env.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+        env.update(hub_env)
+        if use_mirror:
+            env.pop("HF_TOKEN", None)
+            env.pop("HUGGING_FACE_HUB_TOKEN", None)
 
         try:
-            from huggingface_hub import snapshot_download  # type: ignore
+            try:
+                from huggingface_hub import snapshot_download  # type: ignore
+            except ImportError:
+                snapshot_download = None
 
-            dl_kwargs: dict[str, Any] = {
-                "repo_id": hf_repo,
-                "local_dir": str(base_dest),
-                "endpoint": env.get("HF_ENDPOINT"),
-            }
-            if weights["allow_patterns"]:
-                dl_kwargs["allow_patterns"] = weights["allow_patterns"]
-            snapshot_download(**dl_kwargs)
-            for extra in weights["extra_repos"]:
-                extra_dir = base_dest.parent / extra.split("/")[-1]
-                extra_dir.mkdir(parents=True, exist_ok=True)
-                (extra_dir / ".metadata_never_index").touch()
-                snapshot_download(repo_id=extra, local_dir=str(extra_dir), endpoint=env.get("HF_ENDPOINT"))
-            method = "huggingface_hub.snapshot_download"
-        except ImportError:
-            exe = shutil.which("huggingface-cli") or shutil.which("hf")
-            if not exe:
+            exe = shutil.which("hf") or shutil.which("huggingface-cli")
+            uvx = shutil.which("uvx")
+            if not (snapshot_download or exe or uvx):
                 return {
-                    "executed": False,
-                    "directory_prepared": True,
-                    "weights_downloaded": False,
-                    "weights_on_disk": False,
-                    "weights_status": "error_missing_downloader",
-                    "dest_dir": str(base_dest),
-                    "spotlight_guard_created": True,
-                    "error": "Neither `huggingface_hub` nor `huggingface-cli` is installed. Run: `pip install -U huggingface_hub` and retry.",
+                    "executed": False, "directory_prepared": True, "weights_downloaded": False,
+                    "weights_on_disk": False, "weights_status": "error_missing_downloader",
+                    "dest_dir": str(base_dest), "spotlight_guard_created": True,
+                    "error": "Install the Hugging Face CLI (uv tool install huggingface_hub) and retry.",
                     "manual_command": cli_cmd,
                 }
-            cmd_list = [exe, "download", hf_repo, "--local-dir", str(base_dest)]
-            for pat in weights["allow_patterns"]:
-                cmd_list.extend(["--include", pat])
-            subprocess.check_call(cmd_list, env=env)
-            for extra in weights["extra_repos"]:
-                extra_dir = base_dest.parent / extra.split("/")[-1]
-                extra_dir.mkdir(parents=True, exist_ok=True)
-                (extra_dir / ".metadata_never_index").touch()
-                subprocess.check_call([exe, "download", extra, "--local-dir", str(extra_dir)], env=env)
-            method = exe
+
+            for repo, folder, patterns in transfers:
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / ".metadata_never_index").touch()
+                if snapshot_download:
+                    method = "huggingface_hub.snapshot_download"
+                    snapshot_download(repo_id=repo, local_dir=str(folder), endpoint=env.get("HF_ENDPOINT"),
+                                      allow_patterns=patterns or None, token=False if use_mirror else None)
+                else:
+                    # stdout belongs exclusively to MCP JSON-RPC.
+                    tool = [exe] if exe else [str(uvx), "--from", "huggingface_hub", "hf"]
+                    method = tool[-1]
+                    subprocess.run([*tool, *download_args(repo, folder, patterns)], env=env,
+                                   stdout=sys.stderr, check=True)
+                if folder == base_dest / ".m2m-aux" and any(not (folder / name).is_file() for name in patterns):
+                    raise FileNotFoundError("Required adapter file is missing")
+            if engine_id == "llama.cpp":
+                parts = shlex.split(build_personalized_launch_cmd(rec, best_p, base_dest))
+                for flag in ("-m", "-md"):
+                    if flag in parts and not Path(parts[parts.index(flag) + 1]).is_file():
+                        raise FileNotFoundError("GGUF file not found after download")
+        except Exception as exc:
+            detail = str(exc)
+            for secret in (
+                os.environ.get(KEY_ENV, ""),
+                os.environ.get("HF_TOKEN", ""),
+                os.environ.get("HUGGING_FACE_HUB_TOKEN", ""),
+            ):
+                if secret:
+                    detail = detail.replace(secret, "[REDACTED]")
+            detail = re.sub(r"(?:hf_|m2m_)[A-Za-z0-9_-]+|Bearer\s+\S+", "[REDACTED]", detail).strip()
+            detail_msg = f": {detail}" if detail else ""
+            return {
+                "executed": False, "directory_prepared": True, "weights_downloaded": False,
+                "weights_on_disk": False, "weights_status": "download_failed",
+                "dest_dir": str(base_dest), "slug": rec.slug, "profile_id": best_p["profile_id"],
+                "error": (f"Weight download failed ({type(exc).__name__}){detail_msg}. Check disk space, network, "
+                          f"and license acceptance at {hf_url_for_repo(hf_repo)}."),
+            }
 
         return {
             "executed": True,
@@ -963,6 +1082,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "weights_downloaded": True,
             "weights_on_disk": True,
             "weights_status": "downloaded",
+            "engine_installed": engine_installed,
             "method": method,
             "slug": rec.slug,
             "profile_id": best_p["profile_id"],
@@ -980,13 +1100,13 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         }
 
     if name == "m2m_setup_optimized_runner":
+        access = resolve_profile_weights(rec.meta, prof).get("weight_access", "")
+        hub_env = _hub_environment(args, access)
         mdir = Path(os.path.expanduser(str(args["model_dir"]))).resolve()
         mdir.mkdir(parents=True, exist_ok=True)
         (mdir / ".metadata_never_index").touch()
 
-        custom_ep = str(args.get("hf_endpoint") or "").strip().rstrip("/")
-        use_cn = bool(args.get("use_cn_mirror", False)) or bool(os.environ.get("HF_ENDPOINT")) or bool(custom_ep)
-        mirror_url = custom_ep or os.environ.get("HF_ENDPOINT", "https://hf-mirror.com")
+        use_cn = hub_env.get("HF_ENDPOINT", "https://huggingface.co") != "https://huggingface.co"
         ram = eff_ram or int(prof["ram_gb"])
         lim, lwm = recommend_wired_limits_mb(ram)
 
@@ -1007,7 +1127,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             free_disk_gb=_free_disk_gb_for_path(mdir),
             metal_working_set_mb=eff_metal_ws_mb,
         )
-        usage = post_start_usage(engine_id, rec.slug, rec.category, prof)
+        weights_path, cache_env = _weights_location(engine_id, mdir, rec.slug)
+        usage = post_start_usage(engine_id, rec.slug, rec.category, prof, mdir)
         written_files: list[str] = [str(mdir / ".metadata_never_index")]
 
         omlx_recipe_str: Optional[str] = recipe.get("omlx_recipe")
@@ -1016,6 +1137,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
         if engine_id == "omlx" and flags:
             norm_flags = normalize_omlx_flags(flags)
+            if draft := norm_flags.get("dflash_draft_model"):
+                norm_flags["dflash_draft_model"] = str(mdir.parent / str(draft).split("/")[-1])
             omlx_settings_path = mdir / "m2m_omlx_settings.json"
             omlx_settings_path.write_text(
                 json.dumps(norm_flags, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
@@ -1049,8 +1172,24 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             f'echo "Profile : {prof["profile_id"]} ({prof["chip"]} / {prof["ram_gb"]} GB | requires macOS {reqs["min_macos"]}+ / {reqs["min_chip"].upper()}+)"',
         ]
         if use_cn:
-            script_lines.append(f'export HF_ENDPOINT="${{HF_ENDPOINT:-{mirror_url}}}"')
-            script_lines.append('echo "Mirror  : $HF_ENDPOINT"')
+            script_lines.append("unset HF_TOKEN HUGGING_FACE_HUB_TOKEN")
+        for name, value in hub_env.items():
+            script_lines.append(f"export {name}={shlex.quote(value)}")
+        for name, value in cache_env.items():
+            script_lines.append(f"export {name}={shlex.quote(value)}")
+            script_lines.append(f'mkdir -p "${name}"')
+        if "model2metal.runners.h3_video" in personalized_cmd:
+            affine = shlex.split(personalized_cmd)
+            path = shlex.quote(affine[affine.index("--affine") + 1])
+            script_lines.append(f'if [ ! -s {path} ]; then echo "Missing AdaLN adapter. Repeat the model download." >&2; exit 1; fi')
+        support_lines, support_files = stage_support(personalized_cmd, mdir)
+        script_lines.extend(support_lines)
+        written_files.extend(support_files)
+        if runtime := install_guide.get("runtime"):
+            script_lines += [
+                f'engine_bin="$HOME/.model2metal/engines/{runtime}/bin"',
+                'if [ -x "$engine_bin/python3" ]; then export PATH="$engine_bin:$PATH"; fi',
+            ]
 
         for adj in runtime_adjustments:
             script_lines.append(
@@ -1064,7 +1203,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         else:
             script_lines.extend([
                 'if [ "$(uname -s)" = "Darwin" ]; then',
-                '  CUR=$(sysctl -n iogpu.wired_limit_mb 2>/dev/null || echo 0)',
+                '  CUR=$(/usr/sbin/sysctl -n iogpu.wired_limit_mb 2>/dev/null || echo 0)',
                 f'  if [ "$CUR" -lt {lim} ]; then',
                 f'    echo "[Tip] Unlock full Metal wired memory first: sudo sysctl iogpu.wired_limit_mb={lim} iogpu.wired_lwm_mb={lwm}"',
                 "  fi",
@@ -1076,9 +1215,10 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 'if [ "$(uname -s)" = "Darwin" ]; then',
                 '  MACOS_VER=$(sw_vers -productVersion 2>/dev/null || echo "")',
                 '  MACOS_MAJOR=${MACOS_VER%%.*}',
-                '  if [ -n "$MACOS_MAJOR" ] && [ "$MACOS_MAJOR" -lt 26 ]; then',
+                '  MACOS_MINOR=${MACOS_VER#*.}; MACOS_MINOR=${MACOS_MINOR%%.*}',
+                '  if [ -z "$MACOS_MAJOR" ] || [ "$MACOS_MAJOR" -lt 26 ] || { [ "$MACOS_MAJOR" -eq 26 ] && [ "${MACOS_MINOR:-0}" -lt 4 ]; }; then',
                 '    echo "[Incompatible macOS] Detected macOS $MACOS_VER. Splash requires macOS 26.4+ and Apple M3+."',
-                '    echo "Use a llama.cpp or oMLX compat profile from `m2m recommend` or upgrade macOS."',
+                '    echo "Run m2m recommend for a llama.cpp or oMLX compatibility profile." ',
                 "    exit 1",
                 "  fi",
                 "fi",
@@ -1102,32 +1242,29 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "fi",
             ])
 
-        if engine_id == "omlx" and omlx_settings_path is not None:
-            # Safely merge profile flags into ~/.omlx/model_settings.json (with .m2m.bak backup)
-            script_lines.extend([
-                "# Apply Model2Metal profile flags (DFlash/TurboQuant/Q4A8) into ~/.omlx/model_settings.json safely",
-                'python3 - "$HOME/.omlx/model_settings.json" "' + str(omlx_settings_path) + '" "' + str(mdir) + '" << \'PYEOF\'',
-                "import json, shutil, sys",
-                "from pathlib import Path",
-                "cfg_path, src_path, mdir_str = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]",
-                "cfg_path.parent.mkdir(parents=True, exist_ok=True)",
-                "if cfg_path.is_file() and not cfg_path.with_suffix('.json.m2m.bak').is_file():",
-                "    shutil.copy2(cfg_path, cfg_path.with_suffix('.json.m2m.bak'))",
-                "data = json.loads(cfg_path.read_text(encoding='utf-8')) if cfg_path.is_file() else {}",
-                "flags = json.loads(src_path.read_text(encoding='utf-8'))",
-                "for key in (mdir_str, Path(mdir_str).name):",
-                "    cur = data.get(key) if isinstance(data.get(key), dict) else {}",
-                "    cur.update(flags)",
-                "    data[key] = cur",
-                "cfg_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\\n', encoding='utf-8')",
-                "PYEOF",
-            ])
+        if engine_id == "omlx":
+            # Both supported releases read a versioned {models: {model_id: ...}}
+            # document. Isolate the recipe from the user's desktop oMLX config.
+            base = mdir / ".m2m-omlx"
+            base.mkdir(exist_ok=True)
+            settings = base / "model_settings.json"
+            settings.write_text(
+                json.dumps({"version": 3, "models": {mdir.name: norm_flags if flags else {}}},
+                           indent=2, ensure_ascii=False) + "\n", encoding="utf-8",
+            )
+            written_files.append(str(settings))
+            script_lines.append(f"export OMLX_BASE_PATH={shlex.quote(str(base))}")
+            personalized_cmd += f" --base-path {shlex.quote(str(base))}"
 
         if usage.get("api_base_url"):
             script_lines.append(f'echo "API URL : {usage["api_base_url"]} (OpenAI-compatible)"')
             script_lines.append(f'echo "Verify  : {usage["verify_cmd"]}"')
 
-        script_lines.extend([personalized_cmd, ""])
+        if usage["kind"] == "media-file":
+            script_lines.extend(media_launch(personalized_cmd, usage))
+        else:
+            script_lines.append(personalized_cmd)
+        script_lines.append("")
 
         runner_sh = mdir / "run_m2m_optimized.sh"
         runner_sh.write_text("\n".join(script_lines), encoding="utf-8", newline="\n")
@@ -1163,12 +1300,15 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "launch_cmd": personalized_cmd,
             "post_start_usage": usage,
             "run_script": str(runner_sh),
+            "weights_path": str(weights_path),
+            "run_command": shlex.join(["bash", str(runner_sh)]),
+            "status": "script_prepared",
             "ram_warning": "",
             "notes": prof.get("notes", ""),
         }
 
     if name == "m2m_verify_deployment":
-        ctx = _resolve_target_hardware(args)
+        ctx = resolve_target_hardware(args)
         return verify_local_endpoint(
             str(args.get("slug", "")),
             url=str(args.get("url") or "http://127.0.0.1:8000/v1"),
@@ -1176,6 +1316,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             max_tokens=int(args.get("max_tokens") or 128),
             ram_gb=ctx["ram_gb"],
             chip_family=ctx["chip_family"],
+            gpu_cores=ctx["gpu_cores"],
             profile_id=str(args.get("profile_id") or "").strip() or None,
             macos_version=ctx["macos_version"],
             timeout=int(args.get("timeout") or 30),
@@ -1220,7 +1361,7 @@ def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
                 "id": req_id,
                 "result": {
                     "content": [{"type": "text", "text": json.dumps(res, indent=2, ensure_ascii=False)}],
-                    "isError": False,
+                    "isError": bool(res.get("error") or res.get("ok") is False),
                 },
             }
         return {

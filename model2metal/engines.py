@@ -5,6 +5,7 @@ import base64
 import importlib.util
 import json
 import re
+import shlex
 import shutil
 import time
 import urllib.request
@@ -14,6 +15,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .hardware import is_chip_at_least, is_macos_at_least, parse_version_tuple
+from .runners import SCRIPTS
 
 CANONICAL_ENGINE_IDS: tuple[str, ...] = (
     "splash",
@@ -61,7 +63,7 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         weight_strategy="hf-profile-repo",
         zero_sudo_capable=True,
         default_port=8000,
-        install_cmd='pip install "omlx==0.8.6rc1"',
+        install_cmd="pip install https://github.com/jundot/omlx/archive/refs/tags/v0.8.6rc1.zip",
         homepage="https://github.com/jundot/omlx",
         notes_en="Requires macOS 15.0+ (Apple Silicon M1+). Use omlx==0.8.6rc1 + Model2Metal kv_roll fix for Gemma-4/Qwen3.6/Qwen4/Inkling; pin omlx==0.8.3 for DeepSeek-V4.1-Flash and GLM-5.3-Flash.",
         notes_zh="要求 macOS 15.0+（全系 Apple Silicon M1+）。Gemma-4 / Qwen3.6 / Qwen4 / Inkling 推荐 omlx==0.8.6rc1 + M2M kv_roll 补丁；DeepSeek-V4.1-Flash 与 GLM-5.3-Flash 锁定 omlx==0.8.3。",
@@ -100,7 +102,7 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         weight_strategy="hf-profile-repo",
         zero_sudo_capable=True,
         default_port=None,
-        install_cmd='pip install "mlx>=0.32.5" mlx-video safetensors transformers huggingface_hub pillow "imageio[ffmpeg]"',
+        install_cmd='pip install "mlx>=0.32.5" https://github.com/Blaizzy/mlx-video/archive/87db56a51758fefb748a359b90a5283bb8ba4837.zip torch diffusers peft accelerate safetensors transformers sentencepiece huggingface_hub pillow "imageio[ffmpeg]"',
         homepage="https://github.com/Pomavia-Lab/Model2Metal",
         notes_en="Requires macOS 14.0+ (Apple Silicon M1+). Multi-stage sequential pre-fused dual-LoRA MLX video runner for 16 GB+ Macs (zero swap).",
         notes_zh="要求 macOS 14.0+（全系 Apple Silicon M1+）。面向 16 GB+ Mac 的多阶段串行预融合双 LoRA 原生 MLX 视频运行器（零换页）。",
@@ -126,7 +128,7 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         weight_strategy="hf-profile-repo",
         zero_sudo_capable=False,
         default_port=None,
-        install_cmd='pip install "torch>=2.10" "diffusers>=0.40" safetensors transformers accelerate pillow',
+        install_cmd='pip install "torch>=2.10" "diffusers>=0.40" peft safetensors transformers sentencepiece accelerate pillow torchvision "imageio[ffmpeg]"',
         homepage="https://github.com/huggingface/diffusers",
         notes_en="Requires macOS 15.0+ (PyTorch 2.15 MPS). High-memory BF16 MPS pipeline with Model2Metal AdaLN rank-8 online folding & TE offload patches.",
         notes_zh="要求 macOS 15.0+（PyTorch 2.15 MPS）。适用于 128 GB / 256 GB 大内存 Mac 的 BF16 PyTorch MPS 管线，配合 Model2Metal 补丁显著降显存提速。",
@@ -189,7 +191,7 @@ def detect_installed_engines() -> dict[str, bool]:
         "mlx_lm": (shutil.which("mlx_lm.generate") is not None) or _has_module("mlx_lm"),
         "mflux": (shutil.which("mflux-generate") is not None) or _has_module("mflux"),
         "mlx_video": _has_module("mlx_video"),
-        "llama_cpp": (shutil.which("llama-server") is not None) or (shutil.which("llama-cli") is not None),
+        "llama_cpp": shutil.which("llama-server") is not None,
         "diffusers_mps": _has_module("diffusers") and _has_module("torch"),
         "hf_cli": (shutil.which("huggingface-cli") is not None) or (shutil.which("hf") is not None),
         "uvx": shutil.which("uvx") is not None,
@@ -212,6 +214,22 @@ def is_engine_installed(engine_id: str, detected: dict[str, bool] | None = None)
     det = detected if detected is not None else detect_installed_engines()
     key = _ENGINE_DETECT_KEY.get(engine_id, engine_id.replace("-", "_").replace(".", "_"))
     return bool(det.get(key, False))
+
+
+def managed_engine_installed(guide: dict[str, Any]) -> bool:
+    runtime = guide.get("runtime")
+    if not runtime:
+        return False
+    root = Path.home() / ".model2metal" / "engines" / runtime
+    module = {"mlx-video": "mlx_video", "diffusers-mps": "diffusers"}.get(guide["engine_id"], guide["engine_id"])
+    modules = [module]
+    if runtime == "diffusers-mps-h3":
+        modules.append("lakonlab")
+    if guide["engine_id"] in {"diffusers-mps", "mlx-video"}:
+        modules.append("peft")
+    return (root / "bin/python").is_file() and all(
+        any((root / "lib").glob(f"python*/site-packages/{name}/__init__.py")) for name in modules
+    )
 
 
 def _parse_macos_tuple(version_str: str) -> Optional[tuple[int, int]]:
@@ -281,9 +299,44 @@ def resolve_install_guide(
 
     prof_engine = str((profile or {}).get("engine") or "")
     if engine_id == "omlx" and "0.8.3" in prof_engine:
-        install_cmd = 'pip install "omlx==0.8.3"'
+        install_cmd = "pip install https://github.com/jundot/omlx/archive/refs/tags/v0.8.3.zip"
         notes_en = "Requires macOS 15.0+ (Apple Silicon M1+). Pinned to oMLX 0.8.3 (avoids 0.8.6rc1 regression on this model)."
         notes_zh = "要求 macOS 15.0+（Apple Silicon M1+）。该模型锁定安装 oMLX 0.8.3（规避 0.8.6rc1 回归）。"
+
+    # Keep Python engines outside the short-lived uvx cache and system Python.
+    runtime = ""
+    if install_cmd.startswith("pip install "):
+        runtime = engine_id
+        if engine_id == "omlx":
+            runtime += "-0.8.3" if "0.8.3" in prof_engine else "-0.8.6rc1"
+        h3 = engine_id == "diffusers-mps" and "minimax-h3/run.py" in str((profile or {}).get("recipe", {}))
+        if h3:
+            runtime += "-h3"
+            # LakonLab also declares its training/CUDA dependencies (including mmcv).
+            # The Mac runner uses the bundled registry shim and only the inference stack.
+            install_cmd = (
+                'pip install "torch>=2.10" "diffusers==0.40.0" "transformers==5.16.1" "peft==0.20.0" '
+                'safetensors sentencepiece accelerate pillow "imageio[ffmpeg]" "setuptools<74" '
+                'einops torchvision scipy ftfy beautifulsoup4 av orjson zstandard boto3'
+            )
+        venv_dir = f'"$HOME/.model2metal/engines/{runtime}"'
+        python = f'"$HOME/.model2metal/engines/{runtime}/bin/python"'
+        pkgs = install_cmd.removeprefix("pip install ")
+        h3_extra_uv = (
+            f' && uv pip install --python {python} --no-deps '
+            'https://github.com/Lakonik/LakonLab/archive/c379a26a5748feea5d709bdff00b75662c72a9ae.zip'
+            if h3 else ""
+        )
+        h3_extra_pip = (
+            f' && {python} -m pip install --no-deps '
+            'https://github.com/Lakonik/LakonLab/archive/c379a26a5748feea5d709bdff00b75662c72a9ae.zip'
+            if h3 else ""
+        )
+        install_cmd = (
+            f'if command -v uv >/dev/null 2>&1; then '
+            f'([ -x {python} ] || uv venv --python 3.12 {venv_dir}) && uv pip install --python {python} {pkgs}{h3_extra_uv}; '
+            f'else ([ -x {python} ] || python3 -m venv {venv_dir}) && {python} -m pip install -U pip && {python} -m pip install {pkgs}{h3_extra_pip}; fi'
+        )
 
     os_ok = is_macos_at_least(macos_version, reqs["min_macos"]) if macos_version else None
     if os_ok is False:
@@ -322,6 +375,7 @@ def resolve_install_guide(
         "min_chip": reqs["min_chip"],
         "recommended_macos": reqs["recommended_macos"],
         "install_cmd": install_cmd,
+        "runtime": runtime,
         "homepage": spec.homepage,
         "notes_en": notes_en,
         "notes_zh": notes_zh,
@@ -345,6 +399,15 @@ _LEGACY_SPLASH_PROFILE_SPECS: dict[tuple[str, str], tuple[str, str, Optional[str
         "RadixArk/Qwen4-35B-A3B-Dflash2",
     ),
 }
+
+
+# Upstream repositories requiring explicit Hugging Face license acceptance.
+_WEIGHT_ACCESS = {
+    "black-forest-labs/FLUX.2-klein-9B": "gated",
+}
+
+H3_AFFINE_REPO = "multimodalart/MiniMax-H3-Pruned"
+H3_AFFINE_PATH = "transformer/adaln_affine.safetensors"
 
 
 def resolve_profile_weights(meta: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
@@ -444,12 +507,24 @@ def resolve_profile_weights(meta: dict[str, Any], profile: dict[str, Any]) -> di
         elif "ud-q2-k-xl" in pid.lower():
             allow_patterns.append("*UD-Q2_K_XL*")
         if "mtp" in pid.lower() and slug == "gemma-4-26b-a4b":
-            allow_patterns.append("*mtp*")
+            allow_patterns.append("mtp-gemma-4-26B-A4B-it.gguf")
+        if slug == "inkling-2-mini":
+            allow_patterns = ["Inkling-2-Mini-UD-IQ3_XXS.gguf"]
+    elif slug in ("flux2-klein-4b", "flux2-klein-9b"):
+        allow_patterns = ["model_index.json", "scheduler/*", "text_encoder/*", "tokenizer/*",
+                          "transformer/*", "vae/*", "LICENSE*", "README*"]
+    elif slug == "minimax-h3":
+        # The text-to-video pipeline doesn't use the separate reference or FL2VA pipelines.
+        allow_patterns = ["*model_index.json", "audio_scheduler/*", "audio_vae/*", "processor/*",
+                          "scheduler/*", "text_encoder/*", "tokenizer/*", "transformer/*",
+                          "vae/*", "LICENSE*", "README*"]
 
     return {
         "engine_id": engine_id,
         "weight_strategy": "hf-profile-repo",
         "hf_repo": hf_repo,
+        "weight_access": _WEIGHT_ACCESS.get(hf_repo, ""),
+        "extra_files": {H3_AFFINE_REPO: [H3_AFFINE_PATH]} if slug == "minimax-h3" else {},
         "splash_model_spec": None,
         "quant_tag": str(profile.get("quantization") or ""),
         "draft_repo": extra_repos[0] if (engine_id == "omlx" and extra_repos) else None,
@@ -593,6 +668,55 @@ def build_personalized_launch_cmd_with_info(
     return cmd, adjustments
 
 
+def _shell_arg(value: str) -> str:
+    # Static previews use literal ~/Models/...; quoting the tilde prevents expansion.
+    return '"$HOME"/' + shlex.quote(value[2:]) if value.startswith("~/") else shlex.quote(value)
+
+
+def _gguf_path(model_dir: Path, name: str, slug: str) -> Path:
+    """Prefer an existing exact file. HF preserves the quant directory for split GGUFs."""
+    basename = Path(name).name
+    if (model_dir / basename).is_file():
+        return model_dir / basename
+    if slug == "qwen4-35b-a3b" and basename.endswith("-UD-IQ1_M.gguf"):
+        basename = basename[:-5] + "-00001-of-00002.gguf"
+    split = re.search(r"-(UD-[A-Z0-9_]+)-\d{5}-of-\d{5}\.gguf$", basename)
+    if split and not (model_dir / basename).is_file():
+        return model_dir / split[1] / basename
+    return model_dir / basename
+
+
+def _media_args(args: list[str], category: str, model_dir: Path) -> list[str]:
+    if len(args) > 1 and args[1] in SCRIPTS:
+        args[:2] = ["python3", "-m", "model2metal.runners." + SCRIPTS[args[1]]]
+    if "--cache-dir" in args:
+        pos = args.index("--cache-dir") + 1
+        args[pos] = str(model_dir / Path(args[pos]).name)
+    if "model2metal.runners.wan_mlx" in args:
+        args.extend(["--q8-cache", str(model_dir / "wan22_mlx_q8_cache")])
+    if "model2metal.runners.h3_video" in args and "--affine" not in args:
+        args.extend(["--affine", str(model_dir / ".m2m-aux" / H3_AFFINE_PATH)])
+    if "-c" in args:
+        # Preserve shell quoting and take the prompt from the environment, never as code.
+        i = args.index("-c") + 1
+        args[i] = args[i].replace("p('...',", "p(__import__('os').environ.get('M2M_PROMPT') or 'A quiet garden at sunrise',")
+        return args
+    # Interactive use should generate once. Benchmarks keep their own warmup defaults.
+    if "--warmup" in args:
+        args.remove("--warmup")
+    if "model2metal.runners.dit_2stage" in args:
+        if "--warm-runs" not in args:
+            args.extend(["--warm-runs", "0"])
+        flag = "--out-png"
+    elif "model2metal.runners.h3_offload" in args:
+        flag = "--out"
+    else:
+        flag = "--output"
+    if flag not in args:
+        args.extend([flag, "out.mp4" if category == "video" else "out.png"])
+    return args
+
+
 def build_personalized_launch_cmd(
     rec: Any,
     profile: dict[str, Any],
@@ -618,7 +742,7 @@ def build_personalized_launch_cmd(
             parts.extend(["--kv-format", str(flags["kv_format"])])
         if int(profile.get("ram_gb", 24)) <= 24:
             parts.extend(["--max-memory", "18G"])
-        parts.extend(["--host", "127.0.0.1", "--port", "8000"])
+        parts.extend(["--host", "127.0.0.1", "--port", str(extract_port_from_cmd(raw_cmd))])
         return " ".join(parts)
 
     # 2. If oMLX profile only provides omlx_recipe / flags without launch_cmd, synthesize full command
@@ -633,13 +757,15 @@ def build_personalized_launch_cmd(
                 return (
                     'python3 -c "from model2metal.patches.omlx_kv_roll_fix import '
                     'patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room(); '
-                    'from omlx.cli import cli_main; cli_main()" '
-                    f'serve --model-dir "{model_dir}" --host 127.0.0.1 --port 8000'
+                    'from omlx.cli import main; main()" '
+                    f'serve --model-dir {_shell_arg(str(model_dir))} --host 127.0.0.1 --port 8000'
                 )
-            return f'omlx serve --model-dir "{model_dir}" --host 127.0.0.1 --port 8000'
+            return f'omlx serve --model-dir {_shell_arg(str(model_dir))} --host 127.0.0.1 --port 8000'
         return f"# Inspect profile {profile.get('profile_id')} for {rec.name}"
 
-    cmd = raw_cmd
+    cmd = raw_cmd.replace("from omlx.cli import cli_main; cli_main()", "from omlx.cli import main; main()")
+    if rec.slug == "qwen-image-2.1" and cmd.startswith("mflux-generate-qwen "):
+        cmd = cmd.replace("mflux-generate-qwen ", "mflux-generate-qwen-2.1 ", 1)
     # Strip trailing inline comments when generating shell execution line
     cmd = re.sub(r"\s+#\s+.*$", "", cmd).strip()
 
@@ -650,16 +776,37 @@ def build_personalized_launch_cmd(
         cmd,
     )
 
-    # 4. Replace every `/path/to/<token>` cleanly (sibling dir for adapters/loras, model_dir for primary weights)
-    def _replace_placeholder(m: re.Match[str]) -> str:
-        token = m.group(1)
-        low_tok = token.lower()
-        if any(k in low_tok for k in ("lora", "adapter", "pi-h3", "dflash")):
-            return str(model_dir.parent / token)
-        return str(model_dir)
+    # System changes are a separate prerequisite, never an implicit part of launch.
+    cmd = re.sub(r"^sudo\s+sysctl\s+iogpu\.wired_limit_mb=\d+\s*&&\s*", "", cmd)
+    if not cmd.startswith(("python ", "python3 ", "llama-server ", "draw-things-cli ", "mflux-")):
+        return cmd
 
-    cmd = re.sub(r"/path/to/([A-Za-z0-9._-]+)", _replace_placeholder, cmd)
-    return cmd
+    args = shlex.split(cmd)
+    if args[0] == "python":
+        args[0] = "python3"
+    for i, arg in enumerate(args):
+        if i and args[i - 1] in ("-m", "-md") and arg.endswith(".gguf"):
+            args[i] = str(_gguf_path(model_dir, arg, rec.slug))
+        elif i and args[i - 1] == "-c" and "/path/to/" in arg:
+            # Quote the Python literal before quoting the shell argument.
+            path = repr(str(model_dir))
+            if str(model_dir).startswith("~/"):
+                path = "str(__import__('pathlib').Path.home() / " + repr(str(model_dir)[2:]) + ")"
+            args[i] = re.sub(r"'/path/to/[^']+'", lambda _: path, arg)
+        elif arg.startswith("/path/to/"):
+            if args[i - 1] in ("--lora-dir", "--adapter-dir") and weights["extra_repos"]:
+                args[i] = str(model_dir.parent / weights["extra_repos"][0].split("/")[-1])
+            else:
+                args[i] = str(model_dir)
+
+    if rec.category in ("image", "video"):
+        args = _media_args(args, rec.category, model_dir)
+    if engine_id == "omlx" and "serve" in args:
+        if "--host" not in args:
+            args.extend(["--host", "127.0.0.1"])
+        if "--port" not in args:
+            args.extend(["--port", "8000"])
+    return " ".join(_shell_arg(arg) for arg in args)
 
 
 def extract_port_from_cmd(cmd: str, default_port: int = 8000) -> int:
@@ -672,6 +819,7 @@ def post_start_usage(
     slug: str,
     category: str,
     profile: dict[str, Any] | None = None,
+    model_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Return clear next-step usage & verification instructions after launching a model."""
     spec = ENGINE_SPECS.get(engine_id, ENGINE_SPECS["omlx"])
@@ -680,10 +828,12 @@ def post_start_usage(
     if category in ("llm", "vlm"):
         port = extract_port_from_cmd(cmd, default_port=spec.default_port or 8000)
         api_url = f"http://127.0.0.1:{port}/v1"
+        pid = (profile or {}).get("profile_id")
+        profile_option = f" --profile {shlex.quote(str(pid))}" if pid else ""
         return {
             "kind": "openai-api",
             "api_base_url": api_url,
-            "verify_cmd": f"m2m verify {slug} --url {api_url}",
+            "verify_cmd": f"m2m verify {slug} --url {api_url}{profile_option}",
             "curl_cmd": (
                 f"curl {api_url}/chat/completions "
                 '-H "Content-Type: application/json" '
@@ -699,11 +849,13 @@ def post_start_usage(
         }
 
     out_file = "out.mp4" if category == "video" else "out.png"
+    root = (model_dir or Path(f"~/Models/{slug}")) / "outputs"
     return {
         "kind": "media-file",
         "api_base_url": None,
         "output_file": out_file,
-        "verify_cmd": f"open {out_file}",
-        "clients_en": f"Generated media saves to {out_file}. Preview immediately with: open {out_file}",
-        "clients_zh": f"生成结果默认保存为 {out_file}，运行 `open {out_file}` 即可预览。",
+        "output_directory": str(root),
+        "verify_cmd": "open " + _shell_arg(str(root)),
+        "clients_en": f"Each run saves {out_file} in a new folder under {root}. The terminal prints the full path.",
+        "clients_zh": f"查看终端打印的文件路径。每次生成的 {out_file} 都保存在 {root} 下的独立目录。",
     }

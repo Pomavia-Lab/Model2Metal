@@ -2,26 +2,22 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import subprocess
 import sys
-import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 from typing import Optional
 
 from .engines import (
     detect_installed_engines,
-    infer_engine_id,
-    is_engine_installed,
     post_start_usage,
-    resolve_install_guide,
 )
 from .hardware import detect_hardware, normalize_chip_family, recommend_wired_limits_mb
-from .recipe_api import RecipeError, child_env
+from .recipe_api import ACCOUNT_URL, KEY_ENV, RecipeError, child_env
 from .registry import (
+    check_profile_compatibility,
     find_repo_root,
     get_profile_requirements,
     load_registry,
@@ -30,7 +26,7 @@ from .registry import (
 )
 from .roofline import compute_profile_roofline, compute_three_point_ruler
 from .schema import classify_usability_tier
-from .verify import verify_local_endpoint
+from .verify import chat_local, verify_local_endpoint
 
 ROLE_LABELS_ZH: dict[str, str] = {
     "daily-best": "日常首选",
@@ -64,17 +60,17 @@ def _fmt_metric_summary(category: str, p: dict) -> str:
 
 
 def _resolve_cli_hw(args: argparse.Namespace) -> tuple[object, int, Optional[str]]:
-    hw = detect_hardware()
-    explicit_ram = bool(getattr(args, "ram", 0))
-    explicit_chip = bool(str(getattr(args, "chip", "") or "").strip())
-    ram = int(args.ram) if explicit_ram else (hw.ram_gb or 256)
-    if explicit_chip:
-        chip_fam: Optional[str] = normalize_chip_family(str(args.chip)) or None
-    elif not explicit_ram or (hw.ram_gb and ram == hw.ram_gb):
-        chip_fam = hw.chip_family or None
-    else:
-        chip_fam = None
-    return hw, ram, chip_fam
+    from .mcp_server import resolve_target_hardware
+
+    ctx = resolve_target_hardware({
+        "ram_gb": getattr(args, "ram", 0),
+        "chip": getattr(args, "chip", ""),
+        "macos_version": getattr(args, "macos", ""),
+        "free_disk_gb": getattr(args, "free_disk", None),
+    }, detect_hardware())
+    if not ctx["ram_gb"]:
+        raise ValueError("Cannot detect unified memory. Pass --ram <GB> (e.g. --chip m4 --ram 16).")
+    return ctx["hw"], int(ctx["ram_gb"]), ctx["chip_family"]
 
 
 def cmd_detect(args: argparse.Namespace) -> int:
@@ -146,6 +142,9 @@ def cmd_recommend(args: argparse.Namespace) -> int:
         getattr(args, "chip", "") and hw.chip_family and chip_fam != hw.chip_family
     )
     eff_macos = explicit_macos or (hw.macos_version if (not simulating and hw.os_name == "Darwin" and hw.macos_version not in ("", "N/A", "unknown")) else None)
+    free_disk = getattr(args, "free_disk", None)
+    if free_disk is None and not simulating and hw.os_name == "Darwin":
+        free_disk = hw.free_disk_gb
     priority = str(getattr(args, "priority", "balanced") or "balanced")
 
     records = load_registry()
@@ -156,18 +155,21 @@ def cmd_recommend(args: argparse.Namespace) -> int:
     too_big = []
     for r in records:
         if r.min_ram_gb > ram:
-            too_big.append(r)
+            too_big.append((r, f"requires >= {r.min_ram_gb} GB RAM"))
             continue
         best = r.recommended_profiles(
             ram_gb=ram,
             chip_family=chip_fam,
             macos_version=eff_macos,
+            free_disk_gb=free_disk,
             priority=priority,
         )
-        if best:
+        if best and (compat := check_profile_compatibility(best[0], free_disk_gb=free_disk))["disk_status"] == "insufficient":
+            too_big.append((r, compat["disk_warning"]))
+        elif best:
             runnable_items.append((r, best[0]))
         else:
-            too_big.append(r)
+            too_big.append((r, "no compatible daily profile for this Mac / macOS"))
 
     chip_banner = f"{chip_fam} · {ram} GB" if chip_fam else f"{ram} GB"
     os_banner = f" · macOS {eff_macos}" if eff_macos else ""
@@ -178,6 +180,7 @@ def cmd_recommend(args: argparse.Namespace) -> int:
         ram_gb=ram,
         chip_family=chip_fam,
         macos_version=eff_macos,
+        free_disk_gb=free_disk,
         priority=priority,
     )
     if picks and not args.category:
@@ -204,12 +207,13 @@ def cmd_recommend(args: argparse.Namespace) -> int:
         if tp.get("speedup") and tp.get("baseline_short_label"):
             vs_txt = f" | {tp['speedup']:.2f}x vs {tp['baseline_short_label']}"
         print(f"[{r.category.upper():<5}] {r.slug:<24}{role_badge}{os_badge} | {r.name}")
-        print(f"        Profile: {p['profile_id']} ({p['chip']} / {p['ram_gb']}GB)")
+        disk = p.get("install_disk_gb", p.get("disk_gb", "—"))
+        print(f"        Profile: {p['profile_id']} ({p['chip']} / {p['ram_gb']}GB) | Disk ~{disk} GB")
         print(f"        {_fmt_metric_summary(r.category, p)}{vs_txt}")
     if too_big and args.show_all:
-        print("\n--- Requires more Unified Memory ---")
-        for r in too_big:
-            print(f"[SKIP ] {r.slug:<24} | requires >= {r.min_ram_gb} GB RAM ({r.name})")
+        print("\n--- Requires more Unified Memory / Disk / Compatible macOS ---")
+        for r, reason in too_big:
+            print(f"[SKIP ] {r.slug:<24} | {reason} ({r.name})")
     return 0
 
 
@@ -223,6 +227,7 @@ def cmd_show(args: argparse.Namespace) -> int:
         return 1
     result = call_tool_impl("m2m_get_model_recipe", {
         "slug": match.slug, "profile_id": args.profile, "ram_gb": args.ram, "chip": args.chip,
+        "macos_version": getattr(args, "macos", ""),
     })
     print(f"# {match.name} ({match.category}/{match.slug})")
     print(f"Source  : {match.meta['source_repo']} (https://huggingface.co/{match.meta['source_repo']})")
@@ -295,6 +300,8 @@ def cmd_deploy(args: argparse.Namespace) -> int:
         "use_cn_mirror": args.cn,
         "execute": not args.dry_run,
     }
+    if getattr(args, "macos", ""):
+        dl_args["macos_version"] = args.macos
     if args.ram:
         dl_args["ram_gb"] = args.ram
     if args.chip:
@@ -308,6 +315,9 @@ def cmd_deploy(args: argparse.Namespace) -> int:
         if preview.get("error"):
             print(json.dumps(preview, indent=2, ensure_ascii=False))
             return 2
+        if (preview.get("disk_check") or {}).get("status") == "insufficient":
+            raise ValueError(preview["disk_check"]["warning"])
+        dl_args["profile_id"] = preview["profile_id"]
         if not preview.get("engine_installed"):
             icmd = (preview.get("install_guide") or {}).get("install_cmd")
             if icmd:
@@ -318,6 +328,8 @@ def cmd_deploy(args: argparse.Namespace) -> int:
     print(json.dumps(dl_res, indent=2, ensure_ascii=False))
     if dl_res.get("error"):
         return 2
+    if not args.dry_run and (dl_res.get("disk_check") or {}).get("status") == "insufficient":
+        raise ValueError(dl_res["disk_check"]["warning"])
 
     dest_dir = dl_res.get("dest_dir") or args.dest or f"~/Models/{args.slug}"
     if not args.dry_run:
@@ -326,6 +338,8 @@ def cmd_deploy(args: argparse.Namespace) -> int:
             "model_dir": dest_dir,
             "use_cn_mirror": args.cn,
         }
+        if getattr(args, "macos", ""):
+            setup_args["macos_version"] = args.macos
         if dl_res.get("profile_id"):
             setup_args["profile_id"] = dl_res["profile_id"]
         if args.ram:
@@ -334,6 +348,8 @@ def cmd_deploy(args: argparse.Namespace) -> int:
             setup_args["chip"] = args.chip
         setup_res = call_tool_impl("m2m_setup_optimized_runner", setup_args)
         print(json.dumps(setup_res, indent=2, ensure_ascii=False))
+        if setup_res.get("error"):
+            return 2
     return 0
 
 
@@ -346,7 +362,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    return subprocess.call(["bash", str(runner)], env=child_env())
+    env = child_env()
+    if getattr(args, "prompt", None):
+        env["M2M_PROMPT"] = args.prompt
+    return subprocess.call(["bash", str(runner)], env=env)
 
 
 def _prompt_input(prompt_text: str, default: str = "") -> str:
@@ -358,9 +377,18 @@ def _prompt_input(prompt_text: str, default: str = "") -> str:
 
 
 def cmd_quickstart(args: argparse.Namespace) -> int:
-    from .mcp_server import call_tool_impl
+    from .mcp_server import _free_disk_gb_for_path, call_tool_impl, resolve_target_hardware
 
-    hw, ram, chip_fam = _resolve_cli_hw(args)
+    ctx = resolve_target_hardware({
+        "ram_gb": args.ram,
+        "chip": args.chip,
+        "macos_version": getattr(args, "macos", ""),
+    }, detect_hardware())
+    if not ctx["ram_gb"]:
+        raise ValueError("Cannot detect unified memory. Pass --ram <GB> (e.g. --chip m4 --ram 16).")
+    hw, ram, chip_fam = ctx["hw"], int(ctx["ram_gb"]), ctx["chip_family"]
+    eff_macos = ctx["macos_version"]
+
     lang_arg = args.lang
     if lang_arg == "auto":
         env_lang = (os.environ.get("LC_ALL") or os.environ.get("LANG") or "").lower()
@@ -368,9 +396,13 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
     else:
         is_zh = lang_arg == "zh"
 
+    if getattr(args, "profile", None) and not getattr(args, "slug", None):
+        raise ValueError("--profile requires --slug.")
+
+    dest_root = Path(os.path.expanduser(args.dest_root)).resolve()
+    free_disk = _free_disk_gb_for_path(dest_root) if not ctx["simulating_other_host"] else ctx["free_disk_gb"]
     engines = detect_installed_engines()
     records = load_registry()
-    picks = recommend_top_picks_for_host(records, ram_gb=ram, chip_family=chip_fam)
 
     chip_display = f"{hw.chip}" if not args.chip else f"{args.chip} (simulated)"
     if is_zh:
@@ -379,174 +411,194 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         print("=" * 68)
         print(f"  本机芯片   : {chip_display}" + (f" [{chip_fam}]" if chip_fam else ""))
         print(f"  统一内存   : {ram} GB" + ("（零 sudo 零换页方案就绪）" if ram <= 24 else ""))
-        print(f"  macOS / 盘 : macOS {hw.macos_version} | 可用磁盘 {hw.free_disk_gb} GB")
+        print(f"  macOS / 盘 : macOS {eff_macos or hw.macos_version} | 可用磁盘 {free_disk or hw.free_disk_gb} GB")
         inst_list = [k for k, v in engines.items() if v]
         print(f"  已装引擎   : {', '.join(inst_list) if inst_list else '暂未检测到（下一步会给出 1 行安装命令）'}")
         print("-" * 68)
-        print("  👑 为这台 Mac 精选的抄作业首选（直接输入编号开始）：")
     else:
         print("=" * 68)
         print("  ⚡ Model2Metal Interactive Quickstart (Pomavia Lab Verified)")
         print("=" * 68)
         print(f"  Chip       : {chip_display}" + (f" [{chip_fam}]" if chip_fam else ""))
         print(f"  Memory     : {ram} GB" + (" (zero-sudo swap-free recipes ready)" if ram <= 24 else ""))
-        print(f"  macOS/Disk : macOS {hw.macos_version} | {hw.free_disk_gb} GB free")
+        print(f"  macOS/Disk : macOS {eff_macos or hw.macos_version} | {free_disk or hw.free_disk_gb} GB free")
         inst_list = [k for k, v in engines.items() if v]
         print(f"  Engines    : {', '.join(inst_list) if inst_list else '(none detected yet)'}")
         print("-" * 68)
-        print("  👑 Curated Best Picks for Your Mac:")
 
-    if not picks:
-        msg = f"暂未找到适配 {ram} GB 内存的已验证模型。" if is_zh else f"No verified models fit {ram} GB RAM."
-        print(f"  {msg}")
-        return 1
-
-    for idx, pk in enumerate(picks, start=1):
-        badge = pk["badge_zh"] if is_zh else pk["badge_en"]
-        reason = pk["reason_zh"] if is_zh else pk["reason_en"]
-        sp = f" · 快 {pk['speedup']:.2f}× (vs {pk['baseline_short_label']})" if (is_zh and pk.get("speedup") and pk.get("baseline_short_label")) else (
-            f" · {pk['speedup']:.2f}x vs {pk['baseline_short_label']}" if (pk.get("speedup") and pk.get("baseline_short_label")) else ""
+    if getattr(args, "slug", None):
+        rec = next((r for r in records if r.slug == args.slug), None)
+        if not rec:
+            raise ValueError(f"Unknown model '{args.slug}'. Run m2m list.")
+        if getattr(args, "profile", None):
+            prof = next((p for p in rec.profiles if p["profile_id"] == args.profile), None)
+            if not prof:
+                raise ValueError(f"Unknown profile '{args.profile}' for {rec.slug}.")
+            chk = check_profile_compatibility(prof, ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos, free_disk_gb=free_disk)
+            if not chk["compatible"]:
+                raise ValueError(" ".join(chk["incompatible_reasons"]))
+            if chk["disk_status"] == "insufficient":
+                raise ValueError(chk["disk_warning"])
+        else:
+            cands = rec.recommended_profiles(ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos, free_disk_gb=free_disk, priority=getattr(args, "priority", "balanced"))
+            if not cands:
+                raise ValueError("No compatible daily profile for this Mac / macOS. Try m2m recommend.")
+            prof = cands[0]
+        selected = {"slug": rec.slug, "name": rec.name, "profile_id": prof["profile_id"], "category": rec.category}
+    else:
+        picks = recommend_top_picks_for_host(
+            records, ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos,
+            free_disk_gb=free_disk, priority=getattr(args, "priority", "balanced"),
         )
-        print(f"  [{idx}] {badge}: {pk['name']} ({pk['slug']})")
-        print(f"      实测 {pk['headline_metric']}{sp} | 显存 {pk.get('peak_wired_gb') or '—'} GB" if is_zh else f"      Measured {pk['headline_metric']}{sp} | Peak {pk.get('peak_wired_gb') or '—'} GB")
-        print(f"      {reason}")
+        print("  👑 为这台 Mac 精选的抄作业首选（直接输入编号开始）：" if is_zh else "  👑 Curated Best Picks for Your Mac:")
+        if not picks:
+            msg = f"暂未找到适配 {ram} GB 内存与当前系统/磁盘的日用模型。" if is_zh else f"No daily models fit {ram} GB RAM / current macOS & disk."
+            print(f"  {msg}")
+            return 1
 
-    print()
-    choice_prompt = (
-        f"请选择要部署的模型编号 [1-{len(picks)}，默认 1，输入 q 退出]: "
-        if is_zh
-        else f"Select a model [1-{len(picks)}, default 1, 'q' to quit]: "
-    )
-    raw_choice = _prompt_input(choice_prompt, default="1")
-    if raw_choice.lower() in ("q", "quit", "exit"):
-        return 0
-    try:
-        idx = int(raw_choice)
-        if not (1 <= idx <= len(picks)):
-            raise ValueError()
-    except ValueError:
-        idx = 1
+        for idx, pk in enumerate(picks, start=1):
+            badge = pk["badge_zh"] if is_zh else pk["badge_en"]
+            reason = pk["reason_zh"] if is_zh else pk["reason_en"]
+            sp = f" · 快 {pk['speedup']:.2f}× (vs {pk['baseline_short_label']})" if (is_zh and pk.get("speedup") and pk.get("baseline_short_label")) else (
+                f" · {pk['speedup']:.2f}x vs {pk['baseline_short_label']}" if (pk.get("speedup") and pk.get("baseline_short_label")) else ""
+            )
+            disk_txt = f" | 磁盘 ~{pk.get('disk_gb') or '—'} GB" if is_zh else f" | Disk ~{pk.get('disk_gb') or '—'} GB"
+            print(f"  [{idx}] {badge}: {pk['name']} ({pk['slug']})")
+            print(f"      实测 {pk['headline_metric']}{sp} | 显存 {pk.get('peak_wired_gb') or '—'} GB{disk_txt}" if is_zh else f"      Measured {pk['headline_metric']}{sp} | Peak {pk.get('peak_wired_gb') or '—'} GB{disk_txt}")
+            print(f"      {reason}")
 
-    selected = picks[idx - 1]
+        print()
+        choice_prompt = (
+            f"请选择要部署的模型编号 [1-{len(picks)}，默认 1，输入 q 退出]: "
+            if is_zh
+            else f"Select a model [1-{len(picks)}, default 1, 'q' to quit]: "
+        )
+        raw_choice = _prompt_input(choice_prompt, default="1")
+        if raw_choice.lower() in ("q", "quit", "exit"):
+            return 0
+        try:
+            idx = int(raw_choice)
+            if not (1 <= idx <= len(picks)):
+                raise ValueError()
+        except ValueError:
+            idx = 1
+        selected = picks[idx - 1]
+
     slug = selected["slug"]
-    dest_root = Path(os.path.expanduser(args.dest_root)).resolve()
     model_dir = dest_root / slug
 
-    preview = call_tool_impl(
-        "m2m_download_model",
-        {
-            "slug": slug,
-            "dest_dir": str(model_dir),
-            "ram_gb": ram,
-            **({"chip": chip_fam} if chip_fam else {}),
-            "profile_id": selected["profile_id"],
-            "use_cn_mirror": args.cn,
-            "execute": False,
-        },
-    )
-    guide = preview.get("install_guide") or {}
-    usage = preview.get("post_start_usage") or post_start_usage(
-        preview.get("engine_id", "omlx"), slug, selected["category"]
-    )
-
-    print()
-    if is_zh:
-        print(f"--- 已锁定配置: {selected['name']} / {selected['profile_id']} ---")
-        print(f"  推理引擎 : {preview.get('engine')} ({'已安装 ✅' if preview.get('engine_installed') else '未安装 ⚠️'})")
-        if guide.get("macos_warning"):
-            print(f"  系统提示 : {guide['macos_warning']}")
-        if not preview.get("engine_installed"):
-            print(f"  1 行安装 : {guide.get('install_cmd')}")
-            print(f"  说明     : {guide.get('notes_zh')}")
-        print(f"  权重策略 : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
-    else:
-        print(f"--- Selected: {selected['name']} / {selected['profile_id']} ---")
-        print(f"  Engine   : {preview.get('engine')} ({'installed' if preview.get('engine_installed') else 'not installed'})")
-        if guide.get("macos_warning"):
-            print(f"  macOS    : {guide['macos_warning']}")
-        if not preview.get("engine_installed"):
-            print(f"  Install  : {guide.get('install_cmd')}")
-            print(f"  Notes    : {guide.get('notes_en')}")
-        print(f"  Weights  : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
-
-    if not preview.get("engine_installed") and not args.dry_run:
-        ans_inst = _prompt_input(
-            "是否现在执行上述命令安装推理引擎？[y/N]: " if is_zh else "Run engine install command now? [y/N]: ",
-            default="n",
-        )
-        if ans_inst.lower() in ("y", "yes"):
-            subprocess.check_call(str(guide["install_cmd"]), shell=True, env=child_env())
-        else:
-            print(
-                f"  已跳过自动安装，请稍后手动运行: {guide.get('install_cmd')}"
-                if is_zh
-                else f"  Skipped engine install. Run later: {guide.get('install_cmd')}"
-            )
-
-    if args.dry_run:
-        print()
+    temp_key_set = False
+    if not os.environ.get(KEY_ENV) and sys.stdin.isatty():
         print(
-            f"[Dry-Run] 预览启动命令: {preview.get('launch_cmd')}"
+            f"\n获取具体部署配方需个人 API Key（打开 {ACCOUNT_URL} 登录即可复制，输入隐藏不落盘）："
             if is_zh
-            else f"[Dry-Run] Preview launch command: {preview.get('launch_cmd')}"
+            else f"\nSign in at {ACCOUNT_URL} to copy your personal API key (input is hidden and not saved):"
         )
-        print(f"[Dry-Run] Verify: {usage.get('verify_cmd')}")
-        return 0
+        entered = getpass.getpass("Model2Metal API Key [Enter to cancel]: ").strip()
+        if not entered:
+            return 0
+        os.environ[KEY_ENV] = entered
+        temp_key_set = True
 
-    ans_setup = _prompt_input(
-        f"是否生成优化启动脚本至 {model_dir}？[Y/n]: "
-        if is_zh
-        else f"Generate optimized runner script in {model_dir}? [Y/n]: ",
-        default="y",
-    )
-    if ans_setup.lower() in ("n", "no"):
-        return 0
-
-    if preview.get("weight_strategy") == "hf-profile-repo":
-        ans_dl = _prompt_input(
-            f"是否立即拉取权重 ({preview.get('hf_repo')})？[y/N]: "
-            if is_zh
-            else f"Download weights ({preview.get('hf_repo')}) now? [y/N]: ",
-            default="n",
-        )
-        if ans_dl.lower() in ("y", "yes"):
-            call_tool_impl(
-                "m2m_download_model",
-                {
-                    "slug": slug,
-                    "dest_dir": str(model_dir),
-                    "ram_gb": ram,
-                    **({"chip": chip_fam} if chip_fam else {}),
-                    "profile_id": selected["profile_id"],
-                    "use_cn_mirror": args.cn,
-                    "execute": True,
-                },
-            )
-    else:
-        call_tool_impl(
-            "m2m_download_model",
-            {
-                "slug": slug,
-                "dest_dir": str(model_dir),
-                "ram_gb": ram,
-                **({"chip": chip_fam} if chip_fam else {}),
-                "profile_id": selected["profile_id"],
-                "use_cn_mirror": args.cn,
-                "execute": True,
-            },
-        )
-
-    setup_res = call_tool_impl(
-        "m2m_setup_optimized_runner",
-        {
+    try:
+        common_args = {
             "slug": slug,
-            "model_dir": str(model_dir),
-            "profile_id": selected["profile_id"],
             "ram_gb": ram,
             **({"chip": chip_fam} if chip_fam else {}),
+            **({"macos_version": eff_macos} if eff_macos else {}),
+            "profile_id": selected["profile_id"],
             "use_cn_mirror": args.cn,
-        },
-    )
+        }
+        preview = call_tool_impl("m2m_download_model", {**common_args, "dest_dir": str(model_dir), "execute": False})
+        if preview.get("error"):
+            raise ValueError(preview["error"])
+        guide = preview.get("install_guide") or {}
+        usage = preview.get("post_start_usage") or post_start_usage(
+            preview.get("engine_id", "omlx"), slug, selected["category"], model_dir=model_dir
+        )
+
+        print()
+        if is_zh:
+            print(f"--- 已锁定配置: {selected['name']} / {selected['profile_id']} ---")
+            print(f"  推理引擎 : {preview.get('engine')} ({'已安装 ✅' if preview.get('engine_installed') else '未安装 ⚠️'})")
+            if guide.get("macos_warning"):
+                print(f"  系统提示 : {guide['macos_warning']}")
+            if not preview.get("engine_installed"):
+                print(f"  1 行安装 : {guide.get('install_cmd')}")
+                print(f"  说明     : {guide.get('notes_zh')}")
+            if preview.get("weight_access") == "gated":
+                print(f"  上游协议 : 请先在 Hugging Face 同意该模型许可协议并在本地登录 ({preview.get('huggingface_url')})")
+            print(f"  权重策略 : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
+        else:
+            print(f"--- Selected: {selected['name']} / {selected['profile_id']} ---")
+            print(f"  Engine   : {preview.get('engine')} ({'installed' if preview.get('engine_installed') else 'not installed'})")
+            if guide.get("macos_warning"):
+                print(f"  macOS    : {guide['macos_warning']}")
+            if not preview.get("engine_installed"):
+                print(f"  Install  : {guide.get('install_cmd')}")
+                print(f"  Notes    : {guide.get('notes_en')}")
+            if preview.get("weight_access") == "gated":
+                print(f"  License  : Accept the upstream license on Hugging Face first ({preview.get('huggingface_url')})")
+            print(f"  Weights  : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
+
+        if args.dry_run:
+            print()
+            print(
+                f"[Dry-Run] 预览启动命令: {preview.get('launch_cmd')}"
+                if is_zh
+                else f"[Dry-Run] Preview launch command: {preview.get('launch_cmd')}"
+            )
+            print(f"[Dry-Run] Verify: {usage.get('verify_cmd')}")
+            return 0
+
+        if (preview.get("disk_check") or {}).get("status") == "insufficient":
+            raise ValueError(preview["disk_check"]["warning"])
+
+        if not preview.get("engine_installed"):
+            ans_inst = _prompt_input(
+                "是否现在执行上述命令安装推理引擎？[y/N]: " if is_zh else "Run engine install command now? [y/N]: ",
+                default="n",
+            )
+            if ans_inst.lower() in ("y", "yes"):
+                subprocess.check_call(str(guide["install_cmd"]), shell=True, env=child_env())
+            else:
+                print(
+                    f"  已跳过自动安装，请稍后手动运行: {guide.get('install_cmd')}"
+                    if is_zh
+                    else f"  Skipped engine install. Run later: {guide.get('install_cmd')}"
+                )
+
+        ans_setup = _prompt_input(
+            f"是否生成优化启动脚本至 {model_dir}？[Y/n]: "
+            if is_zh
+            else f"Generate optimized runner script in {model_dir}? [Y/n]: ",
+            default="y",
+        )
+        if ans_setup.lower() in ("n", "no"):
+            return 0
+
+        if preview.get("weight_strategy") == "hf-profile-repo":
+            ans_dl = _prompt_input(
+                f"是否立即拉取权重 ({preview.get('hf_repo')})？[y/N]: "
+                if is_zh
+                else f"Download weights ({preview.get('hf_repo')}) now? [y/N]: ",
+                default="n",
+            )
+            if ans_dl.lower() in ("y", "yes"):
+                dl_res = call_tool_impl("m2m_download_model", {**common_args, "dest_dir": str(model_dir), "execute": True})
+                if dl_res.get("error"):
+                    raise ValueError(dl_res["error"])
+        else:
+            dl_res = call_tool_impl("m2m_download_model", {**common_args, "dest_dir": str(model_dir), "execute": True})
+            if dl_res.get("error"):
+                raise ValueError(dl_res["error"])
+
+        setup_res = call_tool_impl("m2m_setup_optimized_runner", {**common_args, "model_dir": str(model_dir)})
+        if setup_res.get("error"):
+            raise ValueError(setup_res["error"])
+    finally:
+        if temp_key_set:
+            os.environ.pop(KEY_ENV, None)
 
     print()
     if is_zh:
@@ -554,7 +606,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         print(f"  1. 启动模型 : bash {setup_res['run_script']}")
         if usage.get("api_base_url"):
             print(f"  2. 客户端连接: {usage['clients_zh']}")
-            print(f"  3. 10 秒验速 : {usage['verify_cmd']}")
+            print(f"  3. 试聊/验速 : m2m chat --url {usage['api_base_url']}  或  {usage['verify_cmd']}")
         else:
             print(f"  2. 查看产物 : {usage['clients_zh']}")
     else:
@@ -562,23 +614,31 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         print(f"  1. Launch   : bash {setup_res['run_script']}")
         if usage.get("api_base_url"):
             print(f"  2. Connect  : {usage['clients_en']}")
-            print(f"  3. Verify   : {usage['verify_cmd']}")
+            print(f"  3. Chat/Test: m2m chat --url {usage['api_base_url']}  or  {usage['verify_cmd']}")
         else:
             print(f"  2. Preview  : {usage['clients_en']}")
     return 0
 
 
+def cmd_chat(args: argparse.Namespace) -> int:
+    return chat_local(args.url, args.model, args.message, args.timeout)
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
-    hw, ram, chip_fam = _resolve_cli_hw(args)
+    from .mcp_server import resolve_target_hardware
+
+    ctx = resolve_target_hardware({"ram_gb": args.ram, "chip": args.chip}, detect_hardware())
     try:
         res = verify_local_endpoint(
             args.slug,
             url=args.url,
             model=args.model,
+            profile_id=getattr(args, "profile", "") or None,
             max_tokens=args.max_tokens,
-            ram_gb=ram,
-            chip_family=chip_fam,
-            macos_version=hw.macos_version if hw.os_name == "Darwin" else None,
+            ram_gb=ctx["ram_gb"],
+            chip_family=ctx["chip_family"],
+            gpu_cores=ctx["gpu_cores"],
+            macos_version=ctx["macos_version"],
             timeout=args.timeout,
             allow_remote=True,
         )
@@ -717,9 +777,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     rc.add_argument("--macos", default="", help="Target macOS version (e.g. 15.3, 26.4, 27.2.1).")
     rc.add_argument("--priority", choices=["balanced", "quality", "speed", "long-context"], default="balanced", help="Ranking preference.")
     rc.add_argument("--category", choices=["llm", "vlm", "image", "video"])
-    rc.add_argument("--show-all", action="store_true", help="Also display models exceeding RAM.")
+    rc.add_argument("--free-disk", type=float, help="Available free disk space in GB for headroom checks.")
+    rc.add_argument("--show-all", action="store_true", help="Also display skipped models with reasons.")
 
     sh = sub.add_parser("show", help="Fetch a verified recipe using the local MODEL2METAL_API_KEY.")
+    sh.add_argument("--macos", default="", help="Target macOS version for profile lookup.")
     sh.add_argument("--profile", default="", help="Select a specific profile_id from m2m recommend.")
     sh.add_argument("--ram", type=int, default=0, help="Target unified memory in GB.")
     sh.add_argument("--chip", default="", help="Target Apple Silicon chip family.")
@@ -737,22 +799,34 @@ def main(argv: Optional[list[str]] = None) -> int:
     dp.add_argument("--dest", default="", help="Destination directory (defaults to ~/Models/<slug>).")
     dp.add_argument("--chip", default="", help="Target Apple Silicon chip family (e.g. m4-pro, m4, m5-ultra).")
     dp.add_argument("--ram", type=int, default=0, help="Target Unified Memory in GB (defaults to detected RAM).")
+    dp.add_argument("--macos", default="", help="Target macOS version (e.g. 15.6, 26.4).")
     dp.add_argument("--profile", default="", help="Optional specific profile_id override.")
     dp.add_argument("--install-engine", action="store_true", help="Explicitly install missing inference engine before setup.")
     dp.add_argument("--cn", action="store_true", help="Use Mainland China high-speed Hugging Face mirror (hf-mirror.com).")
     dp.add_argument("--dry-run", action="store_true", help="Preview hardware-matched plan without downloading weights or writing files.")
 
     qs = sub.add_parser("quickstart", help="Zero-config interactive Mac deployment wizard (no Cursor/Claude needed).")
+    qs.add_argument("--slug", default="", help="Target model slug to deploy directly.")
+    qs.add_argument("--profile", default="", help="Target profile_id to keep exact selection.")
+    qs.add_argument("--priority", choices=["balanced", "quality", "speed", "long-context"], default="balanced")
     qs.add_argument("--cn", action="store_true", help="Enable Mainland China hf-mirror.com acceleration & Chinese UI.")
     qs.add_argument("--chip", default="", help="Override Apple Silicon chip family (e.g. m4-pro, m4, m5-ultra).")
     qs.add_argument("--ram", type=int, default=0, help="Override Unified Memory in GB.")
+    qs.add_argument("--macos", default="", help="Override target macOS version.")
     qs.add_argument("--lang", choices=["auto", "zh", "en"], default="auto", help="Wizard language (auto/zh/en).")
     qs.add_argument("--dest-root", default="~/Models", help="Base directory for generated model runners (default: ~/Models).")
     qs.add_argument("--dry-run", action="store_true", help="Preview recommended setup without installing or writing scripts.")
 
+    chat = sub.add_parser("chat", help="Chat with a running local OpenAI-compatible server (/exit quits).")
+    chat.add_argument("--url", default="http://127.0.0.1:8000/v1", help="Local API base URL.")
+    chat.add_argument("--model", default="", help="Exact model ID if the server exposes multiple models.")
+    chat.add_argument("--message", default="", help="Send a single prompt and exit.")
+    chat.add_argument("--timeout", type=int, default=120, help="Request timeout in seconds.")
+
     vf = sub.add_parser("verify", help="10-second live speed verification against your running local OpenAI-compatible server.")
     vf.add_argument("slug", help="Model slug to compare against Pomavia Lab bare-metal target (e.g. qwen4-35b-a3b).")
     vf.add_argument("--url", default="http://127.0.0.1:8000/v1", help="Local OpenAI-compatible API base URL.")
+    vf.add_argument("--profile", default="", help="Optional exact profile_id to compare against.")
     vf.add_argument("--model", default="", help="Optional explicit model ID for /chat/completions (auto-discovered from /models).")
     vf.add_argument("--max-tokens", type=int, default=128, help="Completion token budget for the speed test (default: 128).")
     vf.add_argument("--chip", default="", help="Target Apple Silicon chip family for reference lookup.")
@@ -761,6 +835,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     rn = sub.add_parser("run", help="Execute a model's generated `run_m2m_optimized.sh` runner.")
     rn.add_argument("slug", help="Model slug previously prepared with `m2m deploy` or `m2m quickstart`.")
+    rn.add_argument("--prompt", default="", help="Custom prompt for supported local image/video runners.")
     rn.add_argument("--dest", default="", help="Model directory containing run_m2m_optimized.sh (defaults to ~/Models/<slug>).")
     rn.add_argument("--cn", action="store_true", help="Hint --cn if deploy command needs to be run first.")
 
@@ -793,14 +868,21 @@ def main(argv: Optional[list[str]] = None) -> int:
         "deploy": cmd_deploy,
         "quickstart": cmd_quickstart,
         "verify": cmd_verify,
+        "chat": cmd_chat,
         "run": cmd_run,
         "challenge": cmd_challenge,
     }
     try:
         return dispatch[a.cmd](a)
-    except RecipeError as exc:
+    except (RecipeError, ValueError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
+    except subprocess.CalledProcessError as exc:
+        print(f"Command failed (exit {exc.returncode}).", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print("\nCancelled.", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":
