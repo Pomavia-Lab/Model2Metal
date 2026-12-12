@@ -56,3 +56,11 @@ Unlocked 26B MoE from `24 GB -> 16 GB` with **zero swap** (`3/3` pass) on `llama
 | [`m4-16g-llamacpp-ud-iq3-s-q4kv.yaml`](profiles/m4-16g-llamacpp-ud-iq3-s-q4kv.yaml) | `llama-server` `UD-IQ3_S` (`3.2 bpw`) + Q4 KV `-np 4` | `332.3` | `29.4 / 27.8` | **`59.2`** | `13.64 GB` | `80.0 GB/s` (`66.7%` Near-Peak) |
 
 - **Negative Ablations & Quality Gate**: Tier-4 MLX `4->2bit` routed-expert surgery (`gemma4-mixed-e2a4`) hit higher raw tok/s in oMLX but failed deterministic quality (`1/3–2/3`) and was rejected. On `llama.cpp`, `--spec-type draft-mtp` hit `38.65` TG@1K but slowed C=1 coding (`23.5`) and C=4 (`43.6`); zero-VRAM `--spec-type ngram-mod` gave clean cold gains (`+9.7%` TG@1K, `+12.8%` TG@4K; warm run #2 prompt-cache artifact strictly excluded).
+## Apple M6 16GB Bare-Metal Verification (E-007)
+
+- **Hardware Baseline**: `Apple M6 (12-core NAX GPU Family 11, 153.0 GB/s, macOS 27.2.1)` running `llama.cpp b13170` (`Splash v1.8.0` remains unsupported on Gemma-4; stock `Ollama 0.40.21 UD-Q2_K_XL` triggers `31,560` swapouts).
+- **Speculative Decoding Divergence Law**:
+  - On `UD-IQ2_XXS`, zero-VRAM `--spec-type ngram-mod` delivers **`58.0 TG@1K (+16.0%)` / `59.5 TG@4K (+26.6%)`** cold zero-swap (`Q4 KV C=4 = 106.1 tok/s`; run-2 n-gram cache artifact `111.4` strictly excluded), whereas `--spec-type draft-mtp` regresses `C=1` by `-27%` (`53.2 -> 37.1-38.9`) due to 2.1-bit vs MTP distribution drift.
+  - Conversely, on higher-precision **`UD-Q2_K_XL`**, `draft-mtp` produces a genuine cold boost: **`C=1 54.8 (+9.8%)` / `TG@1K 57.4 (+22.1%)`** (`73.8%` DRAM Roofline, zero swap).
+  - **`UD-IQ3_S` Q4 KV** reaches **`79.5%` DRAM Roofline (`121.6 GB/s`)** at `45.9 C=1` and **`103.8 tok/s` C=4** zero-swap.
+- **Honest `sudo` Negative Contrast**: Raising `iogpu.wired_limit_mb=13824` did not eliminate `UD-Q2_K_XL + MTP C=4` swapouts (`14,672`) or unlock `16K` on `UD-IQ3_S`, proving `llama.cpp` gains nothing from `wired_limit_mb=13824` on 16GB.

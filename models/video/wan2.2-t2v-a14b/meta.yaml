@@ -7,10 +7,10 @@ source_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
 alt_repos:
 - lightx2v/Wan2.2-Distill-Loras
 license: Apache-2.0
-min_ram_gb: 24
-summary: 'Dual 14B MoE Video DiT: 82.5s @ 480p / 357.3s @ 720p on M5 Ultra 256GB,
-  and cross-tier unlocked on 24GB M4 Pro (32G->24G) at 1,453.9s 4-bit / 1,469.9s 6-bit
-  (832x480 81f, 13.3 GB Wired, 0 swap; 49f in 730.2s) via M2M 3-stage sequential MLX.'
+min_ram_gb: 16
+summary: 'Dual 14B MoE Video DiT: 82.5s @ 480p / 357.3s @ 720p on M5 Ultra 256GB, 730.2s (49f) on 24GB M4 Pro, and
+  cross-tier unlocked to 16GB Usable on Apple M6 16GB at 378.6s gen (482.6s total, 480p 49f, 11.0 GiB MLX) via M2M
+  4-stage isolated 3-bit MLX.'
 aa_score: 1118
 aa_metric: AA Video Elo
 aa_url: https://artificialanalysis.ai/video/leaderboard/text-to-video

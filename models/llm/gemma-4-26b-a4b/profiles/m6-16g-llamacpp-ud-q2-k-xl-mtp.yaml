@@ -1,0 +1,46 @@
+profile_id: m6-16g-llamacpp-ud-q2-k-xl-mtp
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: llama.cpp b13170 (Metal FA + MTP Speculative)
+quantization: GGUF UD-Q2_K_XL (Q8 KV, draft-mtp)
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+disk_gb: 12.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 1031.2
+  pp_4k_tok_s: 1032.2
+  tg_peak_tok_s: 57.4
+  tg_1k_tok_s: 57.4
+  tg_4k_tok_s: 48.0
+  peak_wired_gb: 13.88
+  speedup_vs_baseline: 1.13
+baseline:
+  tg_tok_s: 50.7
+  pp_tok_s: 1035.9
+  pp_context: 4K
+  peak_wired_gb: 13.32
+  source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (31,560 swapouts; plain llama.cpp UD-Q2_K_XL = 49.9 C=1
+    / 47.0 TG@1K)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.88 GB Wired.
+notes: 'Genuine Cold MTP Boost on 2.8-bit UD-Q2_K_XL: attaching the 0.46 GB Gemma-4 MTP drafter yields +9.8% C=1
+  (49.9 -> 54.8 tok/s) and +22.1% TG@1K (47.0 -> 57.4 tok/s, 73.8% DRAM Roofline) with zero swap in 13.88 GB Wired.
+  Disable MTP for C=4 serving (-ctk q4_0 -ctv q4_0 -np 4 hits 97.5 C=4 zero-swap).'
+recipe:
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-Q2_K_XL.gguf -md /path/to/gemma-4-26B-A4B-it-GGUF/mtp-gemma-4-26B-A4B-it.gguf
+    -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -c 16384 --spec-type draft-mtp --host 127.0.0.1 --port 8000
+  flags:
+    flash_attn: 'on'
+    ctk: q8_0
+    ctv: q8_0
+    ctx: 16384
+    spec_type: draft-mtp

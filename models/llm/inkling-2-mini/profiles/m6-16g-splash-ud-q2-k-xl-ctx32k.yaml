@@ -1,0 +1,46 @@
+profile_id: m6-16g-splash-ud-q2-k-xl-ctx32k
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
+quantization: GGUF UD-Q2_K_XL + DFlash2 (32K, 2.8-bit)
+disk_gb: 10.7
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 725.5
+  pp_4k_tok_s: 956.5
+  pp_16k_tok_s: 906.0
+  tg_peak_tok_s: 61.8
+  tg_1k_tok_s: 56.8
+  tg_4k_tok_s: 61.8
+  tg_16k_tok_s: 59.1
+  tg_batch4_tok_s: 89.9
+  peak_wired_gb: 12.68
+  speedup_vs_baseline: 2.2
+baseline:
+  tg_tok_s: 28.1
+  pp_tok_s: 273.3
+  pp_context: 1K
+  peak_wired_gb: 12.48
+  source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (llama.cpp b13170 = 11.9 tok/s)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.68 GB Wired.
+notes: 'Zero-Sudo High-Precision 2.8-bit Tier: 61.8 tok/s TG@4K, 59.1 TG@16K, and 89.9 C=4 with zero swap (12/13
+  expert chunks resident). Need full 100% resident speed on 2.8-bit? See the optional wired-limit companion profile
+  (108.0 tok/s, +74.8%).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL --weights auto --max-context 32768 --max-memory
+    11000M --host 127.0.0.1 --port 8000
+  flags:
+    weights: auto
+    max_context: 32768
+    max_memory: 11000M
+    kv_format: int8

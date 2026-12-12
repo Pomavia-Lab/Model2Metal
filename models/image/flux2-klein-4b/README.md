@@ -58,3 +58,7 @@ python models/image/flux2-klein-4b/run.py \
 | [`m4-16g-mflux-2stage-bf16.yaml`](profiles/m4-16g-mflux-2stage-bf16.yaml) | `mflux 0.24.0` + `scripts/m2m_dit_16gb.py` BF16 | `46.57s` / `55.41s` | `5.12 GB` *(MLX `8.73 GB`)* | **`0`** | `2.64×` |
 
 - **Hardware Split Finding**: On M4's 10C GPU + 16C ANE, Draw Things `i8x` (`27.33s`) is **`1.73×` faster** than palettized `q8p` (`47.14s`) and `q6p` (`47.33s`) because `i8x` maps directly onto ANE + Metal FlashAttention INT8 kernels.
+## Apple M6 16GB Bare-Metal Verification (E-007)
+
+- **Zero-Trade-off Lossless BF16 Breakthrough**: On `Apple M6 16GB` (12-core NAX GPU, `18.85 TFLOPS` BF16), `m2m_dit_16gb.py` lossless BF16 hits **`13.96s` warm / `14.34s` cold** (`8.37 GB` Wired, `0` swap, `nan=False, std=67.19`) — **`8.08x`** faster than PyTorch MPS (`112.76s`, `2.37M` swaps), **`3.34x`** faster than M4 16GB mflux (`46.57s`), and **`1.44x` faster than 16-core M4 Pro 24GB Draw Things `i8x` (`20.12s`)**!
+- **Low-RAM Companion & Disclosure**: `MLX 4-bit` drops Wired to `4.97 GB` (`3.54 GB` MLX) at `15.40s` (`8-bit`: `15.50s` / `6.21 GB` Wired, both `0` swap). Note: Draw Things CDN (`static.libnnc.org`) was ISP-throttled to `77 KB/s` on the test node and skipped; open-source MLX BF16 already outperforms M4 Pro Draw Things `i8x`.

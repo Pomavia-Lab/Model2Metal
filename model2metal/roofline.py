@@ -475,6 +475,168 @@ LLM_PROFILE_PHYSICS: dict[str, dict[str, Any]] = {
         'diagnosis_en': "Near-Roofline 3.2-bit Zero-Swap Tier: eliminates Ollama's 19,220 swapouts while hitting 30.2 C=1 (80.0 GB/s, 66.7% DRAM Roofline!) and 59.2 tok/s C=4 in 13.64 GB Wired.",
         'diagnosis_zh': '准极限 3.2-bit 零换页高精档：彻底消除 Ollama 的 19,220 次换页，C=1 达 30.2（有效带宽 80.0 GB/s，66.7% 准极限！）且 C=4 达 59.2 tok/s，零换页。',
     },
+    # --- E-007: Mac mini M6 16GB (12-core NAX GPU Family 11, 153.0 GB/s LPDDR5X-9600, macOS 27.2.1) ---
+    "inkling-2-mini:m6-16g-splash-ud-iq2-xxs-ctx32k-noane": {
+        "active_gb_per_tok": 3.20,
+        "mtp_mult": 3.85,
+        "arch_breakdown": "Loop Transformer @ UD-IQ2_XXS (7,058 MiB 100% resident) + Splash v1.8.0 NAX GPU (6.1 tok/cycle)",
+        "diagnosis_en": "Near-Roofline M6 16GB Champion: disabling ANE on 12C NAX GPU hits 115.2 tok/s TG@4K (4.09x Ollama, 1.25x M4 Pro 24GB; 95.7 GB/s, 62.6% of 153 GB/s) and 1,158 PP@4K zero-swap.",
+        "diagnosis_zh": "准极限 M6 16GB 冠军：在 12 核 NAX GPU 上关闭 ANE 达 115.2 tok/s TG@4K（较 Ollama 4.09×、反超 M4 Pro 24G 1.25×；95.7 GB/s，62.6%）与 1,158 PP@4K，零换页。",
+    },
+    "inkling-2-mini:m6-16g-splash-ud-iq1-m": {
+        "active_gb_per_tok": 2.65,
+        "mtp_mult": 3.85,
+        "arch_breakdown": "Loop Transformer @ UD-IQ1_M (~1.75 bpw) + Splash v1.8.0 NAX GPU (6.0 tok/cycle)",
+        "diagnosis_en": "Extreme-Speed 1.75-bit M6 16GB Tier: 123.8 tok/s TG@4K (4.40x Ollama; 85.2 GB/s, 55.7% DRAM Roofline), 1,174 PP@4K, and 93.2 C=4 in 12.12 GB Wired zero-swap.",
+        "diagnosis_zh": "M6 16GB 极速 1.75-bit 档：TG@4K 达 123.8 tok/s（较 Ollama 4.40×；85.2 GB/s，55.7%）、PP@4K 1,174、C=4 93.2，12.12 GB 零换页。",
+    },
+    "inkling-2-mini:m6-16g-splash-ud-q2-k-xl-ctx32k": {
+        "active_gb_per_tok": 3.75,
+        "mtp_mult": 3.05,
+        "arch_breakdown": "Loop Transformer @ UD-Q2_K_XL (~2.8 bpw, 12/13 expert chunks resident) + Splash v1.8.0",
+        "diagnosis_en": "Zero-Sudo 2.8-bit Companion: 61.8 tok/s TG@4K and 89.9 C=4 (75.9 GB/s, 49.6% DRAM Roofline; 12/13 chunk streaming) zero-swap; see 13.5G wired companion for 100% residency (108.0 tok/s).",
+        "diagnosis_zh": "零 sudo 2.8-bit 高精档：TG@4K 61.8、C=4 89.9（75.9 GB/s，49.6%；12/13 分块流式）零换页；开启 13.5G 有线显存档可跃升至全常驻 108.0 tok/s。",
+    },
+    "inkling-2-mini:m6-16g-splash-ud-q2-k-xl-sudo": {
+        "active_gb_per_tok": 3.75,
+        "mtp_mult": 3.90,
+        "arch_breakdown": "Loop Transformer @ UD-Q2_K_XL (7,746 MiB 100% resident @ 12800M) + Splash v1.8.0 (6.1 tok/cycle)",
+        "diagnosis_en": "Near-Roofline Residency Cliff Flip (+74.8%): 13.5G wired limit loads all 7,746 MiB experts in RAM, surging TG@1K to 110.7 and TG@4K to 108.0 tok/s (106.4 GB/s, 69.6% DRAM Roofline) zero-swap.",
+        "diagnosis_zh": "准极限全常驻悬崖翻转（+74.8%）：13.5G 显存上限令 7,746 MiB 专家 100% 常驻，TG@1K 飙至 110.7、TG@4K 108.0（106.4 GB/s，69.6%），零换页。",
+    },
+    "qwen3.8-27b:m6-16g-splash-ud-iq2-xxs-noane-16k": {
+        "active_gb_per_tok": 8.40,
+        "mtp_mult": 4.38,
+        "arch_breakdown": "27B Dense @ UD-IQ2_XXS (~2.1 bpw) + Splash v1.8.0 NAX GPU (7.1 tok/cycle) + BF16 state",
+        "diagnosis_en": "Roofline Optimal 27B Dense Leap: M6 NAX pushes DFlash2 to 7.1 tok/cycle, hitting 62.3 tok/s TG@4K (4.32x Ollama, 1.56x M4 Pro 24GB; 119.5 GB/s, 78.1% of 153 GB/s) and 56.9 TG@16K zero-swap.",
+        "diagnosis_zh": "硅片极限 27B 稠密跃迁：M6 NAX 将 DFlash2 推至 7.1 tok/cycle，TG@4K 达 62.3（较 Ollama 4.32×、超 M4 Pro 24G 1.56×；119.5 GB/s，78.1% 极限），16K 达 56.9，零换页。",
+    },
+    "qwen3.8-27b:m6-16g-splash-ud-iq2-xxs-ane": {
+        "active_gb_per_tok": 8.40,
+        "mtp_mult": 4.38,
+        "arch_breakdown": "27B Dense @ UD-IQ2_XXS + Splash v1.8.0 + 16C ANE FFN (+82.3% PP@4K) + BF16 state",
+        "diagnosis_en": "Near-Roofline Fast-Prefill ANE Tier: 16C ANE boosts PP@4K +82.3% to 566.9 tok/s (3.30x M4 ANE) while decoding 58.0 tok/s TG@4K (111.2 GB/s, 72.7% DRAM Roofline) zero-swap.",
+        "diagnosis_zh": "准极限 ANE 极速预填充档：16 核 ANE 将 PP@4K 推高 +82.3% 至 566.9（较 M4 ANE 3.30×），解码 58.0（111.2 GB/s，72.7%），零换页。",
+    },
+    "qwen3.8-27b:m6-16g-splash-ud-iq2-xs-noane": {
+        "active_gb_per_tok": 9.35,
+        "mtp_mult": 4.25,
+        "arch_breakdown": "27B Dense @ UD-IQ2_XS (~2.4 bpw, 10.5 GB) + Splash v1.8.0 NAX GPU (6.3 tok/cycle) + BF16 state",
+        "diagnosis_en": "Roofline Optimal Zero-Sudo High-Precision Cap: 2.4-bit UD-IQ2_XS reaches 54.9 tok/s TG@4K (120.8 GB/s, 78.9% DRAM Roofline, 2.38x M4 16GB) in 12.71 GB Wired zero-swap.",
+        "diagnosis_zh": "硅片极限零 sudo 最高精度上限：2.4-bit UD-IQ2_XS 达 54.9 tok/s TG@4K（120.8 GB/s，78.9% 极限，较 M4 16G 2.38×），12.71 GB 零换页。",
+    },
+    "qwen3.8-27b:m6-16g-splash-ud-iq2-s-noane-sudo": {
+        "active_gb_per_tok": 9.80,
+        "mtp_mult": 4.50,
+        "arch_breakdown": "27B Dense @ UD-IQ2_S (~2.5 bpw, 49K ctx @ 12800M) + Splash v1.8.0 NAX GPU (6.4 tok/cycle)",
+        "diagnosis_en": "Roofline Optimal 13.5G Wired Unlock: unlocks 2.5-bit UD-IQ2_S + 49K context at 58.3 tok/s TG@1K / 57.1 TG@4K / 54.9 TG@16K (127.0 GB/s, 83.0% of 153 GB/s!) zero-swap.",
+        "diagnosis_zh": "硅片极限 13.5G 显存新解锁：零换页解锁 2.5-bit UD-IQ2_S + 49K 上下文，TG@1K 58.3 / TG@4K 57.1 / TG@16K 54.9（127.0 GB/s，83.0% 物理极限！）。",
+    },
+    "qwen3.8-27b:m6-16g-splash-ud-iq2-xs-ane-sudo": {
+        "active_gb_per_tok": 9.35,
+        "mtp_mult": 4.25,
+        "arch_breakdown": "27B Dense @ UD-IQ2_XS + 16C ANE + 57K ctx (@ 12800M, 6.0 tok/cycle)",
+        "diagnosis_en": "Near-Roofline 57K + ANE Unlock: 13.5G wired limit unlocks UD-IQ2_XS + 16C ANE (582.0 PP@4K, 537.4 PP@16K) at 51.4 tok/s TG@4K (113.1 GB/s, 73.9% DRAM Roofline) zero-swap.",
+        "diagnosis_zh": "准极限 57K + ANE 解锁：13.5G 显存上限同步解锁 UD-IQ2_XS、16 核 ANE（PP@4K 582.0 / 16K 537.4）与 57K 上下文（113.1 GB/s，73.9%），零换页。",
+    },
+    "qwen3.6-35b-a3b:m6-16g-splash-ud-iq2-xxs-ctx32k-noane": {
+        "active_gb_per_tok": 1.15,
+        "mtp_mult": 3.10,
+        "arch_breakdown": "35B MoE (3B active) @ UD-IQ2_XXS + Splash v1.8.0 NAX GPU (5.8 tok/cycle, 32K)",
+        "diagnosis_en": "M6 16GB 167+ tok/s Daily Champion: 167.7 tok/s TG@16K, 165.9 TG@4K (2.70x Ollama; 62.2 GB/s, 40.7% DRAM Roofline), and 1,894 PP@4K (ctx16K ANE hits 253.6 C=4) zero-swap.",
+        "diagnosis_zh": "M6 16GB 167+ tok/s 日常冠军：TG@16K 167.7、TG@4K 165.9（较 Ollama 2.70×；62.2 GB/s，40.7%）、PP@4K 1,894（ctx16K ANE C=4 达 253.6），零换页。",
+    },
+    "qwen3.6-35b-a3b:m6-16g-splash-ud-iq1-m-ctx16k-noane": {
+        "active_gb_per_tok": 0.98,
+        "mtp_mult": 3.20,
+        "arch_breakdown": "35B MoE (3B active) @ UD-IQ1_M (~1.75 bpw) + Splash v1.8.0 NAX GPU (6.0 tok/cycle)",
+        "diagnosis_en": "M6 16GB 188 tok/s MoE Record: hits 188.4 tok/s TG@4K (3.04x Ollama; 57.7 GB/s, 37.7% DRAM Roofline) and 220.6 C=4 (273.7 w/ ANE) in 12.22 GB Wired zero-swap.",
+        "diagnosis_zh": "M6 16GB 188 tok/s 极速纪录：TG@4K 达 188.4（较 Ollama 3.04×；57.7 GB/s，37.7%）、C=4 220.6（开 ANE 273.7），12.22 GB 零换页。",
+    },
+    "qwen3.6-35b-a3b:m6-16g-splash-ud-q2-k-xl-ctx16k-noane": {
+        "active_gb_per_tok": 1.35,
+        "mtp_mult": 2.65,
+        "arch_breakdown": "35B MoE (3B active) @ UD-Q2_K_XL (~2.8 bpw) + Splash v1.8.0 NAX GPU (5.5 tok/cycle)",
+        "diagnosis_en": "High-Precision 2.8-bit 16GB MoE Tier: hits 107.7 C=1, 99.1 TG@4K, and 183.6 C=4 (54.9 GB/s, 35.9% DRAM Roofline) with zero swap in 12.35 GB Wired.",
+        "diagnosis_zh": "16GB 高精 2.8-bit 档：C=1 达 107.7、TG@4K 99.1、C=4 183.6（54.9 GB/s，35.9%），12.35 GB 零换页。",
+    },
+    "qwen4-35b-a3b:m6-16g-splash-ud-iq2-xxs-ctx32k-nvfp4": {
+        "active_gb_per_tok": 2.05,
+        "mtp_mult": 2.40,
+        "arch_breakdown": "35B MoE (QSA + PLE) @ UD-IQ2_XXS (55% experts resident) + Splash v1.8.0 + incoai DFlash2 (32K NVFP4)",
+        "diagnosis_en": "M6 16GB Flagship 32K Champion: 1,682 PP@4K (1.52x M4 Pro 24GB!), 92.3 C=1, 84.6 TG@4K, and 80.4 TG@16K (78.8 GB/s, 51.5% DRAM Roofline) zero-swap.",
+        "diagnosis_zh": "M6 16GB 旗舰 32K 主推：PP@4K 1,682（超 M4 Pro 24G 1.52×！）、C=1 92.3、TG@4K 84.6、TG@16K 80.4（78.8 GB/s，51.5%），零换页。",
+    },
+    "qwen4-35b-a3b:m6-16g-splash-ud-iq2-xxs-ctx16k-int8": {
+        "active_gb_per_tok": 2.05,
+        "mtp_mult": 2.40,
+        "arch_breakdown": "35B MoE (QSA + PLE) @ UD-IQ2_XXS + Splash v1.8.0 + incoai DFlash2 (16K INT8 KV)",
+        "diagnosis_en": "Zero-Sudo High-Concurrency Flagship Tier: 16K INT8 KV surges C=4 +64.6% to 126.1 tok/s and C=1 peak to 96.4 (82.3 GB/s, 53.8% DRAM Roofline) zero-swap.",
+        "diagnosis_zh": "零 sudo 高并发旗舰档：16K INT8 KV 使 C=4 暴涨 +64.6% 至 126.1 tok/s、C=1 达 96.4（82.3 GB/s，53.8%），零换页。",
+    },
+    "qwen4-35b-a3b:m6-16g-splash-ud-iq1-m-ple256-ctx16k": {
+        "active_gb_per_tok": 1.85,
+        "mtp_mult": 2.40,
+        "arch_breakdown": "35B MoE (QSA + PLE256M) @ UD-IQ1_M + Splash v1.8.0 + incoai DFlash2 (16K NVFP4)",
+        "diagnosis_en": "Near-Roofline 16GB Speed Record (Beats M4 Pro 24GB C=1!): 120.2 tok/s C=1 (2.29x llama.cpp; 92.7 GB/s, 60.6% DRAM Roofline; 1M mode hits 151.7 C=4) zero-swap.",
+        "diagnosis_zh": "准极限 16GB 极速纪录（超 M4 Pro 24G 单流！）：C=1 达 120.2（较 llama.cpp 2.29×；92.7 GB/s，60.6%；1M 档 C=4 达 151.7），零换页。",
+    },
+    "qwen4-35b-a3b:m6-16g-splash-ud-iq2-m-ctx32k-nvfp4": {
+        "active_gb_per_tok": 2.25,
+        "mtp_mult": 1.85,
+        "arch_breakdown": "35B MoE (QSA + PLE) @ UD-IQ2_M (~2.7 bpw, partial SSD expert streaming) + Splash v1.8.0 (32K NVFP4)",
+        "diagnosis_en": "Zero-Sudo 2.7-bit 32K Tier: 55.0 C=1 (+59% vs stock auto), 47.3 TG@16K, and 65.2 C=4 (66.9 GB/s, 43.7% DRAM Roofline) zero-swap.",
+        "diagnosis_zh": "零 sudo 2.7-bit 32K 档：C=1 达 55.0（较默认 +59%）、TG@16K 47.3、C=4 65.2（66.9 GB/s，43.7%），零换页。",
+    },
+    "qwen4-35b-a3b:m6-16g-splash-ud-q2-k-xl-ctx32k-nvfp4": {
+        "active_gb_per_tok": 2.30,
+        "mtp_mult": 2.32,
+        "arch_breakdown": "35B MoE (QSA + PLE) @ UD-Q2_K_XL (34% experts resident) + Splash v1.8.0 (32K NVFP4)",
+        "diagnosis_en": "First Smooth 2.8-bit Qwen4 on 16GB: +86.5% over stock auto to 46.8 C=1, 44.5 TG@4K, and 40.2 TG@16K (46.4 GB/s, 30.3% DRAM Roofline; SSD-bounded on 66% cold experts) zero-swap.",
+        "diagnosis_zh": "16GB 首次丝滑解锁 2.8-bit Qwen4：较默认提速 +86.5% 至 C=1 46.8 / TG@4K 44.5 / TG@16K 40.2（46.4 GB/s，30.3%），零换页。",
+    },
+    "qwen4-35b-a3b:m6-16g-splash-ud-iq2-xxs-sudo": {
+        "active_gb_per_tok": 2.05,
+        "mtp_mult": 2.40,
+        "arch_breakdown": "35B MoE (QSA + PLE) @ UD-IQ2_XXS (76% experts resident @ 12800M) + Splash v1.8.0 + incoai DFlash2",
+        "diagnosis_en": "Near-Roofline 13.5G Wired Boost (+22.5%): raising expert residency 55% -> 76% lifts C=1 to 118.0, TG@1K to 102.6, and TG@4K to 100.1 (100.8 GB/s, 65.9% DRAM Roofline) zero-swap.",
+        "diagnosis_zh": "准极限 13.5G 显存提速档（+22.5%）：专家常驻率从 55% 升至 76%，C=1 飙至 118.0、TG@1K 102.6、TG@4K 100.1（100.8 GB/s，65.9%），零换页。",
+    },
+    "qwen4-35b-a3b:m6-16g-splash-ud-iq2-m-sudo": {
+        "active_gb_per_tok": 2.25,
+        "mtp_mult": 1.85,
+        "arch_breakdown": "35B MoE (QSA + PLE) @ UD-IQ2_M (@ 12800M) + Splash v1.8.0 + incoai DFlash2",
+        "diagnosis_en": "Near-Roofline 13.5G Wired 2.7-bit Boost (+40.0%): lifts C=1 to 77.0 and TG@4K +54.0% to 68.1 (93.6 GB/s, 61.2% DRAM Roofline; 32K hits 70.8 TG@16K) zero-swap.",
+        "diagnosis_zh": "准极限 13.5G 2.7-bit 提速档（+40.0%）：C=1 升至 77.0、TG@4K 暴涨 +54.0% 至 68.1（93.6 GB/s，61.2%；32K TG@16K 70.8），零换页。",
+    },
+    "qwen4-35b-a3b:m6-16g-splash-ud-q2-k-xl-sudo": {
+        "active_gb_per_tok": 2.30,
+        "mtp_mult": 2.32,
+        "arch_breakdown": "35B MoE (QSA + PLE) @ UD-Q2_K_XL (48% experts resident @ 12800M) + Splash v1.8.0 (32K NVFP4)",
+        "diagnosis_en": "13.5G Wired 2.8-bit Boost (+40.1%): raising expert residency 34% -> 48% lifts C=1 to 65.6 and TG@16K to 53.8 (65.0 GB/s, 42.5% DRAM Roofline; 16K INT8 hits 59.0 TG@4K) zero-swap.",
+        "diagnosis_zh": "13.5G 2.8-bit 提速档（+40.1%）：专家常驻率从 34% 升至 48%，C=1 达 65.6、TG@16K 53.8（65.0 GB/s，42.5%；16K INT8 TG@4K 59.0），零换页。",
+    },
+    "gemma-4-26b-a4b:m6-16g-llamacpp-ud-iq2-xxs-ngram": {
+        "active_gb_per_tok": 2.15,
+        "mtp_mult": 1.25,
+        "arch_breakdown": "26B MoE (4B active @ UD-IQ2_XXS ~2.1 bpw) + llama.cpp b13170 Metal FA + Q8 KV + zero-VRAM ngram-mod",
+        "diagnosis_en": "Near-Roofline M6 16GB Gemma-4 Champion: zero-VRAM ngram-mod lifts cold TG@4K +26.6% to 59.5 tok/s (102.3 GB/s, 66.9% of 153 GB/s; Q4 KV C=4 hits 106.1) while eliminating Ollama's 31,560 swapouts.",
+        "diagnosis_zh": "准极限 M6 16GB Gemma-4 冠军：零显存 ngram-mod 将冷态 TG@4K 提速 +26.6% 至 59.5（102.3 GB/s，66.9%；Q4 KV C=4 达 106.1），消除 Ollama 3.1 万次换页。",
+    },
+    "gemma-4-26b-a4b:m6-16g-llamacpp-ud-q2-k-xl-mtp": {
+        "active_gb_per_tok": 2.40,
+        "mtp_mult": 1.22,
+        "arch_breakdown": "26B MoE (4B active @ UD-Q2_K_XL ~2.8 bpw) + llama.cpp b13170 Metal FA + 0.46 GB draft-mtp",
+        "diagnosis_en": "Near-Roofline 2.8-bit MTP Tier: genuine cold draft-mtp boost lifts TG@1K +22.1% to 57.4 and C=1 +9.8% to 54.8 (112.9 GB/s, 73.8% DRAM Roofline) with zero swap in 13.88 GB Wired.",
+        "diagnosis_zh": "准极限 2.8-bit MTP 投机档：外挂 0.46 GB MTP 草稿真实冷提速 TG@1K +22.1% 至 57.4、C=1 +9.8% 至 54.8（112.9 GB/s，73.8%），13.88 GB 零换页。",
+    },
+    "gemma-4-26b-a4b:m6-16g-llamacpp-ud-iq3-s-q4kv": {
+        "active_gb_per_tok": 2.65,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "26B MoE (4B active @ UD-IQ3_S ~3.2 bpw) + llama.cpp b13170 Metal FA + Q4 KV (-np 4)",
+        "diagnosis_en": "Roofline Optimal 3.2-bit Zero-Swap Tier: sustains 121.6 GB/s (79.5% of 153 GB/s physical ceiling!) at 45.9 C=1 and 103.8 tok/s C=4 aggregate with zero swap.",
+        "diagnosis_zh": "硅片极限 3.2-bit 零换页高精档：单流 45.9 即达 121.6 GB/s（79.5% 硅片物理极限！），C=4 聚合吞吐达 103.8 tok/s，零换页。",
+    },
 }
 
 # Measured Compute Roofline (Sustained BF16/FP16/Q8 TFLOPS vs Chip Peak 138.0 TFLOPS) for DiT Image/Video models
@@ -579,13 +741,51 @@ MEDIA_PROFILE_TFLOPS: dict[str, tuple[float, str, str]] = {
         "40-step TaylorSeerCache sustains 86.8 TFLOPS (62.9%); superseded by 4-step lightx2v LoRA (82.5s).",
         "40 步 TaylorSeerCache 有效算力 62.9%；追求极速请选上方 4 步 lightx2v 蒸馏配置（82.5s）。",
     ),
+    # --- E-007: Mac mini M6 16GB (12-core NAX GPU, 18.85 TFLOPS sustained / 20.5 TFLOPS peak) ---
+    "flux2-klein-4b:m6-16g-mflux-2stage-bf16": (
+        15.0,
+        "4B DiT lossless BF16 (13.96s warm @ 1K, 0 swap) sustains 15.0 TFLOPS (73.2% of 20.5 peak / 79.6% sustained GEMM), beating 16C M4 Pro 24GB Draw Things i8x!",
+        "4B DiT 无损 BF16（暖态 13.96s，0 换页）持续算力达 15.0 TFLOPS（占 20.5 峰值 73.2%），反超 16 核 M4 Pro 24GB Draw Things i8x！",
+    ),
+    "flux2-klein-4b:m6-16g-mflux-2stage-4bit": (
+        13.6,
+        "Ultra-light MLX 4-bit (15.40s warm in 4.97 GB Wired, 0 swap) sustains 13.6 TFLOPS (66.3% Near-Peak).",
+        "超轻量 MLX 4-bit（15.40s，Wired 仅 4.97 GB，0 换页）持续算力达 13.6 TFLOPS（66.3% 准极限）。",
+    ),
+    "flux2-klein-9b:m6-16g-mflux-2stage-4bit": (
+        13.8,
+        "9B DiT MLX 4-bit (28.60s warm, 5.88 GB Wired, 0 swap) sustains 13.8 TFLOPS (67.3% Near-Peak), 15.04x MPS and 2.07x M4 Pro 24GB.",
+        "9B DiT MLX 4-bit（28.60s，Wired 5.88 GB，严格 0 换页）持续算力 13.8 TFLOPS（67.3% 准极限），达 MPS 15.04×、反超 M4 Pro 2.07×。",
+    ),
+    "z-image-turbo:m6-16g-mflux-2stage-4bit": (
+        15.5,
+        "Compute Peak 6B DiT MLX 4-bit (38.29s warm, 4.89 GB Wired, 0 swap) sustains 15.5 TFLOPS (75.6% Compute Peak), beating M4 Pro 24GB Draw Things i8x (49.83s)!",
+        "算力极限 6B DiT MLX 4-bit（38.29s，4.89 GB 零换页）持续算力 15.5 TFLOPS（75.6% 算力极限），反超 M4 Pro 24GB Draw Things i8x！",
+    ),
+    "z-image-turbo:m6-16g-mflux-2stage-8bit": (
+        15.3,
+        "Near-Peak 8-bit 6B DiT (38.94s warm, 6.14 GB Wired, 0 swap) sustains 15.3 TFLOPS (74.6% Near-Peak), only 0.65s slower than 4-bit.",
+        "近无损 8-bit 6B DiT（38.94s，6.14 GB 零换页）持续算力 15.3 TFLOPS（74.6% 准极限），仅慢 4-bit 0.65 秒。",
+    ),
+    "qwen-image-2.1:m6-16g-mflux-lowram-turbo-8bit": (
+        9.3,
+        "End-to-end cold CLI --low-ram 8-bit (56.71s incl. 7B VL + 20B DiT + VAE, 0 swap) yields 9.3 effective TFLOPS (45.4% end-to-end) and legally unlocks 16GB Usable (3.44x M4 16GB).",
+        "端到端冷启 --low-ram 8-bit（含 7B VL + 20B DiT + VAE 总计 56.71s，严格 0 换页）端到端等效 9.3 TFLOPS，合法解锁 16GB 可用档（3.44× M4 16G）。",
+    ),
+    "wan2.2-t2v-a14b:m6-16g-mlx3-4stage-480p-49f": (
+        10.8,
+        "Dual-14B 3-bit 4-stage isolated 480p 49f (378.6s gen / 337.4s DiT -> 12.2 DiT TFLOPS, 10.8 end-to-end = 52.7%) legally unlocks 16GB Usable Video (1.93x M4 Pro 24GB 49f).",
+        "双 14B 3-bit 四阶段隔离 480p 49 帧（生成 378.6s / DiT 12.2 TFLOPS / 端到端 10.8 TFLOPS，52.7%）合法解锁 16GB 可用视频档（超 M4 Pro 24G 1.93×）。",
+    ),
 }
 
 
-def resolve_chip_ceilings(chip_name: str) -> tuple[float, float]:
+def resolve_chip_ceilings(chip_name: str, ram_gb: int | None = None) -> tuple[float, float]:
     low = chip_name.lower()
     for key, bw, tflops in CHIP_HARDWARE_CEILINGS:
         if key in low:
+            if key == "m6" and ram_gb is not None and int(ram_gb) <= 16:
+                return 153.0, tflops
             return bw, tflops
     return 1228.0, 138.0
 
@@ -614,7 +814,7 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
     slug = str(meta.get("slug", ""))
     pid = str(profile.get("profile_id", ""))
     metrics = profile.get("metrics", {}) or {}
-    bw_gbs, peak_tflops = resolve_chip_ceilings(str(profile.get("chip", "")))
+    bw_gbs, peak_tflops = resolve_chip_ceilings(str(profile.get("chip", "")), ram_gb=profile.get("ram_gb"))
 
     if category in ("llm", "vlm"):
         spec = (

@@ -71,3 +71,10 @@ Unlocked 35B MoE from `32 GB -> 16 GB` above **100+ tok/s** with **zero swap** (
 | [`m4-16g-splash-ud-iq1-m-bf16state.yaml`](profiles/m4-16g-splash-ud-iq1-m-bf16state.yaml) | Splash 1.8.0 `UD-IQ1_M` (`1.75 bpw`) + `--state-format bf16` | `536.3` | **`112.9`** / **`109.7`** | `103.7` *(ctx16K `132.5`)* | `12.04 GB` | `46.1 GB/s` (`38.4%`) |
 
 - **Serving Tip**: Keeping default context preserves long-context headroom (`TG@16K 92.8–109.7`); for 4-stream batch serving add `--max-context 16384` to lift `C=4` to `124.4` (`UD-IQ2_XXS`, `3.01×` Ollama) or `132.5` (`UD-IQ1_M`, `3.20×`).
+## Apple M6 16GB Bare-Metal Verification (E-007)
+
+- **Hardware Baseline**: `Apple M6 (12-core NAX GPU Family 11, 153.0 GB/s, macOS 27.2.1)`, zero-`sudo` (`11000M`).
+- **Results & Multi-Quant Sweep**: All 4 Splash 1.8.0 quantizations (`UD-IQ1_M`, `UD-IQ2_XXS`, `UD-IQ2_M`, `UD-Q2_K_XL`) pass `3/3` with zero swap in `12.1-12.4 GB` Wired:
+  - Daily Champion `UD-IQ2_XXS ctx32K --disable-ane`: **`167.7 tok/s` TG@16K**, `165.9` TG@4K (`2.70x` Ollama `62.0`), `1,894.0` PP@4K; switching to `ctx16K` with ANE ON lifts `C=4` to **`253.6 tok/s`** (beating 24GB M4 Pro `228.1`!).
+  - Extreme Speed `UD-IQ1_M ctx16K --disable-ane`: **`188.4 tok/s` TG@4K** (`3.04x` Ollama, `273.7 C=4` with ANE ON).
+  - High-Precision `UD-Q2_K_XL ctx16K --disable-ane`: **`107.7 C=1 / 99.1 TG@4K / 183.6 C=4`** (`UD-IQ2_M` hits `133.7 TG@4K / 145.4 C=4`; `llama.cpp` `UD-IQ2_M / Q2_K_XL` swap `10.6K-26.1K` pages).

@@ -1,0 +1,47 @@
+profile_id: m6-16g-splash-ud-iq2-xxs-ctx32k-noane
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State)
+quantization: GGUF UD-IQ2_XXS + DFlash2 (32K, GPU)
+disk_gb: 12.7
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 1154.6
+  pp_4k_tok_s: 1894.0
+  pp_16k_tok_s: 1675.2
+  tg_peak_tok_s: 167.7
+  tg_1k_tok_s: 101.6
+  tg_4k_tok_s: 165.9
+  tg_16k_tok_s: 167.7
+  tg_batch4_tok_s: 199.1
+  peak_wired_gb: 12.35
+  speedup_vs_baseline: 2.7
+baseline:
+  tg_tok_s: 62.0
+  pp_tok_s: 1105.2
+  pp_context: 1K
+  peak_wired_gb: 13.03
+  source: Ollama 0.40.21 GGUF UD-IQ2_XXS on same M6 16GB (4K fails; llama.cpp b13170 = 62.4 tok/s)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.35 GB Wired.
+notes: M6 16GB 167+ tok/s MoE Daily Champion! Sustains 167.7 tok/s TG@16K, 165.9 TG@4K (2.70x Ollama, 1.61x M4 16GB),
+  and 1,894 PP@4K with zero swap in 12.35 GB Wired. For peak 4-stream multi-user concurrency, switch to --max-context
+  16384 with ANE enabled to hit 253.6 tok/s C=4 (beating M4 Pro 24GB 228.1!).
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_XXS --weights auto --state-format bf16 --max-context
+    32768 --disable-ane --max-memory 11000M --host 127.0.0.1 --port 8000
+  flags:
+    weights: auto
+    state_format: bf16
+    max_context: 32768
+    disable_ane: true
+    max_memory: 11000M

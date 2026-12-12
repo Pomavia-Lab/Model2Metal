@@ -348,6 +348,10 @@ def resolve_profile_weights(meta: dict[str, Any], profile: dict[str, Any]) -> di
             allow_patterns.append("*UD-IQ2_XXS*")
         elif "ud-iq3-s" in pid.lower():
             allow_patterns.append("*UD-IQ3_S*")
+        elif "ud-q2-k-xl" in pid.lower():
+            allow_patterns.append("*UD-Q2_K_XL*")
+        if "mtp" in pid.lower() and slug == "gemma-4-26b-a4b":
+            allow_patterns.append("*mtp*")
 
     return {
         "engine_id": engine_id,

@@ -1,0 +1,48 @@
+profile_id: m6-16g-splash-ud-iq2-xxs-ctx32k-noane
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
+quantization: GGUF UD-IQ2_XXS + DFlash2 (32K, GPU)
+disk_gb: 9.4
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  pp_1k_tok_s: 1200.6
+  pp_4k_tok_s: 1157.6
+  pp_16k_tok_s: 1062.8
+  tg_peak_tok_s: 115.2
+  tg_1k_tok_s: 105.6
+  tg_4k_tok_s: 115.2
+  tg_16k_tok_s: 104.3
+  tg_batch4_tok_s: 83.5
+  peak_wired_gb: 12.65
+  speedup_vs_baseline: 4.09
+baseline:
+  tg_tok_s: 28.1
+  pp_tok_s: 273.3
+  pp_context: 1K
+  peak_wired_gb: 12.48
+  source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (4K context fails; llama.cpp b13170 = 12.0 tok/s)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.65 GB Wired.
+notes: 'M6 16GB Zero-Sudo Daily Champion! On M6''s 12-core NAX GPU (GPU Family 11), disabling ANE beats ANE ON by
+  +5.0% PP@4K (1157.6 vs 1102.6) and +5.6% TG@16K (104.3 vs 98.8), delivering 115.2 tok/s TG@4K (4.09x Ollama, 1.85x
+  M4 16GB, and 1.25x faster than M4 Pro 24GB 92.3!) with 100% resident routed experts (7,058 MiB) and zero swap.
+  Note: --kv-format nvfp4 is rejected by Inkling (takes int8 or bf16).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ2_XXS --weights auto --max-context 32768 --disable-ane
+    --max-memory 11000M --host 127.0.0.1 --port 8000
+  flags:
+    weights: auto
+    max_context: 32768
+    disable_ane: true
+    max_memory: 11000M
+    kv_format: int8

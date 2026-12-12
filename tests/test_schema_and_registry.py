@@ -98,7 +98,7 @@ def test_cli_subcommands(capsys, recipe_service) -> None:
     rec32_out = capsys.readouterr().out
     assert "Requires more Unified Memory" in rec32_out
 
-    assert cli.main(["show", "minimax-h3"]) == 0
+    assert cli.main(["show", "minimax-h3", "--ram", "256"]) == 0
     show_out = capsys.readouterr().out
     assert "MiniMax-H3" in show_out
     assert "models/video/minimax-h3/run.py" in show_out
@@ -196,7 +196,7 @@ def test_mcp_server_jsonrpc_and_tools(tmp_path: Path, recipe_service) -> None:
 
     setup_resp = handle_jsonrpc_message({
         "jsonrpc": "2.0", "id": 5, "method": "tools/call",
-        "params": {"name": "m2m_setup_optimized_runner", "arguments": {"slug": "deepseek-v4.1-flash", "model_dir": str(tmp_path / "ds")}},
+        "params": {"name": "m2m_setup_optimized_runner", "arguments": {"slug": "deepseek-v4.1-flash", "ram_gb": 256, "model_dir": str(tmp_path / "ds")}},
     })
     assert setup_resp and setup_resp["result"]["isError"] is False
     assert (tmp_path / "ds" / ".metadata_never_index").is_file()

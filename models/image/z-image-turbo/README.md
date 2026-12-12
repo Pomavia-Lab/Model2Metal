@@ -42,3 +42,7 @@ Best 32 GB+ bilingual photorealistic speed model: **`7.9s`** (mflux 8-bit, 8 ste
 | [`m4-16g-mflux-2stage-4bit.yaml`](profiles/m4-16g-mflux-2stage-4bit.yaml) | `mflux 0.24.0` + `scripts/m2m_dit_16gb.py` Q4 | `152.54s` / `169.12s` | `4.69 / 4.86 GB` | **`0`** | `4.28×` |
 
 - **16GB Quantization Cliff**: Open-source `m2m_dit_16gb.py` is strictly zero-swap at `Q4` (`152.54s`, `4.86 GB`) and `Q6` (`155.44s`, `5.47 GB`), shows minor swap (`464` pages) at `Q8`, and hits the 16GB cliff at `BF16` (`12.93 GB` MLX, `3.70M` swapouts).
+## Apple M6 16GB Bare-Metal Verification (E-007)
+
+- **Open-Source MLX Beats 16-Core M4 Pro 24GB Draw Things `i8x`**: While PyTorch MPS (`>480s`, `4.79M` swaps), stock `mflux --low-ram` (`>420s`, `5.08M` swaps), and 2-stage BF16 (`>660s`, `7.53M` swaps) all tripped the Option-A redline timeout on M6 16GB, `m2m_dit_16gb.py` delivers **`38.29s` (`4-bit`, `4.89 GB` Wired, `75.6%` Compute Peak)** and **`38.94s` (`8-bit`, `6.14 GB` Wired)** — both strictly **`0` swap**, `3.98x` faster than M4 16GB mflux (`152.5s`), and **`1.30x` faster than 16-core M4 Pro 24GB Draw Things `i8x` (`49.83s`)** (`6-bit`: `38.54s`, `0` swap).
+- **Network Disclosure**: Draw Things CDN (`static.libnnc.org`) was ISP-throttled to `77 KB/s` on the test node and skipped; open-source MLX already delivers Smooth (`<=45s`) sub-40s generation.

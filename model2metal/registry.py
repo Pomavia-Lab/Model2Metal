@@ -116,7 +116,7 @@ class ModelRecord:
         if not cands:
             return []
 
-        target_bw = resolve_chip_ceilings(norm_chip)[0] if norm_chip else None
+        target_bw = resolve_chip_ceilings(norm_chip, ram_gb=ram_gb)[0] if norm_chip else None
 
         def _sort_key(p: dict[str, Any]) -> tuple[Any, ...]:
             p_chip = normalize_chip_family(str(p.get("chip", "")))
@@ -138,7 +138,7 @@ class ModelRecord:
                 verified_fit = 0
                 ram_dist = 0
 
-            p_bw = resolve_chip_ceilings(str(p.get("chip", "")))[0]
+            p_bw = resolve_chip_ceilings(str(p.get("chip", "")), ram_gb=p_ram)[0]
             if target_bw is not None:
                 bw_metric = abs(p_bw - target_bw)
             else:
@@ -243,7 +243,7 @@ def recommend_top_picks_for_host(
             "peak_wired_gb": m.get("peak_wired_gb") or m.get("peak_mlx_gb"),
             "speedup": tp.get("speedup"),
             "baseline_short_label": b_label,
-            "zero_sudo": int(prof["ram_gb"]) <= 24,
+            "zero_sudo": int(prof["ram_gb"]) <= 24 and "sudo sysctl" not in str((prof.get("recipe") or {}).get("launch_cmd") or "").lower(),
             "deploy_cmd": f"m2m deploy {rec.slug} --cn",
         }
 

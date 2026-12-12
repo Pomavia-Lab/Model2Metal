@@ -1,0 +1,39 @@
+profile_id: m6-16g-mflux-2stage-bf16
+chip: Apple M6 (12-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: 27.2.1
+engine: mflux 0.24.0 + M2M 16GB 2-Stage TE-Evict
+quantization: Lossless BF16 (Zero-Swap 2-Stage TE-Evict)
+disk_gb: 15.6
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-12'
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 13.96
+  cold_total_s: 14.34
+  peak_mlx_gb: 8.73
+  peak_wired_gb: 8.37
+  speedup_vs_baseline: 8.08
+baseline:
+  gen_s: 112.76
+  peak_wired_gb: 12.05
+  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M6 16GB (swap=2,367,479; stock mflux --low-ram Q8
+    = 25.00s)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=67.19 @ 1024x1024 (4 steps), lossless BF16, zero swap (swapouts_delta=0) in 8.37 GB Wired.
+notes: Zero-Trade-off Lossless BF16 Champion! M6's 12-core NAX GPU drives open-source mflux 2-stage BF16 to 13.96s
+  warm (14.34s cold; 8.08x MPS, 3.34x M4 16GB, and 1.44x faster than 16-core M4 Pro 24GB Draw Things i8x 20.12s!)
+  with strictly zero swap (8.37 GB Wired). Even faster than 8-bit (15.50s) and 4-bit (15.40s) due to zero dequant
+  tax.
+recipe:
+  script: scripts/m2m_dit_16gb.py
+  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --steps 4 --width
+    1024 --height 1024 --prompt '...'
