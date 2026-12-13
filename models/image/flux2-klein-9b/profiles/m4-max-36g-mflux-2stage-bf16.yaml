@@ -1,0 +1,41 @@
+profile_id: m4-max-36g-mflux-2stage-bf16
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: mflux 0.24.0 + M2M 2-Stage Component-Evict
+quantization: BF16 (Lossless Zero-Swap 2-Stage)
+disk_gb: 33.0
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  load_s: 3.67
+  gen_s: 28.66
+  cold_total_s: 28.72
+  peak_mlx_gb: 18.73
+  peak_wired_gb: 10.69
+  speedup_vs_baseline: 5.89
+baseline:
+  gen_s: 168.85
+  peak_wired_gb: 24.21
+  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M4 Max 36GB (swap=5.63M; stock mflux Q8=35.83s, swap=58K)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=69.73 @ 1024x1024 (4 steps), zero swap in 10.69 GB Wired / 18.73 GB MLX.
+notes: Pure open-source lossless BF16 36GB unlock! Evicting Qwen3-8B TE before loading the 9B BF16 DiT eliminates
+  all swaps and beats quantized stock mflux Q8/Q4 (35.83s/35.30s) by -20% (28.66s, 5.89x MPS) while also outperforming
+  2-Stage Q8/Q4 (30.71s/30.78s) on compute-bound G16 GPU.
+recipe:
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --steps 4 --width
+    1024 --height 1024 --prompt '...'
+  script: scripts/m2m_dit_24gb.py

@@ -40,3 +40,7 @@
 
 - **From Experimental to Usable (`3.44x` Faster than M4 16GB)**: On `Apple M6 16GB` (12-core NAX GPU), stock zero-swap `mflux CLI --low-ram` runs near-lossless **8-bit Turbo in `56.71s`** (`4-bit`: `58.51s`) with strictly **`0` swap** in `7.71 GB` Wired (`nan=False, std=50.58`) — **`3.44x`** faster than M4 16GB (`194.94s` experimental) and **`1.82x` faster than 16-core M4 Pro 24GB (`103.28s`)**, legally satisfying the `<=180s` Usable gate to lower `min_ram_gb` from `24` to **`16 GB`**.
 - **Strict Zero-Swap Pruning**: Warm `m2m_dit_16gb.py` (`VL-Evict`) reaches `44.01s` (`Q6`) / `44.62s` (`Q4`) / `46.64s` (`Q8`), but still incurs `204K-225K` stage-switch swapouts and is excluded from public profiles in favor of strictly zero-swap `--low-ram 8-bit`.
+## Apple M4 Max 36GB Bare-Metal Verification (E-008 · 32-core GPU, Zero-Sudo)
+
+- **First Non-Ultra Mac in Smooth `<=45s` Tier (`m4-max-36g-draw-things-i8x.yaml`)**: `Draw Things CLI v26.1128.0 i8x` delivers **`30.97s`** warm (`cold 33.96s`, 3-seed `[33.96, 31.01, 30.93]`, `11.62 GB` Wired, `swapouts=0`) — **`-41.4%` (`1.69x`)** faster than stock resident `mflux Q8` (`52.20s`, `252K` swaps) and M2M 2-Stage Q8 (`52.88s`). `i4x` runs `30.52s` (`-0.45s` delta), confirming `i8x` as the clear near-lossless winner.
+- **Pure Open-Source Zero-Swap (`m4-max-36g-mflux-2stage-turbo-8bit.yaml`)**: Cuts MLX peak `-63%` (`35.22 -> 12.88 GB`) and eliminates all `252,260` swapouts at steady **`52.88s`** (`12.65 GB` Wired; `Q4 = 52.99s @ 8.89 GB`; `step-cache=0.15` gave zero 8-step gain at `53.00s`).

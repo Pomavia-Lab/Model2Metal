@@ -1,0 +1,37 @@
+profile_id: m4-max-36g-draw-things-i8x
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 16
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S)
+disk_gb: 10.9
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 25.89
+  cold_total_s: 30.8
+  peak_wired_gb: 10.06
+  speedup_vs_baseline: 2.42
+baseline:
+  gen_s: 62.65
+  peak_wired_gb: 11.72
+  source: Stock mflux 0.24.0 resident BF16 on same M4 Max 36GB (swap=2.06M; PyTorch MPS BF16=46.81s, swap=101K)
+quality_check:
+  passed: true
+  summary: 3-seed pass (30.80s / 25.91s / 25.87s), zero NaN, std=57.21-61.47 (59.32), zero swap in 10.06 GB Wired.
+notes: 36GB M4 Max Champion! Draw Things CLI v26.1128.0 i8x cuts 1024x1024 8-step time 2.42x vs stock mflux BF16 (62.65s
+  w/ 2.06M swaps), 1.81x vs PyTorch MPS (46.81s w/ 101K swaps), and 1.60x vs M2M 2-Stage BF16 (41.48s) to 25.89s zero-swap.
+recipe:
+  launch_cmd: draw-things-cli generate --local --model z_image_turbo_1.0_i8x.ckpt --prompt '...' --steps 8 --width
+    1024 --height 1024 --seed 42 --output out.png

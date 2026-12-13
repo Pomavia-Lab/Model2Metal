@@ -1,0 +1,48 @@
+profile_id: m4-max-36g-splash-mxfp4-ane
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
+quantization: GGUF MXFP4_MOE + DFlash2 (Concurrency King)
+disk_gb: 22.8
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 1881.1
+  pp_4k_tok_s: 1919.1
+  pp_16k_tok_s: 1652.1
+  tg_peak_tok_s: 213.7
+  tg_1k_tok_s: 204.1
+  tg_4k_tok_s: 186.8
+  tg_16k_tok_s: 157.9
+  tg_batch4_tok_s: 367.8
+  peak_wired_gb: 27.54
+  speedup_vs_baseline: 2.74
+baseline:
+  tg_tok_s: 78.0
+  pp_tok_s: 1262.1
+  pp_context: 4K
+  peak_wired_gb: 25.53
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=75.7, MXFP4=77.6)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass, zero swap in 27.54 GB Wired.
+notes: '36GB Multi-User Concurrency King: MXFP4_MOE + DFlash2 pushes Batch-4 aggregate throughput to 367.8 tok/s (4.72x
+  Ollama single-stream) alongside 213.7 C=1 and 1,919.1 PP@4K with zero swap.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:MXFP4_MOE --language-only --state-format bf16 --max-context
+    32768 --max-memory 26500M --host 127.0.0.1 --port 8000
+  flags:
+    language_only: true
+    state_format: bf16
+    max_context: 32768
+    max_memory: 26500M

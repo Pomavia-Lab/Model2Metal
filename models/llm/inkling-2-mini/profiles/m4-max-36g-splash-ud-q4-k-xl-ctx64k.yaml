@@ -1,0 +1,50 @@
+profile_id: m4-max-36g-splash-ud-q4-k-xl-ctx64k
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
+quantization: GGUF UD-Q4_K_XL + DFlash2 (64K, 100% Resident)
+disk_gb: 19.8
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 997.5
+  pp_4k_tok_s: 995.4
+  pp_16k_tok_s: 950.1
+  pp_32k_tok_s: 874.1
+  tg_peak_tok_s: 91.0
+  tg_1k_tok_s: 87.7
+  tg_4k_tok_s: 69.5
+  tg_16k_tok_s: 76.5
+  tg_32k_tok_s: 84.4
+  tg_batch4_tok_s: 166.1
+  peak_wired_gb: 25.23
+  speedup_vs_baseline: 2.66
+baseline:
+  tg_tok_s: 34.2
+  pp_tok_s: 371.0
+  pp_context: 4K
+  peak_wired_gb: 24.47
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4+DSpark=24.5; oMLX MTP7=81.2)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-32K cold prompts, zero swap in 25.23 GB Wired.
+notes: '36GB M4 Max Daily Champion: full 4-bit UD-Q4_K_XL with 100% resident routed experts and 64K context hits 91.0
+  C=1 (2.66x Ollama, 3.71x llama.cpp DSpark), 84.4 TG@32K, 166.1 C=4 (32K no-ANE hits 98.4 TG@1K; ANE hits 169.0 C=4),
+  and 995.4 PP@4K with zero swap.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL --disable-ane --max-context 65536 --max-memory
+    26500M --host 127.0.0.1 --port 8000
+  flags:
+    disable_ane: true
+    max_context: 65536
+    max_memory: 26500M

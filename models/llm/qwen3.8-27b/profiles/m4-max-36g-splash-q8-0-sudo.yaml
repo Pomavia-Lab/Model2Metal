@@ -1,0 +1,51 @@
+profile_id: m4-max-36g-splash-q8-0-sudo
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: true
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
+quantization: GGUF Q8_0 + DFlash2 (8-bit Near-Lossless, 32G Wired)
+disk_gb: 30.8
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 218.7
+  pp_4k_tok_s: 225.3
+  pp_16k_tok_s: 214.8
+  tg_peak_tok_s: 55.3
+  tg_1k_tok_s: 50.1
+  tg_4k_tok_s: 49.5
+  tg_16k_tok_s: 55.3
+  tg_batch4_tok_s: 36.9
+  peak_wired_gb: 35.11
+  speedup_vs_baseline: 4.35
+baseline:
+  tg_tok_s: 12.7
+  pp_tok_s: 205.2
+  pp_context: 4K
+  peak_wired_gb: 31.48
+  source: llama.cpp b13171 GGUF Q8_0 on same M4 Max 36GB (32G wired cap)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass at near-lossless Q8_0, zero swap in 35.11 GB Wired.
+notes: 'Historic 36GB Breakthrough! Raising Metal cap to 32 GiB unlocks full near-lossless 8-bit Q8_0 27B Dense in
+  the Smooth tier: 50.1 TG@1K / 49.5 TG@4K / 55.3 TG@16K (4.35x llama.cpp Q8_0 12.7) at 363.6 GB/s effective DRAM
+  bandwidth (88.7% of 410 GB/s SKU ceiling — right at bare-metal 363.05 GB/s physical wall!) with zero swap.'
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=32768 && splash serve --model unsloth/Qwen3.8-27B-GGUF:Q8_0 --language-only
+    --disable-ane --state-format bf16 --max-context 16384 --max-memory 31800M --host 127.0.0.1 --port 8000
+  flags:
+    wired_limit_mb: 32768
+    language_only: true
+    disable_ane: true
+    state_format: bf16
+    max_context: 16384
+    max_memory: 31800M

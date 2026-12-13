@@ -1,0 +1,51 @@
+profile_id: m4-max-36g-splash-ud-q5-k-xl-sudo
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: true
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
+quantization: GGUF UD-Q5_K_XL + DFlash2 (4-Lane, 32G Wired)
+disk_gb: 27.8
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 1885.5
+  pp_4k_tok_s: 1926.8
+  pp_16k_tok_s: 1647.3
+  tg_peak_tok_s: 219.6
+  tg_1k_tok_s: 219.6
+  tg_4k_tok_s: 204.5
+  tg_16k_tok_s: 152.4
+  tg_batch4_tok_s: 344.4
+  peak_wired_gb: 32.23
+  speedup_vs_baseline: 2.82
+baseline:
+  tg_tok_s: 78.0
+  pp_tok_s: 1262.1
+  pp_context: 4K
+  peak_wired_gb: 25.53
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=75.7, MXFP4=77.6)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass, zero swap in 32.23 GB Wired.
+notes: 'Optional 32G wired-limit unlock: expands 5-bit UD-Q5_K_XL from 1-lane to full 4-lane residency, surging C=4
+  +26.2% (273.0 -> 344.4 tok/s) and TG@4K +21.6% (168.1 -> 204.5; TG@1K=219.6) zero-swap.'
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=32768 && splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q5_K_XL
+    --language-only --disable-ane --state-format bf16 --max-context 32768 --max-memory 31800M --host 127.0.0.1 --port
+    8000
+  flags:
+    wired_limit_mb: 32768
+    language_only: true
+    disable_ane: true
+    state_format: bf16
+    max_context: 32768
+    max_memory: 31800M

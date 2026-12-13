@@ -1,0 +1,51 @@
+profile_id: m4-max-36g-splash-ud-q4-k-xl-ane
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + 16C ANE)
+quantization: GGUF UD-Q4_K_XL + DFlash2 + ANE FFN (64K, BF16 State)
+disk_gb: 18.4
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 400.4
+  pp_4k_tok_s: 469.2
+  pp_16k_tok_s: 433.2
+  pp_32k_tok_s: 386.3
+  tg_peak_tok_s: 65.6
+  tg_1k_tok_s: 62.5
+  tg_4k_tok_s: 65.6
+  tg_16k_tok_s: 54.2
+  tg_32k_tok_s: 51.8
+  tg_batch4_tok_s: 77.7
+  peak_wired_gb: 27.82
+  speedup_vs_baseline: 3.49
+baseline:
+  tg_tok_s: 18.8
+  pp_tok_s: 189.5
+  pp_context: 4K
+  peak_wired_gb: 20.93
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=18.5, Q6=14.2)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-32K cold prompts, zero swap in 27.82 GB Wired.
+notes: '36GB M4 Max Daily Champion: full 4-bit UD-Q4_K_XL + 16-core ANE prefill + BF16 state + 64K context lifts PP@4K
+  +110% over GPU-only to 469.2-473.5 tok/s (2.50x Ollama), TG@4K to 65.6 (3.49x Ollama; no-ANE 64K reaches 70.3),
+  and C=4 to 77.7-79.6 with zero swap.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL --language-only --state-format bf16 --max-context
+    65536 --max-memory 26500M --host 127.0.0.1 --port 8000
+  flags:
+    language_only: true
+    state_format: bf16
+    max_context: 65536
+    max_memory: 26500M

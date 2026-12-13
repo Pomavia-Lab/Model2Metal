@@ -1,0 +1,62 @@
+profile_id: m4-max-36g-4bit-dflash-q4-b6-tq4-64k
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc1 (DFlash Q4 + TQ4 64K)
+quantization: MLX 4-bit + DFlash Q4 (gs=64, b=6) + TQ4 KV (64K)
+disk_gb: 16.3
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 1256.7
+  pp_4k_tok_s: 1241.5
+  pp_16k_tok_s: 1145.4
+  pp_32k_tok_s: 1031.0
+  pp_64k_tok_s: 859.9
+  tg_peak_tok_s: 128.5
+  tg_1k_tok_s: 108.0
+  tg_4k_tok_s: 92.5
+  tg_16k_tok_s: 80.2
+  tg_32k_tok_s: 72.2
+  tg_64k_tok_s: 51.1
+  tg_batch4_tok_s: 170.3
+  peak_wired_gb: 25.46
+  speedup_vs_baseline: 1.68
+baseline:
+  tg_tok_s: 76.7
+  pp_tok_s: 1219.0
+  pp_context: 4K
+  peak_wired_gb: 21.18
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (zero-sudo)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-64K cold contexts, zero swap in 25.46 GB Wired.
+notes: 'Zero-sudo 64K ultra-long-context companion on 36GB M4 Max: TQ4 KV + O(1) kv_roll fix sustains 859.9 tok/s
+  PP@64K and 51.1 tok/s TG@64K (72.2 TG@32K, 128.5 C=1) in only 25.46 GB Wired with zero swap.'
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
+    from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB
+    --paged-ssd-cache-max-size 256MB
+  flags:
+    dflash_enabled: true
+    dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash
+    dflash_block_size: 6
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 4
+    dflash_draft_quant_group_size: 64
+    turboquant_kv: tq4
+    enable_thinking: true
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room full-KV copy

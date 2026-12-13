@@ -1,0 +1,38 @@
+profile_id: m4-max-36g-draw-things-i8x
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 16
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S)
+disk_gb: 8.6
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 12.02
+  cold_total_s: 19.54
+  peak_wired_gb: 8.12
+  speedup_vs_baseline: 1.22
+baseline:
+  gen_s: 14.63
+  peak_wired_gb: 28.04
+  source: PyTorch 2.15 MPS Diffusers BF16 on same M4 Max 36GB (stock mflux BF16=14.20s)
+quality_check:
+  passed: true
+  summary: 3-seed pass (19.54s / 12.01s / 12.04s), zero NaN, std=65.17-70.48 (69.76), zero swap in 8.12 GB Wired.
+notes: 36GB M4 Max Speed Champion! Draw Things CLI v26.1128.0 i8x delivers 12.02s warm @ 1024x1024 (1.22x MPS, 1.18x
+  mflux BF16, 1.67x M4 Pro 24GB) in only 8.12 GB Wired (-71% RAM vs MPS) with zero swap. See companion mflux 2-Stage
+  profile for 100% open-source lossless BF16 (14.27s).
+recipe:
+  launch_cmd: draw-things-cli generate --local --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width 1024
+    --height 1024 --seed 42 --output out.png

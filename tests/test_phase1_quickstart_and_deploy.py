@@ -203,20 +203,31 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
     assert [c["slug"] for c in m6_16_picks] == ["qwen4-35b-a3b", "qwen3.6-35b-a3b", "flux2-klein-4b", "wan2.2-t2v-a14b"]
     assert all(c["ram_gb"] == 16 and c["zero_sudo"] is True and c["profile_id"].startswith("m6-16g-") for c in m6_16_picks)
 
+    # 2d. Apple M4 Max 36GB (32-core GPU): 410 GB/s SKU ceiling (vs 40C 546 GB/s), 4 Best Picks + MiniMax H3-Image 36G unlock
+    assert resolve_chip_ceilings("Apple M4 Max (32-core GPU)", ram_gb=36) == (410.0, 29.3)
+    assert resolve_chip_ceilings("Apple M4 Max (40-core GPU)", ram_gb=128) == (546.0, 36.6)
+    m4max_36_picks = recommend_top_picks_for_host(records, ram_gb=36, chip_family="m4-max")
+    assert [c["slug"] for c in m4max_36_picks] == ["qwen4-35b-a3b", "qwen3.6-35b-a3b", "flux2-klein-4b", "wan2.2-t2v-a14b"]
+    assert all(c["ram_gb"] == 36 and c["zero_sudo"] is True and c["profile_id"].startswith("m4-max-36g-") for c in m4max_36_picks)
+
     # 3. Generic --ram 24 (no chip): prefers M4 Pro 24G over alphabetical M4 24G, zero OOM
     by_slug = {r.slug: r for r in records}
     assert by_slug["qwen4-35b-a3b"].recommended_profiles(ram_gb=24)[0]["profile_id"].startswith("m4-pro-24g-")
     assert by_slug["gemma-4-26b-a4b"].recommended_profiles(ram_gb=24)[0]["profile_id"] == "m4-pro-24g-4bit-dflash-q4-tq4"
+    assert by_slug["minimax-h3-image"].recommended_profiles(ram_gb=36, chip_family="m4-max")[0]["profile_id"] == "m4-max-36g-draw-things-i4x-2k"
 
     # 4. Simulated unverified chip M6 24GB falls back cleanly to 24GB safe profiles
     m6_q4 = by_slug["qwen4-35b-a3b"].recommended_profiles(ram_gb=24, chip_family="m6")[0]
     assert int(m6_q4["ram_gb"]) == 24
 
-    # 5. Simulated M4 Max 128GB unlocks MiniMax-H3 / H3-Image TE-offload (82.9-88.4 GB) without non-offload 145+ GB OOM
+    # 5. Simulated M4 Max 128GB unlocks MiniMax-H3 / H3-Image (36G i4x + 128G TE-offload) without 145+ GB OOM
     h3_128 = by_slug["minimax-h3"].recommended_profiles(ram_gb=128, chip_family="m4-max")
     assert len(h3_128) == 1 and h3_128[0]["profile_id"] == "m5-ultra-256g-pih3-2step-dwd-5s-te-offload"
     h3i_128 = by_slug["minimax-h3-image"].recommended_profiles(ram_gb=128, chip_family="m4-max")
-    assert len(h3i_128) == 1 and h3i_128[0]["profile_id"] == "m5-ultra-256g-mps-bf16-2k-te-offload"
+    assert {p["profile_id"] for p in h3i_128} == {
+        "m4-max-36g-draw-things-i4x-2k",
+        "m5-ultra-256g-mps-bf16-2k-te-offload",
+    }
 
     # 6. Flagship M5 Ultra 256GB picks 256GB recommended profiles (including GLM-5.3 @ 252.8 GB)
     m5_picks = recommend_top_picks_for_host(records, ram_gb=256, chip_family="m5-ultra")
