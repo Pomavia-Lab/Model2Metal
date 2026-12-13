@@ -1,0 +1,44 @@
+profile_id: m4-max-36g-draw-things-i8x-512p-49f
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S) + Lightning v1.1 4-step
+disk_gb: 37.1
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  resolution: 832x512
+  frames: 49
+  fps: 16
+  duration_s: 3.06
+  steps: 4
+  gen_s: 292.18
+  total_s: 292.18
+  peak_wired_gb: 11.59
+  speedup_vs_baseline: 2.21
+baseline:
+  gen_s: 644.83
+  peak_wired_gb: 9.38
+  source: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s =
+    888.0s total, 13.94M swaps)
+quality_check:
+  passed: true
+  summary: Zero NaN, 49f @ 832x512 (3.06s), std=57.36 / motion_diff=3.907 (LoRA version='wan_v2.1_14b' A/B verified),
+    zero swap in 11.59 GB Wired.
+notes: '36GB M4 Max Video Speed Champion! Draw Things CLI v26.1128.0 i8x + Lightning v1.1 4-step renders 832x512 49f
+  (+6.7% more pixels than 832x480 to satisfy 64px alignment) in 292.18s (4.9 min, 3.04x MPS total 888.0s / 2.21x MPS
+  gen and -23.3% vs MLX 4-bit 380.7s) with zero swap (Draw Things native 832x448 finishes in 244.11s = 4.1 min). Crucial:
+  loras[] MUST specify version=''wan_v2.1_14b'' or CLI silently skips Lightning LoRAs (std collapses 60 -> 12-22).'
+recipe:
+  launch_cmd: draw-things-cli generate --local --model wan_v2.2_a14b_hne_t2v_i8x.ckpt --config-json '{"sampler":17,"shift":5,"refinerModel":"wan_v2.2_a14b_lne_t2v_i8x.ckpt","refinerStart":0.125,"loras":[{"mode":"base","file":"wan_v2.2_a14b_hne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"},{"mode":"refiner","file":"wan_v2.2_a14b_lne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"}]}'
+    --prompt '...' --steps 4 --cfg 1 --width 832 --height 512 --frames 49 --seed 42 --output out.mov

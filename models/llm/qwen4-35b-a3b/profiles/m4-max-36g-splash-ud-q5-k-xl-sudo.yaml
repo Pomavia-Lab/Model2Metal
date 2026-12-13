@@ -1,0 +1,53 @@
+profile_id: m4-max-36g-splash-ud-q5-k-xl-sudo
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: true
+engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV)
+quantization: GGUF UD-Q5_K_XL + incoai DFlash2 (100% Resident, 32G Wired)
+disk_gb: 31.8
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 1362.6
+  pp_4k_tok_s: 1491.2
+  pp_16k_tok_s: 1440.8
+  tg_peak_tok_s: 129.7
+  tg_1k_tok_s: 109.6
+  tg_4k_tok_s: 108.7
+  tg_16k_tok_s: 126.9
+  tg_batch4_tok_s: 239.9
+  peak_wired_gb: 33.3
+  speedup_vs_baseline: 2.08
+baseline:
+  tg_tok_s: 62.3
+  pp_tok_s: 912.9
+  pp_context: 4K
+  peak_wired_gb: 27.63
+  source: llama.cpp b13171 GGUF UD-Q4_K_XL on same M4 Max 36GB (oMLX MTP5=120.1; stock Ollama unsupported)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass at 5-bit 100% residency, zero swap in 33.30 GB Wired.
+notes: 'Optional 32G wired-limit unlock: lifts 5-bit UD-Q5_K_XL from 88% streaming (zero-sudo 105.9 C=1 / 171.8 C=4)
+  to 100% routed-expert residency, jumping C=1 +22.5% to 129.7 tok/s, C=4 +39.7% to 239.9, and TG@16K +33.6% to 126.9
+  zero-swap. Keep --ple-memory auto (manual --ple-memory 4G regressed C=4 to 134.1).'
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=32768 && splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q5_K_XL
+    --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only --disable-ane --kv-format nvfp4 --max-context 32768
+    --max-memory 31800M --host 127.0.0.1 --port 8000
+  flags:
+    wired_limit_mb: 32768
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    language_only: true
+    disable_ane: true
+    kv_format: nvfp4
+    max_context: 32768
+    max_memory: 31800M

@@ -1,0 +1,47 @@
+profile_id: m4-max-36g-splash-ud-q3-k-xl
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 24
+macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
+quantization: GGUF UD-Q3_K_XL + DFlash2
+disk_gb: 16.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 992.9
+  pp_4k_tok_s: 995.6
+  pp_16k_tok_s: 946.9
+  tg_peak_tok_s: 108.8
+  tg_1k_tok_s: 81.0
+  tg_4k_tok_s: 70.6
+  tg_16k_tok_s: 88.6
+  tg_batch4_tok_s: 161.2
+  peak_wired_gb: 20.64
+  speedup_vs_baseline: 3.18
+baseline:
+  tg_tok_s: 34.2
+  pp_tok_s: 371.0
+  pp_context: 4K
+  peak_wired_gb: 24.47
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4+DSpark=24.5; oMLX MTP7=81.2)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass, zero swap in only 20.64 GB Wired.
+notes: '36GB Speed & Low-RAM companion: UD-Q3_K_XL hits 108.8 tok/s C=1 (3.18x Ollama), 88.6 TG@16K, and 161.2 C=4
+  (ANE enabled lifts C=4 to 168.1 and TG@4K to 87.4) in only 20.64 GB Wired.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL --disable-ane --max-context 32768 --max-memory
+    26500M --host 127.0.0.1 --port 8000
+  flags:
+    disable_ane: true
+    max_context: 32768
+    max_memory: 26500M

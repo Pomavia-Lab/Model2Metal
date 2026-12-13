@@ -1,0 +1,37 @@
+profile_id: m4-max-36g-draw-things-i8x-512p-81f
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S) + Lightning v1.1 4-step (5s 81f)
+disk_gb: 37.1
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  resolution: 832x512
+  frames: 81
+  fps: 16
+  duration_s: 5.06
+  steps: 4
+  gen_s: 650.33
+  total_s: 650.33
+  peak_wired_gb: 14.97
+quality_check:
+  passed: true
+  summary: Zero NaN, 81f @ 832x512 (5.06s), std=60.99 / motion_diff=3.315 (LoRA version verified), zero swap in 14.97
+    GB Wired.
+notes: Full 5.06-second (81f) Usable Video Champion on 36GB M4 Max! Completes 832x512 81f in 650.33s (10.8 min, well
+  inside <=900s Usable gate; -14.7% faster than MLX 4-bit 832x480 762.5s even with +6.7% more pixels; native 832x448
+  finishes in 515.16s = 8.6 min) with zero swap in 14.97 GB Wired.
+recipe:
+  launch_cmd: draw-things-cli generate --local --model wan_v2.2_a14b_hne_t2v_i8x.ckpt --config-json '{"sampler":17,"shift":5,"refinerModel":"wan_v2.2_a14b_lne_t2v_i8x.ckpt","refinerStart":0.125,"loras":[{"mode":"base","file":"wan_v2.2_a14b_hne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"},{"mode":"refiner","file":"wan_v2.2_a14b_lne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"}]}'
+    --prompt '...' --steps 4 --cfg 1 --width 832 --height 512 --frames 81 --seed 42 --output out.mov

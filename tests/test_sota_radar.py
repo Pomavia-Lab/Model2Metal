@@ -269,10 +269,10 @@ def test_drawthings_release_evaluation_and_lark_card() -> None:
     all_items = {x["slug"]: x for x in (plan["must_retest"] + plan["recommended_retest"])}
     skip_slugs = {x["slug"] for x in plan["skip_roofline"]}
 
-    assert {"flux2-klein-4b", "z-image-turbo", "minimax-h3-image"}.issubset(set(all_items))
-    assert {"M4 16GB", "M4 24GB", "M4 Pro 24GB"}.issubset(set(all_items["z-image-turbo"]["affected_tiers"]))
-    assert "v1.20260430 → v26.1215.0" in " ".join(all_items["z-image-turbo"]["reasons"])
-    assert {"qwen-image-2.1", "minimax-h3"}.issubset(skip_slugs)
+    assert {"flux2-klein-4b", "z-image-turbo", "qwen-image-2.1", "minimax-h3-image"}.issubset(set(all_items))
+    assert {"M4 16GB", "M4 24GB", "M4 Pro 24GB", "M4 Max 36GB"}.issubset(set(all_items["z-image-turbo"]["affected_tiers"]))
+    assert "v26.1128.0 → v26.1215.0" in " ".join(all_items["z-image-turbo"]["reasons"])
+    assert "minimax-h3" in skip_slugs
 
     # Verify Lark markdown rendering works cleanly for 8 engines & includes keyword + affected_tiers
     report = {

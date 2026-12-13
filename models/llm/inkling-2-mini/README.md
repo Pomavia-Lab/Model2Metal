@@ -58,3 +58,10 @@ Unlocked from `24 GB -> 16 GB` with **zero swap** (`swapouts_delta = 0`, `3/3` q
 ## Cross-macOS & M1/M2 Compatibility Companion Profile (`macOS 14+` / `M1+`)
 
 - `24GB M4 Pro`: [`m4-pro-24g-llamacpp-ud-iq3-xxs.yaml`](profiles/m4-pro-24g-llamacpp-ud-iq3-xxs.yaml) (`min_macos: "14.0"`, `min_chip: "m1"`, `role_tag: compat`) — bare-metal verified zero-swap `llama.cpp` companion at `16.5 tok/s` TG / `91.6` PP@4K (`14.2 GB` Wired, `Usable`, `3/3` quality) for Macs that cannot run Splash (`macOS 26.4+ · M3+`).
+## Apple M4 Max 36GB Bare-Metal Verification (E-008 · `410.0 GB/s`, 32-core GPU)
+
+- **Full 4-bit & Near-Lossless 8-bit 100% Residency Zero-Sudo**: `Splash v1.8.0 + DFlash2` keeps 100% of routed experts resident even at 8-bit (`15,553 MiB`) inside the stock `28.08 GiB` Metal cap:
+  - **4-bit 64K Daily (`m4-max-36g-splash-ud-q4-k-xl-ctx64k.yaml`)**: **`91.0 C=1`** (`32K` hits **`98.4 TG@1K`**, `2.66x` Ollama `34.2`), **`84.4 TG@32K`**, **`166.1–169.0 C=4`**, `PP@4K 995.4–1,001.2` in `25.23 GB` Wired zero-swap.
+  - **3-bit Speed (`m4-max-36g-splash-ud-q3-k-xl.yaml`)**: **`108.8 C=1`** (`3.18x` Ollama), `88.6 TG@16K`, `161.2–168.1 C=4` in `20.64 GB` Wired.
+  - **8-bit Near-Lossless (`m4-max-36g-splash-ud-q8-k-xl.yaml`)**: **`84.7 TG@1K / 80.7 C=1`** (`3.14x` llama.cpp Q8 `27.0`; `307.5 GB/s = 75.0%` Roofline) and **`159.1 C=4`** in `25.99 GB` Wired zero-swap.
+- **Negative Ablations**: `oMLX` `oQ4e-mtp` peaks at `81.2 C=1 / 97.1 C=4` (`mtp_fixed_depth=7` regresses to `53.3`; `loopcd_enabled=True` drops to `68.8`); `llama.cpp + DSpark` caps at `24.5–27.0`.

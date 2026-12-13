@@ -62,3 +62,12 @@ Unlocked 27B Dense from `24 GB -> 16 GB` with **zero swap** (`3/3` pass) on `mac
 ## Cross-macOS & M1/M2 Compatibility Companion Profile (`macOS 14+` / `M1+`)
 
 - `16GB M6`: [`m6-16g-llamacpp-ud-iq2-xxs.yaml`](profiles/m6-16g-llamacpp-ud-iq2-xxs.yaml) (`min_macos: "14.0"`, `min_chip: "m1"`, `role_tag: compat`) — bare-metal verified zero-swap `llama.cpp` companion at `15.7 tok/s` TG / `226.3` PP@4K (`10.08 GB` Wired, `Usable`, `3/3` quality) for Macs that cannot run Splash (`macOS 26.4+ · M3+`).
+## Apple M4 Max 36GB Bare-Metal Verification (E-008 · `410.0 GB/s`, 32-core GPU)
+
+- **Zero-Sudo Dual-Engine Champions**:
+  - **`Splash v1.8.0` `UD-Q4_K_XL + 16C ANE + BF16 State (64K)`**: **`PP@4K 469.2–473.5`** (`+110%` vs GPU-only, `2.50x` Ollama `189.5`), **`TG@4K 65.6`** (`no-ANE 64K 70.3`), **`C=4 77.7–79.6`** (`304.0 GB/s = 74.1%` Roofline), zero-swap. `UD-Q5_K_XL + ANE` holds `468.5 PP@4K / 66.0 TG@4K / 77.4 C=4`; raising `--max-memory` to `27800M` (still zero-sudo) unlocks **`UD-Q6_K_XL`** at `65.3 TG@16K / 60.4 C=4` (`80.7%` Roofline).
+  - **`oMLX 0.8.6rc1` `4-bit + DFlash2 Q4 (fixed b=8)`**: Single-stream king & macOS 15+ compatible tier at **`78.0 TG@4K`** (`4.15x` Ollama `18.8`, `350.8 GB/s = 85.6%` Roofline) and `66.6 TG@32K` zero-swap.
+- **Optional `sudo 32 GiB` (`wired_limit_mb=32768`, `31800M`) High-Precision Unlocks**:
+  - **`Q8_0` 8-bit 27B Dense Smooth Unlock (`m4-max-36g-splash-q8-0-sudo.yaml`)**: **`50.1 TG@1K / 49.5 TG@4K / 55.3 TG@16K`** (`4.35x` llama.cpp Q8_0 `12.7`), saturating **`363.6 GB/s` (`88.7%` of `410 GB/s` — matching bare-metal `363.05 GB/s` physical DRAM ceiling!)**, zero-swap.
+  - **`UD-Q6_K_XL + 16C ANE + 32K`**: Lifts `PP@4K` `+110.4%` (`223.8 -> 470.9`), `PP@16K 434.2`, `TG@1K 56.1`, `C=4 62.8` zero-swap.
+- **Negative Ablation**: Enabling `oMLX` `qwen35_ane_prefill_enabled=True` triggered **`690,799` swapouts** (`W=33.68G`, `PP@4K` only `280.9`) and must remain disabled.

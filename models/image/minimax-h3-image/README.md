@@ -12,3 +12,10 @@ Undisputed #1 open-weights image model on 256 GB M5 Ultra — **fastest AND high
 
 - **256 GB Resident Warm Steady-State**: Post-JIT warm median drops `2048x2048` 6-step `-9.7%` (`14.6s -> 13.18s`, `[13.15, 13.18, 13.18]`, `84.6%` Compute Roofline) and `1024x1024` `-6.1%` (`3.6s -> 3.38s`).
 - **128 GB M4/M5 Max Unlock (`run_h3_offload_or_warm.py` / `enable_two_stage_mps_offload`)**: Overriding `_execution_device -> mps` and keeping the 62 GB Qwen3-VL `text_encoder` and 62 GB DiT mutually exclusive on MPS slashes Peak Wired **-43.1%** (`145.7 -> 82.9 GB`, `31.31s` incl. 62 GB staging, `NaN=False`), unlocking 2K generation on 128 GB Macs.
+## Apple M4 Max 36GB Cross-Tier Unlock (E-008 · `min_ram_gb: 128 -> 36`, Zero-Sudo)
+
+- **World-First 36 GB Zero-Swap Unlock (`m4-max-36g-draw-things-i4x-2k.yaml`)**: `Draw Things CLI v26.1128.0` (`minimax_h3_image_i4x.ckpt` `25.95 GB` + `qwen_3_vl_32b_50_i8x.ckpt` `26.55 GB` + `minimax_h3_image_vae_f16.ckpt` `1.17 GB`) runs 100% zero-sudo and **zero-swap (`swapouts_delta = 0`)** on a 36 GB Mac Studio M4 Max in only **`13.23 GB` peak Wired**:
+  - **2K (`2048x2048`, 6 steps, 3-seed verified)**: **`84.16s`** (`cold 86.87s`, `[86.87, 84.14, 84.19]`, `nan=False`, `std=65.57`, **Usable `<=180s`**!).
+  - **1K (`1024x1024`)**: **`58.47s`** (`12.18 GB` Wired, `sw=0`).
+  - **Native 4K 16MP (`4096x4096`)**: **`398.88s`** (`6.6 min`, `11.97 GB` Wired, `std=67.37`, `sw=0`).
+- **4D Cost Disclosure**: Replaces BF16 MPS (`82.9–145.7 GB` Wired) with `4-bit S` DiT quantization + pruned 50-layer `Qwen3-VL-32B` `i8x` TE via closed free Draw Things CLI (`53.7 GB` disk), cutting minimum RAM `3.55x` (`128 -> 36 GB`).

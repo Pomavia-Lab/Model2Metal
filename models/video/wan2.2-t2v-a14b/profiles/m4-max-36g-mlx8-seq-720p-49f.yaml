@@ -1,0 +1,42 @@
+profile_id: m4-max-36g-mlx8-seq-720p-49f
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: Native MLX 0.32.5 (mlx-video + M2M 3-Stage Sequential)
+quantization: MLX 8-bit Fused Dual-LoRA DiT (720p 49f Exp) + BF16 Tiled VAE
+disk_gb: 31.6
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: experimental
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  resolution: 1280x720
+  frames: 49
+  fps: 16
+  duration_s: 3.06
+  steps: 4
+  load_s: 7.33
+  dit_s: 1281.57
+  vae_s: 73.27
+  gen_s: 1354.84
+  total_s: 1362.77
+  peak_mlx_gb: 24.25
+  peak_wired_gb: 15.15
+quality_check:
+  passed: true
+  summary: Zero NaN, 49f @ 1280x720 (3.06s), std=36.41 / motion_diff=5.260, zero swap in 15.15 GB Wired / 24.25 GB
+    MLX.
+notes: Experimental batch-only native 720p (1280x720) 8-bit zero-swap tier on 36GB M4 Max (22.6 min, Experimental
+  900-1800s bracket; MLX 4-bit is 1346.85s). Unlike Draw Things 1280x704 (1011.9s with 59,752 swapouts), MLX 8-bit
+  stays strictly zero-swap inside 24.25 GB MLX / 15.15 GB Wired.
+recipe:
+  launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
+    /path/to/Wan2.2-Distill-Loras --cache-dir ./wan22_q8 --bits 8 --width 1280 --height 720 --frames 49 --prompt '...'
+  script: models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py

@@ -1,0 +1,63 @@
+profile_id: m4-max-36g-4bit-dflash-q4-b5-bf16kv
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc1 (DFlash Q4 + BF16 KV)
+quantization: MLX 4-bit + DFlash Q4 (gs=64, b=5) + Lossless BF16 KV
+disk_gb: 16.3
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 1263.4
+  pp_4k_tok_s: 1242.7
+  pp_16k_tok_s: 1145.4
+  pp_32k_tok_s: 1032.7
+  tg_peak_tok_s: 144.3
+  tg_1k_tok_s: 117.5
+  tg_4k_tok_s: 90.7
+  tg_16k_tok_s: 88.2
+  tg_32k_tok_s: 71.2
+  tg_batch4_tok_s: 201.4
+  peak_wired_gb: 27.16
+  speedup_vs_baseline: 1.88
+baseline:
+  tg_tok_s: 76.7
+  pp_tok_s: 1219.0
+  pp_context: 4K
+  peak_wired_gb: 21.18
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (zero-sudo)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic math/code/logic pass (enable_thinking=True), zero swap (swapouts_delta=0) in 27.16 GB
+    Wired.
+notes: 36GB M4 Max Daily Champion (Splash does not support Gemma 4). On pre-NAX 32C M4 Max, large DFlash blocks (b=8/9)
+  over-activate routed MoE experts during verification; tuning to adaptive b=5 with a Q4 (gs=64) drafter, lossless
+  BF16 KV, enable_thinking=True, and O(1) kv_roll fix reaches 144.3 tok/s C=1 (1.88x Ollama, 1.37x llama.cpp MXFP4+MTP
+  105.2) and 201.4 tok/s C=4 with zero swap (b=4 reaches 127.8 TG@1K / 95.7 TG@4K; b=6 reaches 73.9 TG@32K).
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
+    from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB
+    --paged-ssd-cache-max-size 256MB
+  flags:
+    dflash_enabled: true
+    dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash
+    dflash_block_size: 5
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 4
+    dflash_draft_quant_group_size: 64
+    turboquant_kv: false
+    enable_thinking: true
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx==0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room full-KV copy

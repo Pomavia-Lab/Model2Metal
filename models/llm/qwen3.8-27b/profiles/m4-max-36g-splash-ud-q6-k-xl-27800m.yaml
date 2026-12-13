@@ -1,0 +1,50 @@
+profile_id: m4-max-36g-splash-ud-q6-k-xl-27800m
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
+quantization: GGUF UD-Q6_K_XL + DFlash2 (6-bit Zero-Sudo)
+disk_gb: 24.8
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 217.1
+  pp_4k_tok_s: 223.8
+  pp_16k_tok_s: 214.4
+  tg_peak_tok_s: 65.3
+  tg_1k_tok_s: 53.3
+  tg_4k_tok_s: 55.3
+  tg_16k_tok_s: 65.3
+  tg_batch4_tok_s: 60.4
+  peak_wired_gb: 31.47
+  speedup_vs_baseline: 3.47
+baseline:
+  tg_tok_s: 18.8
+  pp_tok_s: 189.5
+  pp_context: 4K
+  peak_wired_gb: 20.93
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=18.5, Q6=14.2)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass at 6-bit, zero swap in 31.47 GB Wired.
+notes: 'Zero-sudo 6-bit unlock via 27800M budget tuning: refuses to boot at 26500M but boots cleanly at --max-memory
+  27800M (inside stock 28.08 GiB Metal cap) hitting 65.3 TG@16K (4.60x llama.cpp Q6 14.2; 80.7% DRAM Roofline) and
+  60.4 C=4 zero-swap. ANE is skipped at 27800M (PP@4K=223.8); see optional 32G wired companion for Q6 + 16C ANE (PP@4K
+  470.9).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q6_K_XL --language-only --state-format bf16 --max-context
+    16384 --max-memory 27800M --host 127.0.0.1 --port 8000
+  flags:
+    language_only: true
+    state_format: bf16
+    max_context: 16384
+    max_memory: 27800M

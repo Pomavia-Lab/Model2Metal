@@ -44,3 +44,7 @@
 
 - **15.04x Speedup & Clean Zero-IO Recheck**: On `Apple M6 16GB` (12-core NAX GPU), `m2m_dit_16gb.py` `MLX 4-bit` achieves **`28.60s` warm / `28.56s` cold** (`5.88 GB` Wired, `6.58 GB` MLX, strictly **`0` swap**, `nan=False, std=68.67`) — **`15.04x`** faster than PyTorch MPS (`430.04s`, `5.17M` swaps), `10.3x` faster than stock `mflux --low-ram` (`294.45s`, `3.77M` swaps), `3.64x` M4 16GB, and **`2.07x` faster than 16-core M4 Pro 24GB (`59.11s`)**.
 - **Strict Zero-Swap Filtering**: Dedicated zero-background-IO rechecks proved `Q4` is strictly `0` swap while `Q6` (`28.45s`, `7,112` swaps) and `Q8` (`28.75s`, `122,628` swaps) touch swap on display-attached 16GB M6; only zero-swap `Q4` is admitted to primary profiles.
+## Apple M4 Max 36GB Bare-Metal Verification (E-008 · 32-core GPU, Zero-Sudo)
+
+- **Speed Champion (`m4-max-36g-draw-things-i8x.yaml`)**: `Draw Things CLI v26.1128.0 i8x` completes `1024x1024` 4-step in **`20.76s`** warm (`cold 26.36s`, 3-seed `[26.36, 20.64, 20.87]`, `10.23 GB` Wired, `swapouts=0`) — **`8.13x`** faster than PyTorch 2.15 MPS CPU offload (`168.85s`, `5.63M` swaps), **`1.73x`** faster than resident `mflux Q8` (`35.83s`, `58K` swaps), and **`1.38x`** faster than M2M 2-Stage BF16.
+- **Pure Open-Source Lossless BF16 (`m4-max-36g-mflux-2stage-bf16.yaml`)**: `M2M 2-Stage` runs lossless BF16 zero-swap in **`28.66s`** (`10.69 GB` Wired / `18.73 GB` MLX, `5.89x` MPS), beating even quantized 2-Stage `Q8/Q4` (`30.71s/30.78s`) and resident `mflux Q8/Q4` (`35.83s/35.30s`).

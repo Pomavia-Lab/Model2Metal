@@ -86,3 +86,12 @@ For Macs on macOS 14/15 or M1/M2 where Splash (`macOS 26.4+ · M3+`) is unavaila
 - `24GB M4`: [`m4-24g-llamacpp-ud-q2-k-xl.yaml`](profiles/m4-24g-llamacpp-ud-q2-k-xl.yaml) — `40.1 tok/s` TG / `397.8` PP@4K (`14.2 GB` Wired)
 - `16GB M4`: [`m4-16g-llamacpp-ud-iq2-xxs.yaml`](profiles/m4-16g-llamacpp-ud-iq2-xxs.yaml) — `41.1 tok/s` TG / `378.9` PP@4K (`12.36 GB` Wired)
 - `16GB M6`: [`m6-16g-llamacpp-ud-iq2-xxs.yaml`](profiles/m6-16g-llamacpp-ud-iq2-xxs.yaml) — `62.3 tok/s` TG / `1,152.4` PP@4K (`13.09 GB` Wired)
+## Apple M4 Max 36GB Bare-Metal Verification (E-008 · `410.0 GB/s`, 32-core GPU)
+
+- **Zero-Sudo Full 4-bit & Concurrency Champions (`Splash v1.8.0 + DFlash2`)**:
+  - **`UD-Q4_K_XL (64K)`**: **`226.2 TG@1K`** (`2.90x` Ollama `78.0`), **`212.4 TG@4K`** (ANE), `1,919.8 PP@4K`, `152.6 TG@32K`, **`348.2–357.1 C=4`** in `28.49 GB` Wired zero-swap.
+  - **`MXFP4_MOE (ANE)`**: Batch-4 concurrency record **`367.8 tok/s`**, `213.7 C=1`, `1,919.1 PP@4K` (`27.54 GB` Wired).
+  - **`UD-IQ3_XXS`**: Compact `18.84 GB` Wired multitasker hitting **`227.0 C=1 / 186.7 TG@16K / 339.8 C=4`**.
+- **Optional `sudo 32 GiB` (`31800M`) Residency Cliff Unlocks**:
+  - **`UD-Q6_K` (100% resident 6-bit!)**: Flips `72% -> 100%` expert residency, jumping **`TG@1K` `+52.9%` (`167.3 -> 255.8 tok/s`, `61.2%` Roofline)** and `TG@4K` `+33.1%` (`197.3`) zero-swap.
+  - **`UD-Q5_K_XL` (4-lane)**: Jumps **`C=4` `+26.2%` (`273.0 -> 344.4`)** and `TG@4K` `+21.6%` (`204.5`, `TG@1K 219.6`) zero-swap.

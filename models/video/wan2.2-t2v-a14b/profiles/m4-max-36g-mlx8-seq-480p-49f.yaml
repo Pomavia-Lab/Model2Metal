@@ -1,0 +1,48 @@
+profile_id: m4-max-36g-mlx8-seq-480p-49f
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: Native MLX 0.32.5 (mlx-video + M2M 3-Stage Sequential)
+quantization: MLX 8-bit Fused Dual-LoRA DiT (480p 49f) + BF16 Tiled VAE
+disk_gb: 31.6
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  resolution: 832x480
+  frames: 49
+  fps: 16
+  duration_s: 3.06
+  steps: 4
+  load_s: 7.45
+  dit_s: 353.68
+  vae_s: 32.23
+  gen_s: 385.92
+  total_s: 393.7
+  peak_mlx_gb: 19.18
+  peak_wired_gb: 15.0
+  speedup_vs_baseline: 1.67
+baseline:
+  gen_s: 644.83
+  peak_wired_gb: 9.38
+  source: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s =
+    888.0s total, 13.94M swaps)
+quality_check:
+  passed: true
+  summary: Zero NaN, 49f @ 832x480 (3.06s), std=41.57 / motion_diff=5.709, zero swap in 15.00 GB Wired / 19.18 GB
+    MLX.
+notes: 'Pure open-source 36GB near-lossless 8-bit 480p 49f companion: 32.6x faster load (242.9s -> 7.45s) and 2.26x
+  total speedup vs PyTorch MPS (888.0s -> 393.7s) while eliminating 13.94M swapouts (MLX 4-bit is 380.7s, only 5.2s
+  faster with lower contrast std=38.25).'
+recipe:
+  launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
+    /path/to/Wan2.2-Distill-Loras --cache-dir ./wan22_q8 --bits 8 --frames 49 --prompt '...'
+  script: models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py

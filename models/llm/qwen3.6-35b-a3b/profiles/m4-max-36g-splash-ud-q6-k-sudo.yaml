@@ -1,0 +1,52 @@
+profile_id: m4-max-36g-splash-ud-q6-k-sudo
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: true
+engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
+quantization: GGUF UD-Q6_K + DFlash2 (6-bit 100% Resident, 32G Wired)
+disk_gb: 30.8
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-13'
+metrics:
+  pp_1k_tok_s: 1885.4
+  pp_4k_tok_s: 1928.5
+  pp_16k_tok_s: 1648.8
+  tg_peak_tok_s: 255.8
+  tg_1k_tok_s: 255.8
+  tg_4k_tok_s: 197.3
+  tg_16k_tok_s: 158.1
+  tg_batch4_tok_s: 179.7
+  peak_wired_gb: 34.35
+  speedup_vs_baseline: 3.28
+baseline:
+  tg_tok_s: 78.0
+  pp_tok_s: 1262.1
+  pp_context: 4K
+  peak_wired_gb: 25.53
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=75.7, MXFP4=77.6)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass at 6-bit 100% expert residency, zero swap in 34.35 GB Wired.
+notes: 36GB Single-Stream Peak Record! Raising Metal cap to 32 GiB flips 6-bit UD-Q6_K from 72% streaming to 100%
+  resident experts, rocketing TG@1K +52.9% (167.3 -> 255.8 tok/s, 3.28x Ollama; 61.2% Near-Roofline) and TG@4K +33.1%
+  (197.3) zero-swap.
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=32768 && splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q6_K
+    --language-only --disable-ane --state-format bf16 --max-context 32768 --max-memory 31800M --host 127.0.0.1 --port
+    8000
+  flags:
+    wired_limit_mb: 32768
+    language_only: true
+    disable_ane: true
+    state_format: bf16
+    max_context: 32768
+    max_memory: 31800M

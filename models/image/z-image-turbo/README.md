@@ -46,3 +46,7 @@ Best 32 GB+ bilingual photorealistic speed model: **`7.9s`** (mflux 8-bit, 8 ste
 
 - **Open-Source MLX Beats 16-Core M4 Pro 24GB Draw Things `i8x`**: While PyTorch MPS (`>480s`, `4.79M` swaps), stock `mflux --low-ram` (`>420s`, `5.08M` swaps), and 2-stage BF16 (`>660s`, `7.53M` swaps) all tripped the Option-A redline timeout on M6 16GB, `m2m_dit_16gb.py` delivers **`38.29s` (`4-bit`, `4.89 GB` Wired, `75.6%` Compute Peak)** and **`38.94s` (`8-bit`, `6.14 GB` Wired)** — both strictly **`0` swap**, `3.98x` faster than M4 16GB mflux (`152.5s`), and **`1.30x` faster than 16-core M4 Pro 24GB Draw Things `i8x` (`49.83s`)** (`6-bit`: `38.54s`, `0` swap).
 - **Network Disclosure**: Draw Things CDN (`static.libnnc.org`) was ISP-throttled to `77 KB/s` on the test node and skipped; open-source MLX already delivers Smooth (`<=45s`) sub-40s generation.
+## Apple M4 Max 36GB Bare-Metal Verification (E-008 · 32-core GPU, Zero-Sudo)
+
+- **Speed Champion (`m4-max-36g-draw-things-i8x.yaml`)**: `Draw Things CLI v26.1128.0 i8x` hits **`25.89s`** warm (`cold 30.80s`, 3-seed `[30.80, 25.91, 25.87]`, `10.06 GB` Wired, `swapouts=0`, `78.2%` Compute Peak) — **`2.42x`** faster than stock resident `mflux BF16` (`62.65s`, `2.06M` swaps), **`1.81x`** faster than PyTorch MPS (`46.81s`, `101K` swaps), and **`1.60x`** faster than M2M 2-Stage BF16.
+- **Pure Open-Source Lossless BF16 (`m4-max-36g-mflux-2stage-bf16.yaml`)**: Eliminates all `2.06M` swaps from stock `mflux` to hit **`41.48s`** (`-33.8%`, `8.63 GB` Wired / `12.93 GB` MLX, Smooth `<=45s`).
