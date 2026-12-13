@@ -982,7 +982,7 @@ MEDIA_PROFILE_TFLOPS: dict[str, tuple[float, str, str]] = {
     "wan2.2-t2v-a14b:m4-max-36g-mlx8-seq-480p-81f": (
         11.0,
         "36GB-exclusive open-source 8-bit 5s 81f (769.4s gen, 21.57 GB MLX / 14.83 GB Wired, 0 swap) sustains 11.0 TFLOPS (37.5% peak / 91% MLX GEMM) inside <=900s Usable gate.",
-        "36GB 专属纯开源 8-bit 5 秒整片（769.4s，21.57 GB MLX 零换页）达 11.0 TFLOPS（MLXg16 实测算力墙 91%），跨入可用门槛。",
+        "36GB 专属纯开源 8-bit 5 秒整片（769.4s，21.57 GB MLX 零换页）达 11.0 TFLOPS（MLX 实测算力墙 91%），跨入可用门槛。",
     ),
     "wan2.2-t2v-a14b:m4-max-36g-mlx8-seq-720p-49f": (
         11.2,
