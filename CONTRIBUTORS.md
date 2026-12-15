@@ -11,8 +11,8 @@ Model2Metal operates on a strict two-stage **Community Submission + Hardware Lab
 2. **Pomavia Lab Bare-Metal Reproduction (`Pomavia Lab 真机复现`)**: **[Pomavia Lab](https://pomavia.com)** acts as the official hardware verification lab of Model2Metal. Every accepted submission is reproduced on physical Apple Silicon machines under standardized conditions (`iogpu.wired_limit_mb` baseline, cold-cache prefill/warm diffusion split, `vm_stat` wired memory audit, `iostat` NVMe swap check, and mandatory `3/3` deterministic / visual quality verification).
 3. **Permanent Attribution (`永久记录`)**: Every benchmark profile that passes **Pomavia Lab** bare-metal reproduction—along with its `contributor` GitHub handle—is **permanently recorded** in `models/*/*/profiles/*.yaml`, [LEADERBOARD.md](LEADERBOARD.md), this `CONTRIBUTORS.md` ledger, and [model2metal.dev](https://model2metal.dev). Even when a speed record is later surpassed by a newer breakthrough, historical verified records remain permanently preserved in the repository and model optimization timelines.
 
-- **Total Verified Contributors**: `2`
-- **Total Pomavia Lab Verified Profiles**: `215` across `18` frontier models
+- **Total Verified Contributors**: `3`
+- **Total Pomavia Lab Verified Profiles**: `216` across `18` frontier models
 
 ---
 
@@ -22,11 +22,13 @@ Model2Metal operates on a strict two-stage **Community Submission + Hardware Lab
 | :--- | ---: | ---: | :--- | :--- | :--- | :--- |
 | [`@nnzbw`](https://github.com/nnzbw) | **187** | 13 | M1 Max (24-core GPU) / 64GB, M4 (10-core GPU) / 16GB, M4 (10-core GPU) / 24GB, M4 Max (32-core GPU) / 36GB, M4 Pro (16-core GPU) / 24GB, M5 Ultra / 256GB, M6 (12-core GPU) / 16GB | `2026-12-08` | `2026-12-15` | `Pomavia Lab` |
 | [`@hiddendevj`](https://github.com/hiddendevj) | **28** | 17 | M5 Ultra / 256GB | `2026-12-05` | `2026-12-08` | `Pomavia Lab` |
+| [`@what-name`](https://github.com/what-name) | **1** | 1 | M1 Pro (14-core GPU) / 16GB | `2026-12-16` | `2026-12-16` | `Pending Pomavia Lab` |
 
 ## 2. Complete Pomavia Lab Bare-Metal Verification Ledger
 
 | Verified Date | Contributor | Model | Hardware | Engine & Quant | Verified Performance | Roofline | Verified By | Profile YAML |
 | :--- | :--- | :--- | :--- | :--- | :--- | ---: | :--- | :--- |
+| `2026-12-16` | [`@what-name`](https://github.com/what-name) | [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | M1 Pro (14-core GPU) / 16GB | llama.cpp mac-16gb-v2 (PR · `GGUF 16GB-EnCode Dynamic 2-bit (Unbound v1.4, 256/256 experts) + Custom EnCode DFlash2 Q4_0` | TG **40.5** · PP **221.4** (@32K) tok/s | `19.6%` | `Pending Pomavia Lab` | [`m1-pro-16g-llamacpp-encode-dflash2`](models/llm/qwen4-35b-a3b/profiles/m1-pro-16g-llamacpp-encode-dflash2.yaml) |
 | `2026-12-15` | [`@nnzbw`](https://github.com/nnzbw) | [**Z-Image-Turbo**](models/image/z-image-turbo/) | M1 Max (24-core GPU) / 64GB | mflux 0.24.0 + M2M 2-Stage (FP16 Compute) · `BF16 Weights + Native FP16 Inner Compute (Lossless)` | **70.77s** (`1024x1024`) | `53.8%` | `Pomavia Lab` | [`m1-max-64g-mflux-2stage-bf16-fp16`](models/image/z-image-turbo/profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) |
 | `2026-12-15` | [`@nnzbw`](https://github.com/nnzbw) | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M1 Max (24-core GPU) / 64GB | Draw Things CLI v26.1128.0 (Metal FlashAttention) · `Draw Things i8x (8-bit S) + Verified Lightning v1.1 4-step` | **587.55s** (`832x448`) | `42.9%` | `Pomavia Lab` | [`m1-max-64g-draw-things-i8x-448p-49f`](models/video/wan2.2-t2v-a14b/profiles/m1-max-64g-draw-things-i8x-448p-49f.yaml) |
 | `2026-12-15` | [`@nnzbw`](https://github.com/nnzbw) | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | M1 Max (24-core GPU) / 64GB | Draw Things CLI v26.1128.0 (Metal FlashAttention) · `Draw Things i8x (8-bit S) + Verified Lightning v1.1 4-step (5s 81f)` | **1149.33s** (`832x448`) | `41.0%` | `Pomavia Lab` | [`m1-max-64g-draw-things-i8x-448p-81f`](models/video/wan2.2-t2v-a14b/profiles/m1-max-64g-draw-things-i8x-448p-81f.yaml) |

@@ -1,0 +1,67 @@
+profile_id: m1-pro-16g-llamacpp-encode-dflash2
+chip: Apple M1 Pro (14-core GPU)
+ram_gb: 16
+min_ram_gb: 16
+macos: '27.2.1'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: llama.cpp mac-16gb-v2 (PR #34806 Metal QSA + #33695 attn_mix + #34202 + #34165)
+quantization: GGUF 16GB-EnCode Dynamic 2-bit (Unbound v1.4, 256/256 experts) + Custom EnCode DFlash2 Q4_0
+hf_repo: oyacaro/Qwen4-35B-A3B-Unbound-v1.4-16GB-EnCode-GGUF
+disk_gb: 21.6
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+contributor: '@what-name'
+verified_by: Pending Pomavia Lab
+verified_date: '2026-12-16'
+metrics:
+  pp_1k_tok_s: 249.1
+  pp_4k_tok_s: 236.3
+  pp_16k_tok_s: 220.6
+  pp_32k_tok_s: 221.4
+  tg_peak_tok_s: 40.5
+  tg_1k_tok_s: 35.1
+  tg_4k_tok_s: 30.1
+  tg_16k_tok_s: 27.5
+  tg_32k_tok_s: 28.3
+  peak_wired_gb: 13.08
+  speedup_vs_baseline: 1.44
+baseline:
+  tg_tok_s: 28.2
+  pp_tok_s: 275.4
+  pp_context: 4K
+  peak_wired_gb: 12.71
+  source: llama.cpp mac-16gb-v2 same 16GB-EnCode quant without DFlash2 (-c 131072 -ncmoe 2) on same M1 Pro 16GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic checks passed at temp=0 cold cache (137*249+83=34196, iterative Python fib(n) executed,
+    4-person logic ordering); full quant evals on exact GGUF (HumanEval 90.9%, Tool-Eval Hard 86.7%, MMLU-300 74.0%,
+    GPQA Diamond 72.2%).
+notes: 'First 16 GB Apple M1 Pro (200 GB/s) profile for Qwen4-35B-A3B at full 128K allocated context without sudo.
+  Uses a dynamic 2-bit English+Code GGUF of Qwen4-35B-A3B-Unbound v1.4 by nokeep (all 256/256 experts intact, 9.76
+  GiB GPU + SSD-streamed IQ4_NL Engram) paired with a custom-trained Apache-2.0 attn_mix DFlash2 Q4_0 drafter and
+  patched llama.cpp (github.com/what-name/llama.cpp branch mac-16gb-v2, incl. upstream Metal sparse FA PR #34806).
+  Cold-cache prefill stays flat at 220-249 tok/s through 32K, decode averages 35.1 tok/s at 1K (36.7 coding) and
+  28.3 tok/s at 32K (40.5 tok/s high-thinking math peak). Measured with -ncmoe 2 alongside background desktop apps;
+  on an idle 16 GB M1 Pro, -ncmoe 1 -b 1024 -ub 512 pushes decode to 37.0-39.8 tok/s avg.'
+recipe:
+  launch_cmd: llama-server -m Qwen4-35B-A3B-Unbound-v1.4-16GB-EnCode.gguf --ple engram/Qwen4-35B-A3B-Unbound-engram-IQ4_NL.gguf_file
+    --load-mode none --lazy-mode on -fit off -ngl 99 -ot token_embd=CPU -ncmoe 2 -np 1 -c 131072 -b 512 -ub 256 -fa
+    on -ctk q4_0 -ctv q4_0 -cram 0 -ctxcp 1 --jinja --spec-type draft-dflash2 -md dflash2/Qwen4-35B-A3B-Unbound-v1.4-16GB-EnCode-DFlash2-Q4_0.gguf
+    -ctkd bf16 -ctvd bf16 --spec-draft-n-ubatch 16 --spec-draft-n-max 6 --spec-draft-p-min 0.55 --spec-draft-sampling
+    greedy --host 127.0.0.1 --port 8080
+  flags:
+    ctx: 131072
+    batch: 512
+    ubatch: 256
+    flash_attn: 'on'
+    ctk: q4_0
+    ctv: q4_0
+    ncmoe: 2
+    spec_type: draft-dflash2
+    spec_draft_n_max: 6
+    spec_draft_p_min: 0.55
+    spec_draft_sampling: greedy

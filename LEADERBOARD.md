@@ -7,8 +7,8 @@
 - **2D Hardware × Model Matrix**: **[MATRIX.md](MATRIX.md)** — quick lookup across every Apple Silicon chip & Unified Memory tier + Three-Point Baseline Ruler
 - **Permanent Attribution Ledger**: **[CONTRIBUTORS.md](CONTRIBUTORS.md)** — every verified result and `@contributor` is permanently recorded
 - **Tracked Models**: `18` (`llm`, `image`, `video`)
-- **Verified Hardware Profiles**: `215` (100% quality-checked, real `vm_stat` wired memory)
-- **Verified Hardware Platforms**: `Apple M1 Max (24-core GPU) (64 GB)`, `Apple M4 (10-core GPU) (16 GB)`, `Apple M4 (10-core GPU) (24 GB)`, `Apple M4 Max (32-core GPU) (36 GB)`, `Apple M4 Pro (16-core GPU) (24 GB)`, `Apple M5 Ultra (80-core GPU) (256 GB)`, `Apple M6 (12-core GPU) (16 GB)`
+- **Verified Hardware Profiles**: `216` (100% quality-checked, real `vm_stat` wired memory)
+- **Verified Hardware Platforms**: `Apple M1 Max (24-core GPU) (64 GB)`, `Apple M1 Pro (14-core GPU) (16 GB)`, `Apple M4 (10-core GPU) (16 GB)`, `Apple M4 (10-core GPU) (24 GB)`, `Apple M4 Max (32-core GPU) (36 GB)`, `Apple M4 Pro (16-core GPU) (24 GB)`, `Apple M5 Ultra (80-core GPU) (256 GB)`, `Apple M6 (12-core GPU) (16 GB)`
 - **Submit a faster recipe or new Mac tier**: See [CONTRIBUTING.md](CONTRIBUTING.md) — submit via PR/Issue, reproduced on bare metal by **Pomavia Lab**!
 
 ## 1. Large Language Models (LLM / VLM)
@@ -122,6 +122,7 @@ Sorted by peak decode throughput (`tok/s`). `⭐` marks the recommended default 
 | [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | M4 (10-core GPU) / 24GB | `table-offload` | Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + M2M ctx16K Reclaim) · `GGUF UD-Q4_K_M + incoai/Qwen4-35B-A3B-DFlash2 (--max-context 16384)` | **465.2** (@4K) | **43.5** | 18.6 GB | **1.56x** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-24g-splash-ud-q4-k-m-ctx16k`](models/llm/qwen4-35b-a3b/profiles/m4-24g-splash-ud-q4-k-m-ctx16k.yaml) |
 | [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | M1 Max (24-core GPU) / 64GB | `pure-ram` | oMLX 0.8.6rc2 (M1 FP16 Cast, single-step) · `oQ4e-mtp (FP16 cast, single-step)` | **436.3** (@4K) | **42.1** | 25.9 GB | **3.93x** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m1-max-64g-oq4e-fp16-singlestep-c4`](models/llm/inkling-2-mini/profiles/m1-max-64g-oq4e-fp16-singlestep-c4.yaml) |
 | [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | M4 (10-core GPU) / 16GB | `pure-ram` | llama.cpp b13067 (Metal FA) · `GGUF UD-IQ2_XXS (macOS 14+ / M1+ Compat)` | **378.9** (@4K) | **41.1** | 12.4 GB | — | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-16g-llamacpp-ud-iq2-xxs`](models/llm/qwen3.6-35b-a3b/profiles/m4-16g-llamacpp-ud-iq2-xxs.yaml) |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | M1 Pro (14-core GPU) / 16GB | `table-offload` | llama.cpp mac-16gb-v2 (PR · `GGUF 16GB-EnCode Dynamic 2-bit (Unbound v1.4, 256/256 experts) + Custom EnCode DFlash2 Q4_0` | **221.4** (@32K) | **40.5** | 13.1 GB | **1.44x** | [`@what-name`](https://github.com/what-name) · `Pending Pomavia Lab` | [`m1-pro-16g-llamacpp-encode-dflash2`](models/llm/qwen4-35b-a3b/profiles/m1-pro-16g-llamacpp-encode-dflash2.yaml) |
 | [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | M4 (10-core GPU) / 24GB | `pure-ram` | llama.cpp b13067 (Metal FA) · `GGUF UD-Q2_K_XL (macOS 14+ / M1+ Compat)` | **397.8** (@4K) | **40.1** | 14.2 GB | **1.22x** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-24g-llamacpp-ud-q2-k-xl`](models/llm/qwen3.6-35b-a3b/profiles/m4-24g-llamacpp-ud-q2-k-xl.yaml) |
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M4 Pro (16-core GPU) / 24GB | `pure-ram` | Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State, --disable-ane) · `GGUF UD-Q3_K_XL + DFlash2 (--language-only --disable-ane --state-format bf16)` | **109.0** (@16K) | **40.0** | 19.0 GB | **3.60x** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | ⭐ [`m4-pro-24g-splash-ud-q3-k-xl-no-ane`](models/llm/qwen3.8-27b/profiles/m4-pro-24g-splash-ud-q3-k-xl-no-ane.yaml) |
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M4 Pro (16-core GPU) / 24GB | `pure-ram` | Splash v1.8.0 (Metal 4 MPP + DFlash2 + ANE FFN) · `GGUF UD-IQ3_XXS + DFlash2 (--language-only)` | **254.7** (@16K) | **39.7** | 19.2 GB | **3.58x** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-pro-24g-splash-ud-iq3-xxs-ane`](models/llm/qwen3.8-27b/profiles/m4-pro-24g-splash-ud-iq3-xxs-ane.yaml) |
@@ -258,11 +259,13 @@ Sorted by model and wall-clock generation time. Reproduced on physical Apple Sil
 | Apple M4 Pro (16-core GPU) | 24 GB | 30 |
 | Apple M4 (10-core GPU) | 16 GB | 25 |
 | Apple M4 (10-core GPU) | 24 GB | 23 |
+| Apple M1 Pro (14-core GPU) | 16 GB | 1 |
 
 | Contributor | Verified Profiles | Permanent Ledger |
 | :--- | ---: | :--- |
 | [`@nnzbw`](https://github.com/nnzbw) | 187 | [View in CONTRIBUTORS.md](CONTRIBUTORS.md) |
 | [`@hiddendevj`](https://github.com/hiddendevj) | 28 | [View in CONTRIBUTORS.md](CONTRIBUTORS.md) |
+| [`@what-name`](https://github.com/what-name) | 1 | [View in CONTRIBUTORS.md](CONTRIBUTORS.md) |
 
 ---
 
