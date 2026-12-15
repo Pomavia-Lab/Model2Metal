@@ -71,3 +71,7 @@ Unlocked 27B Dense from `24 GB -> 16 GB` with **zero swap** (`3/3` pass) on `mac
   - **`Q8_0` 8-bit 27B Dense Smooth Unlock (`m4-max-36g-splash-q8-0-sudo.yaml`)**: **`50.1 TG@1K / 49.5 TG@4K / 55.3 TG@16K`** (`4.35x` llama.cpp Q8_0 `12.7`), saturating **`363.6 GB/s` (`88.7%` of `410 GB/s` — matching bare-metal `363.05 GB/s` physical DRAM ceiling!)**, zero-swap.
   - **`UD-Q6_K_XL + 16C ANE + 32K`**: Lifts `PP@4K` `+110.4%` (`223.8 -> 470.9`), `PP@16K 434.2`, `TG@1K 56.1`, `C=4 62.8` zero-swap.
 - **Negative Ablation**: Enabling `oMLX` `qwen35_ane_prefill_enabled=True` triggered **`690,799` swapouts** (`W=33.68G`, `PP@4K` only `280.9`) and must remain disabled.
+## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+- **Level-4 Apple7 `BF16 -> FP16` Surgery (`m1-max-64g-4bit-fp16-dflash2.yaml`)**: Because Apple7 lacks hardware BF16 ALU (`4-bit QMM FP16 +39.4%` vs BF16), casting ONLY the base 27B checkpoint to FP16 (keeping `incoai/Qwen3.8-27B-DFlash2` in BF16 since drafter residuals reach `1.6e5`) boosts **`PP@4K 80.0 -> 124.8 (+56.0%)`**, **`TG@4K = 33.1`**, **`TG@16K = 33.3`**, **`TG@32K 22.0 -> 29.1 (+32.3%`, fixed `b=8` `31.4`)**, and **`C4 = 28.2 (+14.6%)`** (`3.17x` Ollama `10.5`, `W=26.68 GB`, `sw=0`, Usable per `PP@4K < 150`).
+- **Zero-Sudo Near-Lossless 8-Bit (`m1-max-64g-8bit-fp16-dflash2.yaml`)**: FP16 base cast lifts 8-bit `PP@4K +41.2%` (`85.1 -> 120.2`), `TG@4K +18.9%` (`19.6 -> 23.3`), and **`C4 +22.5%` (`24.4 -> 29.9`, beating 4-bit C=4!)** in `40.37 GB` Wired (`sw=0`).

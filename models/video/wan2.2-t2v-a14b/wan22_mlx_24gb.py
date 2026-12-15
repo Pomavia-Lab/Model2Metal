@@ -60,8 +60,10 @@ def quant_pred(path: str, module) -> bool:
         return False
     return True
 
-def convert_one(model_src: str, subfolder: str, lora_path: str, out_file: Path, cfg: WanModelConfig, bits: int):
+def convert_one(model_src: str, subfolder: str, lora_path: str, out_file: Path, cfg: WanModelConfig, bits: int, compute_dtype=None):
     if out_file.exists(): return
+    if compute_dtype is None:
+        compute_dtype = mx.bfloat16
     out_file.parent.mkdir(parents=True, exist_ok=True)
     # Load ONLY one transformer on CPU (low_cpu_mem_usage=True) to fuse LoRA cleanly inside 24GB RAM!
     tf = WanTransformer3DModel.from_pretrained(model_src, subfolder=subfolder, torch_dtype=torch.bfloat16, low_cpu_mem_usage=True)
@@ -88,7 +90,7 @@ def convert_one(model_src: str, subfolder: str, lora_path: str, out_file: Path, 
         del t
         if k == "patch_embedding.weight": arr = arr.reshape(arr.shape[0], -1)
         is_fp32 = any(p in nk for p in ("time_embedding", "time_projection", "modulation", ".norm"))
-        arr = arr.astype(mx.float32 if is_fp32 else mx.bfloat16)
+        arr = arr.astype(mx.float32 if is_fp32 else compute_dtype)
         # Quantize Linear .weight tensors matching quant_pred immediately to save RAM!
         if nk.endswith(".weight") and arr.ndim == 2 and not any(p in nk for p in ("time_embedding", "time_projection", "patch_embedding", "head", "text_embedding", ".norm")):
             wq, sq, bq = mx.quantize(arr, group_size=64, bits=bits)
@@ -121,6 +123,7 @@ def main():
     ap.add_argument("--lora-dir", required=True)
     ap.add_argument("--cache-dir", required=True)
     ap.add_argument("--bits", type=int, default=4, choices=[4, 6, 8])
+    ap.add_argument("--dtype", choices=["bf16", "fp16"], default="bf16", help="DiT quantization scales & compute dtype (use 'fp16' on Apple M1/Apple7 for -25%% latency)")
     ap.add_argument("--steps", type=int, default=4)
     ap.add_argument("--width", type=int, default=832)
     ap.add_argument("--height", type=int, default=480)
@@ -136,9 +139,11 @@ def main():
         sample_steps=a.steps, sample_guide_scale=1.0, in_dim=16, out_dim=16,
         vae_z_dim=16, vae_stride=(4, 8, 8), sample_fps=16,
     )
+    compute_dtype = mx.float16 if a.dtype == "fp16" else mx.bfloat16
+    dtype_suf = "_fp16" if a.dtype == "fp16" else ""
     cdir = Path(a.cache_dir)
-    hi_sf = cdir / f"high_noise_q{a.bits}.safetensors"
-    lo_sf = cdir / f"low_noise_q{a.bits}.safetensors"
+    hi_sf = cdir / f"high_noise_q{a.bits}{dtype_suf}.safetensors"
+    lo_sf = cdir / f"low_noise_q{a.bits}{dtype_suf}.safetensors"
     if a.output and not a.convert_only and not (hi_sf.is_file() and lo_sf.is_file()):
         # Release conversion memory before inference, just like the standalone benchmark.
         import subprocess
@@ -146,9 +151,9 @@ def main():
         subprocess.run([sys.executable, __file__, *sys.argv[1:], "--convert-only"], check=True)
     if a.convert_only:
         t0 = time.perf_counter()
-        convert_one(a.model, "transformer", os.path.join(a.lora_dir, "wan2.2_t2v_A14b_high_noise_lora_rank64_lightx2v_4step_1217.safetensors"), hi_sf, cfg, a.bits)
-        convert_one(a.model, "transformer_2", os.path.join(a.lora_dir, "wan2.2_t2v_A14b_low_noise_lora_rank64_lightx2v_4step_1217.safetensors"), lo_sf, cfg, a.bits)
-        print(f"CONVERT_OK bits={a.bits} hi={hi_sf.stat().st_size/1e9:.2f}GB lo={lo_sf.stat().st_size/1e9:.2f}GB elapsed={time.perf_counter()-t0:.1f}s")
+        convert_one(a.model, "transformer", os.path.join(a.lora_dir, "wan2.2_t2v_A14b_high_noise_lora_rank64_lightx2v_4step_1217.safetensors"), hi_sf, cfg, a.bits, compute_dtype)
+        convert_one(a.model, "transformer_2", os.path.join(a.lora_dir, "wan2.2_t2v_A14b_low_noise_lora_rank64_lightx2v_4step_1217.safetensors"), lo_sf, cfg, a.bits, compute_dtype)
+        print(f"CONVERT_OK bits={a.bits} dtype={a.dtype} hi={hi_sf.stat().st_size/1e9:.2f}GB lo={lo_sf.stat().st_size/1e9:.2f}GB elapsed={time.perf_counter()-t0:.1f}s")
         return
 
     # Pure cold 3-stage generation timing
@@ -162,7 +167,7 @@ def main():
         mask = t_in.attention_mask.to("mps")
         hid = t5(t_in.input_ids.to("mps"), mask).last_hidden_state[0].float().cpu().numpy()
         hid[int(mask.sum().item()):] = 0.0
-    ctx_mx = mx.array(hid, dtype=mx.bfloat16)
+    ctx_mx = mx.array(hid, dtype=compute_dtype)
     mx.eval(ctx_mx)
     del t5, tok, t_in, mask, hid
     torch.mps.empty_cache(); gc.collect()
@@ -175,20 +180,23 @@ def main():
     sched.set_timesteps(a.steps, device="cpu")
     timesteps = [float(t.item()) for t in sched.timesteps]
     sigmas = [float(s.item()) for s in sched.sigmas]
-    lat = mx.array(torch.randn((1, 16, f_lat, h_lat, w_lat), generator=torch.Generator("cpu").manual_seed(a.seed)).numpy()[0])
+    lat = mx.array(torch.randn((1, 16, f_lat, h_lat, w_lat), generator=torch.Generator("cpu").manual_seed(a.seed)).numpy()[0], dtype=compute_dtype if a.dtype == "fp16" else mx.float32)
 
     mx.set_cache_limit(1 * 1024**3)
     mx.reset_peak_memory()
     # Stage 2: High-Noise 14B DiT
     t_dit0 = time.perf_counter()
     m_hi = load_quant_wan(hi_sf, cfg, a.bits)
-    rope_cs = rope_precompute_cos_sin([(f_lat, h_lat // 2, w_lat // 2)], m_hi.freqs, dtype=mx.bfloat16)
+    rope_cs = rope_precompute_cos_sin([(f_lat, h_lat // 2, w_lat // 2)], m_hi.freqs, dtype=compute_dtype)
     ctx_hi = m_hi.embed_text([ctx_mx])
     kv_hi = m_hi.prepare_cross_kv(ctx_hi)
     for i, tv in enumerate(timesteps):
         if tv >= 875.0:
             pred = m_hi([lat], mx.array([tv], dtype=mx.float32), ctx_hi, seq_len=seq_len, cross_kv_caches=kv_hi, rope_cos_sin=rope_cs)[0]
-            lat = lat + (sigmas[i + 1] - sigmas[i]) * pred
+            if a.dtype == "fp16":
+                lat = lat + mx.array(sigmas[i + 1] - sigmas[i], dtype=mx.float16) * pred.astype(mx.float16)
+            else:
+                lat = lat + (sigmas[i + 1] - sigmas[i]) * pred
             mx.eval(lat)
             print(f"[WAN] Stage 2 step {i} (t={tv:.0f}) elapsed={time.perf_counter()-t_dit0:.1f}s mlx={mx.get_active_memory()/1e9:.2f}GB", flush=True)
     del m_hi, ctx_hi, kv_hi
@@ -201,7 +209,10 @@ def main():
     for i, tv in enumerate(timesteps):
         if tv < 875.0:
             pred = m_lo([lat], mx.array([tv], dtype=mx.float32), ctx_lo, seq_len=seq_len, cross_kv_caches=kv_lo, rope_cos_sin=rope_cs)[0]
-            lat = lat + (sigmas[i + 1] - sigmas[i]) * pred
+            if a.dtype == "fp16":
+                lat = lat + mx.array(sigmas[i + 1] - sigmas[i], dtype=mx.float16) * pred.astype(mx.float16)
+            else:
+                lat = lat + (sigmas[i + 1] - sigmas[i]) * pred
             mx.eval(lat)
             print(f"[WAN] Stage 3 step {i} (t={tv:.0f}) elapsed={time.perf_counter()-t_dit0:.1f}s mlx={mx.get_active_memory()/1e9:.2f}GB", flush=True)
     dit_s = time.perf_counter() - t_dit0

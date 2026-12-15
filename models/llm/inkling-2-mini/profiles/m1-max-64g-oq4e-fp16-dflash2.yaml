@@ -1,0 +1,57 @@
+profile_id: m1-max-64g-oq4e-fp16-dflash2
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 32
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc2 (M1 FP16 Cast + incoai DFlash2)
+quantization: oQ4e-mtp (FP16 cast) + incoai DFlash2 Q4 (b=8)
+hf_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
+disk_gb: 15.8
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  pp_4k_tok_s: 447.9
+  tg_peak_tok_s: 51.6
+  tg_4k_tok_s: 44.4
+  tg_16k_tok_s: 33.5
+  tg_32k_tok_s: 32.1
+  tg_batch4_tok_s: 47.4
+  peak_wired_gb: 26.9
+  speedup_vs_baseline: 4.82
+baseline:
+  tg_tok_s: 10.7
+  pp_tok_s: 159.3
+  pp_context: 4K
+  peak_wired_gb: 21.08
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (TG@4K=8.4; llama.cpp=10.7)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-32K cold contexts, zero swap in 26.90 GB Wired.
+notes: 'M1 Max 64GB Daily Best: Casting MLX bfloat16 scales/norms to native Apple7 float16 via scripts/convert_mlx_bf16_to_fp16.py
+  + incoai/Inkling-2-Mini-DFlash2 reaches 51.6 tok/s C=1 (4.82x Ollama), 44.4 tok/s TG@4K (5.29x Ollama 8.4), and 447.9
+  tok/s PP@4K (+11.0% vs BF16, 2.81x Ollama).'
+recipe:
+  launch_cmd: python scripts/convert_mlx_bf16_to_fp16.py --src /path/to/Inkling-2-Mini-oQ4e-mtp --dst /path/to/Inkling-2-Mini-oQ4e-mtp-fp16
+    && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
+    from omlx.cli import main; main()" serve --model-dir /path/to/Inkling-2-Mini-oQ4e-mtp-fp16 --hot-cache-max-size 256MB
+    --paged-ssd-cache-max-size 256MB
+  script: scripts/convert_mlx_bf16_to_fp16.py
+  flags:
+    dflash_enabled: true
+    dflash_draft_model: incoai/Inkling-2-Mini-DFlash2
+    dflash_block_size: 8
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 4
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room

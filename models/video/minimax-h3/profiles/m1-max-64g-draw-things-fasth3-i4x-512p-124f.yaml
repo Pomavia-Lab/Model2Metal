@@ -1,0 +1,39 @@
+profile_id: m1-max-64g-draw-things-fasth3-i4x-512p-124f
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 64
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i4x (4-bit S) FastH3-Omni 8-Step (5.17s 124f)
+disk_gb: 55.4
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: experimental
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  resolution: 832x512
+  frames: 124
+  fps: 24
+  duration_s: 5.17
+  steps: 8
+  gen_s: 1520.58
+  total_s: 1520.58
+  peak_wired_gb: 9.71
+  speedup_vs_baseline: 1.47
+baseline:
+  gen_s: 2232.0
+  peak_wired_gb: 147.3
+  source: Official 50-step MiniMax H3 BF16 PyTorch MPS (OOM on 64GB Macs)
+quality_check:
+  passed: true
+  summary: Zero NaN, 124f @ 832x512 24fps (5.17s), std=83.88, motion_diff=9.311, strictly zero swap in 9.71 GB Wired.
+notes: Experimental 5.17s (124f @ 832x512) default FastH3-Omni companion on 64GB M1 Max (1520.58s = 25.3 min, 900-1800s
+  Experimental bracket, strictly zero swap in 9.71 GB Wired).
+recipe:
+  launch_cmd: draw-things-cli generate --local --model fasth3_omni_i4x.ckpt --prompt '...' --seed 42 --output out.mp4

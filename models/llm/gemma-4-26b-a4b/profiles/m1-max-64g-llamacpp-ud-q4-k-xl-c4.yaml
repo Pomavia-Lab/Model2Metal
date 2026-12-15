@@ -1,0 +1,41 @@
+profile_id: m1-max-64g-llamacpp-ud-q4-k-xl-c4
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 32
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: llama.cpp b13171 (Metal FA, FP16 KV)
+quantization: GGUF UD-Q4_K_XL (FP16 KV, -np 4)
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+disk_gb: 16.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: compat
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  pp_4k_tok_s: 523.5
+  tg_peak_tok_s: 47.9
+  tg_1k_tok_s: 47.7
+  tg_4k_tok_s: 43.5
+  tg_batch4_tok_s: 92.2
+  peak_wired_gb: 22.03
+  speedup_vs_baseline: 1.29
+baseline:
+  tg_tok_s: 37.9
+  pp_tok_s: 514.1
+  pp_context: 4K
+  peak_wired_gb: 21.27
+  source: llama.cpp b13171 UD-Q4_K_XL Q8 KV (-ctk q8_0 -ctv q8_0, C=4=71.7 tok/s) on same M1 Max 64GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass, C=4=92.2 tok/s aggregate, zero swap in 22.03 GB Wired.
+notes: 'Highest Gemma-4 multi-user throughput on M1 Max (C=4 = 92.2 tok/s) and zero-Python GGUF fallback! Demonstrates
+  the Apple7 llama.cpp FP16 KV > Q8 KV law: keeping FP16 KV beats Q8 KV by +28.6% at C=4 (92.2 vs 71.7) and +66% at 32K
+  (35.6 vs 21.4).'
+recipe:
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf -ngl 99 -fa on -c 32768 -np 4 --port 18080

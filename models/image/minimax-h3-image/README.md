@@ -19,3 +19,7 @@ Undisputed #1 open-weights image model on 256 GB M5 Ultra — **fastest AND high
   - **1K (`1024x1024`)**: **`58.47s`** (`12.18 GB` Wired, `sw=0`).
   - **Native 4K 16MP (`4096x4096`)**: **`398.88s`** (`6.6 min`, `11.97 GB` Wired, `std=67.37`, `sw=0`).
 - **4D Cost Disclosure**: Replaces BF16 MPS (`82.9–145.7 GB` Wired) with `4-bit S` DiT quantization + pruned 50-layer `Qwen3-VL-32B` `i8x` TE via closed free Draw Things CLI (`53.7 GB` disk), cutting minimum RAM `3.55x` (`128 -> 36 GB`).
+## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+- **1K Daily Best + 64GB-Exclusive 8-Bit `i8x` Upgrade**: On M1 Max's 512-bit `400 GB/s` bus, `Draw Things CLI v26.1128.0` **`i4x 1K`** renders in **`56.51s`** (`11.96 GB` Wired, `sw=0`, Usable — beating 32C M4 Max 36GB `58.47s`!), and 64GB-exclusive **`i8x 1K` (32 GB 8-bit S DiT)** renders in **`60.79s`** (`12.29 GB` Wired, `sw=0`, only `+4.28s` for 8-bit precision!).
+- **2K Experimental Companions**: `2048x2048` completes strictly zero-swap in **`195.41s` (`i4x`, `13.00 GB`)** and **`200.95s` (`i8x`, `10.63 GB`)** (`180-300s` Experimental tier, `recommended: false`).

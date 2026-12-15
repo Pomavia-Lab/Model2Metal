@@ -50,3 +50,6 @@ Best 32 GB+ bilingual photorealistic speed model: **`7.9s`** (mflux 8-bit, 8 ste
 
 - **Speed Champion (`m4-max-36g-draw-things-i8x.yaml`)**: `Draw Things CLI v26.1128.0 i8x` hits **`25.89s`** warm (`cold 30.80s`, 3-seed `[30.80, 25.91, 25.87]`, `10.06 GB` Wired, `swapouts=0`, `78.2%` Compute Peak) — **`2.42x`** faster than stock resident `mflux BF16` (`62.65s`, `2.06M` swaps), **`1.81x`** faster than PyTorch MPS (`46.81s`, `101K` swaps), and **`1.60x`** faster than M2M 2-Stage BF16.
 - **Pure Open-Source Lossless BF16 (`m4-max-36g-mflux-2stage-bf16.yaml`)**: Eliminates all `2.06M` swaps from stock `mflux` to hit **`41.48s`** (`-33.8%`, `8.63 GB` Wired / `12.93 GB` MLX, Smooth `<=45s`).
+## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+- **Open-Source Unquantized Champion (`m1-max-64g-mflux-2stage-bf16-fp16.yaml`)**: Even on 64GB Macs, stock resident `mflux BF16` suffers `270,667` swapouts (`94.31s`) from `#832` eager loading. `M2M 2-Stage BF16 + --compute-precision float16` eliminates all swaps and finishes `1024x1024` 8-step in **`70.77s`** (`9.48 GB` Wired, `sw=0`) — **`1.08x`** faster than Draw Things `i8x` (`76.27s`), **`1.33x`** stock `mflux BF16`, and **`1.94x`** PyTorch MPS (`137.19s`).

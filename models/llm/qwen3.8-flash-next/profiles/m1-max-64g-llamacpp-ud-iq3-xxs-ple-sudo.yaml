@@ -1,0 +1,46 @@
+profile_id: m1-max-64g-llamacpp-ud-iq3-xxs-ple-sudo
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 64
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: true
+engine: llama.cpp b13171 (PLE CPU + sudo 58G Wired)
+quantization: GGUF UD-IQ3_XXS (180B 3.1-bpw + 27G PLE CPU, FP16 KV)
+hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
+disk_gb: 78.0
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  pp_4k_tok_s: 228.0
+  tg_peak_tok_s: 22.6
+  tg_1k_tok_s: 22.6
+  tg_4k_tok_s: 22.2
+  tg_16k_tok_s: 21.5
+  tg_32k_tok_s: 21.6
+  peak_wired_gb: 58.95
+  speedup_vs_baseline: 1.0
+baseline:
+  tg_tok_s: 22.5
+  pp_tok_s: 231.8
+  pp_context: 4K
+  peak_wired_gb: 51.22
+  source: llama.cpp b13171 zero-sudo UD-IQ2_XS (zero-sudo UD-IQ3_XXS fails Metal command buffer at 51.84 GiB cap)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass up to 32K cold context, strictly zero swap in 58.95 GB Wired under sudo 58 GiB cap.
+notes: 'Optional sudo 58 GiB Dual-State Cliff Unlock! Raising iogpu.wired_limit_mb=59392 (+6.16 GiB) unlocks 3.1-bpw 180B
+  UD-IQ3_XXS strictly zero-swap (22.5 C1, 21.6 TG@32K, W=58.95G). Note: adding DFlash2 pushes to 60.01 GB and triggers
+  51K swapouts — keep single-step for zero-swap integrity.'
+recipe:
+  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=59392 && llama-server -m /path/to/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf
+    -ot 'per_layer_token_embd\.weight=CPU' -ngl 99 -fa on -c 32768 --port 18080
+  flags:
+    tensor_offload: per_layer_token_embd\.weight=CPU
+    wired_limit_mb: 59392

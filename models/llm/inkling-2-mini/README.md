@@ -65,3 +65,7 @@ Unlocked from `24 GB -> 16 GB` with **zero swap** (`swapouts_delta = 0`, `3/3` q
   - **3-bit Speed (`m4-max-36g-splash-ud-q3-k-xl.yaml`)**: **`108.8 C=1`** (`3.18x` Ollama), `88.6 TG@16K`, `161.2–168.1 C=4` in `20.64 GB` Wired.
   - **8-bit Near-Lossless (`m4-max-36g-splash-ud-q8-k-xl.yaml`)**: **`84.7 TG@1K / 80.7 C=1`** (`3.14x` llama.cpp Q8 `27.0`; `307.5 GB/s = 75.0%` Roofline) and **`159.1 C=4`** in `25.99 GB` Wired zero-swap.
 - **Negative Ablations**: `oMLX` `oQ4e-mtp` peaks at `81.2 C=1 / 97.1 C=4` (`mtp_fixed_depth=7` regresses to `53.3`; `loopcd_enabled=True` drops to `68.8`); `llama.cpp + DSpark` caps at `24.5–27.0`.
+## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+- **Daily Best (`m1-max-64g-oq4e-fp16-dflash2.yaml`)**: `Splash v1.8.1` refuses Apple7 (`EXIT_CODE=70`). On `oMLX 0.8.6rc2`, casting `oQ4e-mtp` scales/norms to native Apple7 FP16 (`scripts/convert_mlx_bf16_to_fp16.py`) + `incoai/Inkling-2-Mini-DFlash2` hits **`51.6 tok/s` C=1 (`4.82x` Ollama `10.7`)**, **`44.4 tok/s` TG@4K (`5.29x` Ollama `8.4`)**, and **`447.9 tok/s` PP@4K (`+11.0%` vs BF16)** in `26.90 GB` Wired (`sw=0`, `Q=3/3`).
+- **64GB 8-Bit & Concurrency Companions**: Byte-aligned `MLX 8-bit + incoai DFlash2` peaks at **`53.3 tok/s` (`4.98x` Ollama)** and holds `29.5 tok/s` at 64K (`30.00 GB`), beating 6-bit (`43.3`). Single-step `oQ4e-FP16` maximizes multi-user throughput at **`C4 = 59.1 tok/s`** (`25.95 GB`, `sw=0`).

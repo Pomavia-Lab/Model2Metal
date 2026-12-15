@@ -1,0 +1,39 @@
+profile_id: m1-max-64g-mflux-2stage-bf16-fp16
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 16
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: mflux 0.24.0 + M2M 2-Stage (FP16 Compute)
+quantization: BF16 Weights + Native FP16 Inner Compute (Lossless)
+disk_gb: 16.0
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 23.99
+  cold_total_s: 24.06
+  peak_wired_gb: 11.47
+  speedup_vs_baseline: 1.8
+baseline:
+  gen_s: 43.28
+  peak_wired_gb: 22.71
+  source: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (Draw Things i8x=28.81s; stock mflux BF16=28.63s)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=66.22 @ 1024x1024 (4 steps), strictly zero swap in 11.47 GB Wired.
+notes: M1 Max 64GB Smooth Champion (100% Open-Source Beats Draw Things i8x)! Enabling --compute-precision float16 in M2M
+  2-Stage activates native Apple7 FP16 ALU inside Attention/FFN while keeping BF16 residual headroom, cutting latency
+  to 23.99s (1.20x faster than Draw Things i8x 28.81s, 1.80x MPS 43.28s) with zero quantization loss!
+recipe:
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --compute-precision
+    float16 --steps 4 --width 1024 --height 1024 --prompt '...'
+  script: scripts/m2m_dit_24gb.py

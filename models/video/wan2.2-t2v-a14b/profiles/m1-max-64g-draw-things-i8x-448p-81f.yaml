@@ -1,0 +1,40 @@
+profile_id: m1-max-64g-draw-things-i8x-448p-81f
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S) + Verified Lightning v1.1 4-step (5s 81f)
+disk_gb: 37.1
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: experimental
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  resolution: 832x448
+  frames: 81
+  fps: 16
+  duration_s: 5.06
+  steps: 4
+  gen_s: 1149.33
+  total_s: 1149.33
+  peak_wired_gb: 9.71
+  speedup_vs_baseline: 1.58
+baseline:
+  gen_s: 1814.09
+  peak_wired_gb: 14.51
+  source: Stock BF16 MLX 4-bit 81f on same M1 Max 64GB (exceeded 1800s unusable ceiling)
+quality_check:
+  passed: true
+  summary: Zero NaN, 81f @ 832x448 (5.06s), std=66.59, motion_diff=6.253, zero swap in 9.71 GB Wired.
+notes: Experimental full 5s (81f) Draw Things companion (1149.33s = 19.2 min, 900-1800s Experimental tier; 832x512 81f
+  runs 1343.66s; 1280x704 49f exceeded 1858s and is rejected).
+recipe:
+  launch_cmd: draw-things-cli generate --local --model wan_v2.2_a14b_hne_t2v_i8x.ckpt --config-json '{"sampler":17,"shift":5,"refinerModel":"wan_v2.2_a14b_lne_t2v_i8x.ckpt","refinerStart":0.125,"loras":[{"mode":"base","file":"wan_v2.2_a14b_hne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"},{"mode":"refiner","file":"wan_v2.2_a14b_lne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"}]}'
+    --prompt '...' --steps 4 --cfg 1 --width 832 --height 448 --frames 81 --seed 42 --output out.mov

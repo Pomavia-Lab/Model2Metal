@@ -1,0 +1,56 @@
+profile_id: m1-max-64g-oq8h-ple-dflash2
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 64
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc2 (PLE Offload + incoai DFlash2)
+quantization: oQ8h-mtp (8-bit, PLE SSD offload) + incoai DFlash2 Q4
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ8h
+disk_gb: 54.0
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  pp_4k_tok_s: 515.7
+  tg_peak_tok_s: 57.0
+  tg_1k_tok_s: 46.8
+  tg_4k_tok_s: 39.6
+  tg_16k_tok_s: 43.4
+  tg_32k_tok_s: 44.8
+  tg_batch4_tok_s: 62.2
+  peak_wired_gb: 44.07
+  speedup_vs_baseline: 1.51
+baseline:
+  tg_tok_s: 37.7
+  pp_tok_s: 491.5
+  pp_context: 4K
+  peak_wired_gb: 27.71
+  source: llama.cpp b13171 UD-Q4_K_XL on same M1 Max 64GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass up to 32K cold context, strictly zero swap in 44.07 GB Wired.
+notes: 64GB-exclusive near-lossless 8-bit Qwen4! Offloading the PLE table to SSD fits full 8-bit MoE weights in 44.07
+  GB Wired with strictly 0 swap and Smooth 57.0 peak / 44.8 TG@32K / 62.2 C=4.
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
+    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ8h --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
+  flags:
+    ple_offload: true
+    dflash_enabled: true
+    dflash_draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    dflash_block_size: 8
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 4
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room

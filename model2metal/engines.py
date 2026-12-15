@@ -498,14 +498,22 @@ def resolve_profile_weights(meta: dict[str, Any], profile: dict[str, Any]) -> di
             allow_patterns.append("*UD-IQ1_M*")
         elif "ud-iq2-m" in pid.lower():
             allow_patterns.append("*UD-IQ2_M*")
+        elif "ud-iq2-xs" in pid.lower():
+            allow_patterns.append("*UD-IQ2_XS*")
         elif "ud-iq2-xxs" in pid.lower():
             allow_patterns.append("*UD-IQ2_XXS*")
         elif "ud-iq3-s" in pid.lower():
             allow_patterns.append("*UD-IQ3_S*")
         elif "ud-iq3-xxs" in pid.lower():
             allow_patterns.append("*UD-IQ3_XXS*")
+        elif "ud-q2-0" in pid.lower():
+            allow_patterns.append("*UD-Q2_0*")
         elif "ud-q2-k-xl" in pid.lower():
             allow_patterns.append("*UD-Q2_K_XL*")
+        elif "ud-q4-k-xl" in pid.lower():
+            allow_patterns.append("*UD-Q4_K_XL*")
+        if isinstance(flags.get("draft_repo"), str) and flags["draft_repo"].strip():
+            extra_repos.append(str(flags["draft_repo"]).strip())
         if "mtp" in pid.lower() and slug == "gemma-4-26b-a4b":
             allow_patterns.append("mtp-gemma-4-26B-A4B-it.gguf")
         if slug == "inkling-2-mini":
@@ -777,7 +785,7 @@ def build_personalized_launch_cmd(
     )
 
     # System changes are a separate prerequisite, never an implicit part of launch.
-    cmd = re.sub(r"^sudo\s+sysctl\s+iogpu\.wired_limit_mb=\d+\s*&&\s*", "", cmd)
+    cmd = re.sub(r"^sudo\s+sysctl\s+(?:-w\s+)?iogpu\.wired_limit_mb=\d+\s*&&\s*", "", cmd)
     if not cmd.startswith(("python ", "python3 ", "llama-server ", "draw-things-cli ", "mflux-")):
         return cmd
 

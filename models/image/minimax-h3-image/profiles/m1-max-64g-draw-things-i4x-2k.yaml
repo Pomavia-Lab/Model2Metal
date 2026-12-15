@@ -1,0 +1,37 @@
+profile_id: m1-max-64g-draw-things-i4x-2k
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i4x (4-bit S) + Qwen3-VL-32B-50 i8x TE
+disk_gb: 50.0
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: experimental
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  resolution: 2048x2048
+  steps: 6
+  gen_s: 195.41
+  cold_total_s: 194.6
+  peak_wired_gb: 13.0
+  speedup_vs_baseline: 1.03
+baseline:
+  gen_s: 200.95
+  peak_wired_gb: 10.63
+  source: Draw Things i8x 2K on same M1 Max 64GB (PyTorch BF16 MPS OOMs on 64GB)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=68.83 @ 2048x2048 (3-seed [194.60, 194.52, 196.30]), zero swap in 13.00 GB Wired.
+notes: Experimental 2K (2048x2048) companion (195.41s falls in the 180-300s Experimental bracket on 24C M1 Max; zero swap
+  in 13.00 GB Wired; use 1K 56.51s for Usable interactive workflows).
+recipe:
+  launch_cmd: draw-things-cli generate --local --model minimax_h3_image_i4x.ckpt --prompt '...' --steps 6 --cfg 1 --width
+    2048 --height 2048 --output out.png
