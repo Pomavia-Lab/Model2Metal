@@ -1,0 +1,48 @@
+profile_id: m1-max-64g-llamacpp-ud-q2-k-xl-ple-dflash2
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 64
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: llama.cpp b13171 (PLE CPU Offload + DFlash2)
+quantization: 'GGUF UD-Q2_K_XL (180B: 47.1G GPU + 27G PLE CPU) + incoai DFlash2 Q4'
+hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
+disk_gb: 74.1
+mode: table-offload
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  pp_4k_tok_s: 226.0
+  tg_peak_tok_s: 32.6
+  tg_1k_tok_s: 29.5
+  tg_4k_tok_s: 32.6
+  tg_16k_tok_s: 29.2
+  tg_32k_tok_s: 30.0
+  tg_batch4_tok_s: 41.1
+  peak_wired_gb: 56.16
+  speedup_vs_baseline: 1.44
+baseline:
+  tg_tok_s: 22.6
+  pp_tok_s: 229.7
+  pp_context: 4K
+  peak_wired_gb: 46.05
+  source: llama.cpp b13171 single-step PLE-CPU UD-Q2_0 on same M1 Max 64GB (default full-GPU load OOMs on 64GB)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-32K cold contexts, zero swap in 56.16 GB Wired (zero-sudo).
+notes: WORLD-FIRST 128 GB -> 64 GB UNLOCK OF 180B QWEN3.8-FLASH-NEXT AT SMOOTH >=30 TOK/S! Offloading ONLY the single
+  27 GiB 51.2B N-gram tensor via -ot 'per_layer_token_embd\.weight=CPU' keeps 100% of the 125B MoE in Metal GPU RAM with
+  zero sudo and zero swap, hitting 32.6 tok/s TG@4K, 30.0 tok/s TG@32K, and 226.0 PP@4K (+44% vs single-step).
+recipe:
+  launch_cmd: llama-server -m /path/to/Qwen3.8-Flash-Next-UD-Q2_K_XL-00001-of-00004.gguf -md /path/to/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf
+    --spec-type draft-dflash2 -ot 'per_layer_token_embd\.weight=CPU' -ngl 99 -fa on -c 32768 --port 18080
+  flags:
+    tensor_offload: per_layer_token_embd\.weight=CPU
+    spec_type: draft-dflash2
+    draft_repo: incoai/Qwen3.8-Flash-Next-DFlash2-GGUF

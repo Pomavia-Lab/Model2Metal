@@ -72,6 +72,7 @@ def run_flux2_2stage(
     warm_runs: int,
     small_decoder: bool = False,
     out_png: Optional[str] = None,
+    compute_precision: Optional[str] = None,
 ) -> dict[str, Any]:
     mx, np, deps = _require_mlx_mflux()
     from mflux.models.flux2.model.flux2_text_encoder.qwen3_text_encoder import Qwen3TextEncoder
@@ -96,7 +97,8 @@ def run_flux2_2stage(
     m.small_decoder = small_decoder
     m.lora_paths = None
     m.lora_scales = None
-    m.compute_precision = deps["ComputePrecision"](None)
+    cp_dtype = deps["ComputePrecision"].dtype_for(compute_precision) if compute_precision else None
+    m.compute_precision = deps["ComputePrecision"](cp_dtype)
     m.bits = quantize
 
     # Stage 1: Load ONLY text_encoder -> encode prompt -> evict TE!
@@ -134,6 +136,8 @@ def run_flux2_2stage(
         weight_definition=Flux2KleinWeightDefinition,
     )
     del w_tf
+    if cp_dtype is not None and hasattr(m.transformer, "apply_compute_precision"):
+        m.transformer.apply_compute_precision(m.compute_precision)
     mx.eval(m.transformer.parameters())
     gc.collect()
     mx.clear_cache()
@@ -196,6 +200,7 @@ def run_zimage_2stage(
     height: int,
     warm_runs: int,
     out_png: Optional[str] = None,
+    compute_precision: Optional[str] = None,
 ) -> dict[str, Any]:
     mx, np, deps = _require_mlx_mflux()
     from mflux.models.z_image.model.z_image_text_encoder.text_encoder import TextEncoder
@@ -216,7 +221,8 @@ def run_zimage_2stage(
     m.lora_paths = None
     m.lora_scales = None
     m.float32 = False
-    m.compute_precision = deps["ComputePrecision"](None)
+    cp_dtype = deps["ComputePrecision"].dtype_for(compute_precision) if compute_precision else None
+    m.compute_precision = deps["ComputePrecision"](cp_dtype)
     m.bits = quantize
 
     t0 = time.perf_counter()
@@ -253,6 +259,8 @@ def run_zimage_2stage(
     )
     del w_tf
     m.transformer.set_float32(False)
+    if cp_dtype is not None and hasattr(m.transformer, "apply_compute_precision"):
+        m.transformer.apply_compute_precision(m.compute_precision)
     mx.eval(m.transformer.parameters())
     gc.collect()
     mx.clear_cache()
@@ -312,6 +320,7 @@ def run_qwen21_2stage(
     warm_runs: int,
     step_cache_ratio: Optional[float] = None,
     out_png: Optional[str] = None,
+    compute_precision: Optional[str] = None,
 ) -> dict[str, Any]:
     mx, np, deps = _require_mlx_mflux()
     from mflux.models.qwen21.variants.txt2img.qwen_image_21 import QwenImage21
@@ -328,7 +337,8 @@ def run_qwen21_2stage(
         base_model="qwen-image-2.1-turbo",
         extra_keys=("qwen-image-2.1-turbo",),
     )
-    m = QwenImage21(quantize=quantize, model_path=model_dir, model_config=cfg)
+    cp_dtype = deps["ComputePrecision"].dtype_for(compute_precision) if compute_precision else None
+    m = QwenImage21(quantize=quantize, model_path=model_dir, model_config=cfg, compute_precision=cp_dtype)
     try:
         from mflux.models.common.vae.tiling_config import TilingConfig
         m.tiling_config = TilingConfig()
@@ -410,6 +420,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--warm-runs", type=int, default=3)
     ap.add_argument("--small-decoder", action="store_true")
     ap.add_argument("--step-cache-ratio", type=float, default=None)
+    ap.add_argument("--compute-precision", choices=["float16"], default=None, help="Inner attention/FFN compute precision (use 'float16' on Apple M1/Apple7 for +20-35% speedup)")
     ap.add_argument("--out-png", default=None)
     return ap
 
@@ -420,19 +431,19 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         if a.arch == "flux2-4b":
             res = run_flux2_2stage(
-                a.model_dir, "flux2-klein-4b", a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.small_decoder, a.out_png
+                a.model_dir, "flux2-klein-4b", a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.small_decoder, a.out_png, a.compute_precision
             )
         elif a.arch == "flux2-9b":
             res = run_flux2_2stage(
-                a.model_dir, "flux2-klein-9b", a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.small_decoder, a.out_png
+                a.model_dir, "flux2-klein-9b", a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.small_decoder, a.out_png, a.compute_precision
             )
         elif a.arch in ("z-image", "z-image-turbo"):
             res = run_zimage_2stage(
-                a.model_dir, a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.out_png
+                a.model_dir, a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.out_png, a.compute_precision
             )
         else:
             res = run_qwen21_2stage(
-                a.model_dir, a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.step_cache_ratio, a.out_png
+                a.model_dir, a.quantize, a.prompt, a.steps, a.width, a.height, a.warm_runs, a.step_cache_ratio, a.out_png, a.compute_precision
             )
     except RuntimeError as exc:
         print(f"Error: {exc}", file=sys.stderr)

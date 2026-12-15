@@ -1,0 +1,58 @@
+profile_id: m1-max-64g-8bit-tq4-64k-m1fix
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 48
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc2 (M1 TQ4 Fix + kv_roll)
+quantization: MLX 8-bit (near-lossless) + TQ4 KV (64K)
+hf_repo: mlx-community/gemma-4-26b-a4b-it-8bit
+disk_gb: 27.6
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  pp_4k_tok_s: 529.9
+  tg_peak_tok_s: 48.9
+  tg_1k_tok_s: 47.4
+  tg_4k_tok_s: 46.8
+  tg_16k_tok_s: 43.6
+  tg_32k_tok_s: 41.0
+  tg_64k_tok_s: 35.4
+  tg_batch4_tok_s: 61.8
+  peak_wired_gb: 36.99
+  speedup_vs_baseline: 0.99
+baseline:
+  tg_tok_s: 49.5
+  pp_tok_s: 539.1
+  pp_context: 4K
+  peak_wired_gb: 20.75
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (MLX 6-bit=46.4 tok/s slower than byte-aligned 8-bit)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass up to 64K cold context, zero swap in 36.99 GB Wired.
+notes: 64GB-exclusive near-lossless 8-bit! On Apple7, byte-aligned 8-bit beats 6-bit (48.9 vs 45.9 tok/s, C4 61.8 vs 56.5)
+  while keeping 35.4 tok/s at 64K with zero swap via omlx_m1_tq_fix.
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; from model2metal.patches.omlx_m1_tq_fix
+    import patch_omlx_m1_turboquant; patch_omlx_kv_roll_reserve_room(); patch_omlx_m1_turboquant(); from omlx.cli import
+    main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-it-8bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
+  flags:
+    turboquant_kv: tq4
+    enable_thinking: true
+  patches:
+  - path: model2metal/patches/omlx_m1_tq_fix.py
+    kind: python-hook
+    target_pkg: mlx-vlm
+    description: Routes Apple7 (g13) dim>=256 TurboQuant 1-pass decode to 2-pass kernel
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room full-KV copy

@@ -22,7 +22,7 @@ MATRIX_BRACKETS: list[tuple[str, str, int]] = [
     ("tier_16", "M1–M6 · 16–18G", 18),
     ("tier_24_m4", "M4 · 24G", 24),
     ("tier_32", "M4 Pro / M5 / M6 · 24–32G", 32),
-    ("tier_64", "M4/M5 Pro/Max · 36–64G", 64),
+    ("tier_64", "M1–M5 Pro/Max · 36–64G", 64),
     ("tier_128", "M4/M5 Max · 128G", 128),
     ("tier_192", "M2 Ultra · 192G", 192),
     ("tier_256", "M3/M5 Ultra · 256G", 256),

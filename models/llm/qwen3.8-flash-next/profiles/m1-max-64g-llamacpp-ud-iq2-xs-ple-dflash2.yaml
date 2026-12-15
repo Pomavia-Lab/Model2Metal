@@ -1,0 +1,45 @@
+profile_id: m1-max-64g-llamacpp-ud-iq2-xs-ple-dflash2
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 64
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: llama.cpp b13171 (PLE CPU Offload + DFlash2)
+quantization: 'GGUF UD-IQ2_XS (180B: 43.6G GPU + 27G PLE CPU) + incoai DFlash2 Q4'
+hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
+disk_gb: 70.6
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  pp_4k_tok_s: 226.1
+  tg_peak_tok_s: 32.4
+  tg_1k_tok_s: 30.2
+  tg_4k_tok_s: 30.7
+  tg_16k_tok_s: 25.5
+  tg_32k_tok_s: 32.4
+  peak_wired_gb: 52.38
+  speedup_vs_baseline: 1.44
+baseline:
+  tg_tok_s: 22.5
+  pp_tok_s: 231.8
+  pp_context: 4K
+  peak_wired_gb: 51.22
+  source: llama.cpp b13171 single-step UD-IQ2_XS on same M1 Max 64GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-32K cold contexts, zero swap in 52.38 GB Wired.
+notes: 'Lower-RAM Smooth 180B companion (-3.8 GB Wired vs UD-Q2_K_XL): sustains 32.4 tok/s at 32K context (30.7 TG@4K)
+  in 52.38 GB Wired with zero sudo and zero swap.'
+recipe:
+  launch_cmd: llama-server -m /path/to/Qwen3.8-Flash-Next-UD-IQ2_XS-00001-of-00004.gguf -md /path/to/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf
+    --spec-type draft-dflash2 -ot 'per_layer_token_embd\.weight=CPU' -ngl 99 -fa on -c 32768 --port 18080
+  flags:
+    tensor_offload: per_layer_token_embd\.weight=CPU
+    spec_type: draft-dflash2

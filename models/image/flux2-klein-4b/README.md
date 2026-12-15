@@ -66,3 +66,7 @@ python models/image/flux2-klein-4b/run.py \
 
 - **Speed Champion (`m4-max-36g-draw-things-i8x.yaml`)**: `Draw Things CLI v26.1128.0 i8x` hits **`12.02s`** warm (`cold 19.54s`, 3-seed `[19.54, 12.01, 12.04]`, `std=69.76`) in only **`8.12 GB` Wired** (`swapouts=0`), beating PyTorch 2.15 MPS (`14.63s @ 28.04 GB`) by `1.22x` and resident `mflux BF16` (`14.20s @ 17.92 GB`) by `1.18x`.
 - **Pure Open-Source Lossless BF16 (`m4-max-36g-mflux-2stage-bf16.yaml`)**: `M2M 2-Stage` matches resident `mflux BF16` (`14.27s` vs `14.20s`) while halving Wired RAM (`17.92 -> 9.18 GB`, `8.73 GB` MLX, `swapouts=0`).
+## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+- **Open-Source Beats Closed-Source (`m1-max-64g-mflux-2stage-bf16-fp16.yaml`)**: Adding `--compute-precision float16` to `M2M 2-Stage` activates native Apple7 FP16 ALU inside Attention/FFN (keeping BF16 residual headroom) and renders lossless BF16 `1024x1024` in **`23.99s`** (`cold 24.06s`, `11.47 GB` Wired, `sw=0`, Smooth) — **`1.20x`** faster than Draw Things `i8x` (`28.81s`), `1.19x` stock `mflux BF16` (`28.63s`), and **`1.80x`** PyTorch MPS (`43.28s`).
+- **Apple7 Draw Things Ablation (`m1-max-64g-draw-things-i8x.yaml`)**: `i8x` (`28.81s`, `5.89 GB` Wired) and `q8p` (`28.88s`) are identical (`0.2%`) on Apple7 due to lack of hardware INT8 matrix units, serving as the ultra-low-RAM Smooth companion.

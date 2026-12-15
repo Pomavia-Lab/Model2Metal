@@ -1,0 +1,37 @@
+profile_id: m1-max-64g-draw-things-i8x
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 16
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S)
+disk_gb: 8.4
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: low-ram
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 28.81
+  cold_total_s: 36.11
+  peak_wired_gb: 5.89
+  speedup_vs_baseline: 1.5
+baseline:
+  gen_s: 43.28
+  peak_wired_gb: 22.71
+  source: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (Draw Things q8p=28.88s identical on Apple7)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=74.18 @ 1024x1024 (3-seed [36.11, 28.81, 28.81]), zero swap in 5.89 GB Wired.
+notes: 'Ultra-low-RAM Smooth companion (only 5.89 GB Wired, half of mflux). Apple7 ablation: i8x (28.81s) and q8p (28.88s)
+  match within 0.2% because Apple7 lacks M4''s hardware INT8 matrix units.'
+recipe:
+  launch_cmd: draw-things-cli generate --local --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width 1024
+    --height 1024 --output out.png

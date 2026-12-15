@@ -1,0 +1,52 @@
+profile_id: m1-max-64g-4bit-bf16kv-c4
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 32
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc2 (kv_roll fix)
+quantization: MLX 4-bit (single-step, lossless BF16 KV)
+hf_repo: mlx-community/gemma-4-26b-a4b-it-4bit
+disk_gb: 14.9
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  pp_4k_tok_s: 513.4
+  tg_peak_tok_s: 62.9
+  tg_1k_tok_s: 59.5
+  tg_4k_tok_s: 57.4
+  tg_16k_tok_s: 47.9
+  tg_32k_tok_s: 36.6
+  tg_64k_tok_s: 28.4
+  tg_batch4_tok_s: 85.9
+  peak_wired_gb: 22.69
+  speedup_vs_baseline: 1.27
+baseline:
+  tg_tok_s: 49.5
+  pp_tok_s: 539.1
+  pp_context: 4K
+  peak_wired_gb: 20.75
+  source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-64K, zero swap in 22.69 GB Wired.
+notes: 'Peak short-context & multi-user oMLX companion: lossless BF16 KV achieves 62.9 tok/s C=1 (+27% vs Ollama) and
+  85.9 tok/s C=4 (+46% vs TQ4 C=4) in 22.69 GB Wired with zero swap.'
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
+    from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-it-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
+  flags:
+    enable_thinking: true
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room full-KV copy

@@ -48,3 +48,6 @@
 
 - **Speed Champion (`m4-max-36g-draw-things-i8x.yaml`)**: `Draw Things CLI v26.1128.0 i8x` completes `1024x1024` 4-step in **`20.76s`** warm (`cold 26.36s`, 3-seed `[26.36, 20.64, 20.87]`, `10.23 GB` Wired, `swapouts=0`) — **`8.13x`** faster than PyTorch 2.15 MPS CPU offload (`168.85s`, `5.63M` swaps), **`1.73x`** faster than resident `mflux Q8` (`35.83s`, `58K` swaps), and **`1.38x`** faster than M2M 2-Stage BF16.
 - **Pure Open-Source Lossless BF16 (`m4-max-36g-mflux-2stage-bf16.yaml`)**: `M2M 2-Stage` runs lossless BF16 zero-swap in **`28.66s`** (`10.69 GB` Wired / `18.73 GB` MLX, `5.89x` MPS), beating even quantized 2-Stage `Q8/Q4` (`30.71s/30.78s`) and resident `mflux Q8/Q4` (`35.83s/35.30s`).
+## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+- **Open-Source Unquantized Champion (`m1-max-64g-mflux-2stage-bf16-fp16.yaml`)**: `M2M 2-Stage BF16 + --compute-precision float16` completes `1024x1024` 4-step in **`50.80s`** (`cold 50.78s`, `10.58 GB` Wired, `sw=0`) — **`1.11x`** faster than Draw Things `i8x` (`56.27s`), **`1.49x`** faster than stock `mflux Q8` (`75.89s`), and **`1.91x`** faster than PyTorch MPS (`96.80s`).

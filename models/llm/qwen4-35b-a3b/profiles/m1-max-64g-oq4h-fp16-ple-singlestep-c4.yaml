@@ -1,0 +1,52 @@
+profile_id: m1-max-64g-oq4h-fp16-ple-singlestep-c4
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc2 (M1 FP16 Cast + PLE Offload)
+quantization: oQ4h-mtp Trellis v2 (FP16, single-step, PLE SSD offload)
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
+disk_gb: 29.8
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  pp_4k_tok_s: 674.3
+  tg_peak_tok_s: 55.6
+  tg_1k_tok_s: 54.7
+  tg_4k_tok_s: 51.5
+  tg_16k_tok_s: 48.2
+  tg_batch4_tok_s: 92.3
+  peak_wired_gb: 27.83
+  speedup_vs_baseline: 1.47
+baseline:
+  tg_tok_s: 37.7
+  pp_tok_s: 491.5
+  pp_context: 4K
+  peak_wired_gb: 27.71
+  source: llama.cpp b13171 UD-Q4_K_XL on same M1 Max 64GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass, C=4=92.3 tok/s aggregate, zero swap in 27.83 GB Wired.
+notes: 'Highest Qwen4 multi-user throughput on M1 Max: single-step FP16 + PLE offload reaches C=4 = 92.3 tok/s (+23.7%
+  vs DFlash2 C=4 74.6, 2.45x llama.cpp) in only 27.83 GB Wired with zero swap.'
+recipe:
+  launch_cmd: python scripts/convert_mlx_bf16_to_fp16.py --src /path/to/Qwen4-35B-A3B-oQ4h-mtp --dst /path/to/Qwen4-35B-A3B-oQ4h-mtp-fp16
+    && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
+    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ4h-mtp-fp16 --hot-cache-max-size 256MB
+    --paged-ssd-cache-max-size 256MB
+  script: scripts/convert_mlx_bf16_to_fp16.py
+  flags:
+    ple_offload: true
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room

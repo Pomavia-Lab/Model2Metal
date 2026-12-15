@@ -44,3 +44,6 @@
 
 - **First Non-Ultra Mac in Smooth `<=45s` Tier (`m4-max-36g-draw-things-i8x.yaml`)**: `Draw Things CLI v26.1128.0 i8x` delivers **`30.97s`** warm (`cold 33.96s`, 3-seed `[33.96, 31.01, 30.93]`, `11.62 GB` Wired, `swapouts=0`) — **`-41.4%` (`1.69x`)** faster than stock resident `mflux Q8` (`52.20s`, `252K` swaps) and M2M 2-Stage Q8 (`52.88s`). `i4x` runs `30.52s` (`-0.45s` delta), confirming `i8x` as the clear near-lossless winner.
 - **Pure Open-Source Zero-Swap (`m4-max-36g-mflux-2stage-turbo-8bit.yaml`)**: Cuts MLX peak `-63%` (`35.22 -> 12.88 GB`) and eliminates all `252,260` swapouts at steady **`52.88s`** (`12.65 GB` Wired; `Q4 = 52.99s @ 8.89 GB`; `step-cache=0.15` gave zero 8-step gain at `53.00s`).
+## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+- **Open-Source Lossless BF16 Champion (`m1-max-64g-mflux-2stage-bf16-fp16.yaml`)**: `M2M 2-Stage BF16 + --compute-precision float16` completes `1024x1024` 8-step Turbo in **`83.53s`** (`cold 85.70s`, `18.83 GB` Wired, `sw=0`) — **`1.07x`** faster than Draw Things `i8x` (`89.47s`, `i4x=88.97s`) and **`1.53x`** faster than stock resident `mflux Q8` (`127.89s`, `432` swaps) while preserving full unquantized BF16 CJK typography.

@@ -95,3 +95,7 @@ For Macs on macOS 14/15 or M1/M2 where Splash (`macOS 26.4+ · M3+`) is unavaila
 - **Optional `sudo 32 GiB` (`31800M`) Residency Cliff Unlocks**:
   - **`UD-Q6_K` (100% resident 6-bit!)**: Flips `72% -> 100%` expert residency, jumping **`TG@1K` `+52.9%` (`167.3 -> 255.8 tok/s`, `61.2%` Roofline)** and `TG@4K` `+33.1%` (`197.3`) zero-swap.
   - **`UD-Q5_K_XL` (4-lane)**: Jumps **`C=4` `+26.2%` (`273.0 -> 344.4`)** and `TG@4K` `+21.6%` (`204.5`, `TG@1K 219.6`) zero-swap.
+## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+- **4-Bit FP16 Speed Champion (`m1-max-64g-4bit-fp16-dflash2.yaml`)**: Casting BF16 scales/norms to native Apple7 FP16 lifts `oMLX 0.8.6rc2 + incoai DFlash2` **`PP@4K 602.3 -> 874.0 (+45.1%)`**, **`TG@4K 76.9 -> 111.5 (+45.0%)`**, **`C1 98.6 -> 119.0 (+20.7%, 2.33x Ollama)`**, and **`TG@32K 43.4 -> 60.3 (+38.9%)`** in `29.26 GB` Wired (`sw=0`, `Q=3/3`).
+- **64GB 8-Bit FP16 Beats 4-Bit on Long Context & Concurrency (`m1-max-64g-8bit-fp16-dflash2.yaml`)**: Byte-aligned `8-bit FP16 + DFlash2` reaches **`TG@16K = 89.3 (+51.9% vs BF16)`**, **`TG@32K = 73.5 (+49.7%, beating 4-bit 60.3!)`**, and **`C4 = 104.9 (+22.3%, beating 4-bit 94.8!)`** in `46.62 GB` Wired (`sw=0`).

@@ -1,0 +1,42 @@
+profile_id: m1-max-64g-mlx4-fp16-480p-81f
+chip: Apple M1 Max (24-core GPU)
+ram_gb: 64
+min_ram_gb: 36
+macos: 27.2.1
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: Native MLX Video (mlx-video, Level-4 Apple7 FP16)
+quantization: MLX 4-bit (FP16 scales/compute) + LightX2V 4-step (5s 81f)
+disk_gb: 17.5
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: experimental
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-15'
+metrics:
+  resolution: 832x480
+  frames: 81
+  fps: 16
+  duration_s: 5.06
+  steps: 4
+  gen_s: 1335.0
+  total_s: 1342.83
+  peak_wired_gb: 14.58
+  speedup_vs_baseline: 1.36
+baseline:
+  gen_s: 1814.09
+  peak_wired_gb: 14.51
+  source: Stock BF16 MLX 4-bit 81f on same M1 Max 64GB (1814.09s > 1800s unusable floor)
+quality_check:
+  passed: true
+  summary: Zero NaN, 81f @ 832x480 (5.06s), std=69.79, motion_diff=15.065, strictly zero swap in 14.58 GB Wired.
+notes: Rescued by Apple7 FP16 Surgery! Stock BF16 MLX 81f fails the 1800s ceiling (1814.09s); --dtype fp16 slashes latency
+  -26.4% to 1335.00s (beating Draw Things 832x512 81f 1343.66s) inside the Experimental 900-1800s bracket with zero swap.
+recipe:
+  launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
+    /path/to/Wan2.2-Distill-Loras --cache-dir ~/.cache/m2m_wan22_fp16 --bits 4 --dtype fp16 --steps 4 --width 832 --height
+    480 --frames 81 --prompt '...' --output out.mp4
+  script: models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py

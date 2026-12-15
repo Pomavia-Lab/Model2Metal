@@ -778,6 +778,134 @@ LLM_PROFILE_PHYSICS: dict[str, dict[str, Any]] = {
         "diagnosis_en": "32G Wired 5-bit 100% Residency Unlock: flips 88% -> 100% resident experts, jumping C=1 +22.5% to 129.7, C=4 +39.7% to 239.9, and TG@16K +33.6% to 126.9 (210.4 GB/s, 51.3%) zero-swap.",
         "diagnosis_zh": "32G 显存 5-bit 100% 常驻解锁：C=1 涨 +22.5% 至 129.7、C=4 涨 +39.7% 至 239.9、TG@16K 涨 +33.6% 至 126.9（210.4 GB/s，51.3%），零换页。",
     },
+    # --- E-009: Mac Studio M1 Max 64GB (24-core Apple7 GPU, 400.0 GB/s, 15.6 TFLOPS FP16) ---
+    "gemma-4-26b-a4b:m1-max-64g-4bit-tq4-64k-m1fix": {
+        "active_gb_per_tok": 2.94,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "2.94 GB active 4-bit (8/128 routed + shared + dense) + TQ4 KV (M1 2-pass fix)",
+        "diagnosis_en": "Fixes Apple7 1024>640 TurboQuant crash via omlx_m1_tq_fix, sustaining 61.1 tok/s C=1 (179.6 GB/s, 44.9%) and 40.2 tok/s at 64K (+41.5% vs BF16 KV) in 22.63 GB Wired.",
+        "diagnosis_zh": "通过 omlx_m1_tq_fix 修复 Apple7 TurboQuant 1024>640 崩溃，单流 61.1 tok/s（179.6 GB/s，44.9%）且 64K 稳居 40.2 tok/s（+41.5%），仅占 22.63 GB 零换页。",
+    },
+    "gemma-4-26b-a4b:m1-max-64g-4bit-bf16kv-c4": {
+        "active_gb_per_tok": 2.94,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "2.94 GB active 4-bit + lossless BF16 KV (64K, O(1) kv_roll fix)",
+        "diagnosis_en": "Peak M1 Max single-step C=1 (62.9 tok/s, 184.9 GB/s, 46.2%) and strong C=4 (85.9 tok/s) with lossless BF16 KV in 22.69 GB Wired.",
+        "diagnosis_zh": "无损 BF16 KV 跑出 M1 Max 单步最高 C=1（62.9 tok/s，184.9 GB/s，46.2%）与 C=4 85.9 tok/s，22.69 GB 零换页。",
+    },
+    "gemma-4-26b-a4b:m1-max-64g-8bit-tq4-64k-m1fix": {
+        "active_gb_per_tok": 5.38,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "5.38 GB active near-lossless 8-bit + TQ4 KV (M1 2-pass fix)",
+        "diagnosis_en": "Near-Roofline 8-bit: byte-aligned 8-bit sustains 263.1 GB/s (65.8% DRAM Roofline, 48.9 C=1, 35.4 TG@64K), beating 6-bit on Apple7 in 36.99 GB Wired.",
+        "diagnosis_zh": "准物理极限 8-bit：字节对齐 8-bit 跑出 263.1 GB/s（65.8% 带宽利用率，48.9 C=1 / 64K 35.4），在 Apple7 上反超 6-bit。",
+    },
+    "gemma-4-26b-a4b:m1-max-64g-llamacpp-ud-q4-k-xl-c4": {
+        "active_gb_per_tok": 3.12,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "3.12 GB active UD-Q4_K_XL + FP16 KV (-np 4, llama.cpp b13171)",
+        "diagnosis_en": "Highest Gemma-4 M1 Max concurrency (C=4 = 92.2 tok/s, 287.7 GB/s aggregate, 71.9%); FP16 KV beats Q8 KV by +28.6% at C=4.",
+        "diagnosis_zh": "M1 Max 上 Gemma-4 最高并发（C=4 达 92.2 tok/s，聚合 287.7 GB/s），实证 Apple7 上 llama.cpp FP16 KV 领先 Q8 KV 28.6%。",
+    },
+    "inkling-2-mini:m1-max-64g-oq4e-fp16-dflash2": {
+        "active_gb_per_tok": 2.95,
+        "mtp_mult": 1.27,
+        "arch_breakdown": "2.95 GB active oQ4e (FP16 cast) + incoai DFlash2 Q4 (b=8)",
+        "diagnosis_en": "Apple7 FP16 cast + incoai DFlash2 lifts C=1 to 51.6 tok/s (4.82x Ollama), TG@4K to 44.4 (5.29x), and PP@4K to 447.9 (+11.0% vs BF16) in 26.90 GB Wired.",
+        "diagnosis_zh": "Apple7 FP16 转换叠加 incoai DFlash2 令 C=1 达 51.6 tok/s（4.82× Ollama）、TG@4K 44.4（5.29×）、PP@4K 447.9（+11.0%）。",
+    },
+    "inkling-2-mini:m1-max-64g-8bit-dflash2": {
+        "active_gb_per_tok": 4.90,
+        "mtp_mult": 1.32,
+        "arch_breakdown": "4.90 GB active near-lossless 8-bit + incoai DFlash2 Q4 (b=8)",
+        "diagnosis_en": "64GB near-lossless 8-bit peaks at 53.3 tok/s (4.98x Ollama, 197.9 GB/s, 49.5%) and holds 29.5 tok/s at 64K in 30.00 GB Wired.",
+        "diagnosis_zh": "64GB 近无损 8-bit 峰值 53.3 tok/s（4.98× Ollama，197.9 GB/s）且 64K 保持 29.5 tok/s，反超 6-bit，仅占 30.00 GB 零换页。",
+    },
+    "inkling-2-mini:m1-max-64g-oq4e-fp16-singlestep-c4": {
+        "active_gb_per_tok": 2.95,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "2.95 GB active oQ4e (FP16 cast, single-step)",
+        "diagnosis_en": "Concurrency leader on M1 Max: single-step FP16 delivers C=4 = 59.1 tok/s (+24.7% vs DFlash2) and steady 36.6/33.2 tok/s at 16K/32K in 25.95 GB Wired.",
+        "diagnosis_zh": "M1 Max 并发冠军：单步 FP16 跑出 C=4 59.1 tok/s（较 DFlash2 +24.7%）与稳态 16K/32K（36.6/33.2），25.95 GB 零换页。",
+    },
+    "qwen3.8-27b:m1-max-64g-4bit-fp16-dflash2": {
+        "active_gb_per_tok": 15.38,
+        "mtp_mult": 1.77,
+        "arch_breakdown": "14.42 GB dense 4-bit (FP16 cast) + 0.96 GB incoai DFlash2 Q4 (BF16 draft, b=8)",
+        "diagnosis_en": "Near-Roofline 27B Dense: Apple7 FP16 base cast lifts PP@4K +56.0% (124.8), TG@16K to 33.3 (289.4 GB/s, 72.3% DRAM Roofline!), and TG@32K +32.3% (29.1) in 26.68 GB Wired.",
+        "diagnosis_zh": "准极限 27B 稠密：Apple7 FP16 主干转换将 PP@4K 推升 +56.0%（124.8）、TG@16K 达 33.3（289.4 GB/s，72.3% 屋脊线）、TG@32K +32.3%。",
+    },
+    "qwen3.8-27b:m1-max-64g-8bit-fp16-dflash2": {
+        "active_gb_per_tok": 28.60,
+        "mtp_mult": 2.13,
+        "arch_breakdown": "27.64 GB dense 8-bit (FP16 cast) + 0.96 GB incoai DFlash2 Q4 (BF16 draft, b=8)",
+        "diagnosis_en": "Roofline Optimal 8-bit Dense! Sustains 316.9 GB/s (79.2% of 400 GB/s ceiling, matching bare-metal 319.5 GB/s GEMV wall!), lifting PP@4K +41.2% (120.2) and C=4 +22.5% (29.9) in 40.37 GB Wired.",
+        "diagnosis_zh": "硅片极限 8-bit 稠密！实测有效带宽 316.9 GB/s（达 400 GB/s 理论极限 79.2%，精准贴合裸测 319.5 GB/s GEMV 墙！），40.37 GB 零换页。",
+    },
+    "qwen3.6-35b-a3b:m1-max-64g-4bit-fp16-dflash2": {
+        "active_gb_per_tok": 3.05,
+        "mtp_mult": 1.38,
+        "arch_breakdown": "2.29 GB active 4-bit (FP16 cast) + 0.76 GB incoai DFlash2 Q4 (b=8)",
+        "diagnosis_en": "Near-Roofline 35B MoE: FP16 cast lifts PP@4K +45.1% (874.0), TG@4K +45.0% (111.5), and C=1 to 119.0 tok/s (263.0 GB/s, 65.8% DRAM Roofline, 2.33x Ollama) in 29.26 GB Wired.",
+        "diagnosis_zh": "准极限 35B MoE：FP16 转换将 PP@4K 推升 +45.1%（874.0）、TG@4K +45.0%（111.5）、C=1 达 119.0（263.0 GB/s，65.8%，2.33× Ollama）。",
+    },
+    "qwen3.6-35b-a3b:m1-max-64g-8bit-fp16-dflash2": {
+        "active_gb_per_tok": 4.98,
+        "mtp_mult": 1.78,
+        "arch_breakdown": "4.22 GB active near-lossless 8-bit (FP16 cast) + 0.76 GB incoai DFlash2 Q4 (b=8)",
+        "diagnosis_en": "Near-Roofline 8-Bit Beats 4-Bit at Long Context! Sustains 285.1 GB/s (71.3% DRAM Roofline), reaching TG@16K=89.3 (+51.9%), TG@32K=73.5 (+49.7% vs BF16, beating 4-bit 60.3!), and C=4=104.9 in 46.62 GB.",
+        "diagnosis_zh": "准极限 8-bit 长文与并发反超 4-bit！实测 285.1 GB/s（71.3%），16K 达 89.3（+51.9%）、32K 达 73.5（反超 4-bit 60.3）、C=4 达 104.9。",
+    },
+    "qwen4-35b-a3b:m1-max-64g-oq4h-fp16-ple-dflash2": {
+        "active_gb_per_tok": 3.12,
+        "mtp_mult": 1.33,
+        "arch_breakdown": "2.72 GB active oQ4h Trellis v2 (FP16, PLE SSD offload) + 0.40 GB incoai DFlash2 Q4",
+        "diagnosis_en": "Apple7 FP16 + PLE SSD offload cuts Wired -12.2 GB (29.77 GB, 0 swap), lifts PP@4K +43.7% (694.0), and sustains 74.2 peak / 45.8 TG@64K (174.1 GB/s, 43.5%, 1.97x llama.cpp).",
+        "diagnosis_zh": "Apple7 FP16 叠加 PLE 闪存卸载直省 12.2 GB 显存（29.77 GB 零换页），PP@4K 暴涨 +43.7%（694.0），峰值 74.2 / 64K 稳居 45.8。",
+    },
+    "qwen4-35b-a3b:m1-max-64g-oq4h-fp16-ple-singlestep-c4": {
+        "active_gb_per_tok": 2.72,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "2.72 GB active oQ4h Trellis v2 (FP16, single-step, PLE SSD offload)",
+        "diagnosis_en": "Qwen4 M1 Max concurrency winner: delivers C=4 = 92.3 tok/s (251.1 GB/s aggregate, 62.8% Near-Peak, 2.45x llama.cpp) in only 27.83 GB Wired.",
+        "diagnosis_zh": "Qwen4 M1 Max 并发冠军：单步 FP16 + PLE 卸载跑出 C=4 92.3 tok/s（聚合 251.1 GB/s，2.45× llama.cpp），仅占 27.83 GB 零换页。",
+    },
+    "qwen4-35b-a3b:m1-max-64g-oq8h-ple-dflash2": {
+        "active_gb_per_tok": 5.20,
+        "mtp_mult": 1.38,
+        "arch_breakdown": "4.80 GB active near-lossless oQ8h (8-bit, PLE SSD offload) + 0.40 GB incoai DFlash2 Q4",
+        "diagnosis_en": "64GB zero-swap near-lossless 8-bit Qwen4: sustains 214.8 GB/s (53.7%, 57.0 C=1, 44.8 TG@32K, 62.2 C=4) in 44.07 GB Wired via PLE offload.",
+        "diagnosis_zh": "64GB 近无损 8-bit Qwen4 零换页：通过 PLE 卸载跑出 214.8 GB/s（53.7%，57.0 C=1 / 32K 44.8 / C=4 62.2），占 44.07 GB。",
+    },
+    "qwen3.8-flash-next:m1-max-64g-llamacpp-ud-q2-k-xl-ple-dflash2": {
+        "active_gb_per_tok": 4.95,
+        "mtp_mult": 1.44,
+        "arch_breakdown": "4.55 GB active 125B MoE @ UD-Q2_K_XL (PLE 27G CPU/mmap) + 0.40 GB incoai DFlash2 Q4",
+        "diagnosis_en": "World-First 128G->64G Smooth 180B Unlock: -ot per_layer_token_embd=CPU + DFlash2 hits 32.6 tok/s TG@4K and 30.0 TG@32K (112.1 GB/s; IQ2/Q2_K dequant ALU bound) with zero sudo & zero swap.",
+        "diagnosis_zh": "全球首发 128G→64G 180B 丝滑解锁：精准卸载 27G N-gram 表并挂 DFlash2，零 sudo 零换页跑出 TG@4K 32.6 / TG@32K 30.0 tok/s（受限于 Q2 反量化 ALU）。",
+    },
+    "qwen3.8-flash-next:m1-max-64g-llamacpp-ud-iq2-xs-ple-dflash2": {
+        "active_gb_per_tok": 4.50,
+        "mtp_mult": 1.44,
+        "arch_breakdown": "4.10 GB active 125B MoE @ UD-IQ2_XS (PLE 27G CPU/mmap) + 0.40 GB incoai DFlash2 Q4",
+        "diagnosis_en": "Compact zero-sudo 180B Smooth companion: 32.4 tok/s at 32K context (101.2 GB/s, 52.38 GB Wired, 0 swap).",
+        "diagnosis_zh": "紧凑零-sudo 180B 丝滑档：32K 长文达 32.4 tok/s（52.38 GB 零换页，较 Q2_K_XL 省 3.8 GB）。",
+    },
+    "qwen3.8-flash-next:m1-max-64g-llamacpp-ud-q2-0-ple-c4": {
+        "active_gb_per_tok": 4.25,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "4.25 GB active 125B MoE @ UD-Q2_0 (PLE 27G CPU/mmap, -np 4 FP16 KV)",
+        "diagnosis_en": "Low-RAM multi-user 180B: serves 4 concurrent streams at 41.0 tok/s aggregate (174.3 GB/s, 43.6%) in only 46.29 GB Wired with zero swap.",
+        "diagnosis_zh": "低显存多并发 180B 档：仅占 46.29 GB 零换页即可支撑 4 并发 41.0 tok/s 聚合吞吐（留足 18 GB 桌面余量）。",
+    },
+    "qwen3.8-flash-next:m1-max-64g-llamacpp-ud-iq3-xxs-ple-sudo": {
+        "active_gb_per_tok": 5.35,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "5.35 GB active 125B MoE @ 3.1-bpw UD-IQ3_XXS (PLE 27G CPU/mmap, sudo 58 GiB cap)",
+        "diagnosis_en": "Dual-State Cliff Proof: sudo wired_limit_mb=59392 unlocks 3.1-bpw 180B zero-swap at 22.6 C=1 / 21.6 TG@32K (120.9 GB/s, 58.95 GB Wired; zero-sudo crashes at 51.84 GiB).",
+        "diagnosis_zh": "双态悬崖实证：sudo 58 GiB 上限零换页解锁 3.1-bpw 180B（22.6 C=1 / 32K 21.6，占 58.95 GB；零 sudo 在 51.84 GiB 崩溃）。",
+    },
+
 }
 
 # Measured Compute Roofline (Sustained BF16/FP16/Q8 TFLOPS vs Chip Peak 138.0 TFLOPS) for DiT Image/Video models
@@ -989,6 +1117,83 @@ MEDIA_PROFILE_TFLOPS: dict[str, tuple[float, str, str]] = {
         "Experimental native 720p (1280x720) 8-bit zero-swap (1354.8s, 24.25 GB MLX / 15.15 GB Wired) sustains 11.2 TFLOPS (38.2% peak / 93% MLX GEMM).",
         "实验性原生 720p 8-bit 零换页（1354.8s，24.25 GB MLX）持续算力 11.2 TFLOPS（MLX 实测算力墙 93%）。",
     ),
+    # --- E-009: Mac Studio M1 Max 64GB (24-core Apple7 GPU, 15.6 TFLOPS FP16 / 7.18 TFLOPS MLX GEMM) ---
+    "flux2-klein-4b:m1-max-64g-mflux-2stage-bf16-fp16": (
+        8.7,
+        "Open-Source Apple7 Champion: M2M 2-Stage BF16 + FP16 inner compute (23.99s @ 1K, 11.47 GB Wired, 0 swap) sustains 8.7 TFLOPS (55.8% of 15.6 peak / >100% of BF16 GEMM), beating Draw Things i8x (28.81s) by 1.20x!",
+        "Apple7 开源冠军：M2M 2-Stage 无损 BF16 + FP16 内核计算（23.99s，11.47 GB 零换页）等效 8.7 TFLOPS（55.8%），以 1.20× 反超闭源 Draw Things i8x！",
+    ),
+    "flux2-klein-4b:m1-max-64g-draw-things-i8x": (
+        7.3,
+        "Ultra-low-RAM Smooth companion (28.81s @ 1K in only 5.89 GB Wired, 0 swap) sustains 7.3 TFLOPS (46.8%); Apple7 i8x ≈ q8p (28.88s) due to no hardware INT8 matrix units.",
+        "极低显存丝滑档（28.81s，仅占 5.89 GB 零换页）达 7.3 TFLOPS（46.8%）；实证 Apple7 上 i8x 与 q8p 性能持平。",
+    ),
+    "flux2-klein-9b:m1-max-64g-mflux-2stage-bf16-fp16": (
+        7.8,
+        "Open-Source Unquantized Champion: M2M 2-Stage BF16 + FP16 compute (50.80s @ 1K, 10.58 GB Wired, 0 swap) sustains 7.8 TFLOPS (50.0%), beating Draw Things i8x (56.27s) by 1.11x and MPS by 1.91x.",
+        "开源无量化冠军：M2M 2-Stage BF16 + FP16（50.80s，10.58 GB 零换页）等效 7.8 TFLOPS（50.0%），反超 Draw Things i8x 1.11×、超 MPS 1.91×。",
+    ),
+    "z-image-turbo:m1-max-64g-mflux-2stage-bf16-fp16": (
+        8.4,
+        "Open-Source Unquantized Champion: M2M 2-Stage BF16 + FP16 compute (70.77s @ 1K 8-step, 9.48 GB Wired, 0 swap) sustains 8.4 TFLOPS (53.8%), beating Draw Things i8x (76.27s) and eliminating stock mflux's 270K swaps.",
+        "开源无量化冠军：M2M 2-Stage BF16 + FP16（70.77s，9.48 GB 零换页）等效 8.4 TFLOPS（53.8%），反超 Draw Things i8x 并彻底清零原版 mflux 27 万次换页。",
+    ),
+    "qwen-image-2.1:m1-max-64g-mflux-2stage-bf16-fp16": (
+        6.3,
+        "4-for-4 Open-Source Sweep: lossless BF16 + FP16 compute (83.53s @ 1K 8-step, 18.83 GB Wired, 0 swap) sustains 6.3 end-to-end TFLOPS (40.4%), beating Draw Things i8x (89.47s) and stock mflux Q8 (127.89s, 1.53x).",
+        "开源四连冠：无损 BF16 + FP16（83.53s，18.83 GB 零换页）等效 6.3 TFLOPS（40.4%），反超 Draw Things i8x（89.47s）与原版 mflux Q8（1.53×）。",
+    ),
+    "minimax-h3-image:m1-max-64g-draw-things-i4x-1k": (
+        6.8,
+        "512-bit 400 GB/s bus shines on 34B DiT: 1K i4x finishes in 56.51s (11.96 GB Wired, 0 swap, 6.8 TFLOPS = 43.6%), beating 32C M4 Max 36GB's 58.47s!",
+        "512-bit 400 GB/s 总线发力：34B DiT i4x 1K 仅 56.51s（11.96 GB 零换页，6.8 TFLOPS），甚至快于 M4 Max 36GB 的 58.47s！",
+    ),
+    "minimax-h3-image:m1-max-64g-draw-things-i8x-1k": (
+        6.3,
+        "64GB-exclusive 8-bit S DiT (32.0 GiB): 1K finishes in 60.79s (12.29 GB Wired, 0 swap, 6.3 TFLOPS = 40.4%), adding only +4.28s for full 8-bit precision.",
+        "64GB 专属 8-bit S 高精档：1K 仅 60.79s（12.29 GB 零换页，6.3 TFLOPS），仅多 4.28 秒即升级满血 8-bit 精度。",
+    ),
+    "minimax-h3-image:m1-max-64g-draw-things-i4x-2k": (
+        7.6,
+        "Experimental 2K (2048x2048) i4x (195.41s, 13.00 GB Wired, 0 swap) sustains 7.6 TFLOPS (48.7% of 15.6 peak / >100% MLX GEMM).",
+        "实验性 2K i4x（195.41s，13.00 GB 零换页）持续算力 7.6 TFLOPS（48.7%），严格归入实验档。",
+    ),
+    "minimax-h3-image:m1-max-64g-draw-things-i8x-2k": (
+        7.4,
+        "Experimental 64GB-exclusive 8-bit 2K (200.95s, 10.63 GB Wired, 0 swap) sustains 7.4 TFLOPS (47.4%), only +2.8% slower than 4-bit i4x.",
+        "实验性 64GB 专属 8-bit 2K（200.95s，10.63 GB 零换页）达 7.4 TFLOPS（47.4%），仅慢 4-bit 2.8%。",
+    ),
+    "wan2.2-t2v-a14b:m1-max-64g-draw-things-i8x-448p-49f": (
+        6.7,
+        "M1 Max Video Speed Champion: Draw Things i8x + Lightning v1.1 832x448 49f (587.55s, 7.94 GB Wired, 0 swap) sustains 6.7 TFLOPS (42.9% peak / 93% MLX GEMM), 2.45x MPS.",
+        "M1 Max 视频速度冠军：Draw Things i8x 832×448 49 帧 587.55s（7.94 GB 零换页）等效 6.7 TFLOPS（MLX 实测算力墙 93%），超 MPS 2.45×。",
+    ),
+    "wan2.2-t2v-a14b:m1-max-64g-mlx8-fp16-480p-49f": (
+        6.1,
+        "Level-4 Apple7 FP16 Surgery: open-source 8-bit 480p 49f drops -24.9% (908.6s -> 681.97s, 14.63 GB Wired, 0 swap), sustaining 6.1 end-to-end TFLOPS (39.1% peak / 85% MLX FP16 GEMM) inside Usable <=900s!",
+        "Level-4 Apple7 FP16 手术：纯开源 8-bit 480p 49 帧提速 24.9% 至 681.97s（14.63 GB 零换页），达 MLX FP16 算力墙 85%，跨入可用门槛！",
+    ),
+    "wan2.2-t2v-a14b:m1-max-64g-draw-things-i8x-448p-81f": (
+        6.4,
+        "Experimental 5s 81f Draw Things i8x (1149.33s, 9.71 GB Wired, 0 swap) sustains 6.4 TFLOPS (41.0% peak).",
+        "实验性 5 秒 81 帧 Draw Things i8x（1149.33s，9.71 GB 零换页）等效 6.4 TFLOPS（41.0%）。",
+    ),
+    "wan2.2-t2v-a14b:m1-max-64g-mlx4-fp16-480p-81f": (
+        6.3,
+        "Rescued by Apple7 FP16 Surgery: 4-bit 81f drops -26.4% (1814.1s Unusable -> 1335.00s Experimental, 14.58 GB Wired, 0 swap), sustaining 6.3 TFLOPS (40.4% peak / 88% MLX FP16 GEMM).",
+        "Apple7 FP16 手术救场：4-bit 81 帧从 1814.1s（不可用）直降 26.4% 至 1335.00s（14.58 GB 零换页），达 MLX FP16 算力墙 88%。",
+    ),
+    "minimax-h3:m1-max-64g-draw-things-fasth3-i4x-448p-73f": (
+        7.0,
+        "World-First 128G->64G Video+Audio Unlock: FastH3-Omni 8-step 448p 73f (3.05s + 32 kHz stereo AAC) finishes in 619.13s (9.99 GB Wired, 0 swap) at 7.0 TFLOPS (44.9% peak / 97% MLX GEMM)!",
+        "全球首发 128G→64G 音视频解锁：FastH3-Omni 8 步 448p 73 帧（含 32 kHz 立体声）仅 619.13s（9.99 GB 零换页），持续算力 7.0 TFLOPS（达实测算力墙 97%！）",
+    ),
+    "minimax-h3:m1-max-64g-draw-things-fasth3-i4x-512p-124f": (
+        6.8,
+        "Experimental 5.17s (124f @ 832x512) FastH3-Omni zero-swap (1520.58s, 9.71 GB Wired) sustains 6.8 TFLOPS (43.6% peak).",
+        "实验性 5.17 秒（124 帧 832×512）FastH3-Omni 零换页（1520.58s，9.71 GB）持续算力 6.8 TFLOPS（43.6%）。",
+    ),
+
 }
 
 
@@ -1002,6 +1207,8 @@ def resolve_chip_ceilings(chip_name: str, ram_gb: int | None = None) -> tuple[fl
                 "32-core" in low or "32c" in low or (ram_gb is not None and int(ram_gb) <= 36)
             ):
                 return 410.0, 29.3
+            if key == "m1 max" and ("24-core" in low or "24c" in low):
+                return 400.0, 15.6
             return bw, tflops
     return 1228.0, 138.0
 
