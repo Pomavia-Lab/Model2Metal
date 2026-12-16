@@ -4,11 +4,16 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from model2metal.certify import certify_all_machines, certify_machine
 from model2metal.schema import (
@@ -17,8 +22,6 @@ from model2metal.schema import (
     validate_ocp_gates,
     validate_profile,
 )
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
 
 EXPECTED_MACHINES = (
     "m5-ultra-256g",

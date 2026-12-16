@@ -4,14 +4,27 @@ Pure stdlib + `pyyaml` + `pytest` so minimal CI environments pass with zero heav
 """
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 import random
+import sys
 import pytest
 import yaml
 
-from model2metal.registry import find_repo_root, resolve_profile_quant_quality
-from model2metal.schema import validate_meta
-from scripts import eval_quant_quality as eqq
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from model2metal.registry import resolve_profile_quant_quality  # noqa: E402
+from model2metal.schema import validate_meta  # noqa: E402
+
+_SPEC = importlib.util.spec_from_file_location(
+    "eval_quant_quality", str(REPO_ROOT / "scripts" / "eval_quant_quality.py")
+)
+assert _SPEC is not None and _SPEC.loader is not None
+eqq = importlib.util.module_from_spec(_SPEC)
+sys.modules["eval_quant_quality"] = eqq
+_SPEC.loader.exec_module(eqq)
 
 
 def test_sanitization_and_public_payload_guard() -> None:
@@ -242,7 +255,7 @@ def test_thought_tag_stripping_and_markdown_table_loop_guard() -> None:
 def test_live_repository_quant_quality_coverage_when_populated() -> None:
     from model2metal.registry import infer_precision_tier, load_registry
 
-    repo = find_repo_root()
+    repo = REPO_ROOT
     cov = eqq.audit_repo_quant_quality_coverage(repo)
     assert cov["total_models"] == 18
     assert cov["floor_errors"] == []

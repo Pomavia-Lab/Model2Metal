@@ -1833,10 +1833,10 @@ def run_backfill(
                         avg_tg = round(statistics.mean(samples), 1)
                         med_tg = round(statistics.median(samples), 1)
                     else:
-                        # Fallback for synthetic unit-test fixtures without raw logs
+                        # Offline / already-backfilled repo or synthetic unit-test fixture without raw logs
                         fb = float(metrics.get("tg_avg_tok_s") or metrics.get("tg_peak_tok_s") or old_perf["value"] or 0.0)
                         avg_tg = round(fb, 1)
-                        med_tg = round(fb, 1)
+                        med_tg = round(float(metrics["tg_median_tok_s"]), 1) if _is_pos_num(metrics.get("tg_median_tok_s")) else round(fb, 1)
                     metrics["tg_avg_tok_s"] = avg_tg
                     metrics["tg_median_tok_s"] = med_tg
 
@@ -1858,16 +1858,18 @@ def run_backfill(
                             metrics.pop(tk, None)
 
                     benv: dict[str, Any] = dict(p.get("bench_env") or {})
-                    benv["timing_source"] = "legacy_raw_jsonl"
-                    benv["swapouts_delta"] = 0
-                    benv["cold_cache_violations"] = 0
+                    benv["timing_source"] = str(benv.get("timing_source") or "legacy_raw_jsonl")
+                    benv["swapouts_delta"] = int(benv.get("swapouts_delta") or 0)
+                    benv["cold_cache_violations"] = int(benv.get("cold_cache_violations") or 0)
                     if matched_raw and matched_raw.get("evidence_ref") and matched_raw.get("evidence_sha256"):
                         benv["evidence_ref"] = matched_raw["evidence_ref"]
                         benv["evidence_sha256"] = matched_raw["evidence_sha256"]
                     p["bench_env"] = benv
 
-                    baselines = _resolve_v1_1_llm_baselines(rec.slug, p, matched_raw, exp_rows, avg_tg)
-                    p["baselines"] = baselines
+                    if not exp_rows and isinstance(p.get("baselines"), dict) and p["baselines"]:
+                        p["baselines"] = copy.deepcopy(p["baselines"])
+                    else:
+                        p["baselines"] = _resolve_v1_1_llm_baselines(rec.slug, p, matched_raw, exp_rows, avg_tg)
                 else:
                     # v1.0 LLM enrichment (E-001..E-005)
                     cur_key = f"{rec.slug}:{p['profile_id']}"
@@ -1911,25 +1913,33 @@ def run_backfill(
                 if is_v1_1:
                     exp_rows = corpus["media"].get(exp_id, [])
                     matched_raw = _match_media_raw_row(rec.slug, p, exp_rows)
-                    tmode, cold_s, warm_s = _extract_media_timing(rec.category, p, matched_raw)
-                    p["timing_mode"] = tmode
-                    if _is_pos_num(cold_s):
-                        metrics["cold_e2e_s"] = cold_s
-                    if _is_pos_num(warm_s):
-                        metrics["warm_gen_s"] = warm_s
+                    if not exp_rows and p.get("timing_mode") in ("cold_e2e", "resident_warm"):
+                        tmode = str(p["timing_mode"])
+                        cold_s = float(metrics["cold_e2e_s"]) if _is_pos_num(metrics.get("cold_e2e_s")) else None
+                        warm_s = float(metrics["warm_gen_s"]) if _is_pos_num(metrics.get("warm_gen_s")) else None
+                    else:
+                        tmode, cold_s, warm_s = _extract_media_timing(rec.category, p, matched_raw)
+                        p["timing_mode"] = tmode
+                        if _is_pos_num(cold_s):
+                            metrics["cold_e2e_s"] = cold_s
+                        if _is_pos_num(warm_s):
+                            metrics["warm_gen_s"] = warm_s
 
                     benv = dict(p.get("bench_env") or {})
-                    benv["timing_source"] = "legacy_raw_jsonl"
-                    benv["swapouts_delta"] = 0
+                    benv["timing_source"] = str(benv.get("timing_source") or "legacy_raw_jsonl")
+                    benv["swapouts_delta"] = int(benv.get("swapouts_delta") or 0)
                     if matched_raw and matched_raw.get("evidence_ref") and matched_raw.get("evidence_sha256"):
                         benv["evidence_ref"] = matched_raw["evidence_ref"]
                         benv["evidence_sha256"] = matched_raw["evidence_sha256"]
                     p["bench_env"] = benv
 
                     headline_gen = float(metrics.get("gen_s") or metrics.get("total_s") or warm_s or cold_s or 1.0)
-                    p["baselines"] = _resolve_v1_1_media_baselines(
-                        rec.category, rec.slug, p, tmode, matched_raw, exp_rows, headline_gen
-                    )
+                    if not exp_rows and isinstance(p.get("baselines"), dict) and p["baselines"]:
+                        p["baselines"] = copy.deepcopy(p["baselines"])
+                    else:
+                        p["baselines"] = _resolve_v1_1_media_baselines(
+                            rec.category, rec.slug, p, tmode, matched_raw, exp_rows, headline_gen
+                        )
                 else:
                     tmode, cold_s, warm_s = _extract_media_timing(rec.category, p, None)
                     if "timing_mode" in aud:
@@ -2223,14 +2233,20 @@ def run_backfill(
                 if spec_ver == "1.0" and "steps" in aud:
                     p["ablation_steps"] = copy.deepcopy(aud["steps"])
                 elif spec_ver == "1.1":
-                    p["ablation_steps"] = _build_v1_1_ablation_steps(
-                        rec.category,
-                        rec.slug,
-                        p,
-                        p.get("baselines") or {},
-                        headline_val,
-                        p.get("_matched_raw"),
+                    has_exp_rows = bool(
+                        (corpus["llm"] if rec.category in ("llm", "vlm") else corpus["media"]).get(p["_exp_id"])
                     )
+                    if not has_exp_rows and isinstance(p.get("ablation_steps"), list) and len(p["ablation_steps"]) >= 2:
+                        p["ablation_steps"] = copy.deepcopy(p["ablation_steps"])
+                    else:
+                        p["ablation_steps"] = _build_v1_1_ablation_steps(
+                            rec.category,
+                            rec.slug,
+                            p,
+                            p.get("baselines") or {},
+                            headline_val,
+                            p.get("_matched_raw"),
+                        )
                 else:
                     # Generic v1.0 primary fallback if any new primary was promoted
                     b_stock = (p.get("baselines") or {}).get("stock") or {}
