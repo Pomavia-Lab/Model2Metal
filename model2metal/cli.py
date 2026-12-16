@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Optional
 
 from . import __version__
+from . import bench as _bench_mod
+from .certify import cmd_certify, register_certify_subparser
 from .engines import (
     detect_installed_engines,
     post_start_usage,
@@ -359,7 +361,9 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    records, errs = validate_repository()
+    root_arg = getattr(args, "root", None)
+    root_path = Path(root_arg).resolve() if root_arg else None
+    records, errs = validate_repository(root_path)
     if errs:
         print(f"VALIDATION FAILED ({len(errs)} errors):", file=sys.stderr)
         for e in errs:
@@ -370,11 +374,19 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
 
 def cmd_leaderboard(args: argparse.Namespace) -> int:
-    repo = find_repo_root()
-    sys.path.insert(0, str(repo / "scripts"))
+    root_arg = getattr(args, "root", None)
+    repo = Path(root_arg).resolve() if root_arg else find_repo_root()
+    scripts_dir = str(repo / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
     import build_leaderboard  # type: ignore
 
-    return build_leaderboard.main(["--check"] if args.check else [])
+    lb_argv: list[str] = []
+    if root_arg:
+        lb_argv.extend(["--repo", str(repo)])
+    if args.check:
+        lb_argv.append("--check")
+    return build_leaderboard.main(lb_argv)
 
 
 def cmd_deploy(args: argparse.Namespace) -> int:
@@ -903,10 +915,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     sh.add_argument("--chip", default="", help="Target Apple Silicon chip family.")
     sh.add_argument("slug", help="Model slug (e.g. qwen4-35b-a3b, deepseek-v4.1-flash, minimax-h3).")
 
-    sub.add_parser("validate", help="Validate all model meta.yaml and profile YAML files.")
+    vp = sub.add_parser("validate", help="Validate all model meta.yaml and profile YAML files.")
+    vp.add_argument("--root", default="", help="Optional repository root override.")
 
     lb = sub.add_parser("leaderboard", help="Regenerate or check LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md & READMEs from profiles.")
     lb.add_argument("--check", action="store_true", help="Exit non-zero if LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md, or README.zh-CN.md is out of date.")
+    lb.add_argument("--root", default="", help="Optional repository root override.")
 
     sub.add_parser("mcp", help="Start the Model2Metal MCP stdio server for local AI agents (WorkBuddy, Claude, Cursor, Trae, etc.).")
 
@@ -971,8 +985,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     ch.add_argument("--cmd-str", default="", help="Exact reproducible launch command or omlx-recipe.")
     ch.add_argument("--write", action="store_true", help="Write the generated profile YAML into models/<cat>/<slug>/profiles/.")
 
+    if hasattr(_bench_mod, "register_bench_subparser"):
+        _bench_mod.register_bench_subparser(sub)
+    register_certify_subparser(sub)
+
+    for _sub_name, _sub_parser in sub.choices.items():
+        _sub_parser.set_defaults(_m2m_top_cmd=_sub_name)
+
     a = ap.parse_args(argv)
-    if a.cmd == "mcp":
+    top_cmd = getattr(a, "_m2m_top_cmd", None) or a.cmd
+    if top_cmd == "mcp":
         from .mcp_server import main as mcp_main
         return mcp_main()
     dispatch = {
@@ -989,9 +1011,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         "chat": cmd_chat,
         "run": cmd_run,
         "challenge": cmd_challenge,
+        "certify": cmd_certify,
     }
+    if hasattr(_bench_mod, "cmd_bench"):
+        dispatch["bench"] = _bench_mod.cmd_bench
+    elif top_cmd == "bench" and callable(getattr(a, "func", None)):
+        dispatch["bench"] = a.func
     try:
-        return dispatch[a.cmd](a)
+        return dispatch[top_cmd](a)
     except (RecipeError, ValueError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
