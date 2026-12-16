@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-ud-iq2-xxs-llamacpp
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: 2bit
+max_zero_swap_ctx: 81920
 engine: llama.cpp b12991 (Metal 4 fa_tensor)
 quantization: GGUF UD-IQ2_XXS (2.06 bpw)
 disk_gb: 225.6
@@ -23,18 +29,59 @@ metrics:
   peak_wired_gb: 226.0
   ssd_mean_mb_s: 0.5
   speedup_vs_baseline: 1.33
+  speedup_vs_stock: 1.33
+  speedup_vs_controlled: 1.03
+baselines:
+  stock:
+    tg_tok_s: 22.9
+    source: llama.cpp b12991 default (-b 2048 -ub 512, without Metal 4 ubatch=8192 tuning)
+    pp_4k_tok_s: 536.7
+  controlled:
+    tg_tok_s: 29.5
+    pp_4k_tok_s: 536.7
+    peak_wired_gb: 225.4
+    source: llama.cpp b12991 UD-IQ2_XXS with --no-mmap / q8_0 KV overhead before tuned ubatch & FP16 Metal FA
 baseline:
   tg_tok_s: 22.9
   pp_tok_s: 536.7
   pp_context: 4K
   source: llama.cpp b12991 default (-b 2048 -ub 512, without Metal 4 ubatch=8192 tuning)
+ablation_steps:
+- step: 1. Stock Default Batch Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b12991 default (-b 2048 -ub 512 without Metal FA tuning)
+  tg_peak_tok_s: 22.9
+  pp_4k_tok_s: 536.7
+  peak_wired_gb: 225.4
+  swapouts: 0
+- step: 2. +Pure-RAM mmap Residency & Metal FA
+  layer: m2m_opt
+  public_stage_key: expert_residency_cliff
+  summary: 243.2 GiB wired ceiling + Metal 4 fa_tensor + -b 4096 -ub 2048
+  tg_peak_tok_s: 30.53
+  pp_4k_tok_s: 711.9
+  peak_wired_gb: 226.0
+  swapouts: 0
+bottleneck_audit:
+  roofline_pct: 36.8
+  engines_compared:
+  - oMLX 0.8.6rc1
+  - oMLX 0.8.5
+  - oMLX 0.8.3
+  - llama.cpp b13056
+  - mlx-lm 0.32.3
+  root_cause: 'Kernel Bottleneck: IQ2_XXS grid codebook LUT unpack caps Metal mul_mat_id at ~452 GB/s (36.8%), plus no MTP
+    head. Next target: Metal 4 SIMD grid unpack + external draft head. (42B active @ UD-IQ2_XXS (mixed Q4/IQ2 attention/shared
+    + 2.06 bpw experts); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines
+    on m5-ultra-256g).'
 quality_check:
   passed: true
   summary: 6/6 hard reasoning & coding checks (incl. 12-ball puzzle & LRU cache) with anti-loop sampling
-notes: Use `-b 8192 -ub 8192 -ctk f16 -ctv f16 -lm mmap` for <=32K (+32.6% PP vs default -ub 512; lossless f16
-  beats q8_0 by +7.6% on Metal 4 fa_tensor). Switch to `-ctk q4_0 -ctv q4_0 -ub 4096` for 48K–80K zero-swap. Never
-  sample at temp=0 (causes thinking-loop); use temp=0.6, top_p=0.95, min_p=0.01, presence_penalty=0.5.
+notes: Use `-b 8192 -ub 8192 -ctk f16 -ctv f16 -lm mmap` for <=32K (+32.6% PP vs default -ub 512; lossless f16 beats q8_0
+  by +7.6% on Metal 4 fa_tensor). Switch to `-ctk q4_0 -ctv q4_0 -ub 4096` for 48K–80K zero-swap. Never sample at temp=0 (causes
+  thinking-loop); use temp=0.6, top_p=0.95, min_p=0.01, presence_penalty=0.5.
 recipe:
-  launch_cmd: llama-server -m Muse-Spark-Open-816B-A42B-UD-IQ2_XXS-00001-of-00006.gguf --host 127.0.0.1 --port
-    18080 -ngl 999 -fa on -lm mmap -b 8192 -ub 8192 -ctk f16 -ctv f16 -c 32768 --jinja
+  launch_cmd: llama-server -m Muse-Spark-Open-816B-A42B-UD-IQ2_XXS-00001-of-00006.gguf --host 127.0.0.1 --port 18080 -ngl
+    999 -fa on -lm mmap -b 8192 -ub 8192 -ctk f16 -ctv f16 -c 32768 --jinja
   script: models/llm/muse-spark-open-816b/run.sh

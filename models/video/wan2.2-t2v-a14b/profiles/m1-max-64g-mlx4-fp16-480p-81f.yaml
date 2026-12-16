@@ -1,11 +1,17 @@
 profile_id: m1-max-64g-mlx4-fp16-480p-81f
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+timing_mode: cold_e2e
 engine: Native MLX Video (mlx-video, Level-4 Apple7 FP16)
 quantization: MLX 4-bit (FP16 scales/compute) + LightX2V 4-step (5s 81f)
 disk_gb: 17.5
@@ -16,6 +22,11 @@ role_tag: experimental
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e009/e009_wave4_video_mlx_mps.sanitized.jsonl
+  evidence_sha256: 87cb60e2fc88b42e5a9f415f9e3525ca3a4825e327aa53817a6cf1dfaddca3c0
 metrics:
   resolution: 832x480
   frames: 81
@@ -26,10 +37,36 @@ metrics:
   total_s: 1342.83
   peak_wired_gb: 14.58
   speedup_vs_baseline: 1.36
+  cold_e2e_s: 1342.83
+  warm_gen_s: 1335.0
+  speedup_vs_stock: 1.36
+  speedup_vs_controlled: 1.01
+baselines:
+  stock:
+    gen_s: 1814.09
+    timing_mode: cold_e2e
+    source: Stock BF16 MLX 4-bit 81f on same M1 Max 64GB (1814.09s > 1800s unusable floor)
+    peak_wired_gb: 14.51
+  controlled:
+    gen_s: 1343.66
+    timing_mode: cold_e2e
+    source: Draw Things CLI v26.1128.0 (Metal FA) (Draw Things i8x (8-bit S) + Lightning v1.1 4-step (LoRA version verified))
+      controlled comparison
+    peak_wired_gb: 9.78
 baseline:
   gen_s: 1814.09
   peak_wired_gb: 14.51
   source: Stock BF16 MLX 4-bit 81f on same M1 Max 64GB (1814.09s > 1800s unusable floor)
+bottleneck_audit:
+  roofline_pct: 40.4
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: 'Rescued by Apple7 FP16 Surgery: 4-bit 81f drops -26.4% (1814.1s Unusable -> 1335.00s Experimental, 14.58 GB
+    Wired, 0 swap), sustaining 6.3 TFLOPS (40.4% peak / 88% MLX FP16 GEMM). (Sustained 6.3 TFLOPS vs 15.6 TFLOPS theoretical
+    FP16/BF16 ALU peak; verified near bare-metal GEMM wall across applicable DiT engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: Zero NaN, 81f @ 832x480 (5.06s), std=69.79, motion_diff=15.065, strictly zero swap in 14.58 GB Wired.

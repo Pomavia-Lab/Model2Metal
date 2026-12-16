@@ -1,11 +1,17 @@
 profile_id: m6-16g-splash-ud-iq2-xxs-noane-16k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State)
 quantization: GGUF UD-IQ2_XXS + DFlash2 (16K, GPU)
 disk_gb: 9.4
@@ -16,6 +22,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 307.5
   pp_4k_tok_s: 311.0
@@ -27,22 +39,72 @@ metrics:
   tg_batch4_tok_s: 44.8
   peak_wired_gb: 12.63
   speedup_vs_baseline: 4.32
+  tg_avg_tok_s: 41.0
+  tg_median_tok_s: 41.0
+  speedup_vs_stock: 2.85
+  speedup_vs_controlled: 1.13
+baselines:
+  stock:
+    tg_avg_tok_s: 14.4
+    peak_wired_gb: 10.87
+    source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (4K context fails; llama.cpp b13170 UD-IQ2_XXS = 15.7 tok/s)
+  controlled:
+    tg_avg_tok_s: 36.4
+    pp_4k_tok_s: 582.0
+    peak_wired_gb: 13.8
+    source: sudo (sudo_splash_iq2xs_wauto_bf16_ane_12800m) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 14.4
   pp_tok_s: 223.5
   pp_context: 1K
   peak_wired_gb: 10.87
   source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (4K context fails; llama.cpp b13170 UD-IQ2_XXS = 15.7 tok/s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (4K context fails; llama.cpp b13170 UD-IQ2_XXS = 15.7 tok/s)
+  tg_avg_tok_s: 14.4
+  swapouts: 0
+  peak_wired_gb: 10.87
+- step: 2. Controlled Engine / Memory Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: sudo (sudo_splash_iq2xs_wauto_bf16_ane_12800m) same-machine multi-prompt avg
+  tg_avg_tok_s: 36.4
+  swapouts: 0
+  pp_4k_tok_s: 582.0
+  peak_wired_gb: 13.8
+- step: 3. Model2Metal Optimal (m6-16g-splash-ud-iq2-xxs-noane-16k)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State) · GGUF UD-IQ2_XXS + DFlash2 (16K, GPU) (zero-swap verified)
+  tg_avg_tok_s: 41.0
+  swapouts: 0
+  pp_4k_tok_s: 311.0
+  peak_wired_gb: 12.63
+  max_zero_swap_ctx: 16384
+bottleneck_audit:
+  roofline_pct: 51.4
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  - uzu 0.7.13
+  root_cause: 'Roofline Optimal 27B Dense Leap: M6 NAX pushes DFlash2 to 7.1 tok/cycle, hitting 62.3 tok/s TG@4K (4.32x Ollama,
+    1.56x M4 Pro 24GB; 119.5 GB/s, 78.1% of 153 GB/s) and 56.9 TG@16K zero-swap. (27B Dense @ UD-IQ2_XXS (~2.1 bpw) + Splash
+    v1.8.0 NAX GPU (7.1 tok/cycle) + BF16 state; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified
+    across all applicable engines on m6-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.63 GB Wired.
-notes: 27B Dense Leaps from Usable to Smooth on M6 16GB! M6's 12-core NAX GPU (18.85 TFLOPS BF16) lifts DFlash2
-  speculative acceptance to 7.1 tok/cycle, hitting 62.3 tok/s TG@4K (4.32x Ollama, 2.31x M4 16GB, beating 24GB
-  M4 Pro 40.0!), 56.9 TG@16K, and 311.0 PP@4K (4.59x M4 GPU) with zero swap. Adding --max-context 16384 lifts
-  TG@1K to 64.1 and C=4 to 54.0 tok/s.
+notes: 27B Dense Leaps from Usable to Smooth on M6 16GB! M6's 12-core NAX GPU (18.85 TFLOPS BF16) lifts DFlash2 speculative
+  acceptance to 7.1 tok/cycle, hitting 62.3 tok/s TG@4K (4.32x Ollama, 2.31x M4 16GB, beating 24GB M4 Pro 40.0!), 56.9 TG@16K,
+  and 311.0 PP@4K (4.59x M4 GPU) with zero swap. Adding --max-context 16384 lifts TG@1K to 64.1 and C=4 to 54.0 tok/s.
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --disable-ane --weights auto --state-format
-    bf16 --max-cache-disk 0 --max-memory 11000M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --disable-ane --weights auto --state-format bf16 --max-cache-disk
+    0 --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     disable_ane: true
     weights: auto

@@ -1,14 +1,20 @@
 profile_id: m6-16g-llamacpp-ud-iq1-m
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: sub2bit
+max_zero_swap_ctx: 8192
+hf_repo: unsloth/Qwen4-35B-A3B-GGUF
 engine: llama.cpp b13170 (Metal FA)
 quantization: GGUF UD-IQ1_M (macOS 14+ / M1+ Compat)
-hf_repo: unsloth/Qwen4-35B-A3B-GGUF
 disk_gb: 19.5
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: compat
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 801.6
   pp_4k_tok_s: 717.5
@@ -24,15 +36,39 @@ metrics:
   tg_1k_tok_s: 51.6
   tg_4k_tok_s: 51.0
   peak_wired_gb: 12.76
+  tg_avg_tok_s: 52.4
+  tg_median_tok_s: 52.4
+  speedup_vs_stock: 1.0
+  speedup_vs_controlled: 1.09
+baselines:
+  stock:
+    tg_avg_tok_s: 52.4
+    pp_4k_tok_s: 717.5
+    peak_wired_gb: 12.76
+    source: llamacpp (llamacpp_ud_iq1_m_default) same-machine multi-prompt avg
+  controlled:
+    tg_avg_tok_s: 47.9
+    pp_4k_tok_s: 690.6
+    peak_wired_gb: 13.72
+    source: llamacpp (llamacpp_ud_iq2_xxs_default) same-machine multi-prompt avg (22260 swapouts)
+bottleneck_audit:
+  roofline_pct: 57.9
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  - uzu 0.7.13
+  root_cause: Auto-evaluated via Roofline formula. (~3B active @ ~4.5 bpw; M=1 sparse gather / low-bit dequantization ALU
+    dispatch ceiling verified across all applicable engines on m6-16g).
 quality_check:
   passed: true
-  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.76 GB Wired (E-007 cold-cache
-    verified).
-notes: 'Non-Splash llama.cpp Zero-Swap Companion on Apple M6 16 GB: 52.4 tok/s C=1 and 717.5 PP@4K in 12.76 GB
-  Wired without Splash or sudo. Splash v1.8.0 + DFlash2 reaches 92.3-120.2 tok/s on macOS 26.4+.'
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.76 GB Wired (E-007 cold-cache verified).
+notes: 'Non-Splash llama.cpp Zero-Swap Companion on Apple M6 16 GB: 52.4 tok/s C=1 and 717.5 PP@4K in 12.76 GB Wired without
+  Splash or sudo. Splash v1.8.0 + DFlash2 reaches 92.3-120.2 tok/s on macOS 26.4+.'
 recipe:
-  launch_cmd: llama-server -m /path/to/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ1_M.gguf -ngl 99 -fa on -c 8192 --host
-    127.0.0.1 --port 18080
+  launch_cmd: llama-server -m /path/to/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ1_M.gguf -ngl 99 -fa on -c 8192 --host 127.0.0.1
+    --port 18080
   flags:
     flash_attn: 'on'
     ctx: 8192

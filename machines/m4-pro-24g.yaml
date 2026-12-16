@@ -1,0 +1,120 @@
+machine_id: m4-pro-24g
+chip: Apple M4 Pro (16-core GPU)
+ram_gb: 24
+gpu_cores: 16
+macos_version: 26.3.1
+calibrated_date: '2026-12-08'
+certified_date: '2026-12-10'
+experiment_ids:
+- E-003
+- E-005
+calibration:
+  dram_bw_gbs: 273.0
+  fp16_tflops: 18.3
+  bf16_tflops: 18.3
+  peak_tflops: 18.3
+  nvme_seq_read_gbs: 3.3
+  zero_sudo_wired_limit_mb: 18186
+  sudo_wired_limit_mb: 20480
+  gpu_family: Apple9 (Metal 4 MPP, 16-core GPU, 16-core ANE)
+  engine_probes:
+    splash: v1.8.0 Metal 4 MPP + DFlash2 + 16C ANE FFN (zero-sudo verified)
+    omlx: 0.8.6rc1 + omlx_kv_roll_fix + TQ4 KV (Gemma-4 champion)
+    llamacpp: b13067 Metal FlashAttention
+    draw_things_cli: v1.20260430.0 Metal FA + i8x INT8/ANE
+    mflux: '0.24.0 + M2M 2-Stage TE eviction (fixes upstream #832 swap storm)'
+    mlx_video: M2M 3-Stage pre-fused Dual-LoRA sequential offload
+models:
+  admitted:
+    flux2-klein-4b:
+      profiles:
+      - m4-pro-24g-draw-things-i8x
+      - m4-pro-24g-mflux-2stage-bf16
+    flux2-klein-9b:
+      profiles:
+      - m4-pro-24g-mflux-2stage-4bit
+      - m4-pro-24g-mflux-2stage-8bit
+    gemma-4-26b-a4b:
+      profiles:
+      - m4-pro-24g-4bit-dflash-q4-tq4
+    inkling-2-mini:
+      profiles:
+      - m4-pro-24g-llamacpp-ud-iq3-xxs
+      - m4-pro-24g-splash-ud-iq3-xxs
+      - m4-pro-24g-splash-ud-q3-k-xl
+    qwen-image-2.1:
+      profiles:
+      - m4-pro-24g-mflux-2stage-turbo-4bit
+      - m4-pro-24g-mflux-2stage-turbo-8bit
+    qwen3.6-35b-a3b:
+      profiles:
+      - m4-pro-24g-llamacpp-ud-q2-k-xl
+      - m4-pro-24g-splash-mlx-3bit
+      - m4-pro-24g-splash-ud-iq3-xxs
+      - m4-pro-24g-splash-ud-q2-k-xl
+    qwen3.8-27b:
+      profiles:
+      - m4-pro-24g-splash-ud-iq3-xxs-ane
+      - m4-pro-24g-splash-ud-q3-k-xl-ane-bf16state
+      - m4-pro-24g-splash-ud-q3-k-xl-no-ane
+    qwen4-35b-a3b:
+      profiles:
+      - m4-pro-24g-llamacpp-ud-iq3-xxs
+      - m4-pro-24g-splash-ud-iq3-xxs-ctx16k
+      - m4-pro-24g-splash-ud-iq3-xxs-ctx32k-nvfp4
+      - m4-pro-24g-splash-ud-q2-k-xl-ctx16k
+      - m4-pro-24g-splash-ud-q2-k-xl-ctx32k-nvfp4
+      - m4-pro-24g-splash-ud-q4-k-m-ctx16k
+      - m4-pro-24g-splash-ud-q4-k-m-nvfp4
+    wan2.2-t2v-a14b:
+      profiles:
+      - m4-pro-24g-mlx4-seq-480p
+      - m4-pro-24g-mlx4-seq-480p-49f
+      - m4-pro-24g-mlx6-seq-480p
+    z-image-turbo:
+      profiles:
+      - m4-pro-24g-draw-things-i8x
+      - m4-pro-24g-mflux-2stage-8bit
+      - m4-pro-24g-mflux-2stage-bf16
+  measured_rejected: {}
+  physically_infeasible:
+    deepseek-v4.1-flash:
+      min_required_gb: 168.0
+      byte_floor_formula: 552B MLA+Engram MoE @ oQ2.5e/2-bit + tiered Engram offload
+      reason: 552B MLA+Engram MoE requires >=168.00 GiB working set (223.0 GB Wired @ oQ2.5e-MTP), exceeding 24 GB physical
+        RAM by 7.0x.
+    glm-5.3:
+      min_required_gb: 204.0
+      byte_floor_formula: 753B MoE (40B active) @ ~2.1 bpw UD-IQ2_M + 78-layer MLA/NextN runtime
+      reason: 753B MoE (40B active) requires >=204.00 GiB working set (252.8 GB Wired @ UD-IQ2_M), exceeding 24 GB physical
+        RAM by >8.5x.
+    glm-5.3-flash:
+      min_required_gb: 104.0
+      byte_floor_formula: 320B KDA MoE trunk @ ~2.3 bpw extreme quant + KDA/MTP runtime
+      reason: 320B KDA MoE trunk (18B active) requires >=104.00 GiB extreme-quant working set (182 GB MLX 4-bit), exceeding
+        24 GB physical RAM by >4.3x.
+    hy4-flash:
+      min_required_gb: 82.0
+      byte_floor_formula: 224B MoE trunk (64B Engram NVMe offloaded) @ ~2.6 bpw min layout + MLA runtime
+      reason: 224B MoE trunk (64B Engram offloaded) requires >=82.00 GiB minimum working set (132 GB smallest public oQ4h
+        checkpoint), exceeding 24 GB physical RAM by >3.4x.
+    minimax-h3:
+      min_required_gb: 21.5
+      byte_floor_formula: 33B Video-Audio DiT 2-stage offload @ i4x 4-bit (17.2 GiB) + 4.3 GiB temporal/audio VAE
+      reason: 'Minimum 2-stage i4x video-audio working set (21.50 GiB: 17.2 GiB 33B DiT @ 4-bit + 4.3 GiB temporal/audio 3D
+        VAE buffer) exceeds 24GB Mac Metal working-set ceilings (17.76 GiB zero-sudo / 20.00 GiB max).'
+    minimax-h3-image:
+      min_required_gb: 21.5
+      byte_floor_formula: 34B DiT 2-stage 66.7GB-TE-evict @ i4x 4-bit (17.2 GiB) + 4.3 GiB 1K/2K VAE buffer
+      reason: 'Minimum 2-stage i4x working set (21.50 GiB: 17.2 GiB 34B DiT @ 4-bit + 4.3 GiB 1K/2K VAE buffer; 38.0 GB resident
+        floor in E-003/E-004 audit) exceeds 24GB Mac Metal working-set ceilings (17.76 GiB zero-sudo / 20.00 GiB max).'
+    muse-spark-open-816b:
+      min_required_gb: 218.0
+      byte_floor_formula: 820B MoE (42B active) @ 2.06 bpw UD-IQ2_XXS + Metal gather buffers
+      reason: 820B MoE (42B active) requires >=218.00 GiB working set (226.0 GB Wired @ 2.06 bpw UD-IQ2_XXS), exceeding 24
+        GB physical RAM by >9.0x.
+    qwen3.8-flash-next:
+      min_required_gb: 35.5
+      byte_floor_formula: 125B MoE trunk (51B N-gram NVMe offloaded) @ ~2.05 bpw (32.0 GiB) + 3.5 GiB runtime
+      reason: 180B Hybrid (125B MoE trunk after offloading 51.2B N-gram table) requires >=35.50 GiB theoretical / 44.56 GB
+        verified Wired @ 1.75-2.1 bpw, exceeding total 24 GB physical RAM.

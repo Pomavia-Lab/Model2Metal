@@ -1,22 +1,34 @@
 profile_id: m2-max-32g-oq4e-fp16-singlestep-c4
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
 engine: oMLX 0.8.6rc2 (Zero-Copy FP16, Single-Step)
 quantization: oQ4e-mtp (FP16 recast, single-step)
-hf_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
 disk_gb: 21.8
 mode: pure-ram
 recommended: false
 tier_recommended: false
 role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1b_inkling.sanitized.jsonl
+  evidence_sha256: aae5d984c146c91e0037159ae5be55ecc970506db47ddd369adebd5ac0ce34ff
 metrics:
   pp_1k_tok_s: 473.3
   pp_4k_tok_s: 545.7
@@ -30,6 +42,25 @@ metrics:
   tg_batch4_tok_s: 81.5
   peak_wired_gb: 26.51
   speedup_vs_baseline: 4.24
+  tg_avg_tok_s: 55.5
+  tg_median_tok_s: 55.5
+  ttft_1k_s: 2.18
+  ttft_4k_s: 7.52
+  ttft_16k_s: 28.87
+  ttft_32k_s: 61.67
+  speedup_vs_stock: 4.24
+  speedup_vs_controlled: 1.04
+baselines:
+  stock:
+    tg_avg_tok_s: 13.1
+    pp_4k_tok_s: 203.8
+    peak_wired_gb: 21.7
+    source: llama.cpp b13304 UD-Q4_K_XL on same M2 Max 32GB (stock BF16 oMLX PP@4K=487.1, C4=77.2)
+  controlled:
+    tg_avg_tok_s: 53.6
+    pp_4k_tok_s: 487.1
+    peak_wired_gb: 26.76
+    source: oMLX 0.8.6rc2 + kv_roll_fix (oQ4e-mtp (BF16, single-step)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 13.1
   pp_tok_s: 203.8
@@ -39,8 +70,8 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K, C=4 = 81.5 tok/s, zero swap in 26.51 GB Wired.
-notes: Roofline Optimal Multi-User Concurrency King (86.3% DRAM Roofline)! Drafter-free oQ4e + zero-copy FP16 hits 55.5
-  C=1 and 81.5 tok/s C=4 (+12.3% over DFlash2, 6.22x llama.cpp single-stream) with zero drafter dependency.
+notes: Roofline Optimal Multi-User Concurrency King (86.3% DRAM Roofline)! Drafter-free oQ4e + zero-copy FP16 hits 55.5 C=1
+  and 81.5 tok/s C=4 (+12.3% over DFlash2, 6.22x llama.cpp single-stream) with zero drafter dependency.
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import main; main()" serve --model-dir /path/to/Inkling-2-Mini-oQ4e-mtp --memory-guard aggressive --hot-cache-max-size

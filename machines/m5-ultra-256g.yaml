@@ -1,0 +1,103 @@
+machine_id: m5-ultra-256g
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 256
+gpu_cores: 80
+macos_version: '27.2'
+calibrated_date: '2026-12-07'
+certified_date: '2026-12-08'
+experiment_ids:
+- E-001
+- E-002
+calibration:
+  dram_bw_gbs: 1228.0
+  measured_dram_bw_gbs: 927.9
+  fp16_tflops: 138.0
+  bf16_tflops: 138.0
+  peak_tflops: 138.0
+  nvme_seq_read_gbs: 11.18
+  zero_sudo_wired_limit_mb: 196608
+  sudo_wired_limit_mb: 249036
+  gpu_family: Apple10 (Metal 4 NAX, 80-core GPU, 32-core ANE)
+  engine_probes:
+    omlx: 0.8.6rc1 + omlx_kv_roll_fix (native M5 Q4A8/Q8A8 gather_qmm + DFlash2/MTP)
+    llamacpp: b13056 Metal FlashAttention + NextN MTP
+    mflux: 0.24.0 resident warm & cold CLI
+    mlx_video: Dual-14B resident & 4-step Lightning
+    pytorch_mps: 2.15.0 + diffusers 0.43.0 + pi-H3 1.5
+models:
+  admitted:
+    deepseek-v4.1-flash:
+      profiles:
+      - m5-ultra-256g-fp8-double-hybrid
+      - m5-ultra-256g-oq25e-mtp
+    flux2-klein-4b:
+      profiles:
+      - m5-ultra-256g-mflux-warm-8bit
+    flux2-klein-9b:
+      profiles:
+      - m5-ultra-256g-mflux-8bit
+      - m5-ultra-256g-mps-warm-bf16
+    gemma-4-26b-a4b:
+      profiles:
+      - m5-ultra-256g-4bit-dflash-tq4
+      - m5-ultra-256g-4bit-tq4
+    glm-5.3:
+      profiles:
+      - m5-ultra-256g-ud-iq2-m-mtp-llamacpp
+    glm-5.3-flash:
+      profiles:
+      - m5-ultra-256g-4bit-mtp
+    hy4-flash:
+      profiles:
+      - m5-ultra-256g-oq4h-mtp
+    inkling-2-mini:
+      profiles:
+      - m5-ultra-256g-oq4e-mtp
+    minimax-h3:
+      profiles:
+      - m5-ultra-256g-pih3-2step-dwd-5s
+      - m5-ultra-256g-pih3-2step-dwd-5s-te-offload
+      - m5-ultra-256g-pih3-4step-dwd-10s
+      - m5-ultra-256g-pih3-4step-dwd-5s
+      - m5-ultra-256g-pih3-4step-vae-5s
+    minimax-h3-image:
+      profiles:
+      - m5-ultra-256g-mps-bf16-2k
+      - m5-ultra-256g-mps-bf16-2k-te-offload
+    muse-spark-open-816b:
+      profiles:
+      - m5-ultra-256g-ud-iq2-xxs-llamacpp
+    qwen-image-2.1:
+      profiles:
+      - m5-ultra-256g-mflux-8bit
+      - m5-ultra-256g-turbo-8bit
+    qwen3.6-35b-a3b:
+      profiles:
+      - m5-ultra-256g-4bit-q4a8
+      - m5-ultra-256g-4bit-q4a8-dflash
+    qwen3.8-27b:
+      profiles:
+      - m5-ultra-256g-4bit-q4a8
+      - m5-ultra-256g-4bit-q4a8-dflash2
+    qwen3.8-flash-next:
+      profiles:
+      - m5-ultra-256g-oq8e-mtp
+    qwen4-35b-a3b:
+      profiles:
+      - m5-ultra-256g-oq4e-dflash2
+      - m5-ultra-256g-oq4e-dflash2-b8
+      - m5-ultra-256g-oq8h-dflash2
+    wan2.2-t2v-a14b:
+      profiles:
+      - m5-ultra-256g-fbcache-480p
+      - m5-ultra-256g-lightning4-480p-bf16vae
+      - m5-ultra-256g-lightning4-720p-bf16vae
+      - m5-ultra-256g-mlx8-dual-720p
+      - m5-ultra-256g-mlx8-seq-480p
+      - m5-ultra-256g-taylorseer-480p
+    z-image-turbo:
+      profiles:
+      - m5-ultra-256g-mflux-8bit
+      - m5-ultra-256g-mflux-warm-8bit
+  measured_rejected: {}
+  physically_infeasible: {}

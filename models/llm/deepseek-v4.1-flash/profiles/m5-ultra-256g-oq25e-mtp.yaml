@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-oq25e-mtp
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: 2bit
+max_zero_swap_ctx: 65536
 engine: oMLX 0.8.3
 quantization: oQ2.5e-MTP (~2.5-bit)
 disk_gb: 319.0
@@ -24,17 +30,51 @@ metrics:
   tg_batch4_tok_s: 99.3
   peak_wired_gb: 223.0
   speedup_vs_baseline: 1.98
+  speedup_vs_stock: 1.97
+  speedup_vs_controlled: 1.28
+baselines:
+  stock:
+    tg_tok_s: 54.9
+    source: oMLX 0.8.3 stock oQ2.5e-mtp (a8=off, ced=off, mtp=off, default KV)
+    peak_wired_gb: 224.7
+  controlled:
+    tg_tok_s: 84.5
+    pp_4k_tok_s: 1120.0
+    peak_wired_gb: 224.2
+    source: oMLX 0.8.3 oQ2.5e-mtp with M5 Q4A8 + MTP5 before CED & lossless BF16 MLA KV
 baseline:
   tg_tok_s: 54.9
   pp_tok_s: 1642.0
   pp_context: 32K
   peak_wired_gb: 224.7
   source: oMLX 0.8.3 stock oQ2.5e-mtp (a8=off, ced=off, mtp=off, default KV)
+ablation_steps:
+- step: 1. Stock Out-of-Box Load
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.3 stock oQ2.5e-mtp (A8 off, CED off, MTP off)
+  tg_peak_tok_s: 54.9
+  peak_wired_gb: 224.7
+  swapouts: 0
+- step: 2. +Engram NVMe Offload & M5 Q4A8 + MTP5
+  layer: m2m_opt
+  public_stage_key: static_table_nvme_offload
+  summary: Tiered Engram SSD offload + M5 Q4A8(m64) + MTP depth=5
+  tg_peak_tok_s: 84.5
+  peak_wired_gb: 224.2
+  swapouts: 0
+- step: 3. +CED Elastic Prefill & Lossless BF16 MLA KV
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: CED elastic prefill + lossless BF16 MLA KV + adaptive MTP5
+  tg_peak_tok_s: 108.2
+  pp_4k_tok_s: 1547.0
+  peak_wired_gb: 223.0
+  swapouts: 0
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (math=34196, fib, logic=18)
-notes: Enable CED + M5 Q4A8(min64) + Engram SSD offload + MTP5; keep TurboQuant OFF (MLA KV is tiny; disabling
-  TQ adds +10-15%).
+notes: Enable CED + M5 Q4A8(min64) + Engram SSD offload + MTP5; keep TurboQuant OFF (MLA KV is tiny; disabling TQ adds +10-15%).
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNU9lywjAM_Jc8dzqEBqaTn9GIWCZuHNv44JhO_70yDYVAQvtoa3XsSvtZ4Ds4T1JpDWRwo0kUdfSJXm4jvTIQbUcmFPW64lAT1R6jsgakK9fXTIk6cKogcoGog31VQkNirsUIR2brsYcQBFgptcUrTGoM7UOXnzfEVplOme0FLa1vCAL2Tp9_B3R7qiZbDOEej9BYE-kY4aCMsIeiXq6XZcV0e0tAR0c-XtIeZpmAeApKkIkgfdbLmqJevC5XjI0OUKBjDQlyX0EutkU9hO402h3IvK0ADf2q2LgEPKAZVV7MQu9nnYHdFivfVrO4rfhv49Cip7MQNvFO_mAUW08o-MLeJyEioc4fT6r8g6hMgSfK4j1DMcUnbe4FWM2i8nI1nsgzq2qa1i0kW2sCEmiXyPBNa77ffCjLxUyxQfDrcOXMdiIqDQ6FYIeM3D3Aq_P4ghoriO0gcqb9GElWgWPzTVkpOGrmVnIxK2yS2FJ8jCe_sbuEbJtuDxsV8z1kEuPA87TQtNTzodx8FyNM6JRj1UO8bHmvexh571z36xuD--PM
   flags:

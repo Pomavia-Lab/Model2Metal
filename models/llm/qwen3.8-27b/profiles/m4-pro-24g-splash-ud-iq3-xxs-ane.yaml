@@ -1,11 +1,17 @@
 profile_id: m4-pro-24g-splash-ud-iq3-xxs-ane
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + ANE FFN)
 quantization: GGUF UD-IQ3_XXS + DFlash2 (--language-only)
 disk_gb: 15.0
@@ -27,25 +33,48 @@ metrics:
   tg_batch4_tok_s: 46.4
   peak_wired_gb: 19.16
   speedup_vs_baseline: 3.58
+  speedup_vs_stock: 3.58
+  speedup_vs_controlled: 1.09
+baselines:
+  stock:
+    tg_tok_s: 11.1
+    source: Ollama 0.40.21 stock UD-Q4_K_M on same M4 Pro 24GB (Splash 1.7.8 UD-IQ3_XXS = 36.5 tok/s)
+    peak_wired_gb: 18.19
+  controlled:
+    tg_tok_s: 36.5
+    pp_4k_tok_s: 267.7
+    peak_wired_gb: 19.29
+    source: Splash v1.7.8 UD-IQ3_XXS + ANE FFN before Splash v1.8.0 kernel upgrade
 baseline:
   tg_tok_s: 11.1
   pp_tok_s: 103.5
   pp_context: 1K
   peak_wired_gb: 18.19
   source: Ollama 0.40.21 stock UD-Q4_K_M on same M4 Pro 24GB (Splash 1.7.8 UD-IQ3_XXS = 36.5 tok/s)
+bottleneck_audit:
+  roofline_pct: 55.2
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: 'M4 Pro ANE Law 02 Champion (Splash 1.8.0): TG@4K jumps +8.9% to 39.7 tok/s (150.7 GB/s, 55.2% DRAM Roofline;
+    PP@4K 278.1, TG@16K 37.1, C=4 46.4-47.6) in 19.16 GB Wired. (27B Dense @ UD-IQ3_XXS (~3.1 bpw) + Splash v1.8.0 + DFlash2
+    + ANE FFN (+142.4% PP@4K); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m4-pro-24g).'
 quality_check:
   passed: true
-  summary: 3/3 deterministic math/code/logic pass through 16K context, zero swap (swapouts_delta=0) in 19.16 GB
-    Wired.
-notes: 'Upgraded in E-005 from Splash v1.7.8 to v1.8.0 (2-line macOS 26.3 build patch): TG@4K jumps +8.9% (36.5
-  -> 39.7 tok/s, 3.58x Ollama), PP@4K rises to 278.1 (+142.4% vs no-ANE), and full 16K context sustains 254.7
-  PP / 37.1 TG zero-swap. Adding --state-format bf16 trims Wired to 19.00 GB and nudges C=4 to 47.6 tok/s.'
+  summary: 3/3 deterministic math/code/logic pass through 16K context, zero swap (swapouts_delta=0) in 19.16 GB Wired.
+notes: 'Upgraded in E-005 from Splash v1.7.8 to v1.8.0 (2-line macOS 26.3 build patch): TG@4K jumps +8.9% (36.5 -> 39.7 tok/s,
+  3.58x Ollama), PP@4K rises to 278.1 (+142.4% vs no-ANE), and full 16K context sustains 254.7 PP / 37.1 TG zero-swap. Adding
+  --state-format bf16 trims Wired to 19.00 GB and nudges C=4 to 47.6 tok/s.'
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ3_XXS --language-only --max-memory 18G --host
-    127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ3_XXS --language-only --max-memory 18G --host 127.0.0.1 --port
+    8000
   patches:
   - path: model2metal/patches/splash_macos26_3_build.patch
     kind: git-diff
     target_pkg: splash==1.8.0
-    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS
-      26.4+/27+)
+    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS 26.4+/27+)

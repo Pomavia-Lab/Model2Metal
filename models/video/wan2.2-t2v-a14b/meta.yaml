@@ -14,3 +14,81 @@ summary: 'Dual 14B MoE Video DiT: 82.5s @ 480p / 357.3s @ 720p on M5 Ultra 256GB
 aa_score: 1118
 aa_metric: AA Video Elo
 aa_url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+quant_quality:
+  variants:
+    bf16:
+      precision_tier: lossless
+      hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+      quantization: BF16 DiT
+      ssim: 1.0
+      lpips: 0.0
+      passed: true
+      summary: Lossless BF16 Dual-LoRA reference across 3 fixed seed=42 video prompts (Wan-AI/Wan2.2-T2V-A14B-Diffusers).
+    mlx-8bit:
+      precision_tier: 8bit
+      hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+      quantization: MLX 8-bit
+      ssim: 0.9025
+      lpips: 0.1047
+      passed: true
+      summary: MLX 8-bit Fused Dual-LoRA DiT measured on M5 Ultra 256GB vs Wan-AI/Wan2.2-T2V-A14B-Diffusers BF16
+        reference across 3 fixed seed=42 prompts.
+    i8x:
+      precision_tier: 8bit
+      hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+      quantization: i8x
+      ssim: 0.9212
+      lpips: 0.0996
+      passed: true
+      summary: 8-bit symmetric block (gs=64, i8x) DiT quantization measured on M5 Ultra 256GB vs Wan-AI/Wan2.2-T2V-A14B-Diffusers
+        BF16 reference.
+    mlx-6bit:
+      precision_tier: 6bit
+      hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+      quantization: MLX 6-bit
+      ssim: 0.8903
+      lpips: 0.1208
+      passed: true
+      summary: MLX 6-bit (gs=64) Fused Dual-LoRA DiT measured on M5 Ultra 256GB vs Wan-AI/Wan2.2-T2V-A14B-Diffusers
+        BF16 reference.
+    mlx-4bit:
+      precision_tier: 4bit
+      hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+      quantization: MLX 4-bit
+      ssim: 0.8049
+      lpips: 0.2248
+      passed: true
+      summary: MLX 4-bit (gs=32) Fused Dual-LoRA DiT measured on M5 Ultra 256GB vs Wan-AI/Wan2.2-T2V-A14B-Diffusers
+        BF16 reference.
+    mlx-3bit:
+      precision_tier: 3bit
+      hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+      quantization: MLX 3-bit
+      ssim: 0.8078
+      lpips: 0.2466
+      passed: true
+      summary: MLX 3-bit (gs=64) pre-fused 4-step LightX2V DiT measured on M5 Ultra 256GB vs Wan-AI/Wan2.2-T2V-A14B-Diffusers
+        BF16 reference across 3 fixed seed=42 prompts.
+  runtime_modifiers:
+    wan22_mlx_lora_fusion:
+      kind: weight_surgery
+      match:
+      - wan22_mlx.py
+      - fused dual-lora
+      - pre-quantization bf16 dual-lora
+      ssim: 0.9025
+      lpips: 0.1047
+      passed: true
+      summary: Pre-quantization BF16 Dual-LoRA fusion + 1,095-key Diffusers->MLX WanModel bridge verified on M5
+        Ultra 256GB vs BF16 reference.
+    bf16_to_fp16:
+      kind: weight_surgery
+      match:
+      - fp16 scales/compute
+      - bf16_to_fp16
+      - fp16 cast
+      ssim: 0.9402
+      lpips: 0.0743
+      passed: true
+      summary: Apple7/8 native FP16 scales/compute cast on MLX 8-bit Dual-LoRA DiT vs BF16 reference on M5 Ultra
+        256GB.

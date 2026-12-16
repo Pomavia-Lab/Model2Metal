@@ -13,3 +13,14 @@ summary: 552B MoE flagship with MLA, Engram lookup tables, and MTP heads. Runs a
 aa_score: 32
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    oq25e-mtp:
+      precision_tier: 2bit
+      quantization: oQ2.5e-MTP
+      humaneval_pass_pct: 93.8
+      gsm8k_pass_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 'Intrinsic bare-metal evaluation of 552B DeepSeek-V4.1-Flash oQ2.5e-MTP (319 GiB checkpoint via tiered
+        Engram NVMe offload) on M5 Ultra 256GB: HumanEval 93.8%, GSM8K 100.0%, 0.0% loop.'

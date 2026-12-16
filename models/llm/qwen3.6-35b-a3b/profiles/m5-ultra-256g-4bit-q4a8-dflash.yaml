@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-4bit-q4a8-dflash
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 32
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
 engine: oMLX 0.8.6rc1 (DFlash2 Q8 + Q4A8 + kv_roll Fix)
 quantization: MLX 4-bit (gs=64) + incoai DFlash2 Q8 (0.50 GB)
 disk_gb: 21.5
@@ -29,22 +35,69 @@ metrics:
   peak_wired_gb: 31.5
   speedup_vs_baseline: 2.75
   tg_32k_tok_s: 356.2
+  speedup_vs_stock: 2.75
+  speedup_vs_controlled: 1.7
+baselines:
+  stock:
+    tg_tok_s: 163.3
+    source: oMLX 0.8.3 stock 4-bit baseline (112.4 tok/s w/ Dual-ANE; 163.3 tok/s default A16; 181.1 tok/s 0.8.3 Q4A8)
+    peak_wired_gb: 42.5
+  controlled:
+    tg_tok_s: 264.4
+    pp_4k_tok_s: 5037.0
+    peak_wired_gb: 30.0
+    source: oMLX 0.8.6rc1 4-bit single-step decode (M5 NAX GDN) without DFlash2 drafter
 baseline:
   tg_tok_s: 163.3
   pp_tok_s: 8029.3
   pp_context: 2K
   peak_wired_gb: 42.5
-  source: oMLX 0.8.3 stock 4-bit baseline (112.4 tok/s w/ Dual-ANE; 163.3 tok/s default A16; 181.1 tok/s 0.8.3
-    Q4A8)
+  source: oMLX 0.8.3 stock 4-bit baseline (112.4 tok/s w/ Dual-ANE; 163.3 tok/s default A16; 181.1 tok/s 0.8.3 Q4A8)
+ablation_steps:
+- step: 1. Stock oMLX 0.8.3 Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.3 stock 4-bit single-step baseline
+  tg_peak_tok_s: 163.3
+  pp_4k_tok_s: 8029.3
+  peak_wired_gb: 41.8
+  swapouts: 0
+- step: 2. Engine Upgrade (oMLX 0.8.6rc1 M5 NAX GDN)
+  layer: engine
+  public_stage_key: engine_switch
+  summary: oMLX 0.8.6rc1 + mlx 0.32.5 M5 NAX GDN single-step (-11.8 GB Wired)
+  tg_peak_tok_s: 264.4
+  pp_4k_tok_s: 10614.1
+  peak_wired_gb: 30.0
+  swapouts: 0
+- step: 3. +incoai DFlash2 Q8 & kv_roll Fix
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Lossless Q8 (gs=64, b=8) incoai DFlash2 + omlx_kv_roll_fix.py
+  tg_peak_tok_s: 449.7
+  pp_4k_tok_s: 11041.1
+  peak_wired_gb: 31.5
+  swapouts: 0
+bottleneck_audit:
+  roofline_pct: 46.7
+  engines_compared:
+  - oMLX 0.8.6rc1
+  - oMLX 0.8.5
+  - oMLX 0.8.3
+  - llama.cpp b13056
+  - mlx-lm 0.32.3
+  root_cause: 'Kernel Bottleneck (high-accept burst): incoai DFlash2 Q8 (b=8) + kv_roll fix jumps +47.3% over v1 to 449.7
+    tok/s C=1 (574.0 GB/s, 46.7%; C=4 = 597.0, TG@64K = 332.1 tok/s +69.5%). (1.10 GB GDN/dense + 0.57 GB routed (8/256) +
+    0.50 GB Q8 incoai DFlash2 drafter (b=8); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across
+    all applicable engines on m5-ultra-256g).'
 quality_check:
   passed: true
-  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic 47*83=3901, logic; exact rejection-sampled
-    incoai DFlash2 Q8)
-notes: 'Upgrading from DFlash v1 (305.3 tok/s) to incoai/Qwen3.6-35B-A3B-DFlash2 with lossless Q8 (gs=64) drafter
-  quantization (block=8) + omlx_kv_roll_fix.py lifts C=1 coding decode +47.3% to 449.7 tok/s (2.75x vs stock 163.3;
-  430.2 sampled; 417.6 E2E), real-coding C=4 to 597.0 tok/s (+20.1%), and TG@64K to 332.1 tok/s (+69.5% vs E-001
-  195.9) in 29.0-31.5 GB Wired. Ablation: Q8 drafter (449.7) beats BF16 (448.5) and Q4 (425.0) while halving drafter
-  memory.'
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic 47*83=3901, logic; exact rejection-sampled incoai DFlash2
+    Q8)
+notes: 'Upgrading from DFlash v1 (305.3 tok/s) to incoai/Qwen3.6-35B-A3B-DFlash2 with lossless Q8 (gs=64) drafter quantization
+  (block=8) + omlx_kv_roll_fix.py lifts C=1 coding decode +47.3% to 449.7 tok/s (2.75x vs stock 163.3; 430.2 sampled; 417.6
+  E2E), real-coding C=4 to 597.0 tok/s (+20.1%), and TG@64K to 332.1 tok/s (+69.5% vs E-001 195.9) in 29.0-31.5 GB Wired.
+  Ablation: Q8 drafter (449.7) beats BF16 (448.5) and Q4 (425.0) while halving drafter memory.'
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UsluwjAQ_RefC2UJiOZWVPXeLxhN4jGx4g3bSaFV_70OhDW0N8tv0Xsz881wBc6TkEoBGSwUcZZH39DTNaKlgWhrMoHlyyxBZZQtRmkNCDddXpQCVUhSTuQCUQ1tNk3gxqOGEDhYIZTFK55QGCoolC1rCPKLWL46_3KPIoK2nBTLmTSlRfn88UlmPl6O5ov16HW-Hr29d9wZu1NtGzQRChnD0PGI3ZV9wNh427g-VVe6pzwWtuSl2B_SprDI0aUJUYolrC8JAmqnpNmcm1f77L_BKGtdyQdz7b9DLR3ESpr62lJbAto58vFkN9A_oHgKklOqK3y3VWtYPhnPFokbHZx6gMYdcHKxYnkP3Vtvu8UsAA0N7-mKkoFT9LBycFT-pYykU2iMjU_TnY4n6advD0XDNxSHCuugZvlscny6rtVLip4sCnvcb932B5IdDG-Agd0NGsqKdLfnyze74RwWlO4inq6kVRqGU_v5BYKQRyE
   flags:

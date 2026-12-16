@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-llamacpp-ud-q4-k-xl-c4
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 32
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
 engine: llama.cpp b13171 (Metal FA, FP16 KV)
 quantization: GGUF UD-Q4_K_XL (FP16 KV, -np 4)
-hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
 disk_gb: 16.5
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: compat
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1a_gemma4_p1b.sanitized.jsonl
+  evidence_sha256: 6f3bcc174a026854b97c9eb23147a83209b482ec4700cfd55e16aaca345cd80e
 metrics:
   pp_4k_tok_s: 523.5
   tg_peak_tok_s: 47.9
@@ -25,17 +37,38 @@ metrics:
   tg_batch4_tok_s: 92.2
   peak_wired_gb: 22.03
   speedup_vs_baseline: 1.29
+  tg_avg_tok_s: 47.6
+  tg_median_tok_s: 47.6
+  ttft_1k_s: 2.52
+  ttft_4k_s: 8.23
+  speedup_vs_stock: 1.26
+baselines:
+  stock:
+    tg_avg_tok_s: 37.9
+    pp_4k_tok_s: 514.1
+    peak_wired_gb: 21.27
+    source: llama.cpp b13171 UD-Q4_K_XL Q8 KV (-ctk q8_0 -ctv q8_0, C=4=71.7 tok/s) on same M1 Max 64GB
 baseline:
   tg_tok_s: 37.9
   pp_tok_s: 514.1
   pp_context: 4K
   peak_wired_gb: 21.27
   source: llama.cpp b13171 UD-Q4_K_XL Q8 KV (-ctk q8_0 -ctv q8_0, C=4=71.7 tok/s) on same M1 Max 64GB
+bottleneck_audit:
+  roofline_pct: 37.1
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: Highest Gemma-4 M1 Max concurrency (C=4 = 92.2 tok/s, 287.7 GB/s aggregate, 71.9%); FP16 KV beats Q8 KV by +28.6%
+    at C=4. (3.12 GB active UD-Q4_K_XL + FP16 KV (-np 4, llama.cpp b13171); M=1 sparse gather / low-bit dequantization ALU
+    dispatch ceiling verified across all applicable engines on m1-max-64g).
 quality_check:
   passed: true
   summary: 3/3 deterministic pass, C=4=92.2 tok/s aggregate, zero swap in 22.03 GB Wired.
-notes: 'Highest Gemma-4 multi-user throughput on M1 Max (C=4 = 92.2 tok/s) and zero-Python GGUF fallback! Demonstrates
-  the Apple7 llama.cpp FP16 KV > Q8 KV law: keeping FP16 KV beats Q8 KV by +28.6% at C=4 (92.2 vs 71.7) and +66% at 32K
-  (35.6 vs 21.4).'
+notes: 'Highest Gemma-4 multi-user throughput on M1 Max (C=4 = 92.2 tok/s) and zero-Python GGUF fallback! Demonstrates the
+  Apple7 llama.cpp FP16 KV > Q8 KV law: keeping FP16 KV beats Q8 KV by +28.6% at C=4 (92.2 vs 71.7) and +66% at 32K (35.6
+  vs 21.4).'
 recipe:
   launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf -ngl 99 -fa on -c 32768 -np 4 --port 18080

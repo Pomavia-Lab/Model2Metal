@@ -1,11 +1,17 @@
 profile_id: m1-max-64g-draw-things-fasth3-i4x-448p-73f
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 64
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+timing_mode: cold_e2e
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i4x (4-bit S) FastH3-Omni 8-Step + 32 kHz Stereo Audio
 disk_gb: 55.4
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e009/e009_wave4_video_fasth3_dt.sanitized.jsonl
+  evidence_sha256: 15ff48539ffde1afd2c9bd242b20ff3b08f59d694ac11e3f74421946be2cd689
 metrics:
   resolution: 832x448
   frames: 73
@@ -26,17 +37,52 @@ metrics:
   total_s: 619.13
   peak_wired_gb: 9.99
   speedup_vs_baseline: 3.61
+  cold_e2e_s: 619.13
+  warm_gen_s: 619.13
+  speedup_vs_stock: 3.61
+baselines:
+  stock:
+    gen_s: 2232.0
+    timing_mode: cold_e2e
+    source: Official 50-step MiniMax H3 BF16 PyTorch MPS (requires 88.4-147.3 GB Wired -> OOM on 64GB Macs)
+    peak_wired_gb: 147.3
 baseline:
   gen_s: 2232.0
   peak_wired_gb: 147.3
   source: Official 50-step MiniMax H3 BF16 PyTorch MPS (requires 88.4-147.3 GB Wired -> OOM on 64GB Macs)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Official 50-step MiniMax H3 BF16 PyTorch MPS (requires 88.4-147.3 GB Wired -> OOM on 64GB Macs)
+  gen_s: 2232.0
+  swapouts: 0
+  peak_wired_gb: 147.3
+- step: 2. Model2Metal Optimal (m1-max-64g-draw-things-fasth3-i4x-448p-73f)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i4x (4-bit S) FastH3-Omni 8-Step + 32 kHz Stereo
+    Audio (zero-swap verified)
+  gen_s: 619.13
+  swapouts: 0
+  peak_wired_gb: 9.99
+bottleneck_audit:
+  roofline_pct: 44.9
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: 'World-First 128G->64G Video+Audio Unlock: FastH3-Omni 8-step 448p 73f (3.05s + 32 kHz stereo AAC) finishes
+    in 619.13s (9.99 GB Wired, 0 swap) at 7.0 TFLOPS (44.9% peak / 97% MLX GEMM)! (Sustained 7.0 TFLOPS vs 15.6 TFLOPS theoretical
+    FP16/BF16 ALU peak; verified near bare-metal GEMM wall across applicable DiT engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: Zero NaN, 73f @ 832x448 24fps (3.05s) + verified 32 kHz stereo AAC audio (195 kb/s), std=75.12, motion_diff=9.450,
     strictly zero swap in 9.99 GB Wired.
 notes: WORLD-FIRST 128 GB -> 64 GB UNLOCK OF MINIMAX H3 VIDEO+AUDIO AT USABLE <=900s! Draw Things CLI v26.1128.0 FastH3-Omni
-  8-Step (`fasth3_omni_i4x.ckpt` 25.2 GiB + `qwen_3_vl_32b_50_i8x.ckpt` 24.7 GiB + `minimax_h3_vae_f16.ckpt` 5.5 GiB)
-  renders 3.05s 24fps video + native 32 kHz stereo audio in 619.13s (10.3 min) with only 9.99 GB Peak Wired and zero swap!
+  8-Step (`fasth3_omni_i4x.ckpt` 25.2 GiB + `qwen_3_vl_32b_50_i8x.ckpt` 24.7 GiB + `minimax_h3_vae_f16.ckpt` 5.5 GiB) renders
+  3.05s 24fps video + native 32 kHz stereo audio in 619.13s (10.3 min) with only 9.99 GB Peak Wired and zero swap!
 recipe:
   launch_cmd: draw-things-cli generate --local --model fasth3_omni_i4x.ckpt --prompt '...' --width 832 --height 448 --frames
     73 --steps 8 --seed 42 --output out.mp4

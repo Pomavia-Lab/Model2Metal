@@ -1,22 +1,34 @@
 profile_id: m2-max-32g-oq6-fp16-ss-sudo
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: 6bit
+max_zero_swap_ctx: 16384
+hf_repo: mlx-community/Qwen3.8-27B-oQ6
 engine: oMLX 0.8.6rc2 (Zero-Copy FP16 + sudo 28G Wired)
 quantization: MLX oQ6 6-bit (zero-copy FP16 recast, single-step)
-hf_repo: mlx-community/Qwen3.8-27B-oQ6
 disk_gb: 22.4
 mode: pure-ram
 recommended: false
 tier_recommended: false
 role_tag: experimental
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1c_qwen38_sudo28g.sanitized.jsonl
+  evidence_sha256: d6aaebd855b64e40cdadcaa399162a97131f51d324b572b58298d5ef4432d9d8
 metrics:
   pp_1k_tok_s: 145.8
   pp_4k_tok_s: 159.6
@@ -28,6 +40,24 @@ metrics:
   tg_batch4_tok_s: 34.5
   peak_wired_gb: 31.59
   speedup_vs_baseline: 1.07
+  tg_avg_tok_s: 14.9
+  tg_median_tok_s: 14.9
+  ttft_1k_s: 7.39
+  ttft_4k_s: 26.01
+  ttft_16k_s: 109.35
+  speedup_vs_stock: 1.07
+  speedup_vs_controlled: 1.0
+baselines:
+  stock:
+    tg_avg_tok_s: 13.9
+    pp_4k_tok_s: 130.3
+    peak_wired_gb: 20.55
+    source: Ollama 0.40.10 stock UD-Q4_K_XL on same M2 Max 32GB (zero-sudo oQ6 triggers 22,332 swapouts)
+  controlled:
+    tg_avg_tok_s: 14.9
+    pp_4k_tok_s: 146.7
+    peak_wired_gb: 28.22
+    source: oMLX 0.8.6rc2 + kv_roll_fix (MLX oQ6 6-bit (FP16, single-step)) same-machine multi-prompt avg (22332 swapouts)
 baseline:
   tg_tok_s: 13.9
   pp_tok_s: 130.3
@@ -37,13 +67,13 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic pass up to 16K, strictly zero swap in 31.59 GB Wired under sudo 28 GiB.
-notes: 'Optional sudo 28 GiB 6-Bit Precision Tier (76.7% DRAM Roofline, marked Experimental per TG=14.9 < 15.0): clears
-  zero-sudo''s 22,332 swapouts to 0 (159.6 PP@4K, 34.5 C=4). Note: adding DFlash2 on 6-bit swaps 353K and is excluded;
-  use 4-bit FP16 + DFlash2 fixed for Smooth 31.7 tok/s.'
+notes: 'Optional sudo 28 GiB 6-Bit Precision Tier (76.7% DRAM Roofline, marked Experimental per TG=14.9 < 15.0): clears zero-sudo''s
+  22,332 swapouts to 0 (159.6 PP@4K, 34.5 C=4). Note: adding DFlash2 on 6-bit swaps 353K and is excluded; use 4-bit FP16 +
+  DFlash2 fixed for Smooth 31.7 tok/s.'
 recipe:
-  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && python -c "from model2metal.patches.omlx_kv_roll_fix import
-    patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room(); from omlx.cli import main; main()" serve --model-dir
-    /path/to/Qwen3.8-27B-oQ6 --memory-guard off --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
+  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room;
+    patch_omlx_kv_roll_reserve_room(); from omlx.cli import main; main()" serve --model-dir /path/to/Qwen3.8-27B-oQ6 --memory-guard
+    off --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
   flags:
     activation_fp16_enabled: true
     wired_limit_mb: 28672

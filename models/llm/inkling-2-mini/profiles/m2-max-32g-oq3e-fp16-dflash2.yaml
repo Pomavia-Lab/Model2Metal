@@ -1,22 +1,34 @@
 profile_id: m2-max-32g-oq3e-fp16-dflash2
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Inkling-2-Mini-oQ3e-mtp
 engine: oMLX 0.8.6rc2 (Zero-Copy FP16 + DFlash2 Q4)
 quantization: oQ3e-mtp (3-bit FP16 recast) + incoai DFlash2 Q4 (b=8)
-hf_repo: mlx-community/Inkling-2-Mini-oQ3e-mtp
 disk_gb: 17.4
 mode: pure-ram
 recommended: false
 tier_recommended: false
 role_tag: low-ram
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1b_inkling.sanitized.jsonl
+  evidence_sha256: aae5d984c146c91e0037159ae5be55ecc970506db47ddd369adebd5ac0ce34ff
 metrics:
   pp_1k_tok_s: 470.8
   pp_4k_tok_s: 598.8
@@ -30,17 +42,47 @@ metrics:
   tg_batch4_tok_s: 68.9
   peak_wired_gb: 24.3
   speedup_vs_baseline: 4.35
+  tg_avg_tok_s: 56.1
+  tg_median_tok_s: 56.1
+  ttft_1k_s: 2.2
+  ttft_4k_s: 6.85
+  ttft_16k_s: 26.97
+  ttft_32k_s: 58.15
+  speedup_vs_stock: 4.28
+  speedup_vs_controlled: 1.05
+baselines:
+  stock:
+    tg_avg_tok_s: 13.1
+    pp_4k_tok_s: 203.8
+    peak_wired_gb: 21.7
+    source: llama.cpp b13304 UD-Q4_K_XL on same M2 Max 32GB
+  controlled:
+    tg_avg_tok_s: 53.6
+    pp_4k_tok_s: 487.1
+    peak_wired_gb: 26.76
+    source: oMLX 0.8.6rc2 + kv_roll_fix (oQ4e-mtp (BF16, single-step)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 13.1
   pp_tok_s: 203.8
   pp_context: 4K
   peak_wired_gb: 21.7
   source: llama.cpp b13304 UD-Q4_K_XL on same M2 Max 32GB
+bottleneck_audit:
+  roofline_pct: 53.0
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple8 Zero-Copy FP16)
+  - llama.cpp b13304
+  - Ollama 0.40.10
+  - 'Splash v1.8.2 (probed: Apple9+ required)'
+  root_cause: 'Compact 32GB multitasking tier: saves 2.5 GB Wired (24.30 GB) with fastest Inkling prefill (598.8 PP@4K) and
+    57.0 C=1 / 68.9 C=4 (215.3 GB/s, 53.8%) zero-swap. (Loop Transformer @ oQ3e-mtp (FP16 recast, 24.30 GB Wired) + incoai
+    DFlash2 Q4 (b=8); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines
+    on m2-max-32g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K, strictly zero swap in only 24.30 GB Wired (-2.5 GB vs oQ4e).
-notes: 'Low-RAM Multitasking Companion: saves 2.53 GB Wired RAM (24.30 GB zero-swap) while hitting Inkling''s fastest
-  M2 Max prefill (598.8 PP@4K / 608.0 PP@16K) and Smooth 57.0 C=1 / 68.9 C=4.'
+notes: 'Low-RAM Multitasking Companion: saves 2.53 GB Wired RAM (24.30 GB zero-swap) while hitting Inkling''s fastest M2 Max
+  prefill (598.8 PP@4K / 608.0 PP@16K) and Smooth 57.0 C=1 / 68.9 C=4.'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import main; main()" serve --model-dir /path/to/Inkling-2-Mini-oQ3e-mtp --memory-guard aggressive --hot-cache-max-size

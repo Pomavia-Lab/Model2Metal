@@ -1,22 +1,34 @@
 profile_id: m2-max-32g-oq4h-bf16-ple-ss
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 engine: oMLX 0.8.6rc2 (PLE SSD Offload, Single-Step)
 quantization: oQ4h-mtp Trellis v2 (4-bit, PLE SSD offload, single-step)
-hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 disk_gb: 29.8
 mode: table-offload
 recommended: false
 tier_recommended: true
 role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1e_qwen4.sanitized.jsonl
+  evidence_sha256: 83bcb2c10e1fbe3ae2891f412c5172dcce87ff36f98d6d8f7bafe1a1625ce4a7
 metrics:
   pp_1k_tok_s: 473.0
   pp_4k_tok_s: 532.3
@@ -30,18 +42,76 @@ metrics:
   tg_batch4_tok_s: 96.5
   peak_wired_gb: 28.3
   speedup_vs_baseline: 1.23
+  tg_avg_tok_s: 63.2
+  tg_median_tok_s: 63.2
+  ttft_1k_s: 2.22
+  ttft_4k_s: 7.74
+  ttft_16k_s: 25.98
+  ttft_32k_s: 52.14
+  speedup_vs_stock: 1.23
+  speedup_vs_controlled: 1.05
+baselines:
+  stock:
+    tg_avg_tok_s: 51.5
+    pp_4k_tok_s: 678.8
+    peak_wired_gb: 23.58
+    source: llama.cpp b13304 UD-IQ4_XS (PLE CPU offload) on same M2 Max 32GB (C4=94.2)
+  controlled:
+    tg_avg_tok_s: 60.4
+    pp_4k_tok_s: 794.8
+    peak_wired_gb: 24.58
+    source: oMLX 0.8.6rc2 + kv_roll_fix (MLX 3-bit (FP16, PLE offload) + incoai DFlash2 Q4 b=8) same-machine multi-prompt
+      avg
 baseline:
   tg_tok_s: 51.5
   pp_tok_s: 678.8
   pp_context: 4K
   peak_wired_gb: 23.58
   source: llama.cpp b13304 UD-IQ4_XS (PLE CPU offload) on same M2 Max 32GB (C4=94.2)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13304 UD-IQ4_XS (PLE CPU offload) on same M2 Max 32GB (C4=94.2)
+  tg_avg_tok_s: 51.5
+  swapouts: 0
+  pp_4k_tok_s: 678.8
+  peak_wired_gb: 23.58
+- step: 2. Controlled Engine / Memory Baseline
+  layer: m2m_opt
+  public_stage_key: static_table_nvme_offload
+  summary: oMLX 0.8.6rc2 + kv_roll_fix (MLX 3-bit (FP16, PLE offload) + incoai DFlash2 Q4 b=8) same-machine multi-prompt avg
+  tg_avg_tok_s: 60.4
+  swapouts: 0
+  pp_4k_tok_s: 794.8
+  peak_wired_gb: 24.58
+- step: 3. Model2Metal Optimal (m2-max-32g-oq4h-bf16-ple-ss)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: oMLX 0.8.6rc2 (PLE SSD Offload, Single-Step) · oQ4h-mtp Trellis v2 (4-bit, PLE SSD offload, single-step) (zero-swap
+    verified)
+  tg_avg_tok_s: 63.2
+  swapouts: 0
+  pp_4k_tok_s: 532.3
+  peak_wired_gb: 28.3
+  max_zero_swap_ctx: 32768
+bottleneck_audit:
+  roofline_pct: 45.8
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple8 Zero-Copy FP16)
+  - llama.cpp b13304
+  - Ollama 0.40.10
+  - 'Splash v1.8.2 (probed: Apple9+ required)'
+  root_cause: 'Zero-Sudo Full 4-bit Qwen4 Champion: PLE SSD offload keeps 4-bit Trellis v2 strictly zero-swap under macOS''s
+    24.96 GiB cap at 63.3 C=1 / 52.7 TG@32K / 96.5 C=4 (183.6 GB/s, 45.9%, 28.30 GB Wired). (2.90 GB active oQ4h Trellis v2
+    (BF16, PLE SSD offload, single-step, zero-sudo); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified
+    across all applicable engines on m2-max-32g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K cold contexts (cached_tokens=0), strictly zero swap in 28.30 GB Wired.
-notes: 'Zero-Sudo Full 4-Bit Qwen4 Daily Best on 32GB: PLE SSD offload keeps Trellis v2 oQ4h strictly zero-swap under
-  macOS''s 24.96 GiB default cap (63.3 C=1, 52.7 TG@32K, 96.5 C=4, 1.23x llama.cpp). Want +33% faster (84.2 C=1 / 56.4
-  TG@64K)? See the optional sudo 28G built-in MTP5 companion!'
+notes: 'Zero-Sudo Full 4-Bit Qwen4 Daily Best on 32GB: PLE SSD offload keeps Trellis v2 oQ4h strictly zero-swap under macOS''s
+  24.96 GiB default cap (63.3 C=1, 52.7 TG@32K, 96.5 C=4, 1.23x llama.cpp). Want +33% faster (84.2 C=1 / 56.4 TG@64K)? See
+  the optional sudo 28G built-in MTP5 companion!'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ4h-mtp --memory-guard aggressive --hot-cache-max-size

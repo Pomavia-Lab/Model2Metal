@@ -1,14 +1,19 @@
 profile_id: m4-16g-splash-ud-iq1-m-ple256-ctx16k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: sub2bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + PLE256)
-quantization: GGUF UD-IQ1_M + incoai DFlash2 (--weights auto --ple-memory 256M --kv-format nvfp4 --max-context
-  16384)
+quantization: GGUF UD-IQ1_M + incoai DFlash2 (--weights auto --ple-memory 256M --kv-format nvfp4 --max-context 16384)
 disk_gb: 22.2
 mode: table-offload
 recommended: false
@@ -17,6 +22,12 @@ role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e006/e006_wave1b_qwen4.sanitized.jsonl
+  evidence_sha256: a1f64791d89feb409cb506e75866ebbe11c59f2b2fe8eb02e5e374822fc3d7df
 metrics:
   pp_1k_tok_s: 481.6
   pp_4k_tok_s: 460.4
@@ -26,23 +37,51 @@ metrics:
   tg_batch4_tok_s: 100.1
   peak_wired_gb: 11.77
   speedup_vs_baseline: 2.14
+  tg_avg_tok_s: 67.7
+  tg_median_tok_s: 67.7
+  ttft_1k_s: 2.52
+  ttft_4k_s: 10.42
+  speedup_vs_stock: 1.98
+  speedup_vs_controlled: 1.57
+baselines:
+  stock:
+    tg_avg_tok_s: 34.2
+    pp_4k_tok_s: 284.1
+    peak_wired_gb: 12.0
+    source: llama.cpp b13067 GGUF UD-IQ1_M on same M4 16GB (stock Ollama fails split GGUF)
+  controlled:
+    tg_avg_tok_s: 43.2
+    pp_4k_tok_s: 475.9
+    peak_wired_gb: 10.59
+    source: Splash v1.8.0 (Metal 4 MPP + DFlash2) (GGUF UD-IQ1_M + incoai DFlash2 (auto, int8)) same-machine multi-prompt
+      avg
 baseline:
   tg_tok_s: 34.2
   pp_tok_s: 284.1
   pp_context: 4K
   peak_wired_gb: 12.0
   source: llama.cpp b13067 GGUF UD-IQ1_M on same M4 16GB (stock Ollama fails split GGUF)
+bottleneck_audit:
+  roofline_pct: 47.4
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  root_cause: '16GB Extreme-Speed Record (Beats 24GB M4!): hits 73.0 tok/s C=1 (2.14x llama.cpp; 61.4 GB/s, 51.2% DRAM Roofline)
+    and 100.1-101.0 C=4 (2.95x) zero-swap in 11.77 GB Wired. (35B MoE (QSA + PLE256M) @ UD-IQ1_M + Splash v1.8.0 + incoai
+    DFlash2 + --weights auto --kv-format nvfp4 --max-context 16384; M=1 sparse gather / low-bit dequantization ALU dispatch
+    ceiling verified across all applicable engines on m4-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 11.77 GB Wired.
-notes: 16GB EXTREME-SPEED RECORD — FASTER THAN 24GB M4! Hits 73.0 tok/s peak C=1 (67.7 median, 2.14x llama.cpp,
-  surpassing M4 24GB UD-IQ3_XXS 68.6!) and 100.1 tok/s C=4 (101.0 C=4 with int8 KV; 2.95x llama.cpp) with zero
-  swap in 11.77 GB Wired. For 32K/1M context, use --max-context 32768 --kv-format nvfp4 (69.4 C=1 / 54.1 TG@16K)
-  or unclamped 1M --kv-format nvfp4 (85.5 C=4 / 54.2 TG@16K).
+notes: 16GB EXTREME-SPEED RECORD — FASTER THAN 24GB M4! Hits 73.0 tok/s peak C=1 (67.7 median, 2.14x llama.cpp, surpassing
+  M4 24GB UD-IQ3_XXS 68.6!) and 100.1 tok/s C=4 (101.0 C=4 with int8 KV; 2.95x llama.cpp) with zero swap in 11.77 GB Wired.
+  For 32K/1M context, use --max-context 32768 --kv-format nvfp4 (69.4 C=1 / 54.1 TG@16K) or unclamped 1M --kv-format nvfp4
+  (85.5 C=4 / 54.2 TG@16K).
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ1_M --draft-model incoai/Qwen4-35B-A3B-DFlash2
-    --language-only --weights auto --ple-memory 256M --kv-format nvfp4 --max-context 16384 --max-memory 11000M
-    --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ1_M --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
+    --weights auto --ple-memory 256M --kv-format nvfp4 --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true

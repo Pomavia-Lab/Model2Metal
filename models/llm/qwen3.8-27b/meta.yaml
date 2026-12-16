@@ -6,8 +6,129 @@ params: 27B Dense (Native Multimodal)
 source_repo: mlx-community/Qwen3.8-27B-4bit
 license: Apache-2.0
 min_ram_gb: 16
-summary: Dense 27B multimodal workhorse fitting 24 GB Macs; on M5 Ultra, Q4A8(m64) beats tuned Dual-ANE by
-  +57.1% (2,768.6 tok/s PP@2K).
+summary: Dense 27B multimodal workhorse fitting 24 GB Macs; on M5 Ultra, Q4A8(m64) beats tuned Dual-ANE by +57.1%
+  (2,768.6 tok/s PP@2K).
 aa_score: 20
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    mlx-4bit:
+      precision_tier: 4bit
+      quantization: MLX 4-bit
+      ppl_wiki: 3.8102
+      ppl_code: 1.4819
+      kld_wiki: 0.0
+      kld_code: 0.0
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 100.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: MLX 4-bit reference checkpoint measured on M5 Ultra 256GB.
+    ud-iq4-xs:
+      precision_tier: 4bit
+      hf_repo: unsloth/Qwen3.8-27B-GGUF
+      quantization: UD-Q4
+      ppl_wiki: 3.2772
+      ppl_code: 1.5357
+      kld_wiki: 0.0
+      kld_code: 0.0
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 90.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Reference GGUF checkpoint (unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ4_XS.gguf) measured on M5 Ultra
+        256GB.
+    ud-q3-k-xl:
+      precision_tier: 3bit
+      hf_repo: unsloth/Qwen3.8-27B-GGUF
+      quantization: UD-Q3_K_XL
+      ppl_wiki: 3.3972
+      ppl_code: 1.555
+      kld_wiki: 0.02521
+      kld_code: 0.006068
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 93.8
+      gsm8k_pass_pct: 80.0
+      gsm8k_retention_pct: 88.9
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ4_XS.gguf reference checkpoint.
+    ud-iq3-xxs:
+      precision_tier: 3bit
+      hf_repo: unsloth/Qwen3.8-27B-GGUF
+      quantization: UD-IQ3_XXS
+      ppl_wiki: 3.3997
+      ppl_code: 1.5348
+      kld_wiki: 0.080322
+      kld_code: 0.01589
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 80.0
+      gsm8k_retention_pct: 88.9
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ4_XS.gguf reference checkpoint.
+    ud-iq2-s:
+      precision_tier: 2bit
+      hf_repo: unsloth/Qwen3.8-27B-GGUF
+      quantization: UD-IQ2_S
+      ppl_wiki: 3.7945
+      ppl_code: 1.5862
+      kld_wiki: 0.154435
+      kld_code: 0.033111
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 85.0
+      gsm8k_retention_pct: 94.4
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ4_XS.gguf reference checkpoint.
+    ud-iq2-xs:
+      precision_tier: 2bit
+      hf_repo: unsloth/Qwen3.8-27B-GGUF
+      quantization: UD-IQ2_XS
+      ppl_wiki: 4.0638
+      ppl_code: 1.5843
+      kld_wiki: 0.202197
+      kld_code: 0.043098
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 93.8
+      gsm8k_pass_pct: 90.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ4_XS.gguf reference checkpoint.
+    ud-iq2-xxs:
+      precision_tier: 2bit
+      hf_repo: unsloth/Qwen3.8-27B-GGUF
+      quantization: UD-IQ2_XXS
+      ppl_wiki: 3.8313
+      ppl_code: 1.5965
+      kld_wiki: 0.223515
+      kld_code: 0.04595
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 93.8
+      gsm8k_pass_pct: 90.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.8-27B-GGUF:Qwen3.8-27B-UD-IQ4_XS.gguf reference checkpoint.
+  runtime_modifiers:
+    bf16_to_fp16:
+      kind: weight_surgery
+      match:
+      - fp16 cast
+      - fp16 recast
+      - convert_mlx_bf16_to_fp16
+      - activation_fp16_enabled
+      logit_kld_delta: 0.000303
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: 'Apple7/8 BF16->FP16 cast (1349 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.000303
+        (<0.001 near-lossless), 100%/100% 16K/32K 3-Needle.'

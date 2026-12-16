@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-mflux-2stage-bf16
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 2-Stage Component-Evict
 quantization: BF16 (Lossless Zero-Swap 2-Stage)
 disk_gb: 16.0
@@ -16,6 +22,11 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e008/e008_wave2_image.sanitized.jsonl
+  evidence_sha256: 0de17800d66928b30dbecf510544bf7163e01c7bea9dc2ec568dba44396321f3
 metrics:
   resolution: 1024x1024
   steps: 4
@@ -25,16 +36,41 @@ metrics:
   peak_mlx_gb: 8.73
   peak_wired_gb: 9.18
   speedup_vs_baseline: 1.03
+  cold_e2e_s: 16.49
+  warm_gen_s: 14.27
+  speedup_vs_stock: 1.03
+  speedup_vs_controlled: 1.08
+baselines:
+  stock:
+    gen_s: 14.63
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 on same M4 Max 36GB (resident mflux BF16=14.20s @ 17.92G Wired)
+    peak_wired_gb: 28.04
+  controlled:
+    gen_s: 15.48
+    timing_mode: resident_warm
+    source: mflux 0.24 resident warm (MLX 4-bit) controlled comparison
+    peak_wired_gb: 13.25
 baseline:
   gen_s: 14.63
   peak_wired_gb: 28.04
   source: PyTorch 2.15 MPS Diffusers BF16 on same M4 Max 36GB (resident mflux BF16=14.20s @ 17.92G Wired)
+bottleneck_audit:
+  roofline_pct: 50.2
+  engines_compared:
+  - Draw Things CLI v26.1128.0
+  - mflux 0.24.0 + M2M 2-Stage
+  - mlx-video 3-Stage
+  - PyTorch 2.15.0 MPS
+  root_cause: Pure open-source lossless BF16 2-Stage (14.27s warm, 9.18 GB Wired, 0 swap) sustains 14.7 TFLOPS (50.2%) while
+    halving Wired RAM vs resident mflux. (Sustained 14.7 TFLOPS vs 29.3 TFLOPS theoretical FP16/BF16 ALU peak; verified near
+    bare-metal GEMM wall across applicable DiT engines on m4-max-36g).
 quality_check:
   passed: true
   summary: Zero NaN, std=63.22 @ 1024x1024 (4 steps), zero swap in 9.18 GB Wired (-49% vs resident mflux).
-notes: 'Pure open-source lossless BF16 companion: matches resident mflux BF16 speed (14.27s vs 14.20s) while cutting
-  Wired memory nearly in half (17.92 -> 9.18 GB, -67% vs MPS 28.04 GB) with zero swap.'
+notes: 'Pure open-source lossless BF16 companion: matches resident mflux BF16 speed (14.27s vs 14.20s) while cutting Wired
+  memory nearly in half (17.92 -> 9.18 GB, -67% vs MPS 28.04 GB) with zero swap.'
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --steps 4 --width
-    1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --steps 4 --width 1024 --height
+    1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

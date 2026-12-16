@@ -1,11 +1,17 @@
 profile_id: m4-24g-mlx4-seq-480p-49f
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 24
 min_ram_gb: 24
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+timing_mode: cold_e2e
 engine: mlx-video + M2M 3-Stage Sequential Pre-Fused Dual-LoRA
 quantization: MLX 4-bit pre-fused 4-step LightX2V (480p 49f Experimental)
 disk_gb: 16.4
@@ -29,14 +35,21 @@ metrics:
   total_s: 1278.24
   peak_mlx_gb: 12.63
   peak_wired_gb: 11.26
+  cold_e2e_s: 1278.24
+  warm_gen_s: 1268.46
+  speedup_vs_stock: 1.95
+baselines:
+  stock:
+    gen_s: 2476.0
+    timing_mode: cold_e2e
+    peak_wired_gb: 10.46
+    source: PyTorch 2.15 MPS sequential CPU offload on same M4 24GB (14.89M swapouts)
 quality_check:
   passed: true
-  summary: Zero NaN, 49f @ 832x480 (3.06s clip), std=44.66 / temporal motion_diff=4.884, zero swap in 11.26 GB
-    Wired.
-notes: Experimental slow-batch 49f profile on base 10-core M4 24GB (21.1 min per 3.06s clip, 12.63 GB peak MLX,
-  11.26 GB Wired, zero swap). 81f clips (>41 min) exceed the 30-min usability ceiling and are intentionally excluded
-  from admitted profiles.
+  summary: Zero NaN, 49f @ 832x480 (3.06s clip), std=44.66 / temporal motion_diff=4.884, zero swap in 11.26 GB Wired.
+notes: Experimental slow-batch 49f profile on base 10-core M4 24GB (21.1 min per 3.06s clip, 12.63 GB peak MLX, 11.26 GB Wired,
+  zero swap). 81f clips (>41 min) exceed the 30-min usability ceiling and are intentionally excluded from admitted profiles.
 recipe:
   script: models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py
-  launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers
-    --lora-dir /path/to/loras --cache-dir ./wan22_mlx_q4 --bits 4 --frames 49 --prompt '...'
+  launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
+    /path/to/loras --cache-dir ./wan22_mlx_q4 --bits 4 --frames 49 --prompt '...'

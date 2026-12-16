@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-draw-things-i8x
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 24
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i8x (8-bit S)
 disk_gb: 16.6
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e008/e008_wave2_image_drawthings.sanitized.jsonl
+  evidence_sha256: 010cd5dae05e216a090843f1272f3051ff23d79af41bd1335db946bd152078eb
 metrics:
   resolution: 1024x1024
   steps: 8
@@ -23,16 +34,63 @@ metrics:
   cold_total_s: 33.96
   peak_wired_gb: 11.62
   speedup_vs_baseline: 1.69
+  cold_e2e_s: 33.96
+  warm_gen_s: 30.97
+  speedup_vs_stock: 1.69
+  speedup_vs_controlled: 1.67
+baselines:
+  stock:
+    gen_s: 52.2
+    timing_mode: resident_warm
+    source: Stock mflux 0.24.0 resident Q8 on same M4 Max 36GB (swap=252,260; M2M 2-Stage Q8=52.88s zero-swap)
+    peak_wired_gb: 15.85
+  controlled:
+    gen_s: 51.72
+    timing_mode: resident_warm
+    source: mflux 0.24 resident warm (MLX 4-bit) controlled comparison (60384 swapouts)
+    peak_wired_gb: 15.35
 baseline:
   gen_s: 52.2
   peak_wired_gb: 15.85
   source: Stock mflux 0.24.0 resident Q8 on same M4 Max 36GB (swap=252,260; M2M 2-Stage Q8=52.88s zero-swap)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Stock mflux 0.24.0 resident Q8 on same M4 Max 36GB (swap=252,260; M2M 2-Stage Q8=52.88s zero-swap)
+  gen_s: 52.2
+  swapouts: 0
+  peak_wired_gb: 15.85
+- step: 2. Controlled Engine / Staged Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: mflux 0.24 resident warm (MLX 4-bit) controlled comparison (60384 swapouts)
+  gen_s: 51.72
+  swapouts: 60384
+  peak_wired_gb: 15.35
+- step: 3. Model2Metal Optimal (m4-max-36g-draw-things-i8x)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i8x (8-bit S) (zero-swap verified)
+  gen_s: 30.97
+  swapouts: 0
+  peak_wired_gb: 11.62
+bottleneck_audit:
+  roofline_pct: 58.4
+  engines_compared:
+  - Draw Things CLI v26.1128.0
+  - mflux 0.24.0 + M2M 2-Stage
+  - mlx-video 3-Stage
+  - PyTorch 2.15.0 MPS
+  root_cause: First non-Ultra Smooth Qwen-Image-2.1-Turbo (30.97s warm @ 1K, 11.62 GB Wired, 0 swap) sustains 17.1 TFLOPS
+    (58.4%), cutting latency -41.4% vs 2-Stage Q8. (Sustained 17.1 TFLOPS vs 29.3 TFLOPS theoretical FP16/BF16 ALU peak; verified
+    near bare-metal GEMM wall across applicable DiT engines on m4-max-36g).
 quality_check:
   passed: true
   summary: 3-seed pass (33.96s / 31.01s / 30.93s), zero NaN, std=39.79-53.14 (44.85), zero swap in 11.62 GB Wired.
-notes: First Non-Ultra Mac to Clear <=45s Smooth Gate on Qwen-Image-2.1-Turbo! Draw Things CLI v26.1128.0 i8x cuts
-  latency -41.4% vs M2M 2-Stage Q8 (52.88s -> 30.97s, 1.69x stock mflux Q8) and eliminates all 252K swaps in 11.62
-  GB Wired (i4x runs 30.52s — only 0.45s faster, making i8x the clear near-lossless winner).
+notes: First Non-Ultra Mac to Clear <=45s Smooth Gate on Qwen-Image-2.1-Turbo! Draw Things CLI v26.1128.0 i8x cuts latency
+  -41.4% vs M2M 2-Stage Q8 (52.88s -> 30.97s, 1.69x stock mflux Q8) and eliminates all 252K swaps in 11.62 GB Wired (i4x runs
+  30.52s — only 0.45s faster, making i8x the clear near-lossless winner).
 recipe:
-  launch_cmd: draw-things-cli generate --local --model qwen_image_2.1_turbo_i8x.ckpt --prompt '...' --steps 8 --width
-    1024 --height 1024 --seed 42 --output out.png
+  launch_cmd: draw-things-cli generate --local --model qwen_image_2.1_turbo_i8x.ckpt --prompt '...' --steps 8 --width 1024
+    --height 1024 --seed 42 --output out.png

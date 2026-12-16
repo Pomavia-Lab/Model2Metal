@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-4bit-q4a8-dflash2
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 32
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
 engine: oMLX 0.8.6rc1 (DFlash2 Q4 + Q4A8 + kv_roll Fix)
 quantization: MLX 4-bit (gs=64) + incoai DFlash2 Q4 (0.96 GB)
 disk_gb: 19.7
@@ -27,21 +33,65 @@ metrics:
   tg_batch4_tok_s: 300.2
   peak_wired_gb: 31.7
   speedup_vs_baseline: 3.04
+  speedup_vs_stock: 3.04
+  speedup_vs_controlled: 2.97
+baselines:
+  stock:
+    tg_tok_s: 50.8
+    source: oMLX 0.8.3 stock 4-bit single-step decode (50.8 tok/s TG, 1,627 PP@2K)
+    peak_wired_gb: 43.8
+  controlled:
+    tg_tok_s: 52.1
+    pp_4k_tok_s: 2557.0
+    peak_wired_gb: 43.8
+    source: oMLX 0.8.3/0.8.6rc1 4-bit Q4A8 single-step decode without DFlash2 drafter
 baseline:
   tg_tok_s: 50.8
   pp_tok_s: 1627.0
   pp_context: 2K
   peak_wired_gb: 43.8
   source: oMLX 0.8.3 stock 4-bit single-step decode (50.8 tok/s TG, 1,627 PP@2K)
+ablation_steps:
+- step: 1. Stock Dual-ANE Single-Step Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.3 stock 4-bit single-step decode (A16/ANE prefill)
+  tg_peak_tok_s: 50.8
+  pp_4k_tok_s: 1627.0
+  peak_wired_gb: 43.5
+  swapouts: 0
+- step: 2. +M5 GPU Q4A8 Prefill
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Disable ANE in favor of M5 NAX GPU Q4A8 prefill (+57% PP)
+  tg_peak_tok_s: 52.1
+  pp_4k_tok_s: 2557.0
+  peak_wired_gb: 43.8
+  swapouts: 0
+- step: 3. +BF16 DFlash2 Drafter (b=8)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: oMLX 0.8.6rc1 + unquantized 3.85 GB incoai DFlash2 drafter
+  tg_peak_tok_s: 119.7
+  pp_4k_tok_s: 2788.3
+  peak_wired_gb: 34.5
+  swapouts: 0
+- step: 4. +Q4 Drafter Quantization & kv_roll Fix
+  layer: m2m_opt
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Lossless Q4 (gs=64, 0.96 GB) drafter + omlx_kv_roll_fix.py
+  tg_peak_tok_s: 154.5
+  pp_4k_tok_s: 2788.3
+  peak_wired_gb: 31.7
+  swapouts: 0
 quality_check:
   passed: true
-  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic 47*83=3901, logic; exact rejection-sampled
-    DFlash2 Q4)
-notes: 'Drafter Quantization Law breakthrough on 27B Dense: attaching incoai/Qwen3.8-27B-DFlash2 (3.85 GB BF16
-  on disk) with lossless Q4 (gs=64, block=8) drafter quantization + omlx_kv_roll_fix.py rockets C=1 coding decode
-  to 154.5 tok/s (2.96x vs 0.8.3 52.1; 3.45x vs 0.8.6rc1 single-step 44.8; sampled 135.3), real coding C=4 to
-  300.2 tok/s (+91.8%; synth Batch-4 207.2), and TG@64K to 124.1 tok/s (2.98x vs 41.6) while slashing Wired RAM
-  from 43.8 -> 25.3-31.7 GB. Drafter ablation: BF16 (119.7) -> Q8 (137.2) -> Q4 (154.5).'
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic 47*83=3901, logic; exact rejection-sampled DFlash2 Q4)
+notes: 'Drafter Quantization Law breakthrough on 27B Dense: attaching incoai/Qwen3.8-27B-DFlash2 (3.85 GB BF16 on disk) with
+  lossless Q4 (gs=64, block=8) drafter quantization + omlx_kv_roll_fix.py rockets C=1 coding decode to 154.5 tok/s (2.96x
+  vs 0.8.3 52.1; 3.45x vs 0.8.6rc1 single-step 44.8; sampled 135.3), real coding C=4 to 300.2 tok/s (+91.8%; synth Batch-4
+  207.2), and TG@64K to 124.1 tok/s (2.98x vs 41.6) while slashing Wired RAM from 43.8 -> 25.3-31.7 GB. Drafter ablation:
+  BF16 (119.7) -> Q8 (137.2) -> Q4 (154.5).'
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UttygjAQ_Zc8V6sUreWx0-l7v2AnkA1kyM0kUG2n_96goCi0b5mcy5yzu9-E7sA65EJKQE1ziYxkwTX4MEaU0BBMjdqTbJtGqAiipUEYDdyut1clp9JHKUO0HrGGNl1HsHRUgfcMDOfS0BGPS-oryKUpavDiC0m2u_wyR3kAZRhKkhGhC0PF48cn6qflbpE8vy7e3jteQu4U-4bqALkIMWw6i90VnWGUzjS2T7S9mswLW3SCH09JY1DKqI3TwRiLG1cgeKqsFLq8tK6O6X9DkcbYgk1m2n_7WlgIldD12FIZBDxYdGGwm-hnKA69YBjrctdt1GiSrZbJJnKDhaEHKHoAhjZUJOuhe-t9t5QNUI3TWxpRUrASZyt7i8VfyoAqhqahcXG66-Uq_vTtIW9YiWGqMBZqkiWr89N2rV5i9GiRm_N-63Y4kJPhDTCxu0F9UaHq9nz9Jjec04LiXYThSlqpYDq1n18AX0Y9
   flags:

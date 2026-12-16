@@ -1,11 +1,17 @@
 profile_id: m4-pro-24g-splash-ud-iq3-xxs-ctx32k-nvfp4
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 32768
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV)
 quantization: GGUF UD-IQ3_XXS + incoai/Qwen4-35B-A3B-DFlash2 (--max-context 32768 --kv-format nvfp4)
 disk_gb: 29.5
@@ -27,25 +33,74 @@ metrics:
   tg_batch4_tok_s: 159.2
   peak_wired_gb: 18.74
   speedup_vs_baseline: 2.45
+  speedup_vs_stock: 2.45
+  speedup_vs_controlled: 1.15
+baselines:
+  stock:
+    tg_tok_s: 45.2
+    source: llama.cpp b13067 UD-IQ3_XXS on same M4 Pro 24GB (E-003 Splash 1.7.8 ctx16K = 111.3 C=1 / 147.6 C=4 / 84.0 TG@4K)
+    pp_4k_tok_s: 456.8
+    peak_wired_gb: 18.88
+  controlled:
+    tg_tok_s: 96.7
+    pp_4k_tok_s: 763.8
+    peak_wired_gb: 17.1
+    source: Splash default 1M context memory plan (partial SSD expert streaming) on M4 Pro 24GB
 baseline:
   tg_tok_s: 45.2
   pp_tok_s: 456.8
   pp_context: 4K
   peak_wired_gb: 18.88
-  source: llama.cpp b13067 UD-IQ3_XXS on same M4 Pro 24GB (E-003 Splash 1.7.8 ctx16K = 111.3 C=1 / 147.6 C=4 /
-    84.0 TG@4K)
+  source: llama.cpp b13067 UD-IQ3_XXS on same M4 Pro 24GB (E-003 Splash 1.7.8 ctx16K = 111.3 C=1 / 147.6 C=4 / 84.0 TG@4K)
+ablation_steps:
+- step: 1. Stock llama.cpp Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13067 UD-IQ3_XXS single-step (oMLX OOMs at 17.76 GiB cap)
+  tg_peak_tok_s: 45.2
+  pp_4k_tok_s: 485.6
+  peak_wired_gb: 18.93
+  swapouts: 0
+- step: 2. Splash Metal 4 MPP (Default 1M Plan)
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Splash UD-IQ3_XXS + DFlash2 with default 1M KV reservation
+  tg_peak_tok_s: 96.7
+  pp_4k_tok_s: 763.8
+  peak_wired_gb: 17.1
+  swapouts: 0
+- step: 3. +32K Context & NVFP4 KV Residency Tuning
+  layer: m2m_opt
+  public_stage_key: kv_cache_compression
+  summary: Splash v1.8.0 + incoai DFlash2 + --max-context 32768 --kv-format nvfp4
+  tg_peak_tok_s: 110.8
+  pp_4k_tok_s: 782.4
+  peak_wired_gb: 18.74
+  swapouts: 0
+bottleneck_audit:
+  roofline_pct: 40.4
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: '16c-GPU 32K NVFP4 Breakthrough: doubles context (16K -> 32K) while lifting C=4 +7.8% to 159.2 tok/s and TG@4K
+    to 88.2 (110.3 GB/s, 40.4% DRAM Roofline; 83.5 TG@16K) zero-swap. (35B MoE (QSA + PLE) @ UD-IQ3_XXS + Splash v1.8.0 +
+    incoai DFlash2 + --max-context 32768 --kv-format nvfp4; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling
+    verified across all applicable engines on m4-pro-24g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass through 16K/32K context, zero swap (swapouts_delta=0) in 18.74 GB Wired.
-notes: 'E-005 16c-GPU Breakthrough! Unlike 10c base M4, M4 Pro''s 16c GPU hides NVFP4 KV dequant latency: --max-context
-  32768 --kv-format nvfp4 + incoai DFlash2 simultaneously DOUBLES context (16K -> 32K) while lifting C=4 +7.8%
-  (147.6 -> 159.2), TG@4K +5.0% (84.0 -> 88.2), and sustaining 83.5 TG@16K / 740.8 PP@16K zero-swap.'
+notes: 'E-005 16c-GPU Breakthrough! Unlike 10c base M4, M4 Pro''s 16c GPU hides NVFP4 KV dequant latency: --max-context 32768
+  --kv-format nvfp4 + incoai DFlash2 simultaneously DOUBLES context (16K -> 32K) while lifting C=4 +7.8% (147.6 -> 159.2),
+  TG@4K +5.0% (84.0 -> 88.2), and sustaining 83.5 TG@16K / 740.8 PP@16K zero-swap.'
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ3_XXS --draft-model incoai/Qwen4-35B-A3B-DFlash2
-    --language-only --max-context 32768 --kv-format nvfp4 --max-memory 18G --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ3_XXS --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
+    --max-context 32768 --kv-format nvfp4 --max-memory 18G --host 127.0.0.1 --port 8000
   patches:
   - path: model2metal/patches/splash_macos26_3_build.patch
     kind: git-diff
     target_pkg: splash==1.8.0
-    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS
-      26.4+/27+)
+    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS 26.4+/27+)

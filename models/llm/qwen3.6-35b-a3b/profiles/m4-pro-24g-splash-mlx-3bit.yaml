@@ -1,11 +1,17 @@
 profile_id: m4-pro-24g-splash-mlx-3bit
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.7.8 (Metal 4 MPP + DFlash2)
 quantization: Unsloth UD-MLX-3bit + DFlash2 (Higher Precision)
 disk_gb: 16.5
@@ -27,18 +33,35 @@ metrics:
   tg_batch4_tok_s: 184.0
   peak_wired_gb: 18.83
   speedup_vs_baseline: 3.32
+  speedup_vs_stock: 3.32
+baselines:
+  stock:
+    tg_tok_s: 58.6
+    source: Ollama 0.40.21 stock UD-Q3_K_XL on same M4 Pro 24GB (mlx-lm 3-bit = 60.0 tok/s)
+    peak_wired_gb: 18.31
 baseline:
   tg_tok_s: 58.6
   pp_tok_s: 625.9
   pp_context: 1K
   peak_wired_gb: 18.31
   source: Ollama 0.40.21 stock UD-Q3_K_XL on same M4 Pro 24GB (mlx-lm 3-bit = 60.0 tok/s)
+bottleneck_audit:
+  roofline_pct: 44.2
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: 'High-precision 3-bit MLX companion: 194.5 tok/s TG@4K and fastest 16K decode (172.5 tok/s; 120.6 GB/s, 44.2%
+    DRAM Roofline) in 18.8 GB Wired. (35B MoE (3B active) @ Unsloth UD-MLX-3bit + Splash Metal 4 MPP + DFlash2; M=1 sparse
+    gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on m4-pro-24g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap; fastest 16K decode (172.5 tok/s) at 3-bit precision.
-notes: 'Higher-precision 3-bit MLX companion via Splash v1.7.8: reaches 194.5 tok/s TG@4K and 172.5 tok/s TG@16K
-  (fastest 16K decode on 24GB) in 18.83 GB Wired with zero swap (oMLX 3-bit blocked at 16K by 17.85 GB default
-  Metal cap).'
+notes: 'Higher-precision 3-bit MLX companion via Splash v1.7.8: reaches 194.5 tok/s TG@4K and 172.5 tok/s TG@16K (fastest
+  16K decode on 24GB) in 18.83 GB Wired with zero swap (oMLX 3-bit blocked at 16K by 17.85 GB default Metal cap).'
 recipe:
   launch_cmd: splash serve /path/to/Qwen3.6-35B-A3B-UD-MLX-3bit --host 127.0.0.1 --port 18090
   flags:
@@ -48,5 +71,5 @@ recipe:
   - path: model2metal/patches/splash_macos26_3_build.patch
     kind: git-diff
     target_pkg: incoai/splash==1.7.8
-    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1 (26.4+
-      runs stock binary)
+    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1 (26.4+ runs stock
+      binary)

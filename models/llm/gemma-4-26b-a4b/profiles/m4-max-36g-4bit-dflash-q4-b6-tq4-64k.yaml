@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-4bit-dflash-q4-b6-tq4-64k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
 engine: oMLX 0.8.6rc1 (DFlash Q4 + TQ4 64K)
 quantization: MLX 4-bit + DFlash Q4 (gs=64, b=6) + TQ4 KV (64K)
 disk_gb: 16.3
@@ -16,6 +22,12 @@ role_tag: long-ctx
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e008/e008_wave1a_gemma4_opt.sanitized.jsonl
+  evidence_sha256: 0e3f2c58c58a02315da60c567dfa3b6b6337799e31399d14be2c483f3482112e
 metrics:
   pp_1k_tok_s: 1256.7
   pp_4k_tok_s: 1241.5
@@ -31,6 +43,26 @@ metrics:
   tg_batch4_tok_s: 170.3
   peak_wired_gb: 25.46
   speedup_vs_baseline: 1.68
+  tg_avg_tok_s: 122.0
+  tg_median_tok_s: 122.0
+  ttft_1k_s: 0.85
+  ttft_4k_s: 3.29
+  ttft_16k_s: 14.11
+  ttft_32k_s: 31.37
+  ttft_64k_s: 75.1
+  speedup_vs_stock: 1.59
+  speedup_vs_controlled: 1.43
+baselines:
+  stock:
+    tg_avg_tok_s: 76.6
+    pp_4k_tok_s: 1219.0
+    peak_wired_gb: 21.18
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (zero-sudo)
+  controlled:
+    tg_avg_tok_s: 85.6
+    pp_4k_tok_s: 1213.5
+    peak_wired_gb: 28.28
+    source: oMLX 0.8.6rc1 + kv_roll_fix (MLX 6-bit (single-step, BF16 KV)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 76.7
   pp_tok_s: 1219.0
@@ -40,12 +72,12 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-64K cold contexts, zero swap in 25.46 GB Wired.
-notes: 'Zero-sudo 64K ultra-long-context companion on 36GB M4 Max: TQ4 KV + O(1) kv_roll fix sustains 859.9 tok/s
-  PP@64K and 51.1 tok/s TG@64K (72.2 TG@32K, 128.5 C=1) in only 25.46 GB Wired with zero swap.'
+notes: 'Zero-sudo 64K ultra-long-context companion on 36GB M4 Max: TQ4 KV + O(1) kv_roll fix sustains 859.9 tok/s PP@64K and
+  51.1 tok/s TG@64K (72.2 TG@32K, 128.5 C=1) in only 25.46 GB Wired with zero swap.'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
-    from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB
-    --paged-ssd-cache-max-size 256MB
+    from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
   flags:
     dflash_enabled: true
     dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash

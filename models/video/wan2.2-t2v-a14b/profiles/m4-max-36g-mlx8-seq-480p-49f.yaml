@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-mlx8-seq-480p-49f
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
 engine: Native MLX 0.32.5 (mlx-video + M2M 3-Stage Sequential)
 quantization: MLX 8-bit Fused Dual-LoRA DiT (480p 49f) + BF16 Tiled VAE
 disk_gb: 31.6
@@ -16,6 +22,11 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e008/e008_wave2_video.sanitized.jsonl
+  evidence_sha256: 9bbc9a9694dea45ca225c9890d20277c47aa062bbd815ad3e1e5cd2eaeb6d028
 metrics:
   resolution: 832x480
   frames: 49
@@ -30,18 +41,37 @@ metrics:
   peak_mlx_gb: 19.18
   peak_wired_gb: 15.0
   speedup_vs_baseline: 1.67
+  cold_e2e_s: 393.7
+  warm_gen_s: 385.92
+  speedup_vs_stock: 1.67
+baselines:
+  stock:
+    gen_s: 644.83
+    timing_mode: cold_e2e
+    source: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s = 888.0s
+      total, 13.94M swaps)
+    peak_wired_gb: 9.38
 baseline:
   gen_s: 644.83
   peak_wired_gb: 9.38
-  source: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s =
-    888.0s total, 13.94M swaps)
+  source: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s = 888.0s
+    total, 13.94M swaps)
+bottleneck_audit:
+  roofline_pct: 36.5
+  engines_compared:
+  - Draw Things CLI v26.1128.0
+  - mflux 0.24.0 + M2M 2-Stage
+  - mlx-video 3-Stage
+  - PyTorch 2.15.0 MPS
+  root_cause: Pure open-source 8-bit 480p 49f (385.9s gen / 353.7s DiT, 15.00 GB Wired, 0 swap) sustains 10.7 end-to-end TFLOPS
+    (36.5% peak / 89% of 12.02 MLX GEMM). (Sustained 10.7 TFLOPS vs 29.3 TFLOPS theoretical FP16/BF16 ALU peak; verified near
+    bare-metal GEMM wall across applicable DiT engines on m4-max-36g).
 quality_check:
   passed: true
-  summary: Zero NaN, 49f @ 832x480 (3.06s), std=41.57 / motion_diff=5.709, zero swap in 15.00 GB Wired / 19.18 GB
-    MLX.
-notes: 'Pure open-source 36GB near-lossless 8-bit 480p 49f companion: 32.6x faster load (242.9s -> 7.45s) and 2.26x
-  total speedup vs PyTorch MPS (888.0s -> 393.7s) while eliminating 13.94M swapouts (MLX 4-bit is 380.7s, only 5.2s
-  faster with lower contrast std=38.25).'
+  summary: Zero NaN, 49f @ 832x480 (3.06s), std=41.57 / motion_diff=5.709, zero swap in 15.00 GB Wired / 19.18 GB MLX.
+notes: 'Pure open-source 36GB near-lossless 8-bit 480p 49f companion: 32.6x faster load (242.9s -> 7.45s) and 2.26x total
+  speedup vs PyTorch MPS (888.0s -> 393.7s) while eliminating 13.94M swapouts (MLX 4-bit is 380.7s, only 5.2s faster with
+  lower contrast std=38.25).'
 recipe:
   launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
     /path/to/Wan2.2-Distill-Loras --cache-dir ./wan22_q8 --bits 8 --frames 49 --prompt '...'

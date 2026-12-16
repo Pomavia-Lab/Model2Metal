@@ -1,22 +1,34 @@
 profile_id: m2-max-32g-4bit-fp16-singlestep-c4
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Qwen3.6-35B-A3B-4bit
 engine: oMLX 0.8.6rc2 (Zero-Copy FP16, Single-Step)
 quantization: MLX 4-bit (zero-copy FP16 recast, single-step)
-hf_repo: mlx-community/Qwen3.6-35B-A3B-4bit
 disk_gb: 19.6
 mode: pure-ram
 recommended: false
 tier_recommended: false
 role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1d_qwen36_q3.sanitized.jsonl
+  evidence_sha256: b5f5e0602987a02c6c7850b800ada72d58574a504e6d302ed20f65c13d0ec232
 metrics:
   pp_1k_tok_s: 899.9
   pp_4k_tok_s: 1081.5
@@ -30,16 +42,45 @@ metrics:
   tg_batch4_tok_s: 168.0
   peak_wired_gb: 27.0
   speedup_vs_baseline: 2.02
+  tg_avg_tok_s: 117.0
+  tg_median_tok_s: 117.0
+  ttft_1k_s: 1.15
+  ttft_4k_s: 3.8
+  ttft_16k_s: 16.54
+  ttft_32k_s: 41.09
+  speedup_vs_stock: 2.0
+  speedup_vs_controlled: 1.13
+baselines:
+  stock:
+    tg_avg_tok_s: 58.6
+    pp_4k_tok_s: 932.5
+    peak_wired_gb: 24.81
+    source: Ollama 0.40.10 stock UD-Q4_K_XL on same M2 Max 32GB (llama.cpp C4=115.6; BF16 oMLX C4=142.4)
+  controlled:
+    tg_avg_tok_s: 103.2
+    pp_4k_tok_s: 749.8
+    peak_wired_gb: 28.42
+    source: oMLX 0.8.6rc2 + kv_roll_fix (MLX 4-bit (BF16) + DFlash2 Q4 b=8) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 58.6
   pp_tok_s: 932.5
   pp_context: 4K
   peak_wired_gb: 24.81
   source: Ollama 0.40.10 stock UD-Q4_K_XL on same M2 Max 32GB (llama.cpp C4=115.6; BF16 oMLX C4=142.4)
+bottleneck_audit:
+  roofline_pct: 48.9
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple8 Zero-Copy FP16)
+  - llama.cpp b13304
+  - Ollama 0.40.10
+  - 'Splash v1.8.2 (probed: Apple9+ required)'
+  root_cause: 'Qwen3.6 32GB Concurrency King: drafter-free FP16 reaches C=4 = 168.0 tok/s (2.86x Ollama C=1, +45.4% vs llama.cpp
+    C=4) and steady 118.2 C=1 / 111.0 TG@4K (197.4 GB/s, 49.3%) in 27.00 GB Wired. (1.67 GB active 4-bit (zero-disk-copy FP16
+    recast, single-step); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines
+    on m2-max-32g).'
 quality_check:
   passed: true
-  summary: 3/3 deterministic pass with enable_thinking=False (117.9 C=1, 111.6 TG@4K, W=24.44G, sw=0); C=4 = 168.0 tok/s
-    zero-swap.
+  summary: 3/3 deterministic pass with enable_thinking=False (117.9 C=1, 111.6 TG@4K, W=24.44G, sw=0); C=4 = 168.0 tok/s zero-swap.
 notes: Qwen3.6 32GB Concurrency King! Drafter-free zero-copy FP16 pushes 4 concurrent streams to 168.0 tok/s (2.86x Ollama
   C=1, +45.4% over llama.cpp C=4) with rock-steady 118.2 C=1 / 111.0 TG@4K in 27.00 GB Wired.
 recipe:

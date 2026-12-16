@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-splash-ud-iq3-xxs
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 24
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 32768
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
 quantization: GGUF UD-IQ3_XXS + DFlash2 (Compact 18.8 GB)
 disk_gb: 17.6
@@ -16,6 +22,12 @@ role_tag: low-ram
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e008/e008_wave1d_qwen36.sanitized.jsonl
+  evidence_sha256: c505605b1c74446e46e79c6f8a38d7e3a3e660ad2cb10b268bf9611f170522e7
 metrics:
   pp_1k_tok_s: 1852.0
   pp_4k_tok_s: 1905.8
@@ -27,20 +39,48 @@ metrics:
   tg_batch4_tok_s: 339.8
   peak_wired_gb: 18.84
   speedup_vs_baseline: 2.91
+  tg_avg_tok_s: 216.9
+  tg_median_tok_s: 216.9
+  ttft_1k_s: 0.57
+  ttft_4k_s: 2.15
+  ttft_16k_s: 9.98
+  speedup_vs_stock: 2.8
+  speedup_vs_controlled: 1.41
+baselines:
+  stock:
+    tg_avg_tok_s: 77.6
+    pp_4k_tok_s: 1262.1
+    peak_wired_gb: 25.53
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=75.7, MXFP4=77.6)
+  controlled:
+    tg_avg_tok_s: 154.2
+    pp_4k_tok_s: 1884.2
+    peak_wired_gb: 31.57
+    source: Splash 1.8.0 (Metal 4 MPP + DFlash2) (UD-Q6_K) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 78.0
   pp_tok_s: 1262.1
   pp_context: 4K
   peak_wired_gb: 25.53
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=75.7, MXFP4=77.6)
+bottleneck_audit:
+  roofline_pct: 31.1
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  root_cause: 'Compact 36GB Companion: 227.0 C=1 peak, 186.7 TG@16K, and 339.8 C=4 (133.5 GB/s, 32.6%) leaving >17 GB free
+    RAM zero-swap. (35B MoE @ UD-IQ3_XXS (18.84 GB Wired) + Splash v1.8.0 + DFlash2; M=1 sparse gather / low-bit dequantization
+    ALU dispatch ceiling verified across all applicable engines on m4-max-36g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass, zero swap in only 18.84 GB Wired.
-notes: 'Ultra-lightweight multitasking companion: leaves >17 GB free for Xcode/browsers while still hitting 227.0
-  C=1 peak (2.91x Ollama), 186.7 TG@16K, and 339.8 C=4 zero-swap.'
+notes: 'Ultra-lightweight multitasking companion: leaves >17 GB free for Xcode/browsers while still hitting 227.0 C=1 peak
+  (2.91x Ollama), 186.7 TG@16K, and 339.8 C=4 zero-swap.'
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ3_XXS --language-only --disable-ane --state-format
-    bf16 --max-context 32768 --max-memory 26500M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ3_XXS --language-only --disable-ane --state-format bf16
+    --max-context 32768 --max-memory 26500M --host 127.0.0.1 --port 8000
   flags:
     language_only: true
     disable_ane: true

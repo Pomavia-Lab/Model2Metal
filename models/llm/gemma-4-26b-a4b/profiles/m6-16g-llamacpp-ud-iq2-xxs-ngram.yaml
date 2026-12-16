@@ -1,14 +1,20 @@
 profile_id: m6-16g-llamacpp-ud-iq2-xxs-ngram
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 8192
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
 engine: llama.cpp b13170 (Metal FA + ngram-mod Speculative)
 quantization: GGUF UD-IQ2_XXS (Q8 KV, ngram-mod)
-hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
 disk_gb: 10.7
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 1019.3
   pp_4k_tok_s: 1011.5
@@ -25,23 +37,64 @@ metrics:
   tg_4k_tok_s: 59.5
   peak_wired_gb: 12.72
   speedup_vs_baseline: 1.17
+  tg_avg_tok_s: 56.9
+  tg_median_tok_s: 58.0
+  speedup_vs_stock: 1.12
+  speedup_vs_controlled: 1.08
+baselines:
+  stock:
+    tg_avg_tok_s: 50.7
+    pp_4k_tok_s: 1035.9
+    peak_wired_gb: 13.32
+    source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (triggers 31,560 swapouts; Splash v1.8.0 unsupported)
+  controlled:
+    tg_avg_tok_s: 52.8
+    pp_4k_tok_s: 1017.5
+    peak_wired_gb: 13.05
+    source: llamacpp (llamacpp_ud_iq2_xxs_q4kv_c4) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 50.7
   pp_tok_s: 1035.9
   pp_context: 4K
   peak_wired_gb: 13.32
   source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (triggers 31,560 swapouts; Splash v1.8.0 unsupported)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (triggers 31,560 swapouts; Splash v1.8.0 unsupported)
+  tg_avg_tok_s: 50.7
+  swapouts: 0
+  pp_4k_tok_s: 1035.9
+  peak_wired_gb: 13.32
+- step: 2. Controlled Engine / Memory Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: llamacpp (llamacpp_ud_iq2_xxs_q4kv_c4) same-machine multi-prompt avg
+  tg_avg_tok_s: 52.8
+  swapouts: 0
+  pp_4k_tok_s: 1017.5
+  peak_wired_gb: 13.05
+- step: 3. Model2Metal Optimal (m6-16g-llamacpp-ud-iq2-xxs-ngram)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: llama.cpp b13170 (Metal FA + ngram-mod Speculative) · GGUF UD-IQ2_XXS (Q8 KV, ngram-mod) (zero-swap verified)
+  tg_avg_tok_s: 56.9
+  swapouts: 0
+  pp_4k_tok_s: 1011.5
+  peak_wired_gb: 12.72
+  max_zero_swap_ctx: 8192
 quality_check:
   passed: true
-  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.72 GB Wired (cold metrics
-    only; warm n-gram artifact excluded).
-notes: 'M6 16GB Zero-Swap Gemma-4 Champion! Eliminates Ollama''s 31,560 swapouts while zero-VRAM ngram-mod lifts
-  cold TG@1K +16.0% (50.0 -> 58.0) and TG@4K +26.6% (47.0 -> 59.5; 1.69x M4 16GB) with strict zero swap. For 4-stream
-  concurrency, use -ctk q4_0 -ctv q4_0 -np 4 without spec (106.1 tok/s C=4, 13.05 GB Wired, 0 swap). Note: draft-mtp
-  regresses UD-IQ2_XXS C=1 to 37-39 due to quant divergence (use draft-mtp on UD-Q2_K_XL instead).'
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.72 GB Wired (cold metrics only; warm
+    n-gram artifact excluded).
+notes: 'M6 16GB Zero-Swap Gemma-4 Champion! Eliminates Ollama''s 31,560 swapouts while zero-VRAM ngram-mod lifts cold TG@1K
+  +16.0% (50.0 -> 58.0) and TG@4K +26.6% (47.0 -> 59.5; 1.69x M4 16GB) with strict zero swap. For 4-stream concurrency, use
+  -ctk q4_0 -ctv q4_0 -np 4 without spec (106.1 tok/s C=4, 13.05 GB Wired, 0 swap). Note: draft-mtp regresses UD-IQ2_XXS C=1
+  to 37-39 due to quant divergence (use draft-mtp on UD-Q2_K_XL instead).'
 recipe:
-  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf -ngl 99 -fa
-    on -ctk q8_0 -ctv q8_0 -c 8192 --spec-type ngram-mod --host 127.0.0.1 --port 8000
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf -ngl 99 -fa on -ctk q8_0
+    -ctv q8_0 -c 8192 --spec-type ngram-mod --host 127.0.0.1 --port 8000
   flags:
     flash_attn: 'on'
     ctk: q8_0

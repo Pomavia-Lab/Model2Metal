@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-4bit-dflash-q4-b5-bf16kv
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
 engine: oMLX 0.8.6rc1 (DFlash Q4 + BF16 KV)
 quantization: MLX 4-bit + DFlash Q4 (gs=64, b=5) + Lossless BF16 KV
 disk_gb: 16.3
@@ -16,6 +22,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e008/e008_wave1a_gemma4_opt.sanitized.jsonl
+  evidence_sha256: 0e3f2c58c58a02315da60c567dfa3b6b6337799e31399d14be2c483f3482112e
 metrics:
   pp_1k_tok_s: 1263.4
   pp_4k_tok_s: 1242.7
@@ -29,24 +41,79 @@ metrics:
   tg_batch4_tok_s: 201.4
   peak_wired_gb: 27.16
   speedup_vs_baseline: 1.88
+  tg_avg_tok_s: 127.1
+  tg_median_tok_s: 127.1
+  ttft_1k_s: 0.83
+  ttft_4k_s: 3.28
+  ttft_16k_s: 14.1
+  ttft_32k_s: 31.28
+  speedup_vs_stock: 1.66
+  speedup_vs_controlled: 1.48
+baselines:
+  stock:
+    tg_avg_tok_s: 76.6
+    pp_4k_tok_s: 1219.0
+    peak_wired_gb: 21.18
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (zero-sudo)
+  controlled:
+    tg_avg_tok_s: 85.6
+    pp_4k_tok_s: 1213.5
+    peak_wired_gb: 28.28
+    source: oMLX 0.8.6rc1 + kv_roll_fix (MLX 6-bit (single-step, BF16 KV)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 76.7
   pp_tok_s: 1219.0
   pp_context: 4K
   peak_wired_gb: 21.18
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (zero-sudo)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (zero-sudo)
+  tg_avg_tok_s: 76.6
+  swapouts: 0
+  pp_4k_tok_s: 1219.0
+  peak_wired_gb: 21.18
+- step: 2. Controlled Engine / Memory Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: oMLX 0.8.6rc1 + kv_roll_fix (MLX 6-bit (single-step, BF16 KV)) same-machine multi-prompt avg
+  tg_avg_tok_s: 85.6
+  swapouts: 0
+  pp_4k_tok_s: 1213.5
+  peak_wired_gb: 28.28
+- step: 3. Model2Metal Optimal (m4-max-36g-4bit-dflash-q4-b5-bf16kv)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: oMLX 0.8.6rc1 (DFlash Q4 + BF16 KV) · MLX 4-bit + DFlash Q4 (gs=64, b=5) + Lossless BF16 KV (zero-swap verified)
+  tg_avg_tok_s: 127.1
+  swapouts: 0
+  pp_4k_tok_s: 1242.7
+  peak_wired_gb: 27.16
+  max_zero_swap_ctx: 32768
+bottleneck_audit:
+  roofline_pct: 56.8
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  root_cause: 'Near-Roofline 36GB Champion: small-block b=5 + Q4 drafter avoids pre-NAX MoE expert explosion, hitting 144.3
+    C=1 (1.88x Ollama; 264.2 GB/s, 64.4% of 410 GB/s) and 201.4 C=4 zero-swap. (1.35 GB dense + 0.80 GB routed (8/128) + 0.23
+    GB Q4 DFlash (b=5 adaptive, lossless BF16 KV); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified
+    across all applicable engines on m4-max-36g).'
 quality_check:
   passed: true
-  summary: 3/3 deterministic math/code/logic pass (enable_thinking=True), zero swap (swapouts_delta=0) in 27.16 GB
-    Wired.
-notes: 36GB M4 Max Daily Champion (Splash does not support Gemma 4). On pre-NAX 32C M4 Max, large DFlash blocks (b=8/9)
-  over-activate routed MoE experts during verification; tuning to adaptive b=5 with a Q4 (gs=64) drafter, lossless
-  BF16 KV, enable_thinking=True, and O(1) kv_roll fix reaches 144.3 tok/s C=1 (1.88x Ollama, 1.37x llama.cpp MXFP4+MTP
-  105.2) and 201.4 tok/s C=4 with zero swap (b=4 reaches 127.8 TG@1K / 95.7 TG@4K; b=6 reaches 73.9 TG@32K).
+  summary: 3/3 deterministic math/code/logic pass (enable_thinking=True), zero swap (swapouts_delta=0) in 27.16 GB Wired.
+notes: 36GB M4 Max Daily Champion (Splash does not support Gemma 4). On pre-NAX 32C M4 Max, large DFlash blocks (b=8/9) over-activate
+  routed MoE experts during verification; tuning to adaptive b=5 with a Q4 (gs=64) drafter, lossless BF16 KV, enable_thinking=True,
+  and O(1) kv_roll fix reaches 144.3 tok/s C=1 (1.88x Ollama, 1.37x llama.cpp MXFP4+MTP 105.2) and 201.4 tok/s C=4 with zero
+  swap (b=4 reaches 127.8 TG@1K / 95.7 TG@4K; b=6 reaches 73.9 TG@32K).
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
-    from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB
-    --paged-ssd-cache-max-size 256MB
+    from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
   flags:
     dflash_enabled: true
     dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash

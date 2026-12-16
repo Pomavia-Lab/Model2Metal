@@ -1,22 +1,34 @@
 profile_id: m2-max-32g-oq4h-fp16-ple-ss-sudo
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 engine: oMLX 0.8.6rc2 (FP16 + PLE + sudo 28G, Single-Step)
 quantization: oQ4h-mtp Trellis v2 (FP16 recast, PLE offload, single-step)
-hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 disk_gb: 29.8
 mode: table-offload
 recommended: false
 tier_recommended: false
 role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1e_qwen4_sudo28g.sanitized.jsonl
+  evidence_sha256: 0bb56504e6e98645a5706dda1f2a0676cd05aec0454d2e438134f2155771e616
 metrics:
   pp_1k_tok_s: 633.1
   pp_4k_tok_s: 795.4
@@ -32,21 +44,52 @@ metrics:
   tg_batch4_tok_s: 106.0
   peak_wired_gb: 29.82
   speedup_vs_baseline: 1.34
+  tg_avg_tok_s: 68.9
+  tg_median_tok_s: 68.9
+  ttft_1k_s: 1.66
+  ttft_4k_s: 5.18
+  ttft_16k_s: 18.67
+  ttft_32k_s: 37.81
+  ttft_64k_s: 77.35
+  speedup_vs_stock: 1.34
+  speedup_vs_controlled: 1.09
+baselines:
+  stock:
+    tg_avg_tok_s: 51.5
+    pp_4k_tok_s: 678.8
+    peak_wired_gb: 23.58
+    source: llama.cpp b13304 UD-IQ4_XS (PLE CPU) on same M2 Max 32GB (zero-sudo oQ4h FP16 swaps 9,568)
+  controlled:
+    tg_avg_tok_s: 63.2
+    pp_4k_tok_s: 532.3
+    peak_wired_gb: 28.3
+    source: oMLX 0.8.6rc2 + kv_roll_fix (oQ4h-mtp (BF16, PLE SSD offload, single-step)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 51.5
   pp_tok_s: 678.8
   pp_context: 4K
   peak_wired_gb: 23.58
   source: llama.cpp b13304 UD-IQ4_XS (PLE CPU) on same M2 Max 32GB (zero-sudo oQ4h FP16 swaps 9,568)
+bottleneck_audit:
+  roofline_pct: 50.0
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple8 Zero-Copy FP16)
+  - llama.cpp b13304
+  - Ollama 0.40.10
+  - 'Splash v1.8.2 (probed: Apple9+ required)'
+  root_cause: '32GB Qwen4 Max-Concurrency Winner: sudo 28 GiB clears FP16 swaps, delivering C=4 = 106.0 tok/s (2.05x llama.cpp
+    C=1), 795.4 PP@4K, and 54.3 TG@64K (200.1 GB/s, 50.0%) in 29.82 GB Wired. (2.90 GB active oQ4h Trellis v2 (FP16 recast,
+    PLE SSD offload, single-step, sudo 28G); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across
+    all applicable engines on m2-max-32g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass through full 64K cold context, C=4 = 106.0 tok/s, strictly zero swap in 29.82 GB Wired.
-notes: '32GB Qwen4 Max-Concurrency Winner: sudo 28 GiB clears zero-sudo FP16 swaps (9,568 -> 0), lifting PP@4K +49.4%
-  (532.3 -> 795.4) and pushing 4 concurrent streams to 106.0 tok/s (2.05x llama.cpp C=1) with 54.3 TG@64K.'
+notes: '32GB Qwen4 Max-Concurrency Winner: sudo 28 GiB clears zero-sudo FP16 swaps (9,568 -> 0), lifting PP@4K +49.4% (532.3
+  -> 795.4) and pushing 4 concurrent streams to 106.0 tok/s (2.05x llama.cpp C=1) with 54.3 TG@64K.'
 recipe:
-  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && python -c "from model2metal.patches.omlx_kv_roll_fix import
-    patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room(); from omlx.cli import main; main()" serve --model-dir
-    /path/to/Qwen4-35B-A3B-oQ4h-mtp --memory-guard off --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
+  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room;
+    patch_omlx_kv_roll_reserve_room(); from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ4h-mtp
+    --memory-guard off --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
   flags:
     activation_fp16_enabled: true
     qwen4_ple_ssd_offload: true

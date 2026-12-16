@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-6bit-dflash-q4-b5-bf16kv
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 6bit
+max_zero_swap_ctx: 16384
 engine: oMLX 0.8.6rc1 (DFlash Q4 + BF16 KV)
 quantization: MLX 6-bit + DFlash Q4 (gs=64, b=5) + Lossless BF16 KV
 disk_gb: 22.8
@@ -16,6 +22,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e008/e008_wave1a_gemma4_6bit.sanitized.jsonl
+  evidence_sha256: e28c296ea71abb5d1df174ce06012a3f2e4925e624c0154077b30567e3f4d927
 metrics:
   pp_1k_tok_s: 1166.3
   pp_4k_tok_s: 1202.3
@@ -27,6 +39,24 @@ metrics:
   tg_batch4_tok_s: 160.0
   peak_wired_gb: 31.55
   speedup_vs_baseline: 1.32
+  tg_avg_tok_s: 100.2
+  tg_median_tok_s: 100.2
+  ttft_1k_s: 0.91
+  ttft_4k_s: 3.38
+  ttft_16k_s: 14.52
+  speedup_vs_stock: 1.31
+  speedup_vs_controlled: 1.17
+baselines:
+  stock:
+    tg_avg_tok_s: 76.6
+    pp_4k_tok_s: 1219.0
+    peak_wired_gb: 21.18
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (zero-sudo)
+  controlled:
+    tg_avg_tok_s: 85.6
+    pp_4k_tok_s: 1213.5
+    peak_wired_gb: 28.28
+    source: oMLX 0.8.6rc1 + kv_roll_fix (MLX 6-bit (single-step, BF16 KV)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 76.7
   pp_tok_s: 1219.0
@@ -36,13 +66,13 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic pass (enable_thinking=True), zero swap in 31.55 GB Wired.
-notes: '36GB-exclusive high-precision MLX 6-bit zero-sudo tier: beats llama.cpp UD-Q6_K_XL+MTP (93.9) while delivering
-  101.3 tok/s C=1 (72.2% DRAM Roofline), 160.0 tok/s C=4, and 74.8 TG@16K zero-swap (switching KV to TQ4 also unlocks
-  64K zero-swap at 838.0 PP@64K / 52.2 TG@64K).'
+notes: '36GB-exclusive high-precision MLX 6-bit zero-sudo tier: beats llama.cpp UD-Q6_K_XL+MTP (93.9) while delivering 101.3
+  tok/s C=1 (72.2% DRAM Roofline), 160.0 tok/s C=4, and 74.8 TG@16K zero-swap (switching KV to TQ4 also unlocks 64K zero-swap
+  at 838.0 PP@64K / 52.2 TG@64K).'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
-    from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-6bit --hot-cache-max-size 256MB
-    --paged-ssd-cache-max-size 256MB
+    from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-6bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
   flags:
     dflash_enabled: true
     dflash_draft_model: z-lab/gemma-4-26B-A4B-it-DFlash

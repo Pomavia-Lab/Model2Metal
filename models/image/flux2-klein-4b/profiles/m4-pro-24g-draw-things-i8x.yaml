@@ -1,11 +1,17 @@
 profile_id: m4-pro-24g-draw-things-i8x
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 16
 macos: 26.3.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: Draw Things CLI v1.20260430 (Metal FlashAttention)
 quantization: Draw Things i8x (8-bit S)
 disk_gb: 8.2
@@ -23,16 +29,53 @@ metrics:
   cold_total_s: 24.94
   peak_wired_gb: 6.15
   speedup_vs_baseline: 1.81
+  cold_e2e_s: 24.94
+  warm_gen_s: 20.12
+  speedup_vs_stock: 1.81
+  speedup_vs_controlled: 1.33
+baselines:
+  stock:
+    gen_s: 36.42
+    timing_mode: resident_warm
+    peak_wired_gb: 18.99
+    source: PyTorch 2.15 MPS Diffusers BF16 on M4 Pro 24GB (832,501 swapouts)
+  controlled:
+    gen_s: 26.74
+    timing_mode: resident_warm
+    peak_wired_gb: 7.07
+    source: mflux 0.24.0 + M2M 2-Stage lossless BF16 zero-swap on M4 Pro 24GB
 baseline:
   gen_s: 36.42
   peak_wired_gb: 18.99
   source: PyTorch 2.15 MPS Diffusers BF16 on same M4 Pro 24GB (swap=832,501; stock mflux BF16 = 28.21s)
+ablation_steps:
+- step: 1. Stock PyTorch MPS BF16
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS Diffusers BF16 (832K swapouts)
+  gen_s: 36.42
+  peak_wired_gb: 18.99
+  swapouts: 832501
+- step: 2. M2M 2-Stage Lossless MLX
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: mflux 0.24.0 + m2m_dit_24gb.py TE eviction (zero swap)
+  gen_s: 26.74
+  peak_wired_gb: 7.07
+  swapouts: 0
+- step: 3. +Draw Things Metal FA & i8x INT8/ANE
+  layer: engine
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v1.20260430 i8x + Metal FlashAttention
+  gen_s: 20.12
+  peak_wired_gb: 6.15
+  swapouts: 0
 quality_check:
   passed: true
   summary: Zero NaN, std=66.09 @ 1024x1024 (4 steps), zero swap (swapouts_delta=0) in only 6.15 GB Wired.
-notes: 24GB M4 Pro Overall Speed Champion! Draw Things CLI v1.20260430 i8x beats PyTorch MPS by 1.81x (36.42s
-  -> 20.12s), stock mflux BF16 by 1.40x (28.21s -> 20.12s), and M2M 2-stage mflux BF16 by 1.33x (26.74s -> 20.12s)
-  end-to-end including cold CLI init, using only 6.15 GB Wired (also fits 16 GB Macs!).
+notes: 24GB M4 Pro Overall Speed Champion! Draw Things CLI v1.20260430 i8x beats PyTorch MPS by 1.81x (36.42s -> 20.12s),
+  stock mflux BF16 by 1.40x (28.21s -> 20.12s), and M2M 2-stage mflux BF16 by 1.33x (26.74s -> 20.12s) end-to-end including
+  cold CLI init, using only 6.15 GB Wired (also fits 16 GB Macs!).
 recipe:
-  launch_cmd: draw-things-cli generate --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width 1024
-    --height 1024 --seed 42 --output out.png
+  launch_cmd: draw-things-cli generate --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width 1024 --height 1024
+    --seed 42 --output out.png

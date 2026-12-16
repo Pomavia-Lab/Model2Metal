@@ -1,11 +1,17 @@
 profile_id: m6-16g-splash-ud-iq2-xxs-ctx32k-noane
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 32768
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-IQ2_XXS + DFlash2 (32K, GPU)
 disk_gb: 9.4
@@ -16,6 +22,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 1200.6
   pp_4k_tok_s: 1157.6
@@ -27,19 +39,70 @@ metrics:
   tg_batch4_tok_s: 83.5
   peak_wired_gb: 12.65
   speedup_vs_baseline: 4.09
+  tg_avg_tok_s: 86.7
+  tg_median_tok_s: 86.7
+  speedup_vs_stock: 3.1
+  speedup_vs_controlled: 1.74
+baselines:
+  stock:
+    tg_avg_tok_s: 28.0
+    peak_wired_gb: 12.48
+    source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (4K context fails; llama.cpp b13170 = 12.0 tok/s)
+  controlled:
+    tg_avg_tok_s: 49.9
+    pp_4k_tok_s: 1031.2
+    peak_wired_gb: 12.47
+    source: splash (splash_q2kxl_auto) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 28.1
   pp_tok_s: 273.3
   pp_context: 1K
   peak_wired_gb: 12.48
   source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (4K context fails; llama.cpp b13170 = 12.0 tok/s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (4K context fails; llama.cpp b13170 = 12.0 tok/s)
+  tg_avg_tok_s: 28.0
+  swapouts: 0
+  peak_wired_gb: 12.48
+- step: 2. Controlled Engine / Memory Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: splash (splash_q2kxl_auto) same-machine multi-prompt avg
+  tg_avg_tok_s: 49.9
+  swapouts: 0
+  pp_4k_tok_s: 1031.2
+  peak_wired_gb: 12.47
+- step: 3. Model2Metal Optimal (m6-16g-splash-ud-iq2-xxs-ctx32k-noane)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto) · GGUF UD-IQ2_XXS + DFlash2 (32K, GPU) (zero-swap verified)
+  tg_avg_tok_s: 86.7
+  swapouts: 0
+  pp_4k_tok_s: 1157.6
+  peak_wired_gb: 12.65
+  max_zero_swap_ctx: 32768
+bottleneck_audit:
+  roofline_pct: 47.1
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  - uzu 0.7.13
+  root_cause: 'Near-Roofline M6 16GB Champion: disabling ANE on 12C NAX GPU hits 115.2 tok/s TG@4K (4.09x Ollama, 1.25x M4
+    Pro 24GB; 95.7 GB/s, 62.6% of 153 GB/s) and 1,158 PP@4K zero-swap. (Loop Transformer @ UD-IQ2_XXS (7,058 MiB 100% resident)
+    + Splash v1.8.0 NAX GPU (6.1 tok/cycle); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across
+    all applicable engines on m6-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.65 GB Wired.
-notes: 'M6 16GB Zero-Sudo Daily Champion! On M6''s 12-core NAX GPU (GPU Family 11), disabling ANE beats ANE ON
-  by +5.0% PP@4K (1157.6 vs 1102.6) and +5.6% TG@16K (104.3 vs 98.8), delivering 115.2 tok/s TG@4K (4.09x Ollama,
-  1.85x M4 16GB, and 1.25x faster than M4 Pro 24GB 92.3!) with 100% resident routed experts (7,058 MiB) and zero
-  swap. Note: --kv-format nvfp4 is rejected by Inkling (takes int8 or bf16).'
+notes: 'M6 16GB Zero-Sudo Daily Champion! On M6''s 12-core NAX GPU (GPU Family 11), disabling ANE beats ANE ON by +5.0% PP@4K
+  (1157.6 vs 1102.6) and +5.6% TG@16K (104.3 vs 98.8), delivering 115.2 tok/s TG@4K (4.09x Ollama, 1.85x M4 16GB, and 1.25x
+  faster than M4 Pro 24GB 92.3!) with 100% resident routed experts (7,058 MiB) and zero swap. Note: --kv-format nvfp4 is rejected
+  by Inkling (takes int8 or bf16).'
 recipe:
   launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ2_XXS --weights auto --max-context 32768 --disable-ane
     --max-memory 11000M --host 127.0.0.1 --port 8000

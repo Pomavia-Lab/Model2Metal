@@ -1,22 +1,34 @@
 profile_id: m2-max-32g-llamacpp-ud-q4-k-xl-c4
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
 engine: llama.cpp b13304 (Metal FA + FP16 KV)
 quantization: GGUF UD-Q4_K_XL (FP16 KV, -np 4)
-hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
 disk_gb: 16.5
 mode: pure-ram
 recommended: false
 tier_recommended: false
 role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1a_gemma4.sanitized.jsonl
+  evidence_sha256: 4481f11248a1a43d66a7f02aa45ff6cc41a9b413f5336e7301ee81baad86d63d
 metrics:
   pp_1k_tok_s: 765.7
   pp_4k_tok_s: 664.1
@@ -26,17 +38,45 @@ metrics:
   tg_batch4_tok_s: 123.2
   peak_wired_gb: 21.91
   speedup_vs_baseline: 1.06
+  tg_avg_tok_s: 64.2
+  tg_median_tok_s: 64.2
+  ttft_1k_s: 2.12
+  ttft_4k_s: 9.51
+  speedup_vs_stock: 1.06
+  speedup_vs_controlled: 1.29
+baselines:
+  stock:
+    tg_avg_tok_s: 60.6
+    pp_4k_tok_s: 668.7
+    peak_wired_gb: 20.59
+    source: Ollama 0.40.10 stock UD-Q4_K_XL on same M2 Max 32GB (llama.cpp Q8 KV slows -28% to 49.9 tok/s)
+  controlled:
+    tg_avg_tok_s: 49.9
+    pp_4k_tok_s: 631.3
+    peak_wired_gb: 20.66
+    source: llama.cpp b13304 (GGUF UD-Q4_K_XL (Q8 KV)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 60.6
   pp_tok_s: 668.7
   pp_context: 4K
   peak_wired_gb: 20.59
   source: Ollama 0.40.10 stock UD-Q4_K_XL on same M2 Max 32GB (llama.cpp Q8 KV slows -28% to 49.9 tok/s)
+bottleneck_audit:
+  roofline_pct: 37.7
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple8 Zero-Copy FP16)
+  - llama.cpp b13304
+  - Ollama 0.40.10
+  - 'Splash v1.8.2 (probed: Apple9+ required)'
+  root_cause: 'Gemma-4 32GB Max-Concurrency Champion: FP16 KV beats Q8 KV by +28–49% and pushes 4 concurrent streams to 123.2
+    tok/s aggregate (289.5 GB/s aggregate, 2.03x Ollama C=1) in 21.91 GB Wired. (2.35 GB active GGUF UD-Q4_K_XL (FP16 KV,
+    -np 4) on llama.cpp b13304; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m2-max-32g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass, C=4 = 123.2 tok/s aggregate, strictly zero swap in 21.91 GB Wired.
 notes: 'Gemma-4 32GB Multi-User Concurrency King: llama.cpp b13304 with lossless FP16 KV (beats Q8 KV by +28-49% on Apple8)
   reaches 123.2 tok/s aggregate across 4 concurrent streams (2.03x Ollama single-stream) in only 21.91 GB Wired.'
 recipe:
-  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf -ngl 99 -fa on -ctk f16 -ctv f16 -c 32768 -np
-    4 --port 18080
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf -ngl 99 -fa on -ctk f16 -ctv f16 -c 32768 -np 4
+    --port 18080

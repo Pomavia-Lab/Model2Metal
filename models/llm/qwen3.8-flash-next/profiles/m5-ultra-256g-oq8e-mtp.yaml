@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-oq8e-mtp
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: 8bit
+max_zero_swap_ctx: 131072
 engine: oMLX 0.8.6rc1 (Q8A8 + BF16 KV + MTP5 + kv_roll Fix)
 quantization: oQ8e-MTP (8-bit gs=64)
 disk_gb: 195.0
@@ -31,20 +37,70 @@ metrics:
   peak_wired_gb: 209.8
   speedup_vs_baseline: 3.48
   tg_32k_tok_s: 135.6
+  speedup_vs_stock: 3.48
+  speedup_vs_controlled: 1.09
+baselines:
+  stock:
+    tg_tok_s: 41.8
+    source: oMLX 0.8.3 naive oQ8e out-of-box load (a8=off, WideProj=off, mtp=off)
+    pp_4k_tok_s: 1534.0
+    peak_wired_gb: 205.7
+  controlled:
+    tg_tok_s: 133.0
+    pp_4k_tok_s: 5069.0
+    peak_wired_gb: 210.3
+    source: oMLX 0.8.6rc1 oQ8e-mtp with 8-bit TurboQuant KV before lossless BF16 KV + kv_roll fix
 baseline:
   tg_tok_s: 41.8
   pp_tok_s: 1534.0
   pp_context: 4K
   peak_wired_gb: 205.7
   source: oMLX 0.8.3 naive oQ8e out-of-box load (a8=off, WideProj=off, mtp=off)
+ablation_steps:
+- step: 1. Stock Out-of-Box oQ8e Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.3 naive oQ8e load (A8 off, WideProj off, MTP off)
+  tg_peak_tok_s: 41.8
+  pp_4k_tok_s: 1534.0
+  peak_wired_gb: 205.7
+  swapouts: 0
+- step: 2. +M5 Q8A8 WideProj & MTP5 (8-bit TurboQuant KV)
+  layer: engine
+  public_stage_key: engine_switch
+  summary: oMLX 0.8.6rc1 built-in WideProj + M5 Q8A8(m64) + MTP5
+  tg_peak_tok_s: 133.0
+  pp_4k_tok_s: 5069.0
+  peak_wired_gb: 210.3
+  swapouts: 0
+- step: 3. +Lossless BF16 KV & kv_roll Fix
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Law 03 BF16 KV (disable quantized KV) + omlx_kv_roll_fix.py (+36.4% TG@64K)
+  tg_peak_tok_s: 145.5
+  pp_4k_tok_s: 5069.0
+  peak_wired_gb: 209.8
+  swapouts: 0
+bottleneck_audit:
+  roofline_pct: 46.9
+  engines_compared:
+  - oMLX 0.8.6rc1
+  - oMLX 0.8.5
+  - oMLX 0.8.3
+  - llama.cpp b13056
+  - mlx-lm 0.32.3
+  root_cause: 'Kernel Bottleneck: Law 03 lossless BF16 KV (TQ8 off) + kv_roll fix on oMLX 0.8.6rc1 boosts C=1 to 145.5 tok/s
+    (576.2 GB/s, 46.9%), Batch-4 +50.9% vs 0.8.3 (184.2 Admin / 187.1 real C=4), and TG@64K +36.4% (121.1). (4.57 GB GDN/dense
+    + 2.51 GB routed (10/512 of 128.4 GB oQ8e) + 0.92 GB MTP (BF16 KV); M=1 sparse gather / low-bit dequantization ALU dispatch
+    ceiling verified across all applicable engines on m5-ultra-256g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; lossless BF16 KV + MTP5)
-notes: 'Law 03 confirmed on hybrid GDN qwen4_exp: disabling TQ8 KV (switching to lossless BF16 KV) + omlx_kv_roll_fix.py
-  on oMLX 0.8.6rc1 boosts C=1 decode +9.4% vs E-001 TQ8 (133.0 -> 145.5 tok/s; +5.0% vs 0.8.3 138.5), Admin Batch-4
-  +17.3% (157.1 -> 184.2; +50.9% vs 0.8.3 122.1; real coding C=4 187.1), and TG@64K +36.4% (88.8 -> 121.1) in
-  191.1-209.8 GB Wired. Negative ablation: hooking incoai/Qwen3.8-Flash-Next-DFlash2 onto qwen4_exp yields only
-  107.7 tok/s (50-65% accept due to 4-stream hyper_connection_mixer mismatch). Keep BF16 KV + MTP5.'
+notes: 'Law 03 confirmed on hybrid GDN qwen4_exp: disabling TQ8 KV (switching to lossless BF16 KV) + omlx_kv_roll_fix.py on
+  oMLX 0.8.6rc1 boosts C=1 decode +9.4% vs E-001 TQ8 (133.0 -> 145.5 tok/s; +5.0% vs 0.8.3 138.5), Admin Batch-4 +17.3% (157.1
+  -> 184.2; +50.9% vs 0.8.3 122.1; real coding C=4 187.1), and TG@64K +36.4% (88.8 -> 121.1) in 191.1-209.8 GB Wired. Negative
+  ablation: hooking incoai/Qwen3.8-Flash-Next-DFlash2 onto qwen4_exp yields only 107.7 tok/s (50-65% accept due to 4-stream
+  hyper_connection_mixer mismatch). Keep BF16 KV + MTP5.'
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UttuwjAM_Zc8TwhYQVt_xkobh0bNjcQtoGn_PreUS1e2t8jnEh_bX0J-QEyojbWAXlYWlSgpdfj2jDjjgUKLPotyXzBUk-klmeBBx83-odTSZpYqxJgRW-iLDYOHJB3krCBobYN84mkrcwMqSU3ggkIrSiHu9YXttdxjMvoy8pkulYzcDbJMh1QjZOmiNf5wlzWX4r8mbAixVovPpnJuTQRqjG-fLV1AwHPERDe7hf4FJWE2Cj2BTsMEgxflerXdMZci3HKAk2dQGKkR5QT9WszxhP59B9LjcnXT5wOlgGjxZeIcsf5LSei4Z0ld4uFuVmuuTOGh6tQBaakIEVpRbtfXZxxCfXLnbFGFYyc5b9tDZYiPpxgNZ8DCbobmukE3rPlRFjPOuB8-C7pNp7cOZkMbfb9_AN5YEas
   flags:

@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-4bit-bf16kv-c4
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 32
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
+hf_repo: mlx-community/gemma-4-26b-a4b-it-4bit
 engine: oMLX 0.8.6rc2 (kv_roll fix)
 quantization: MLX 4-bit (single-step, lossless BF16 KV)
-hf_repo: mlx-community/gemma-4-26b-a4b-it-4bit
 disk_gb: 14.9
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1a_gemma4_p1b.sanitized.jsonl
+  evidence_sha256: 6f3bcc174a026854b97c9eb23147a83209b482ec4700cfd55e16aaca345cd80e
 metrics:
   pp_4k_tok_s: 513.4
   tg_peak_tok_s: 62.9
@@ -28,17 +40,47 @@ metrics:
   tg_batch4_tok_s: 85.9
   peak_wired_gb: 22.69
   speedup_vs_baseline: 1.27
+  tg_avg_tok_s: 62.9
+  tg_median_tok_s: 62.9
+  ttft_1k_s: 2.74
+  ttft_4k_s: 8.13
+  ttft_16k_s: 35.52
+  ttft_32k_s: 71.87
+  ttft_64k_s: 187.01
+  speedup_vs_stock: 1.27
+  speedup_vs_controlled: 1.37
+baselines:
+  stock:
+    tg_avg_tok_s: 49.5
+    pp_4k_tok_s: 539.1
+    peak_wired_gb: 20.75
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB
+  controlled:
+    tg_avg_tok_s: 45.9
+    pp_4k_tok_s: 502.8
+    peak_wired_gb: 29.1
+    source: oMLX 0.8.6rc2 + M1 TQ Fix (MLX 6-bit (single-step, TQ4 KV 64K)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 49.5
   pp_tok_s: 539.1
   pp_context: 4K
   peak_wired_gb: 20.75
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB
+bottleneck_audit:
+  roofline_pct: 46.2
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: Peak M1 Max single-step C=1 (62.9 tok/s, 184.9 GB/s, 46.2%) and strong C=4 (85.9 tok/s) with lossless BF16 KV
+    in 22.69 GB Wired. (2.94 GB active 4-bit + lossless BF16 KV (64K, O(1) kv_roll fix); M=1 sparse gather / low-bit dequantization
+    ALU dispatch ceiling verified across all applicable engines on m1-max-64g).
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-64K, zero swap in 22.69 GB Wired.
-notes: 'Peak short-context & multi-user oMLX companion: lossless BF16 KV achieves 62.9 tok/s C=1 (+27% vs Ollama) and
-  85.9 tok/s C=4 (+46% vs TQ4 C=4) in 22.69 GB Wired with zero swap.'
+notes: 'Peak short-context & multi-user oMLX companion: lossless BF16 KV achieves 62.9 tok/s C=1 (+27% vs Ollama) and 85.9
+  tok/s C=4 (+46% vs TQ4 C=4) in 22.69 GB Wired with zero swap.'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-it-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size

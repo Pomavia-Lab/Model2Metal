@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-8bit-fp16-dflash2
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 64
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Qwen3.6-35B-A3B-8bit
 engine: oMLX 0.8.6rc2 (M1 FP16 Cast + incoai DFlash2)
 quantization: MLX 8-bit (FP16 cast) + incoai DFlash2 Q4 (b=8)
-hf_repo: mlx-community/Qwen3.6-35B-A3B-8bit
 disk_gb: 37.8
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1d_qwen36.sanitized.jsonl
+  evidence_sha256: 46e24857d094fa67ad26c511c4a03816cfbd161358fc78fd02a2f613979e55a4
 metrics:
   pp_4k_tok_s: 865.4
   tg_peak_tok_s: 101.9
@@ -27,6 +39,25 @@ metrics:
   tg_batch4_tok_s: 104.9
   peak_wired_gb: 46.62
   speedup_vs_baseline: 2.23
+  tg_avg_tok_s: 91.3
+  tg_median_tok_s: 91.3
+  ttft_1k_s: 1.68
+  ttft_4k_s: 4.79
+  ttft_16k_s: 21.22
+  ttft_32k_s: 53.89
+  speedup_vs_stock: 2.0
+  speedup_vs_controlled: 1.21
+baselines:
+  stock:
+    tg_avg_tok_s: 45.6
+    pp_4k_tok_s: 716.5
+    peak_wired_gb: 39.87
+    source: llama.cpp b13171 Q8_0 on same M1 Max 64GB (stock BF16 8-bit oMLX TG@32K=49.1, C4=85.8)
+  controlled:
+    tg_avg_tok_s: 75.2
+    pp_4k_tok_s: 576.5
+    peak_wired_gb: 37.9
+    source: oMLX 0.8.6rc2 + kv_roll_fix (MLX 6-bit + DFlash2 Q4 b=8 (adaptive)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 45.6
   pp_tok_s: 716.5
@@ -41,8 +72,8 @@ notes: '64GB Miracle: Near-lossless 8-bit FP16 BEATS 4-bit at 16K (89.3 vs 83.6)
 recipe:
   launch_cmd: python scripts/convert_mlx_bf16_to_fp16.py --src /path/to/Qwen3.6-35B-A3B-8bit --dst /path/to/Qwen3.6-35B-A3B-8bit-fp16
     && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
-    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen3.6-35B-A3B-8bit-fp16 --hot-cache-max-size 256MB
-    --paged-ssd-cache-max-size 256MB
+    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen3.6-35B-A3B-8bit-fp16 --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
   script: scripts/convert_mlx_bf16_to_fp16.py
   flags:
     dflash_enabled: true

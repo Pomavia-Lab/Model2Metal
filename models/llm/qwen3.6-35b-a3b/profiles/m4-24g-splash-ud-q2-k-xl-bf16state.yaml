@@ -1,11 +1,17 @@
 profile_id: m4-24g-splash-ud-q2-k-xl-bf16state
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 24
 min_ram_gb: 24
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + BF16 State)
 quantization: GGUF UD-Q2_K_XL + DFlash2 (--language-only --state-format bf16)
 disk_gb: 14.3
@@ -27,21 +33,70 @@ metrics:
   tg_batch4_tok_s: 140.2
   peak_wired_gb: 16.36
   speedup_vs_baseline: 3.98
+  speedup_vs_stock: 3.98
+  speedup_vs_controlled: 1.09
+baselines:
+  stock:
+    tg_tok_s: 32.8
+    source: Ollama 0.40.21 GGUF UD-Q3_K_XL on same M4 24GB (vllm-mlx C4=34.3 & stalls at 4K; llama.cpp Q2=40.1)
+    peak_wired_gb: 18.22
+  controlled:
+    tg_tok_s: 120.1
+    pp_4k_tok_s: 535.0
+    peak_wired_gb: 16.8
+    source: Splash v1.7.8 UD-Q2_K_XL (default FP32 GDN state) on M4 24GB before Splash 1.8.0 --state-format bf16
 baseline:
   tg_tok_s: 32.8
   pp_tok_s: 403.5
   pp_context: 1K
   peak_wired_gb: 18.22
   source: Ollama 0.40.21 GGUF UD-Q3_K_XL on same M4 24GB (vllm-mlx C4=34.3 & stalls at 4K; llama.cpp Q2=40.1)
+ablation_steps:
+- step: 1. Stock Ollama Q3 Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.21 UD-Q3_K_XL single-step on M4 24GB
+  tg_peak_tok_s: 32.8
+  peak_wired_gb: 18.22
+  swapouts: 0
+- step: 2. Splash Metal 4 MPP (FP32 State)
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Splash v1.7.8 UD-Q2_K_XL + DFlash2 with default FP32 recurrent state
+  tg_peak_tok_s: 120.1
+  pp_4k_tok_s: 535.0
+  peak_wired_gb: 16.8
+  swapouts: 0
+- step: 3. +Splash v1.8.0 BF16 Recurrent State
+  layer: m2m_opt
+  public_stage_key: kv_cache_compression
+  summary: Splash v1.8.0 --state-format bf16 halves GDN state (+8.7%, 16.36 GB Wired)
+  tg_peak_tok_s: 130.5
+  pp_4k_tok_s: 541.3
+  peak_wired_gb: 16.36
+  swapouts: 0
+bottleneck_audit:
+  roofline_pct: 55.4
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: 'Cross-Tier 32G->24G Champion: Splash v1.8.0 + --state-format bf16 reaches 130.5 tok/s TG@4K (3.98x Ollama,
+    +8.7% vs 1.7.8; 66.5 GB/s, 55.4% DRAM Roofline vs 37.9% on M4 Pro) in 16.36 GB Wired. (35B MoE (3B active) @ UD-Q2_K_XL
+    (~2.8 bpw, 16.36 GB Wired) + Splash v1.8.0 + --state-format bf16; M=1 sparse gather / low-bit dequantization ALU dispatch
+    ceiling verified across all applicable engines on m4-24g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap in only 16.36 GB Wired.
-notes: 32G->24G Cross-Tier World Record on Base M4! Splash v1.8.0 + --state-format bf16 blasts 35B MoE to 130.5
-  tok/s TG@4K (3.98x Ollama, +8.7% over Splash 1.7.8's 120.1, +6.2% over fp32 state's 122.9), 95.5 C=1, 103.9
-  TG@16K, and 140.2 C=4 in just 16.36 GB Wired (zero swap).
+notes: 32G->24G Cross-Tier World Record on Base M4! Splash v1.8.0 + --state-format bf16 blasts 35B MoE to 130.5 tok/s TG@4K
+  (3.98x Ollama, +8.7% over Splash 1.7.8's 120.1, +6.2% over fp32 state's 122.9), 95.5 C=1, 103.9 TG@16K, and 140.2 C=4 in
+  just 16.36 GB Wired (zero swap).
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q2_K_XL --language-only --state-format bf16
-    --max-memory 18G --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q2_K_XL --language-only --state-format bf16 --max-memory
+    18G --host 127.0.0.1 --port 8000
   flags:
     language_only: true
     state_format: bf16

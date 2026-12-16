@@ -6,8 +6,122 @@ params: Loop Transformer + MTP
 source_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
 license: Open Weights
 min_ram_gb: 16
-summary: 'Compact Loop Transformer with MTP speculative heads: 3,714 tok/s PP@4K (+121%) and 102.8 tok/s TG
-  (+85%).'
+summary: 'Compact Loop Transformer with MTP speculative heads: 3,714 tok/s PP@4K (+121%) and 102.8 tok/s TG (+85%).'
 aa_score: 13
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    oq4e-mtp:
+      precision_tier: 4bit
+      quantization: oQ4e-MTP
+      ppl_wiki: 4.3495
+      ppl_code: 1.3495
+      kld_wiki: 0.0
+      kld_code: 0.0
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 95.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 4-bit oQ4e-MTP reference checkpoint measured on M5 Ultra 256GB (with native <|thought|>...<|answer|>
+        reasoning enabled).
+    oq3e-mtp:
+      precision_tier: 3bit
+      hf_repo: mlx-community/Inkling-2-Mini-oQ3e-mtp
+      quantization: oQ3e-mtp
+      ppl_wiki: 4.4982
+      ppl_code: 1.3645
+      kld_wiki: 0.028198
+      kld_code: 0.006575
+      gsm8k_pass_pct: 85.0
+      gsm8k_retention_pct: 89.5
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 3-bit MLX dynamic trunk quantization (gs=64) measured in-RAM on M5 Ultra 256GB vs Inkling-2-Mini-oQ4e-mtp
+        reference.
+    ud-q3-k-xl:
+      precision_tier: 3bit
+      hf_repo: unsloth/Inkling-2-Mini-GGUF
+      quantization: UD-Q3_K_XL
+      ppl_wiki: 3.5558
+      ppl_code: 1.1872
+      kld_wiki: 0.0
+      kld_code: 0.0
+      passed: true
+      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
+        (Wiki PPL 3.5558, Code PPL 1.1872, KLD 0.0000/0.0000; note: llama-server --reasoning off is incompatible
+        with inkling2_loop mandatory <|thought|> FSM).'
+    ud-iq3-xxs:
+      precision_tier: 3bit
+      hf_repo: unsloth/Inkling-2-Mini-GGUF
+      quantization: UD-IQ3_XXS
+      ppl_wiki: 3.5207
+      ppl_code: 1.1727
+      kld_wiki: 0.028046
+      kld_code: 0.008909
+      passed: true
+      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
+        (Wiki PPL 3.5207, Code PPL 1.1727, KLD 0.0280/0.0089; note: llama-server --reasoning off is incompatible
+        with inkling2_loop mandatory <|thought|> FSM).'
+    ud-q2-k-xl:
+      precision_tier: 2bit
+      hf_repo: unsloth/Inkling-2-Mini-GGUF
+      quantization: UD-Q2_K_XL
+      ppl_wiki: 3.6172
+      ppl_code: 1.1887
+      kld_wiki: 0.067973
+      kld_code: 0.017042
+      passed: true
+      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
+        (Wiki PPL 3.6172, Code PPL 1.1887, KLD 0.0680/0.0170; note: llama-server --reasoning off is incompatible
+        with inkling2_loop mandatory <|thought|> FSM).'
+    ud-iq2-xxs:
+      precision_tier: 2bit
+      hf_repo: unsloth/Inkling-2-Mini-GGUF
+      quantization: UD-IQ2_XXS
+      ppl_wiki: 3.6855
+      ppl_code: 1.2207
+      kld_wiki: 0.090683
+      kld_code: 0.029059
+      passed: true
+      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
+        (Wiki PPL 3.6855, Code PPL 1.2207, KLD 0.0907/0.0291; note: llama-server --reasoning off is incompatible
+        with inkling2_loop mandatory <|thought|> FSM).'
+    ud-iq1-m:
+      precision_tier: sub2bit
+      hf_repo: unsloth/Inkling-2-Mini-GGUF
+      quantization: UD-IQ1_M
+      ppl_wiki: 3.8202
+      ppl_code: 1.2056
+      kld_wiki: 0.089407
+      kld_code: 0.031719
+      passed: true
+      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
+        (Wiki PPL 3.8202, Code PPL 1.2056, KLD 0.0894/0.0317; note: llama-server --reasoning off is incompatible
+        with inkling2_loop mandatory <|thought|> FSM).'
+  runtime_modifiers:
+    bf16_to_fp16:
+      kind: weight_surgery
+      match:
+      - fp16 cast
+      - fp16 recast
+      - convert_mlx_bf16_to_fp16
+      - activation_fp16_enabled
+      logit_kld_delta: 0.001956
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: 'Apple7/8 BF16->FP16 cast (780 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.001956,
+        100%/100% 16K/32K 3-Needle.'
+    int8_kv:
+      kind: kv_quant
+      match:
+      - int8 kv
+      - '"kv_format": "int8"'
+      logit_kld_delta: 0.0
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: 8-bit INT8 KV cache compression measured on M5 Ultra 256GB vs BF16 KV (100%/100% 16K/32K 3-Needle).

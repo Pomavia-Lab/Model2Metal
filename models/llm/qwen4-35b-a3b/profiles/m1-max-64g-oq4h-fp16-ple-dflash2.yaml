@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-oq4h-fp16-ple-dflash2
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 48
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 engine: oMLX 0.8.6rc2 (M1 FP16 Cast + PLE Offload + DFlash2)
 quantization: oQ4h-mtp Trellis v2 (FP16, PLE SSD offload) + incoai DFlash2 Q4
-hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 disk_gb: 29.8
 mode: table-offload
 recommended: false
@@ -17,6 +23,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1e_qwen4_p3.sanitized.jsonl
+  evidence_sha256: 7f8676c4ac5d3499d964a91895775355c87c46edb7b203793915583e7d831fe3
 metrics:
   pp_4k_tok_s: 694.0
   tg_peak_tok_s: 74.2
@@ -28,23 +40,83 @@ metrics:
   tg_batch4_tok_s: 74.6
   peak_wired_gb: 29.77
   speedup_vs_baseline: 1.97
+  tg_avg_tok_s: 66.1
+  tg_median_tok_s: 66.1
+  ttft_1k_s: 2.0
+  ttft_4k_s: 6.11
+  ttft_16k_s: 23.06
+  ttft_32k_s: 50.82
+  ttft_64k_s: 98.46
+  speedup_vs_stock: 1.75
+  speedup_vs_controlled: 1.19
+baselines:
+  stock:
+    tg_avg_tok_s: 37.7
+    pp_4k_tok_s: 491.5
+    peak_wired_gb: 27.71
+    source: llama.cpp b13171 UD-Q4_K_XL on same M1 Max 64GB (stock BF16 oQ4h PP@4K=482.8, W=41.97G)
+  controlled:
+    tg_avg_tok_s: 55.6
+    pp_4k_tok_s: 674.3
+    peak_wired_gb: 27.83
+    source: oMLX 0.8.6rc2 + M1 FP16 Cast + kv_roll_fix (oQ4h-mtp (FP16, single-step, PLE SSD offload)) same-machine multi-prompt
+      avg
 baseline:
   tg_tok_s: 37.7
   pp_tok_s: 491.5
   pp_context: 4K
   peak_wired_gb: 27.71
   source: llama.cpp b13171 UD-Q4_K_XL on same M1 Max 64GB (stock BF16 oQ4h PP@4K=482.8, W=41.97G)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13171 UD-Q4_K_XL on same M1 Max 64GB (stock BF16 oQ4h PP@4K=482.8, W=41.97G)
+  tg_avg_tok_s: 37.7
+  swapouts: 0
+  pp_4k_tok_s: 491.5
+  peak_wired_gb: 27.71
+- step: 2. Controlled Engine / Memory Baseline
+  layer: m2m_opt
+  public_stage_key: apple78_fp16_and_table_offload
+  summary: oMLX 0.8.6rc2 + M1 float16 path + kv_roll_fix (oQ4h-mtp (FP16, single-step, PLE SSD offload)) same-machine multi-prompt
+    avg
+  tg_avg_tok_s: 55.6
+  swapouts: 0
+  pp_4k_tok_s: 674.3
+  peak_wired_gb: 27.83
+- step: 3. Model2Metal Optimal (m1-max-64g-oq4h-fp16-ple-dflash2)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: oMLX 0.8.6rc2 (M1 FP16 Cast + PLE Offload + DFlash2) · oQ4h-mtp Trellis v2 (FP16, PLE SSD offload) + incoai DFlash2
+    Q4 (zero-swap verified)
+  tg_avg_tok_s: 66.1
+  swapouts: 0
+  pp_4k_tok_s: 694.0
+  peak_wired_gb: 29.77
+  max_zero_swap_ctx: 65536
+bottleneck_audit:
+  roofline_pct: 38.8
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: Apple7 FP16 + PLE SSD offload cuts Wired -12.2 GB (29.77 GB, 0 swap), lifts PP@4K +43.7% (694.0), and sustains
+    74.2 peak / 45.8 TG@64K (174.1 GB/s, 43.5%, 1.97x llama.cpp). (2.72 GB active oQ4h Trellis v2 (FP16, PLE SSD offload)
+    + 0.40 GB incoai DFlash2 Q4; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m1-max-64g).
 quality_check:
   passed: true
   summary: 3/3 deterministic pass up to 64K cold context, zero swap in 29.77 GB Wired (-12.2 GB vs PLE RAM).
-notes: 'M1 Max 64GB Qwen4 Daily Best: Trellis v2 oQ4h (loads cleanly without trust_remote_code) + Apple7 FP16 cast + PLE
-  SSD offload slashes Wired RAM -12.2 GB (41.97 -> 29.77 GB, zero swap), lifts PP@4K +43.7% (482.8 -> 694.0), and sustains
-  74.2 peak / 45.8 TG@64K (1.97x llama.cpp).'
+notes: 'M1 Max 64GB Qwen4 Daily Best: Trellis v2 oQ4h (loads cleanly without trust_remote_code) + Apple7 FP16 cast + PLE SSD
+  offload slashes Wired RAM -12.2 GB (41.97 -> 29.77 GB, zero swap), lifts PP@4K +43.7% (482.8 -> 694.0), and sustains 74.2
+  peak / 45.8 TG@64K (1.97x llama.cpp).'
 recipe:
   launch_cmd: python scripts/convert_mlx_bf16_to_fp16.py --src /path/to/Qwen4-35B-A3B-oQ4h-mtp --dst /path/to/Qwen4-35B-A3B-oQ4h-mtp-fp16
     && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
-    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ4h-mtp-fp16 --hot-cache-max-size 256MB
-    --paged-ssd-cache-max-size 256MB
+    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ4h-mtp-fp16 --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
   script: scripts/convert_mlx_bf16_to_fp16.py
   flags:
     ple_offload: true

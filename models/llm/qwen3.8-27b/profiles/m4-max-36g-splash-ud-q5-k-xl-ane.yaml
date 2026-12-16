@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-splash-ud-q5-k-xl-ane
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 5bit
+max_zero_swap_ctx: 32768
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + 16C ANE)
 quantization: GGUF UD-Q5_K_XL + DFlash2 + ANE FFN (BF16 State)
 disk_gb: 21.8
@@ -16,6 +22,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e008/e008_wave1c_qwen38.sanitized.jsonl
+  evidence_sha256: 3c744224a8fc72e5d903191af6c345766d710fea85e51a4d9673c26131e722b9
 metrics:
   pp_1k_tok_s: 399.5
   pp_4k_tok_s: 468.5
@@ -27,6 +39,24 @@ metrics:
   tg_batch4_tok_s: 77.4
   peak_wired_gb: 29.96
   speedup_vs_baseline: 3.51
+  tg_avg_tok_s: 51.6
+  tg_median_tok_s: 51.6
+  ttft_1k_s: 2.74
+  ttft_4k_s: 8.82
+  ttft_16k_s: 37.89
+  speedup_vs_stock: 2.76
+  speedup_vs_controlled: 1.24
+baselines:
+  stock:
+    tg_avg_tok_s: 18.7
+    pp_4k_tok_s: 189.5
+    peak_wired_gb: 20.93
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=18.5, Q6=14.2)
+  controlled:
+    tg_avg_tok_s: 41.6
+    pp_4k_tok_s: 470.9
+    peak_wired_gb: 33.13
+    source: Splash 1.8.0 (Metal 4 MPP + DFlash2) (UD-Q6_K_XL) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 18.8
   pp_tok_s: 189.5
@@ -36,11 +66,11 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic pass, zero swap in 29.96 GB Wired.
-notes: 'Zero-sudo 5-bit high-precision upgrade: retains full 16C ANE prefill (468.5 PP@4K / 430.4 PP@16K) and hits
-  66.0 TG@4K (78.6% DRAM Roofline) and 77.4 C=4 zero-swap.'
+notes: 'Zero-sudo 5-bit high-precision upgrade: retains full 16C ANE prefill (468.5 PP@4K / 430.4 PP@16K) and hits 66.0 TG@4K
+  (78.6% DRAM Roofline) and 77.4 C=4 zero-swap.'
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q5_K_XL --language-only --state-format bf16 --max-context
-    32768 --max-memory 26500M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q5_K_XL --language-only --state-format bf16 --max-context 32768
+    --max-memory 26500M --host 127.0.0.1 --port 8000
   flags:
     language_only: true
     state_format: bf16
