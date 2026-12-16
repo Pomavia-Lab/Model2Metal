@@ -9,7 +9,7 @@ from typing import Any, Optional
 
 import yaml
 
-from .engines import infer_engine_id, infer_profile_requirements
+from .engines import infer_engine_id, infer_profile_requirements, resolve_profile_weights
 from .hardware import is_chip_at_least, is_macos_at_least, normalize_chip_family
 from .roofline import (
     compute_profile_roofline,
@@ -17,7 +17,17 @@ from .roofline import (
     extract_baseline_short_label,
     resolve_chip_ceilings,
 )
-from .schema import VALID_CATEGORIES, classify_usability_tier, validate_meta, validate_profile
+from .schema import (
+    VALID_CATEGORIES,
+    classify_usability_tier,
+    extract_headline_perf,
+    extract_headline_speedup,
+    infer_precision_tier,
+    validate_machine_ledger,
+    validate_meta,
+    validate_ocp_gates,
+    validate_profile,
+)
 
 
 def find_repo_root(start: Optional[Path] = None) -> Path:
@@ -31,14 +41,212 @@ def find_repo_root(start: Optional[Path] = None) -> Path:
     raise FileNotFoundError("Could not locate Model2Metal repository root containing models/")
 
 
+def _is_superseded(profile: dict[str, Any]) -> bool:
+    return str(profile.get("status", "active") or "active").strip().lower() == "superseded"
+
+
+def _norm_qkey(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(text or "").lower())
+
+
+def resolve_profile_quant_quality(meta: dict[str, Any], profile: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """Automatically link a profile to `meta.yaml -> quant_quality` (`variants` & `runtime_modifiers`).
+
+    Resolution priority:
+    1. Explicit `profile["quant_quality_ref"]` matching a variant or runtime modifier ID.
+    2. Exact/normalized `(hf_repo, quantization)` match against `quant_quality.variants`.
+    3. Single-variant `hf_repo` match, else normalized variant key / quantization match.
+    4. Additive `runtime_modifiers` matching (`nvfp4`, `tq4`, `bf16_to_fp16`, etc.).
+    """
+    if not isinstance(meta, dict) or not isinstance(profile, dict):
+        return None
+    qq = meta.get("quant_quality")
+    if not isinstance(qq, dict) or not qq:
+        return None
+
+    raw_variants = qq.get("variants")
+    norm_variants: list[tuple[str, dict[str, Any]]] = []
+    if isinstance(raw_variants, dict):
+        norm_variants = [(str(k), v) for k, v in raw_variants.items() if isinstance(v, dict)]
+    elif isinstance(raw_variants, list):
+        norm_variants = [
+            (
+                str(v.get("id") or v.get("variant_id") or v.get("key") or v.get("quantization") or f"variant_{idx}"),
+                v,
+            )
+            for idx, v in enumerate(raw_variants)
+            if isinstance(v, dict)
+        ]
+
+    raw_mods = qq.get("runtime_modifiers")
+    norm_mods: list[tuple[str, dict[str, Any]]] = []
+    if isinstance(raw_mods, dict):
+        norm_mods = [(str(k), v) for k, v in raw_mods.items() if isinstance(v, dict)]
+    elif isinstance(raw_mods, list):
+        norm_mods = [
+            (
+                str(v.get("id") or v.get("modifier_id") or v.get("key") or f"mod_{idx}"),
+                v,
+            )
+            for idx, v in enumerate(raw_mods)
+            if isinstance(v, dict)
+        ]
+
+    ref = str(profile.get("quant_quality_ref") or "").strip()
+    nref = _norm_qkey(ref)
+    matched_var: Optional[tuple[str, dict[str, Any]]] = None
+    match_source = ""
+
+    if ref:
+        for vid, vdict in norm_variants:
+            alt_id = str(vdict.get("id") or vdict.get("variant_id") or vdict.get("key") or "")
+            if (
+                vid == ref
+                or alt_id == ref
+                or (nref and _norm_qkey(vid) == nref)
+                or (nref and alt_id and _norm_qkey(alt_id) == nref)
+            ):
+                matched_var = (vid, vdict)
+                match_source = "quant_quality_ref"
+                break
+    else:
+        explicit_hf = str(profile.get("hf_repo") or "").strip()
+        weights_info: dict[str, Any] = {}
+        if profile.get("engine") or profile.get("recipe"):
+            try:
+                weights_info = resolve_profile_weights(meta, profile)
+            except Exception:
+                weights_info = {}
+        eff_hf_repo = explicit_hf or str(weights_info.get("hf_repo") or meta.get("source_repo") or "").strip()
+        prof_quant_full = str(profile.get("quantization") or "").strip()
+        prof_quant_head = prof_quant_full.split("+", 1)[0].split("(", 1)[0].strip()
+        prof_quant_tag = str(weights_info.get("quant_tag") or "").strip()
+        n_full = _norm_qkey(prof_quant_full)
+        n_head = _norm_qkey(prof_quant_head)
+        n_tag = _norm_qkey(prof_quant_tag)
+
+        def _score_quant(v_q: str) -> int:
+            nq = _norm_qkey(v_q)
+            if not nq:
+                return 0
+            raw_low = v_q.strip().lower()
+            if raw_low in {s.lower() for s in (prof_quant_full, prof_quant_head, prof_quant_tag) if s}:
+                return 1000 + len(nq)
+            if nq in {s for s in (n_full, n_head, n_tag) if s}:
+                return 900 + len(nq)
+            if (n_head and nq in n_head) or (n_tag and nq in n_tag):
+                return 500 + len(nq)
+            if n_full and nq in n_full:
+                return 100 + len(nq)
+            return 0
+
+        if eff_hf_repo:
+            repo_low = eff_hf_repo.lower()
+            best_score = 0
+            for vid, vdict in norm_variants:
+                v_repo = str(vdict.get("hf_repo") or "").strip().lower()
+                if v_repo != repo_low:
+                    continue
+                v_q = str(vdict.get("quantization") or vdict.get("quant_tag") or "").strip()
+                sc = _score_quant(v_q) if v_q else _score_quant(vid)
+                if sc > best_score:
+                    best_score = sc
+                    matched_var = (vid, vdict)
+                    match_source = "hf_repo+quantization"
+            if matched_var is None:
+                same_repo = [
+                    (vid, vdict)
+                    for vid, vdict in norm_variants
+                    if str(vdict.get("hf_repo") or "").strip().lower() == repo_low
+                ]
+                if len(same_repo) == 1:
+                    matched_var = same_repo[0]
+                    match_source = "hf_repo"
+
+        if matched_var is None:
+            best_score = 0
+            for vid, vdict in norm_variants:
+                v_repo = str(vdict.get("hf_repo") or "").strip().lower()
+                if explicit_hf and v_repo and v_repo != explicit_hf.lower():
+                    continue
+                v_q = str(vdict.get("quantization") or vdict.get("quant_tag") or "").strip()
+                sc = max(_score_quant(v_q) if v_q else 0, _score_quant(vid))
+                if sc > best_score:
+                    best_score = sc
+                    matched_var = (vid, vdict)
+                    match_source = "quantization"
+
+    matched_mods: list[dict[str, Any]] = []
+    explicit_mod_refs = profile.get("runtime_modifier_refs") or profile.get("quant_quality_modifiers") or []
+    if isinstance(explicit_mod_refs, str):
+        explicit_mod_refs = [explicit_mod_refs]
+    explicit_mod_set = {str(x).strip() for x in explicit_mod_refs if x}
+    search_blob = " ".join([
+        str(profile.get("quantization") or ""),
+        str(profile.get("engine") or ""),
+        str(profile.get("profile_id") or ""),
+        json.dumps(profile.get("recipe") or {}, ensure_ascii=False),
+    ]).lower()
+    norm_blob = _norm_qkey(search_blob)
+
+    for mid, mdict in norm_mods:
+        hit = False
+        if (ref and (mid == ref or (nref and _norm_qkey(mid) == nref))) or (mid in explicit_mod_set):
+            hit = True
+            if matched_var is None and ref and (mid == ref or (nref and _norm_qkey(mid) == nref)):
+                match_source = "quant_quality_ref"
+        else:
+            pat = mdict.get("match") or mdict.get("pattern") or mdict.get("kv_format") or mdict.get("patch")
+            if isinstance(pat, str) and pat.strip():
+                if pat.strip().lower() in search_blob or _norm_qkey(pat) in norm_blob:
+                    hit = True
+            elif isinstance(pat, list) and pat:
+                if any(str(tok).strip().lower() in search_blob for tok in pat if str(tok).strip()):
+                    hit = True
+            else:
+                nmid = _norm_qkey(mid)
+                if len(nmid) >= 3 and (mid.lower() in search_blob or nmid in norm_blob):
+                    hit = True
+        if hit:
+            matched_mods.append({"id": mid, **mdict})
+
+    if ref:
+        ref_hit = (matched_var is not None and match_source == "quant_quality_ref") or any(
+            m["id"] == ref or (nref and _norm_qkey(m["id"]) == nref) for m in matched_mods
+        )
+        if not ref_hit:
+            return None
+
+    if matched_var is None and not matched_mods:
+        return None
+
+    var_id, var_dict = matched_var if matched_var is not None else (None, None)
+    resolved: dict[str, Any] = {}
+    if isinstance(var_dict, dict):
+        resolved.update(var_dict)
+    resolved["variant_id"] = var_id
+    resolved["match_source"] = match_source or "runtime_modifier"
+    if var_dict is not None:
+        resolved["variant"] = dict(var_dict)
+    if matched_mods:
+        resolved["runtime_modifiers"] = matched_mods
+    return resolved
+
+
+def _attach_quant_quality(meta: dict[str, Any], profile: dict[str, Any]) -> None:
+    resolved = resolve_profile_quant_quality(meta, profile)
+    if resolved is not None:
+        profile["_quant_quality"] = resolved
+        profile.setdefault("quant_quality", resolved)
+
+
 def _primary_perf_score(category: str, profile: dict[str, Any]) -> float:
     """Return a higher-is-better numeric performance score for ranking profiles."""
-    m = profile.get("metrics") or {}
-    if category in ("llm", "vlm"):
-        val = m.get("tg_peak_tok_s") or m.get("tg_128_tok_s") or m.get("tg_16k_tok_s") or m.get("tg_1k_tok_s") or 0.0
-        return float(val)
-    val = m.get("gen_s") if "gen_s" in m else (m.get("total_s") or 999999.0)
-    return -float(val)
+    hp = extract_headline_perf(category, profile)
+    val = hp.get("value")
+    if hp.get("higher_is_better", category in ("llm", "vlm")):
+        return float(val) if val is not None else 0.0
+    return -float(val) if val is not None else -999999.0
 
 
 def is_profile_safe_for_ram(profile: dict[str, Any], ram_gb: int) -> bool:
@@ -300,7 +508,7 @@ class ModelRecord:
         norm_chip = normalize_chip_family(chip_family or "")
         eff_priority = priority if priority in ("balanced", "quality", "speed", "long-context") else "balanced"
 
-        pool = list(self.profiles)
+        pool = [p for p in self.profiles if not _is_superseded(p)]
         if not include_experimental:
             exact = [p for p in pool if hardware_match(p, norm_chip, ram_gb) == "same_tier"]
             if exact and not any(classify_usability_tier(self.category, p)["is_recommendable"] for p in exact):
@@ -467,15 +675,20 @@ def recommend_top_picks_for_host(
     ) -> dict[str, Any]:
         rec, prof, rf, tp, all_profs = item
         m = prof.get("metrics") or {}
+        hp = extract_headline_perf(rec.category, prof)
+        hs = extract_headline_speedup(rec.category, prof)
         if rec.category in ("llm", "vlm"):
-            tg = float(m.get("tg_peak_tok_s") or m.get("tg_128_tok_s") or m.get("tg_16k_tok_s") or 0.0)
+            tg = float(hp["value"] or 0.0)
             headline_metric = f"{tg:.1f} tok/s"
         else:
-            gs = float(m.get("gen_s") if "gen_s" in m else (m.get("total_s") or 0.0))
+            gs = float(hp["value"] or 0.0)
             headline_metric = f"{gs:.2f}s" if gs < 100 else f"{gs:.1f}s"
-        b_label = tp.get("baseline_short_label") or extract_baseline_short_label(
-            str((prof.get("baseline") or {}).get("source") or "")
+        b_src = hs.get("stock_source") or str((prof.get("baseline") or {}).get("source") or "")
+        b_label = tp.get("baseline_short_label") or extract_baseline_short_label(str(b_src))
+        raw_sp = hs.get("vs_stock") if hs.get("vs_stock") is not None else (
+            hs.get("primary") if hs.get("primary") is not None else tp.get("speedup")
         )
+        speedup_val = round(float(raw_sp), 2) if raw_sp is not None else tp.get("speedup")
         ut = classify_usability_tier(rec.category, prof)
         reqs = get_profile_requirements(prof)
         card: dict[str, Any] = {
@@ -496,6 +709,9 @@ def recommend_top_picks_for_host(
             "disk_gb": prof.get("install_disk_gb", prof.get("disk_gb")),
             "engine": prof.get("engine", ""),
             "quantization": prof.get("quantization", ""),
+            "bench_spec_version": hp["spec_version"],
+            "spec_badge": hp["spec_badge"],
+            "precision_tier": infer_precision_tier(prof),
             "role_tag": prof.get("role_tag") or "daily-best",
             "min_macos": reqs["min_macos"],
             "min_chip": reqs["min_chip"],
@@ -505,7 +721,10 @@ def recommend_top_picks_for_host(
             "usability_label_zh": ut["label_zh"],
             "headline_metric": headline_metric,
             "peak_wired_gb": m.get("peak_wired_gb") or m.get("peak_mlx_gb"),
-            "speedup": tp.get("speedup"),
+            "speedup": speedup_val,
+            "speedup_vs_stock": hs.get("vs_stock"),
+            "speedup_vs_controlled": hs.get("vs_controlled"),
+            "pure_opt_pct": hs.get("pure_opt_pct"),
             "baseline_short_label": b_label,
             "zero_sudo": not reqs["requires_sudo"],
             "deploy_cmd": f"m2m deploy {rec.slug} --profile {prof['profile_id']} --cn",
@@ -517,11 +736,10 @@ def recommend_top_picks_for_host(
             and int(p.get("ram_gb") or 0) == int(prof["ram_gb"])
             and normalize_chip_family(str(p.get("chip", ""))) == normalize_chip_family(str(prof["chip"]))
         ]
-        hp = next((p for p in same_tier if p.get("role_tag") == "high-precision" and not get_profile_requirements(p)["requires_sudo"]), None)
-        if hp and rec.category in ("llm", "vlm"):
-            hm = hp.get("metrics") or {}
-            htg = float(hm.get("tg_peak_tok_s") or hm.get("tg_128_tok_s") or 0.0)
-            card["alt_quality_profile_id"] = hp["profile_id"]
+        hp_comp = next((p for p in same_tier if p.get("role_tag") == "high-precision" and not get_profile_requirements(p)["requires_sudo"]), None)
+        if hp_comp and rec.category in ("llm", "vlm"):
+            htg = float(extract_headline_perf(rec.category, hp_comp)["value"] or 0.0)
+            card["alt_quality_profile_id"] = hp_comp["profile_id"]
             card["alt_quality_metric"] = f"{htg:.1f} tok/s"
         return card
 
@@ -535,7 +753,10 @@ def recommend_top_picks_for_host(
     if priority == "quality":
         fluent_llms = llms
     else:
-        fluent_llms = [x for x in llms if _primary_perf_score("llm", x[1]) >= 35.0] or llms
+        fluent_llms = [
+            x for x in llms
+            if float(extract_headline_perf(x[0].category, x[1])["value"] or 0.0) >= 35.0
+        ] or llms
     best_overall = None
     if fluent_llms:
         best_overall = max(
@@ -588,7 +809,7 @@ def recommend_top_picks_for_host(
     # 4. Runnable Local Video Generation (with realistic expectation note on 24 GB)
     if vids:
         fastest_vid = max(vids, key=lambda x: _primary_perf_score("video", x[1]))
-        gs = float(fastest_vid[1]["metrics"].get("gen_s") or fastest_vid[1]["metrics"].get("total_s") or 0.0)
+        gs = float(extract_headline_perf("video", fastest_vid[1])["value"] or 0.0)
         mins = round(gs / 60.0, 1)
         note_en = f"Zero-swap 480p local video (~{mins} min/clip on this tier)" if gs >= 300 else "Fast bare-metal local video generation"
         note_zh = f"零换页本地生成 480p 视频（该档位约 {mins} 分钟/条，适合离线尝鲜）" if gs >= 300 else "裸金属加速本地视频生成"
@@ -608,14 +829,16 @@ def recommend_top_picks_for_host(
 
 PUBLIC_CATALOG_PROFILE_FIELDS: tuple[str, ...] = (
     "profile_id", "chip", "ram_gb", "min_ram_gb", "disk_gb", "install_disk_gb", "metrics", "mode",
-    "recommended", "tier_recommended", "role_tag", "baseline", "verified_date",
+    "recommended", "tier_recommended", "role_tag", "baseline", "baselines", "verified_date",
     "verified_by", "contributor", "min_macos", "min_chip", "requires_sudo",
+    "bench_spec_version", "evidence_tier", "status", "superseded_by", "gpu_cores",
+    "precision_tier", "max_zero_swap_ctx", "timing_mode",
 )
 
 
 def build_public_catalog(repo: Optional[Path] = None) -> list[dict[str, Any]]:
     """Build the stripped public index embedded into wheel/uvx builds (no private recipes or flags)."""
-    records = load_registry(find_repo_root(repo))
+    records = load_registry(find_repo_root(repo), include_superseded=False)
     out: list[dict[str, Any]] = []
     for rec in records:
         profiles: list[dict[str, Any]] = []
@@ -625,6 +848,7 @@ def build_public_catalog(repo: Optional[Path] = None) -> list[dict[str, Any]]:
             entry.setdefault("min_macos", reqs["min_macos"])
             entry.setdefault("min_chip", reqs["min_chip"])
             entry.setdefault("requires_sudo", reqs["requires_sudo"])
+            entry.setdefault("precision_tier", infer_precision_tier(p))
             profiles.append(entry)
         out.append({
             "slug": rec.slug,
@@ -635,13 +859,28 @@ def build_public_catalog(repo: Optional[Path] = None) -> list[dict[str, Any]]:
     return out
 
 
-def load_registry(root: Optional[Path] = None) -> list[ModelRecord]:
+def load_registry(root: Optional[Path] = None, *, include_superseded: bool = False) -> list[ModelRecord]:
     catalog = Path(__file__).with_name("catalog.json")
     if root is None and catalog.is_file():
-        return [
-            ModelRecord(path=catalog.parent / rec["category"] / rec["slug"], **rec)
-            for rec in json.loads(catalog.read_text(encoding="utf-8"))
-        ]
+        out_records: list[ModelRecord] = []
+        for rec in json.loads(catalog.read_text(encoding="utf-8")):
+            meta_obj = rec.get("meta") or {}
+            profs = [
+                p for p in (rec.get("profiles") or [])
+                if include_superseded or not _is_superseded(p)
+            ]
+            for p in profs:
+                _attach_quant_quality(meta_obj, p)
+            out_records.append(
+                ModelRecord(
+                    slug=rec["slug"],
+                    category=rec["category"],
+                    path=catalog.parent / rec["category"] / rec["slug"],
+                    meta=meta_obj,
+                    profiles=profs,
+                )
+            )
+        return out_records
     repo = find_repo_root(root)
     models_dir = repo / "models"
     records: list[ModelRecord] = []
@@ -659,15 +898,21 @@ def load_registry(root: Optional[Path] = None) -> list[ModelRecord]:
             if pdir.is_dir():
                 for pf in sorted(pdir.glob("*.yaml")):
                     p = yaml.safe_load(pf.read_text(encoding="utf-8"))
+                    if not isinstance(p, dict):
+                        continue
+                    if not include_superseded and _is_superseded(p):
+                        continue
                     p["_file"] = str(pf.relative_to(repo))
                     if (space := install_disk_gb(mdir.name, p)) is not None:
                         p["install_disk_gb"] = space
+                    _attach_quant_quality(meta, p)
                     profiles.append(p)
             records.append(ModelRecord(slug=mdir.name, category=cat, path=mdir, meta=meta, profiles=profiles))
     return records
 
 
 def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord], list[str]]:
+    """Validate EVERY model, profile (active + superseded), M2M-OCP gate, and machine ledger on disk."""
     repo = find_repo_root(root)
     models_dir = repo / "models"
     errors: list[str] = []
@@ -688,7 +933,7 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
                 errors.append(f"{mdir}: missing README.md")
             meta = yaml.safe_load(meta_file.read_text(encoding="utf-8"))
             errors.extend(validate_meta(meta, meta_file))
-            slug = str(meta.get("slug", mdir.name))
+            slug = str(meta.get("slug", mdir.name)) if isinstance(meta, dict) else mdir.name
             if slug in seen_slugs:
                 errors.append(f"{meta_file}: duplicate model slug '{slug}'")
             seen_slugs.add(slug)
@@ -697,17 +942,75 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
             pfiles = sorted(pdir.glob("*.yaml")) if pdir.is_dir() else []
             if not pfiles:
                 errors.append(f"{mdir}: must contain at least one profile under profiles/*.yaml")
-            profiles: list[dict[str, Any]] = []
+
+            # Load ALL YAML files (equivalent to include_superseded=True) so superseded files are validated too.
+            all_profile_entries: list[tuple[Path, dict[str, Any]]] = []
             for pf in pfiles:
                 prof = yaml.safe_load(pf.read_text(encoding="utf-8"))
                 errors.extend(validate_profile(prof, cat_dir.name, pf))
+                if not isinstance(prof, dict):
+                    continue
                 prof["_file"] = str(pf.relative_to(repo))
-                profiles.append(prof)
+                if (space := install_disk_gb(mdir.name, prof)) is not None:
+                    prof["install_disk_gb"] = space
+                if isinstance(meta, dict):
+                    _attach_quant_quality(meta, prof)
+                    qq_ref = prof.get("quant_quality_ref")
+                    if qq_ref not in (None, "") and isinstance(meta.get("quant_quality"), dict):
+                        if "_quant_quality" not in prof:
+                            errors.append(
+                                f"{pf}: quant_quality_ref '{qq_ref}' does not match any variant or runtime_modifier in {meta_file}"
+                            )
+                all_profile_entries.append((pf, prof))
 
-            # Enforce D-20261211-02: meta.yaml min_ram_gb cannot be lowered using experimental-only profiles.
-            min_ram_val = meta.get("min_ram_gb")
+            by_pid: dict[str, dict[str, Any]] = {}
+            for pf, prof in all_profile_entries:
+                pid = str(prof.get("profile_id") or "").strip()
+                if pid:
+                    if pid in by_pid:
+                        errors.append(f"{pf}: duplicate profile_id '{pid}' in model '{slug}'")
+                    by_pid[pid] = prof
+
+            # Verify superseded_by target existence & cycle freedom within the same model
+            for pf, prof in all_profile_entries:
+                if not _is_superseded(prof):
+                    continue
+                pid = str(prof.get("profile_id") or "").strip()
+                raw_target = prof.get("superseded_by")
+                target = str(raw_target).strip() if isinstance(raw_target, str) else ""
+                if not target:
+                    if not any(str(pf) in e and "superseded_by" in e for e in errors):
+                        errors.append(f"{pf}: status='superseded' requires a non-empty superseded_by profile_id")
+                    continue
+                if target == pid:
+                    errors.append(f"{pf}: superseded_by '{target}' cannot reference itself")
+                elif target not in by_pid:
+                    errors.append(
+                        f"{pf}: superseded_by '{target}' does not match any existing profile_id in model '{slug}'"
+                    )
+                else:
+                    visited = {pid}
+                    cur = target
+                    while cur and cur in by_pid and _is_superseded(by_pid[cur]):
+                        if cur in visited:
+                            errors.append(
+                                f"{pf}: superseded_by cycle detected in model '{slug}' involving '{pid}' -> '{target}'"
+                            )
+                            break
+                        visited.add(cur)
+                        nxt = by_pid[cur].get("superseded_by")
+                        cur = str(nxt).strip() if isinstance(nxt, str) else ""
+
+            active_entries = [(pf, p) for pf, p in all_profile_entries if not _is_superseded(p)]
+            if pfiles and all_profile_entries and not active_entries:
+                errors.append(f"{mdir}: must contain at least one active (non-superseded) profile")
+
+            active_profiles = [p for _, p in active_entries]
+
+            # Enforce D-20261211-02 on active profiles: meta.yaml min_ram_gb cannot rely solely on experimental profiles.
+            min_ram_val = meta.get("min_ram_gb") if isinstance(meta, dict) else None
             if isinstance(min_ram_val, int):
-                at_or_below = [p for p in profiles if int(p.get("ram_gb") or 0) <= min_ram_val]
+                at_or_below = [p for p in active_profiles if int(p.get("ram_gb") or 0) <= min_ram_val]
                 if at_or_below and not any(
                     classify_usability_tier(cat_dir.name, p)["is_recommendable"] for p in at_or_below
                 ):
@@ -716,6 +1019,29 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
                         f"({[p.get('profile_id') for p in at_or_below]}); raise min_ram_gb to a tier with a smooth/usable profile"
                     )
 
-            records.append(ModelRecord(slug=slug, category=cat_dir.name, path=mdir, meta=meta, profiles=profiles))
+            # Enforce M2M-OCP Gate 3 (<60% bottleneck_audit) & Gate 4 (daily-best rationality) across active profiles
+            meta_dict = meta if isinstance(meta, dict) else {}
+            for pf, prof in active_entries:
+                rf_info = compute_profile_roofline(cat_dir.name, meta_dict, prof)
+                errors.extend(
+                    validate_ocp_gates(
+                        prof,
+                        cat_dir.name,
+                        pf,
+                        peer_profiles=active_profiles,
+                        roofline_info=rf_info,
+                        enforce_on_v1=False,
+                    )
+                )
+
+            all_profiles = [p for _, p in all_profile_entries]
+            records.append(ModelRecord(slug=slug, category=cat_dir.name, path=mdir, meta=meta_dict, profiles=all_profiles))
+
+    # Validate machine full-slam certification ledgers (`machines/<chip>-<ram>g.yaml`) when present
+    machines_dir = repo / "machines"
+    if machines_dir.is_dir():
+        for mf in sorted(machines_dir.glob("*.yaml")):
+            ledger = yaml.safe_load(mf.read_text(encoding="utf-8"))
+            errors.extend(validate_machine_ledger(ledger, mf, known_model_slugs=seen_slugs))
 
     return records, errors

@@ -15,7 +15,13 @@ if str(REPO_ROOT) not in sys.path:
 
 from model2metal.registry import ModelRecord, find_repo_root, load_registry
 from model2metal.roofline import compute_profile_roofline, compute_three_point_ruler
-from model2metal.schema import classify_usability_tier
+from model2metal.schema import (
+    PRECISION_TIER_BADGES,
+    classify_usability_tier,
+    extract_headline_perf,
+    extract_headline_speedup,
+    infer_precision_tier,
+)
 
 # Canonical Apple Silicon Chip x Unified Memory hardware brackets for MATRIX.md
 MATRIX_BRACKETS: list[tuple[str, str, int]] = [
@@ -38,29 +44,54 @@ README_SECTION_KEYS: tuple[str, ...] = (
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+_DEFAULT_PRECISION_SHORTS: dict[str, str] = {
+    "lossless": "BF16/FP16",
+    "8bit": "8-bit",
+    "6bit": "6-bit",
+    "5bit": "5-bit",
+    "4bit": "4-bit",
+    "3bit": "3-bit",
+    "2bit": "2-bit",
+    "sub2bit": "<2-bit",
+}
+
 
 def _esc_cell(text: str) -> str:
     return " ".join(str(text).replace("|", "/").splitlines()).strip()
 
 
+def _as_profile(prof_or_metrics: dict[str, Any]) -> dict[str, Any]:
+    if isinstance(prof_or_metrics.get("metrics"), dict):
+        return prof_or_metrics
+    return {"metrics": prof_or_metrics}
+
+
+def _precision_badge(prof: dict[str, Any]) -> str:
+    tier = infer_precision_tier(prof)
+    meta = PRECISION_TIER_BADGES.get(tier) or {}
+    raw_short = str(meta.get("short") or "").strip()
+    if not raw_short or raw_short == tier:
+        short = _DEFAULT_PRECISION_SHORTS.get(tier, raw_short or tier)
+    else:
+        short = raw_short
+    return f"`{short}`"
+
+
 def _pick_best_profile(cat: str, profs: list[dict[str, Any]]) -> dict[str, Any]:
-    if cat in ("llm", "vlm"):
-        return min(
-            profs,
-            key=lambda p: (
-                0 if classify_usability_tier(cat, p)["is_recommendable"] else 1,
-                0 if p.get("recommended") else (1 if p.get("tier_recommended") else 2),
-                -_best_tg(p["metrics"])[1],
-            ),
-        )
-    return min(
-        profs,
-        key=lambda p: (
+    def _sort_key(p: dict[str, Any]) -> tuple[int, int, float]:
+        hp = extract_headline_perf(cat, p)
+        val = hp.get("value")
+        if hp.get("higher_is_better", cat in ("llm", "vlm")):
+            perf_rank = -(float(val) if val is not None else 0.0)
+        else:
+            perf_rank = float(val) if val is not None else 99999.0
+        return (
             0 if classify_usability_tier(cat, p)["is_recommendable"] else 1,
             0 if p.get("recommended") else (1 if p.get("tier_recommended") else 2),
-            float(p["metrics"].get("gen_s", p["metrics"].get("total_s", 99999.0))),
-        ),
-    )
+            perf_rank,
+        )
+
+    return min(profs, key=_sort_key)
 
 
 def _best_long_ctx(metrics: dict[str, Any]) -> str:
@@ -76,16 +107,20 @@ def _best_long_ctx(metrics: dict[str, Any]) -> str:
     return "—"
 
 
+def _fmt_mult_num(sp: float) -> str:
+    return f"{sp:.2f}×" if sp < 10 else f"{sp:.1f}×"
+
+
 def _fmt_speedup_val(sp: float | None) -> str:
     if not sp:
         return "—"
-    return f"**{sp:.2f}×**" if sp < 10 else f"**{sp:.1f}×**"
+    return f"**{_fmt_mult_num(float(sp))}**"
 
 
 def _fmt_speedup_inline(sp: float | None) -> str:
     if not sp:
         return ""
-    return f" ({sp:.2f}×)" if sp < 10 else f" ({sp:.1f}×)"
+    return f" ({_fmt_mult_num(float(sp))})"
 
 
 def _fmt_latency(val: float) -> str:
@@ -163,26 +198,80 @@ def _profile_bracket_id(prof: dict[str, Any]) -> str:
     return "tier_32"
 
 
-def _best_pp(metrics: dict[str, Any]) -> tuple[str, float]:
+def _best_pp(prof_or_metrics: dict[str, Any]) -> tuple[str, float]:
+    """Anchor LLM Prefill uniformly to PP@4K; only fall back with explicit @<ctx> tag when pp_4k_tok_s is absent."""
+    prof = _as_profile(prof_or_metrics)
+    metrics = prof.get("metrics") or {}
+    hp = extract_headline_perf("llm", prof)
+    pp_4k = hp.get("pp_4k_tok_s")
+    if isinstance(pp_4k, (int, float)) and not isinstance(pp_4k, bool):
+        val = float(pp_4k)
+        return f"**{val:,.1f}** (@4K)", val
+    raw_4k = metrics.get("pp_4k_tok_s")
+    if isinstance(raw_4k, (int, float)) and not isinstance(raw_4k, bool):
+        val = float(raw_4k)
+        return f"**{val:,.1f}** (@4K)", val
+
     for key, label in (
-        ("pp_32k_tok_s", "@32K"),
-        ("pp_16k_tok_s", "@16K"),
-        ("pp_4k_tok_s", "@4K"),
         ("pp_2k_tok_s", "@2K"),
         ("pp_1k_tok_s", "@1K"),
+        ("pp_8k_tok_s", "@8K"),
+        ("pp_16k_tok_s", "@16K"),
+        ("pp_32k_tok_s", "@32K"),
+        ("pp_64k_tok_s", "@64K"),
     ):
-        if key in metrics and metrics[key] is not None:
-            val = float(metrics[key])
+        raw = metrics.get(key)
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            val = float(raw)
             return f"**{val:,.1f}** ({label})", val
+
+    fb_val = hp.get("pp_fallback_val")
+    fb_key = str(hp.get("pp_fallback_key") or "")
+    if isinstance(fb_val, (int, float)) and not isinstance(fb_val, bool):
+        m_ctx = re.match(r"^pp_([a-z0-9]+)_tok_s$", fb_key)
+        tag = f"@{m_ctx.group(1).upper()}" if m_ctx else "@ctx"
+        val = float(fb_val)
+        return f"**{val:,.1f}** ({tag})", val
     return "—", 0.0
 
 
-def _best_tg(metrics: dict[str, Any]) -> tuple[str, float]:
-    for key in ("tg_peak_tok_s", "tg_128_tok_s", "tg_16k_tok_s", "tg_1k_tok_s"):
-        if key in metrics and metrics[key] is not None:
-            val = float(metrics[key])
-            return f"**{val:,.1f}**", val
-    return "—", 0.0
+def _best_tg(prof_or_metrics: dict[str, Any], category: str = "llm") -> tuple[str, float]:
+    """Extract headline LLM/VLM decode throughput and render compact spec generation badge."""
+    prof = _as_profile(prof_or_metrics)
+    hp = extract_headline_perf(category, prof)
+    val = hp.get("value")
+    if val is None:
+        return "—", 0.0
+    fval = float(val)
+    spec_ver = str(hp.get("spec_version") or prof.get("bench_spec_version") or "1.0")
+    badge = str(hp.get("spec_badge") or "").strip()
+    if not badge:
+        if spec_ver == "2.0":
+            badge = "v2 (5-task avg)"
+        elif spec_ver == "1.1":
+            badge = "v1.1 (avg)"
+        else:
+            badge = "v1 (peak)"
+    return f"**{fval:,.1f}** `{badge}`", fval
+
+
+def _best_media_gen(category: str, prof_or_metrics: dict[str, Any], decimals: int = 2) -> tuple[str, float]:
+    """Extract headline Image/Video latency and render timing_mode tag (`warm` / `2-stage e2e`) when present."""
+    prof = _as_profile(prof_or_metrics)
+    hp = extract_headline_perf(category, prof)
+    raw = hp.get("value")
+    val = float(raw) if raw is not None else 0.0
+    base_txt = f"**{val:.{decimals}f}s**"
+    tmode = str(prof.get("timing_mode") or "").strip()
+    if not tmode:
+        return base_txt, val
+    if tmode == "resident_warm":
+        tag = "warm"
+    elif tmode == "cold_e2e":
+        tag = "2-stage e2e"
+    else:
+        tag = str(hp.get("spec_badge") or tmode)
+    return f"{base_txt} `{tag}`", val
 
 
 def _peak_mem(metrics: dict[str, Any]) -> str:
@@ -193,11 +282,46 @@ def _peak_mem(metrics: dict[str, Any]) -> str:
     return "—"
 
 
-def _speedup(metrics: dict[str, Any]) -> str:
-    sp = metrics.get("speedup_vs_baseline")
-    if sp is None:
+def _speedup(category_or_prof: str | dict[str, Any], prof_or_none: dict[str, Any] | None = None) -> str:
+    """Format dual speedup (`X.XX× vs Stock` + `+YY% Pure Opt`) or clean `X.XX×` for legacy v1.0 profiles."""
+    if isinstance(category_or_prof, dict):
+        category = "llm"
+        prof = _as_profile(category_or_prof)
+    else:
+        category = category_or_prof
+        prof = _as_profile(prof_or_none or {})
+
+    sp_info = extract_headline_speedup(category, prof)
+    vs_stock = sp_info.get("vs_stock")
+    vs_ctrl = sp_info.get("vs_controlled")
+    pure_pct = sp_info.get("pure_opt_pct")
+    primary = sp_info.get("primary")
+
+    metrics = prof.get("metrics") or {}
+    baselines = prof.get("baselines") if isinstance(prof.get("baselines"), dict) else {}
+    has_v2_stock = (
+        ("speedup_vs_stock" in metrics and metrics.get("speedup_vs_stock") is not None)
+        or isinstance(baselines.get("stock"), dict)
+    )
+
+    if vs_ctrl is not None:
+        if pure_pct is None:
+            pure_pct = (float(vs_ctrl) - 1.0) * 100.0
+        pct_val = float(pure_pct)
+        sign = "+" if pct_val >= 0 else ""
+        pure_tag = f"`{sign}{pct_val:.0f}% Pure Opt`"
+        stock_num = vs_stock if vs_stock is not None else primary
+        if stock_num is not None:
+            return f"**{_fmt_mult_num(float(stock_num))} vs Stock** · {pure_tag}"
+        return pure_tag
+
+    if has_v2_stock and vs_stock is not None:
+        return f"**{_fmt_mult_num(float(vs_stock))} vs Stock**"
+
+    eff = primary if primary is not None else vs_stock
+    if eff is None:
         return "—"
-    return f"**{float(sp):.2f}x**" if float(sp) < 10 else f"**{float(sp):.1f}x**"
+    return f"**{_fmt_mult_num(float(eff))}**"
 
 
 def _short_chip(chip: str, ram_gb: int) -> str:
@@ -232,7 +356,10 @@ def _lab_badge(prof: dict[str, Any]) -> str:
     return f"`{vby}`"
 
 
-def render_leaderboard(records: list[ModelRecord]) -> str:
+def render_leaderboard(
+    records: list[ModelRecord],
+    all_records: list[ModelRecord] | None = None,
+) -> str:
     total_models = len(records)
     total_profiles = sum(len(r.profiles) for r in records)
     chips = sorted({f"{p['chip']} ({p['ram_gb']} GB)" for r in records for p in r.profiles})
@@ -260,17 +387,18 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
             continue
         for p in rec.profiles:
             m = p["metrics"]
-            pp_str, _ = _best_pp(m)
-            tg_str, tg_val = _best_tg(m)
+            pp_str, _ = _best_pp(p)
+            tg_str, tg_val = _best_tg(p, rec.category)
             row = (
                 f"| {_model_link(rec)} "
                 f"| {_short_chip(p['chip'], p['ram_gb'])} "
+                f"| {_precision_badge(p)} "
                 f"| `{p['mode']}` "
                 f"| {p['engine']} · `{p['quantization']}` "
                 f"| {pp_str} "
                 f"| {tg_str} "
                 f"| {_peak_mem(m)} "
-                f"| {_speedup(m)} "
+                f"| {_speedup(rec.category, p)} "
                 f"| {_contrib_link(p)} · {_lab_badge(p)} "
                 f"| {_profile_link(rec, p)} |"
             )
@@ -280,10 +408,10 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
     lines.extend([
         "## 1. Large Language Models (LLM / VLM)",
         "",
-        "Sorted by peak decode throughput (`tok/s`). `⭐` marks the recommended default profile per RAM tier.",
+        "Sorted by headline decode throughput (`tok/s`; `v2 (5-task avg)` / `v1.1 (avg)` / `v1 (peak)`). Prefill is uniformly anchored to `PP@4K`. `⭐` marks the recommended default profile per RAM tier.",
         "",
-        "| Model | Hardware | Mode | Engine & Quant | Peak Prefill (tok/s) | Peak Decode (tok/s) | Peak Wired | Speedup | Contributor & Lab | Profile |",
-        "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- | :--- |",
+        "| Model | Hardware | Precision | Mode | Engine & Quant | Prefill @4K (tok/s) | Decode (tok/s) | Peak Wired | Speedup | Contributor & Lab | Profile |",
+        "| :--- | :--- | :---: | :--- | :--- | ---: | ---: | ---: | :--- | :--- | :--- |",
     ])
     lines.extend(r for _, r in llm_rows)
     lines.append("")
@@ -295,7 +423,7 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
             continue
         for p in rec.profiles:
             m = p["metrics"]
-            gen_s = float(m.get("gen_s", m.get("total_s", 0.0)))
+            gen_str, gen_s = _best_media_gen("image", p, decimals=2)
             res = m.get("resolution", "—")
             steps = m.get("steps", "—")
             extra_parts: list[str] = []
@@ -311,9 +439,11 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
             row = (
                 f"| {_model_link(rec)} "
                 f"| {_short_chip(p['chip'], p['ram_gb'])} "
+                f"| {_precision_badge(p)} "
                 f"| {p['engine']} · `{p['quantization']}` "
                 f"| `{res}` ({steps} steps) "
-                f"| **{gen_s:.2f}s** "
+                f"| {gen_str} "
+                f"| {_speedup('image', p)} "
                 f"| {_peak_mem(m)} "
                 f"| {extra} "
                 f"| {_contrib_link(p)} · {_lab_badge(p)} "
@@ -323,12 +453,12 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
     img_rows.sort(key=lambda x: x[0])
 
     lines.extend([
-        "## 2. Image Generation (MLX `mflux` & PyTorch MPS)",
+        "## 2. Image Generation (MLX `mflux`, Draw Things & PyTorch MPS)",
         "",
         "Sorted by primary generation latency (seconds). All outputs visually inspected by Pomavia Lab for structure, detail, and text legibility.",
         "",
-        "| Model | Hardware | Engine & Quant | Target | Gen Time | Peak Memory | Additional Resolutions | Contributor & Lab | Profile |",
-        "| :--- | :--- | :--- | :--- | ---: | ---: | :--- | :--- | :--- |",
+        "| Model | Hardware | Precision | Engine & Quant | Target | Gen Time | Speedup | Peak Memory | Additional Resolutions | Contributor & Lab | Profile |",
+        "| :--- | :--- | :---: | :--- | :--- | ---: | :--- | ---: | :--- | :--- | :--- |",
     ])
     lines.extend(r for _, r in img_rows)
     lines.append("")
@@ -340,7 +470,7 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
             continue
         for p in rec.profiles:
             m = p["metrics"]
-            gen_s = float(m.get("gen_s", m.get("total_s", 0.0)))
+            gen_str, gen_s = _best_media_gen("video", p, decimals=1)
             res = m.get("resolution", "—")
             frames = m.get("frames", "—")
             dur = m.get("duration_s", "—")
@@ -349,10 +479,11 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
             row = (
                 f"| {_model_link(rec)} "
                 f"| {_short_chip(p['chip'], p['ram_gb'])} "
+                f"| {_precision_badge(p)} "
                 f"| `{p['mode']}` · {p['quantization']} "
                 f"| {output_spec} "
-                f"| **{gen_s:.1f}s** "
-                f"| {_speedup(m)} "
+                f"| {gen_str} "
+                f"| {_speedup('video', p)} "
                 f"| {_peak_mem(m)} "
                 f"| {_contrib_link(p)} · {_lab_badge(p)} "
                 f"| {_profile_link(rec, p)} |"
@@ -365,18 +496,22 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
         "",
         "Sorted by model and wall-clock generation time. Reproduced on physical Apple Silicon hardware by Pomavia Lab.",
         "",
-        "| Model | Hardware | Mode & Quant | Output Spec | Gen Time | vs Baseline | Peak Wired | Contributor & Lab | Profile |",
-        "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- | :--- |",
+        "| Model | Hardware | Precision | Mode & Quant | Output Spec | Gen Time | vs Baseline | Peak Wired | Contributor & Lab | Profile |",
+        "| :--- | :--- | :---: | :--- | :--- | ---: | :--- | ---: | :--- | :--- |",
     ])
     lines.extend(r for _, _, r in vid_rows)
     lines.append("")
 
     # --- Section 4: Hardware & Contributors ---
     hw_counts: Counter[tuple[str, int]] = Counter()
-    contrib_counts: Counter[str] = Counter()
     for rec in records:
         for p in rec.profiles:
             hw_counts[(p["chip"], int(p["ram_gb"]))] += 1
+
+    contrib_source = all_records if all_records is not None else records
+    contrib_counts: Counter[str] = Counter()
+    for rec in contrib_source:
+        for p in rec.profiles:
             contrib_counts[str(p.get("contributor", "@community"))] += 1
 
     lines.extend([
@@ -408,6 +543,7 @@ def render_leaderboard(records: list[ModelRecord]) -> str:
 
 
 def render_contributors_ledger(records: list[ModelRecord]) -> str:
+    """Render permanent contributor attribution ledger (consumes all profiles incl. superseded)."""
     total_models = len(records)
     total_profiles = sum(len(r.profiles) for r in records)
 
@@ -443,25 +579,26 @@ def render_contributors_ledger(records: list[ModelRecord]) -> str:
 
             m = p["metrics"]
             if rec.category in ("llm", "vlm"):
-                pp_str, _ = _best_pp(m)
-                tg_str, _ = _best_tg(m)
+                pp_str, _ = _best_pp(p)
+                tg_str, _ = _best_tg(p, rec.category)
                 perf_str = f"TG {tg_str} · PP {pp_str} tok/s"
             else:
-                gs = float(m.get("gen_s", m.get("total_s", 0.0)))
+                gen_str, _ = _best_media_gen(rec.category, p, decimals=2)
                 res = m.get("resolution", "—")
-                perf_str = f"**{gs:.2f}s** (`{res}`)"
+                perf_str = f"{gen_str} (`{res}`)"
 
-            rel = Path(prof_file := p["_file"]).as_posix()
+            rel = Path(p["_file"]).as_posix()
+            sup_tag = " *(superseded)*" if str(p.get("status", "active")) == "superseded" else ""
             row = (
                 f"| `{vdate}` "
                 f"| [`{handle}`](https://github.com/{gh}) "
                 f"| {_model_link(rec)} "
                 f"| {_short_chip(p['chip'], int(p['ram_gb']))} "
-                f"| {p['engine']} · `{p['quantization']}` "
+                f"| {_precision_badge(p)} · {p['engine']} · `{p['quantization']}` "
                 f"| {perf_str} "
                 f"| `{rf['primary_pct']}%` "
                 f"| `{vby}` "
-                f"| [`{p['profile_id']}`]({rel}) |"
+                f"| [`{p['profile_id']}`]({rel}){sup_tag} |"
             )
             ledger_rows.append((vdate, rec.slug, row))
 
@@ -479,7 +616,7 @@ def render_contributors_ledger(records: list[ModelRecord]) -> str:
         "",
         "1. **Community Submission (`用户提交`)**: Any developer can submit an engine recipe, quantization config, runtime Python hook, online weight-surgery script, or custom Metal kernel via GitHub Pull Request or Issue (`m2m challenge`). Even if you do not own a 256 GB / 512 GB Mac Studio, you can submit the recipe/patch for lab testing.",
         "2. **Pomavia Lab Bare-Metal Reproduction (`Pomavia Lab 真机复现`)**: **[Pomavia Lab](https://pomavia.com)** acts as the official hardware verification lab of Model2Metal. Every accepted submission is reproduced on physical Apple Silicon machines under standardized conditions (`iogpu.wired_limit_mb` baseline, cold-cache prefill/warm diffusion split, `vm_stat` wired memory audit, `iostat` NVMe swap check, and mandatory `3/3` deterministic / visual quality verification).",
-        "3. **Permanent Attribution (`永久记录`)**: Every benchmark profile that passes **Pomavia Lab** bare-metal reproduction—along with its `contributor` GitHub handle—is **permanently recorded** in `models/*/*/profiles/*.yaml`, [LEADERBOARD.md](LEADERBOARD.md), this `CONTRIBUTORS.md` ledger, and [model2metal.dev](https://model2metal.dev). Even when a speed record is later surpassed by a newer breakthrough, historical verified records remain permanently preserved in the repository and model optimization timelines.",
+        "3. **Permanent Attribution (`永久记录`)**: Every benchmark profile that passes **Pomavia Lab** bare-metal reproduction—along with its `contributor` GitHub handle—is **permanently recorded** in `models/*/*/profiles/*.yaml`, [LEADERBOARD.md](LEADERBOARD.md), this `CONTRIBUTORS.md` ledger, and [model2metal.dev](https://model2metal.dev). Even when a speed record is later surpassed by a newer breakthrough (`status: superseded`), historical verified records remain permanently preserved in the repository and model optimization timelines.",
         "",
         f"- **Total Verified Contributors**: `{len(contrib_stats)}`",
         f"- **Total Pomavia Lab Verified Profiles**: `{total_profiles}` across `{total_models}` frontier models",
@@ -548,12 +685,11 @@ def render_matrix(records: list[ModelRecord]) -> str:
             best = _pick_best_profile(rec.category, profs)
             ut = classify_usability_tier(rec.category, best)
             rel = Path(best["_file"]).as_posix()
-            m = best["metrics"]
             if rec.category in ("llm", "vlm"):
-                _, tg_val = _best_tg(m)
+                _, tg_val = _best_tg(best, rec.category)
                 val_txt = f"{tg_val:.1f} tok/s"
             else:
-                gs = float(m.get("gen_s", m.get("total_s", 0.0)))
+                _, gs = _best_media_gen(rec.category, best, decimals=2)
                 val_txt = f"{gs:.2f}s" if gs < 10 else f"{gs:.1f}s"
             extra = f" *(+{len(profs) - 1})*" if len(profs) > 1 else ""
             if ut["tier"] == "experimental":
@@ -588,7 +724,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
         "- **Navigation**: **[LEADERBOARD.md](LEADERBOARD.md)** (Full Metrics) · **[CONTRIBUTORS.md](CONTRIBUTORS.md)** (Permanent Ledger) · **[model2metal.dev](https://model2metal.dev)** (Interactive Advisor)",
         "",
         "### Legend & Apple Silicon Hardware Constraints",
-        "- **`✅ <Peak Speed>`**: Bare-metal verified by **[Pomavia Lab](https://pomavia.com)** at practical usability speed (**🟢 Smooth / 🟡 Usable**: LLM `TG≥15 tok/s & PP@4K≥60`, Image `≤180s`, Video `≤900s`) — click to open the exact reproducible profile YAML (`*(+N)*` indicates additional companion profiles in the same tier).",
+        "- **`✅ <Headline Speed>`**: Bare-metal verified by **[Pomavia Lab](https://pomavia.com)** at practical usability speed (**🟢 Smooth / 🟡 Usable**: LLM `TG≥15 tok/s & PP@4K≥60`, Image `≤180s`, Video `≤900s`) — click to open the exact reproducible profile YAML (`*(+N)*` indicates additional companion profiles in the same tier).",
         "- **`🟠 <Speed> (Exp)`**: Verified **Experimental / Slow** batch-only tier (LLM `TG 8–15` or `PP@4K 30–60`, Image `180–300s`, Video `900–1800s`) — never recommended for daily use and never lowers `min_ram_gb`. Configs slower than the hard floor (LLM `TG<8` or `PP@4K<30`, Image `>300s`, Video `>1800s`) are rejected by CI.",
         "- **`🟡 Pending`**: Fits within Unified Memory (`min_ram_gb <= tier`), awaiting bare-metal verification — submit via `m2m challenge` or [CONTRIBUTING.md](CONTRIBUTING.md).",
         "- **`—`**: Exceeds physical Unified Memory capacity for this tier.",
@@ -596,7 +732,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
         "",
         "## 1. Large Language Models (LLM / VLM)",
         "",
-        "Cells show peak single-stream decode throughput (`tok/s`) for the recommended profile in each Unified Memory bracket.",
+        "Cells show headline single-stream decode throughput (`tok/s`) for the recommended profile in each Unified Memory bracket.",
         "",
         *_render_modality_table(("llm", "vlm")),
         "",
@@ -626,15 +762,17 @@ def render_matrix(records: list[ModelRecord]) -> str:
         for rec, p in profs_iter:
             rf = compute_profile_roofline(rec.category, rec.meta, p)
             tp = compute_three_point_ruler(rec.category, p, rf, rec.meta)
-            sp_str = f"**{tp['speedup']:.2f}×**" if (tp["speedup"] and tp["speedup"] < 10) else (f"**{tp['speedup']:.1f}×**" if tp["speedup"] else "—")
+            dual_sp = _speedup(rec.category, p)
+            sp_str = dual_sp if dual_sp != "—" else _fmt_speedup_val(tp.get("speedup"))
             b_lbl = f" *({tp['baseline_short_label']})*" if tp.get("baseline_short_label") else ""
+            p_badge = _precision_badge(p)
             if rec.category in ("llm", "vlm"):
                 if tp["has_baseline"] and tp["headline_base"] is not None:
                     base_str = f"`{tp['headline_base']:,.1f}` {tp['headline_unit']}{b_lbl}"
-                    tuned_str = f"**{tp['headline_tuned']:,.1f}** {tp['headline_unit']}"
+                    tuned_str = f"**{tp['headline_tuned']:,.1f}** {tp['headline_unit']} {p_badge}"
                 else:
                     base_str = "—"
-                    tuned_str = f"**{tp['tuned_val']:,.1f}** tok/s"
+                    tuned_str = f"**{tp['tuned_val']:,.1f}** tok/s {p_badge}"
                 ceil_str = f"`{tp['ceiling_val']:,.1f}` tok/s (`{tp['tuned_pct']:.1f}%` {rf['short_tag_en']})"
                 row = (
                     f"| {_model_link(rec)} "
@@ -648,7 +786,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
                 llm_rows.append((float(tp["tuned_val"]), row))
             else:
                 base_str = f"`{tp['baseline_val']:.2f}s`{b_lbl}" if (tp["has_baseline"] and tp["baseline_val"] is not None) else "—"
-                tuned_str = f"**{tp['tuned_val']:.2f}s**"
+                tuned_str = f"**{tp['tuned_val']:.2f}s** {p_badge}"
                 ceil_str = f"`{tp['ceiling_val']:.2f}s` floor (`{tp['tuned_pct']:.1f}%` {rf['short_tag_en']})"
                 row = (
                     f"| {_model_link(rec)} "
@@ -706,7 +844,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
         "### 4.1a LLM / VLM — Flagship 256 GB (Apple M5 Ultra)",
         "",
         "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Roofline Ceiling (η%) | Profile |",
-        "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+        "| :--- | :--- | ---: | ---: | :--- | ---: | :--- |",
     ])
     lines.extend(r for _, r in llm_tp_256)
 
@@ -716,7 +854,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
             "### 4.1b LLM / VLM — Mainstream 24 GB (Apple M4 Pro & Apple M4, Zero `sudo`)",
             "",
             "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Roofline Ceiling (η%) | Profile |",
-            "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+            "| :--- | :--- | ---: | ---: | :--- | ---: | :--- |",
         ])
         lines.extend(r for _, r in llm_tp_24)
 
@@ -726,7 +864,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
             "### 4.1c LLM / VLM — Additional Verified Mac Tiers",
             "",
             "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Roofline Ceiling (η%) | Profile |",
-            "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+            "| :--- | :--- | ---: | ---: | :--- | ---: | :--- |",
         ])
         lines.extend(r for _, r in llm_tp_extra)
 
@@ -735,7 +873,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
         "### 4.2a Image & Video — Flagship 256 GB (Apple M5 Ultra)",
         "",
         "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Compute Floor (η%) | Profile |",
-        "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+        "| :--- | :--- | ---: | ---: | :--- | ---: | :--- |",
     ])
     lines.extend(r for _, _, r in media_tp_256)
 
@@ -745,7 +883,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
             "### 4.2b Image & Video — Mainstream 24 GB (Apple M4 Pro & Apple M4, Zero-Swap)",
             "",
             "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Compute Floor (η%) | Profile |",
-            "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+            "| :--- | :--- | ---: | ---: | :--- | ---: | :--- |",
         ])
         lines.extend(r for _, _, r in media_tp_24)
 
@@ -755,7 +893,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
             "### 4.2c Image & Video — Additional Verified Mac Tiers",
             "",
             "| Model | Hardware | ① Stock Baseline | ② Model2Metal Tuned | Speedup | ③ Silicon Compute Floor (η%) | Profile |",
-            "| :--- | :--- | ---: | ---: | ---: | ---: | :--- |",
+            "| :--- | :--- | ---: | ---: | :--- | ---: | :--- |",
         ])
         lines.extend(r for _, _, r in media_tp_extra)
 
@@ -854,11 +992,11 @@ def _render_readme_whats_new(records: list[ModelRecord], lang: str, max_batches:
         llm_cands = [x for x in best_per_model if x[0].category in ("llm", "vlm")]
         media_cands = [x for x in best_per_model if x[0].category not in ("llm", "vlm")]
 
-        llm_cands.sort(key=lambda x: _best_tg(x[1]["metrics"])[1], reverse=True)
+        llm_cands.sort(key=lambda x: _best_tg(x[1], x[0].category)[1], reverse=True)
         media_cands.sort(
             key=lambda x: (
                 -(float(x[3]["speedup"]) if x[3].get("speedup") else 0.0),
-                float(x[1]["metrics"].get("gen_s", x[1]["metrics"].get("total_s", 99999.0))),
+                _best_media_gen(x[0].category, x[1])[1],
             )
         )
 
@@ -875,12 +1013,14 @@ def _render_readme_whats_new(records: list[ModelRecord], lang: str, max_batches:
         hl_parts: list[str] = []
         for rec, prof, _, tp in selected:
             rel = Path(prof["_file"]).as_posix()
-            sp_s = _fmt_speedup_inline(tp.get("speedup"))
+            sp_info = extract_headline_speedup(rec.category, prof)
+            sp_num = sp_info.get("primary") if sp_info.get("primary") is not None else tp.get("speedup")
+            sp_s = _fmt_speedup_inline(sp_num)
             if rec.category in ("llm", "vlm"):
-                _, tg_val = _best_tg(prof["metrics"])
+                _, tg_val = _best_tg(prof, rec.category)
                 hl_parts.append(f"[**{_esc_cell(rec.name)}**]({rel}) **{tg_val:,.1f} tok/s**{sp_s}")
             else:
-                gs = float(prof["metrics"].get("gen_s", prof["metrics"].get("total_s", 0.0)))
+                _, gs = _best_media_gen(rec.category, prof)
                 hl_parts.append(f"[**{_esc_cell(rec.name)}**]({rel}) **{_fmt_latency(gs)}**{sp_s}")
 
         n_models = len(by_slug)
@@ -930,14 +1070,15 @@ def _render_single_hw_tables(
         tp = compute_three_point_ruler(rec.category, best, rf, rec.meta)
         m = best["metrics"]
         rel = Path(best["_file"]).as_posix()
-        recipe_lbl = _compact_engine_quant(best)
-        sp_str = _fmt_speedup_val(tp.get("speedup"))
+        recipe_lbl = f"{_precision_badge(best)} · {_compact_engine_quant(best)}"
+        dual_sp = _speedup(rec.category, best)
+        sp_str = dual_sp if dual_sp != "—" else _fmt_speedup_val(tp.get("speedup"))
         mem_str = _peak_mem(m)
         extra_cnt = f" *(+{len(matching) - 1})*" if len(matching) > 1 else ""
 
         if rec.category in ("llm", "vlm"):
-            pp_str, _ = _best_pp(m)
-            _, tg_val = _best_tg(m)
+            pp_str, _ = _best_pp(best)
+            _, tg_val = _best_tg(best, rec.category)
             tg_cell = f"[**{tg_val:,.1f} tok/s**]({rel}){extra_cnt}"
             lctx = _best_long_ctx(m)
             row = (
@@ -951,7 +1092,7 @@ def _render_single_hw_tables(
             )
             llm_rows.append((tg_val, row))
         else:
-            gs = float(m.get("gen_s", m.get("total_s", 0.0)))
+            _, gs = _best_media_gen(rec.category, best)
             res = _esc_cell(str(m.get("resolution", "—")))
             steps = m.get("steps", "—")
             if rec.category == "video":
@@ -981,10 +1122,10 @@ def _render_single_hw_tables(
         out.append(f"#### {llm_title}")
         out.append("")
         if lang == "zh":
-            out.append("| 模型 | 最优引擎与调优配方 | Prefill 峰值 | Decode 峰值 | 长上下文 Decode | 提速倍数 | 峰值显存 |")
+            out.append("| 模型 | 最优引擎与调优配方 | Prefill @4K | Decode 速度 | 长上下文 Decode | 提速倍数 | 峰值显存 |")
         else:
-            out.append("| Model | Winning Engine & Recipe | Peak Prefill | Peak Decode | Long-Ctx Decode | vs Stock | Peak Wired |")
-        out.append("| :--- | :--- | ---: | ---: | ---: | ---: | ---: |")
+            out.append("| Model | Winning Engine & Recipe | Prefill @4K | Decode | Long-Ctx Decode | vs Stock | Peak Wired |")
+        out.append("| :--- | :--- | ---: | ---: | ---: | :--- | ---: |")
         out.extend(r for _, r in llm_rows)
         out.append("")
 
@@ -995,7 +1136,7 @@ def _render_single_hw_tables(
             out.append("| 模型 | 模态 | 最优引擎与调优配方 | 输出规格 | 实测耗时 | 提速倍数 | 峰值显存 |")
         else:
             out.append("| Model | Modality | Winning Engine & Recipe | Target Spec | Verified Latency | vs Stock | Peak Wired |")
-        out.append("| :--- | :--- | :--- | :--- | ---: | ---: | ---: |")
+        out.append("| :--- | :--- | :--- | :--- | ---: | :--- | ---: |")
         out.extend(r for _, _, r in media_rows)
         out.append("")
 
@@ -1032,25 +1173,29 @@ def _render_readme_headlines(records: list[ModelRecord], lang: str) -> str:
             speedups: list[float] = []
             for p_opt in (best_pro, best_base):
                 if p_opt is not None:
-                    rf = compute_profile_roofline(rec.category, rec.meta, p_opt)
-                    tp = compute_three_point_ruler(rec.category, p_opt, rf, rec.meta)
-                    if tp.get("speedup"):
-                        speedups.append(float(tp["speedup"]))
+                    sp_info = extract_headline_speedup(rec.category, p_opt)
+                    if sp_info.get("primary"):
+                        speedups.append(float(sp_info["primary"]))
+                    else:
+                        rf = compute_profile_roofline(rec.category, rec.meta, p_opt)
+                        tp = compute_three_point_ruler(rec.category, p_opt, rf, rec.meta)
+                        if tp.get("speedup"):
+                            speedups.append(float(tp["speedup"]))
             max_sp_str = _fmt_speedup_val(max(speedups) if speedups else None)
             mem_range = _fmt_mem_range([p for p in (best_pro, best_base) if p is not None])
-            recipe_lbl = _compact_engine_quant(lead, max_quant=30)
+            recipe_lbl = f"{_precision_badge(lead)} · {_compact_engine_quant(lead, max_quant=30)}"
 
             if rec.category in ("llm", "vlm"):
                 def _fmt_24_llm_cell(p_opt: dict[str, Any] | None, peers: list[dict[str, Any]]) -> tuple[str, float]:
                     if p_opt is None:
                         return "—", 0.0
                     rel = Path(p_opt["_file"]).as_posix()
-                    _, tg_val = _best_tg(p_opt["metrics"])
+                    _, tg_val = _best_tg(p_opt, rec.category)
                     b4_vals = [float(x["metrics"]["tg_batch4_tok_s"]) for x in peers if x["metrics"].get("tg_batch4_tok_s")]
                     if b4_vals:
                         sub = f" *(B4: {max(b4_vals):.0f})*"
                     else:
-                        _, pp_val = _best_pp(p_opt["metrics"])
+                        _, pp_val = _best_pp(p_opt)
                         sub = f" *(PP {pp_val:.0f})*" if pp_val > 0 else ""
                     return f"[**{tg_val:,.1f} tok/s**]({rel}){sub}", tg_val
 
@@ -1070,7 +1215,7 @@ def _render_readme_headlines(records: list[ModelRecord], lang: str) -> str:
                     if p_opt is None:
                         return "—", 99999.0
                     rel = Path(p_opt["_file"]).as_posix()
-                    gs = float(p_opt["metrics"].get("gen_s", p_opt["metrics"].get("total_s", 0.0)))
+                    _, gs = _best_media_gen(rec.category, p_opt)
                     return f"[**{_fmt_latency(gs)}**]({rel})", gs
 
                 pro_cell, pro_gs = _fmt_24_media_cell(best_pro)
@@ -1301,13 +1446,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Exit 1 if any generated leaderboard/matrix/contributors/README file differs from generated output.",
     )
+    ap.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help="Optional repository root override.",
+    )
     args = ap.parse_args(argv)
 
-    repo = find_repo_root(REPO_ROOT)
-    records = load_registry(repo)
-    rendered_lb = render_leaderboard(records)
-    rendered_mx = render_matrix(records)
-    rendered_ct = render_contributors_ledger(records)
+    repo = args.repo.resolve() if args.repo else find_repo_root(REPO_ROOT)
+    active_records = load_registry(repo, include_superseded=False)
+    all_records = load_registry(repo, include_superseded=True)
+
+    rendered_lb = render_leaderboard(active_records, all_records=all_records)
+    rendered_mx = render_matrix(active_records)
+    rendered_ct = render_contributors_ledger(all_records)
     target_lb = repo / "LEADERBOARD.md"
     target_mx = repo / "MATRIX.md"
     target_ct = repo / "CONTRIBUTORS.md"
@@ -1322,7 +1475,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         try:
             existing_txt = tgt.read_text(encoding="utf-8")
-            rendered_rm = inject_readme_sections(existing_txt, build_readme_sections(records, lang), name)
+            rendered_rm = inject_readme_sections(existing_txt, build_readme_sections(active_records, lang), name)
             readme_targets.append((tgt, rendered_rm, name))
         except ValueError as exc:
             marker_errors.append(str(exc))
@@ -1354,7 +1507,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(
             f"LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md & README.zh-CN.md are up to date "
-            f"({len(records)} models, {sum(len(r.profiles) for r in records)} Pomavia Lab verified profiles)."
+            f"({len(active_records)} models, {sum(len(r.profiles) for r in active_records)} Pomavia Lab verified profiles)."
         )
         return 0
 
@@ -1363,7 +1516,7 @@ def main(argv: list[str] | None = None) -> int:
             fh.write(content)
     print(
         f"Wrote LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md & README.zh-CN.md "
-        f"({len(records)} models, {sum(len(r.profiles) for r in records)} Pomavia Lab verified profiles)."
+        f"({len(active_records)} models, {sum(len(r.profiles) for r in active_records)} Pomavia Lab verified profiles)."
     )
     return 0
 

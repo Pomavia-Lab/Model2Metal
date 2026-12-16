@@ -71,167 +71,167 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 
 | Model | Winning 24 GB Engine & Strategy | M4 Pro · 24 GB (273 GB/s) | M4 · 24 GB (120 GB/s) | Max vs Stock | Peak Wired |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | Splash v1.8.0 · `GGUF UD-IQ3_XXS + DFlash2` | [**202.2 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-pro-24g-splash-ud-iq3-xxs.yaml) *(B4: 228)* | [**130.5 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-24g-splash-ud-q2-k-xl-bf16state.yaml) *(B4: 140)* | **3.98×** | 16.4–17.6 GB |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | Splash v1.8.0 · `GGUF UD-IQ3_XXS + incoai/Qwen…` | [**110.8 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-pro-24g-splash-ud-iq3-xxs-ctx32k-nvfp4.yaml) *(B4: 179)* | [**68.6 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-24g-splash-ud-iq3-xxs-ctx16k.yaml) *(B4: 107)* | **2.46×** | 18.6–18.7 GB |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | Splash v1.8.0 · `GGUF UD-Q3_K_XL + DFlash2` | [**92.3 tok/s**](models/llm/inkling-2-mini/profiles/m4-pro-24g-splash-ud-q3-k-xl.yaml) *(B4: 124)* | [**56.1 tok/s**](models/llm/inkling-2-mini/profiles/m4-24g-splash-ud-q3-k-xl.yaml) *(B4: 73)* | **4.71×** | 18.8–18.9 GB |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | oMLX 0.8.6rc1 · `MLX 4-bit + DFlash Q4 Drafter` | [**88.1 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-pro-24g-4bit-dflash-q4-tq4.yaml) *(B4: 111)* | [**45.6 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-24g-4bit-dflash-q4-tq8.yaml) *(B4: 54)* | **1.71×** | 19.9–20.3 GB |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | Splash v1.8.0 · `GGUF UD-Q3_K_XL + DFlash2` | [**40.0 tok/s**](models/llm/qwen3.8-27b/profiles/m4-pro-24g-splash-ud-q3-k-xl-no-ane.yaml) *(B4: 50)* | [**25.4 tok/s**](models/llm/qwen3.8-27b/profiles/m4-24g-splash-ud-q3-k-xl-ane-bf16state.yaml) *(B4: 29)* | **4.00×** | 19.0–19.1 GB |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `3-bit` · Splash v1.8.0 · `GGUF UD-IQ3_XXS + DFlash2` | [**202.2 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-pro-24g-splash-ud-iq3-xxs.yaml) *(B4: 228)* | [**130.5 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-24g-splash-ud-q2-k-xl-bf16state.yaml) *(B4: 140)* | **3.98×** | 16.4–17.6 GB |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `3-bit` · Splash v1.8.0 · `GGUF UD-IQ3_XXS + incoai/Qwen…` | [**110.8 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-pro-24g-splash-ud-iq3-xxs-ctx32k-nvfp4.yaml) *(B4: 179)* | [**68.6 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-24g-splash-ud-iq3-xxs-ctx16k.yaml) *(B4: 107)* | **2.46×** | 18.6–18.7 GB |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `3-bit` · Splash v1.8.0 · `GGUF UD-Q3_K_XL + DFlash2` | [**92.3 tok/s**](models/llm/inkling-2-mini/profiles/m4-pro-24g-splash-ud-q3-k-xl.yaml) *(B4: 124)* | [**56.1 tok/s**](models/llm/inkling-2-mini/profiles/m4-24g-splash-ud-q3-k-xl.yaml) *(B4: 73)* | **4.71×** | 18.8–18.9 GB |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `4-bit` · oMLX 0.8.6rc1 · `MLX 4-bit + DFlash Q4 Drafter` | [**88.1 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-pro-24g-4bit-dflash-q4-tq4.yaml) *(B4: 111)* | [**45.6 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-24g-4bit-dflash-q4-tq8.yaml) *(B4: 54)* | **1.71×** | 19.9–20.3 GB |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `3-bit` · Splash v1.8.0 · `GGUF UD-Q3_K_XL + DFlash2` | [**40.0 tok/s**](models/llm/qwen3.8-27b/profiles/m4-pro-24g-splash-ud-q3-k-xl-no-ane.yaml) *(B4: 50)* | [**25.4 tok/s**](models/llm/qwen3.8-27b/profiles/m4-24g-splash-ud-q3-k-xl-ane-bf16state.yaml) *(B4: 29)* | **4.00×** | 19.0–19.1 GB |
 
 #### 1.2 24 GB Image & Video Generation (Zero-Swap · Visually Verified)
 
 | Model | Modality | Winning 24 GB Engine & Strategy | M4 Pro · 24 GB | M4 · 24 GB | Max vs Stock | Peak Wired |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: |
-| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | [**20.12s**](models/image/flux2-klein-4b/profiles/m4-pro-24g-draw-things-i8x.yaml) | [**26.61s**](models/image/flux2-klein-4b/profiles/m4-24g-draw-things-i8x.yaml) | **2.46×** | 6.0–6.2 GB |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | [**49.83s**](models/image/z-image-turbo/profiles/m4-pro-24g-draw-things-i8x.yaml) | [**64.05s**](models/image/z-image-turbo/profiles/m4-24g-draw-things-i8x.yaml) | **3.25×** | 6.9–7.5 GB |
-| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | mflux 0.24.0 + M2M 2-Stage Component-Evict · `MLX 4-bit (Zero-Swap 2-Stage)` | [**59.11s**](models/image/flux2-klein-9b/profiles/m4-pro-24g-mflux-2stage-4bit.yaml) | [**102.6s**](models/image/flux2-klein-9b/profiles/m4-24g-mflux-2stage-8bit.yaml) | **4.06×** | 6.8–7.5 GB |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | mflux 0.24.0 + M2M 2-Stage TE-Evict · `MLX 4-bit Turbo 8-step` | [**102.3s**](models/image/qwen-image-2.1/profiles/m4-pro-24g-mflux-2stage-turbo-4bit.yaml) | [**174.1s**](models/image/qwen-image-2.1/profiles/m4-24g-mflux-2stage-turbo-8bit.yaml) | **1.11×** | 12.8–16.2 GB |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | Native MLX 0.32.5 · `MLX 4-bit Fused Dual-LoRA DiT` | [**730.2s**](models/video/wan2.2-t2v-a14b/profiles/m4-pro-24g-mlx4-seq-480p-49f.yaml) | [**1268.5s**](models/video/wan2.2-t2v-a14b/profiles/m4-24g-mlx4-seq-480p-49f.yaml) | — | 11.3–13.4 GB |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | `8-bit` · Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | [**20.12s**](models/image/flux2-klein-4b/profiles/m4-pro-24g-draw-things-i8x.yaml) | [**26.61s**](models/image/flux2-klein-4b/profiles/m4-24g-draw-things-i8x.yaml) | **2.46×** | 6.0–6.2 GB |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | `8-bit` · Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | [**49.83s**](models/image/z-image-turbo/profiles/m4-pro-24g-draw-things-i8x.yaml) | [**64.05s**](models/image/z-image-turbo/profiles/m4-24g-draw-things-i8x.yaml) | **3.25×** | 6.9–7.5 GB |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | `4-bit` · mflux 0.24.0 + M2M 2-Stage Component-Evict · `MLX 4-bit (Zero-Swap 2-Stage)` | [**59.11s**](models/image/flux2-klein-9b/profiles/m4-pro-24g-mflux-2stage-4bit.yaml) | [**102.6s**](models/image/flux2-klein-9b/profiles/m4-24g-mflux-2stage-8bit.yaml) | **4.06×** | 6.8–7.5 GB |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | `4-bit` · mflux 0.24.0 + M2M 2-Stage TE-Evict · `MLX 4-bit Turbo 8-step` | [**102.3s**](models/image/qwen-image-2.1/profiles/m4-pro-24g-mflux-2stage-turbo-4bit.yaml) | [**174.1s**](models/image/qwen-image-2.1/profiles/m4-24g-mflux-2stage-turbo-8bit.yaml) | **1.11×** | 12.8–16.2 GB |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | `4-bit` · Native MLX 0.32.5 · `MLX 4-bit Fused Dual-LoRA DiT` | [**730.2s**](models/video/wan2.2-t2v-a14b/profiles/m4-pro-24g-mlx4-seq-480p-49f.yaml) | [**1268.5s**](models/video/wan2.2-t2v-a14b/profiles/m4-24g-mlx4-seq-480p-49f.yaml) | — | 11.3–13.4 GB |
 
 ### 2. Flagship Workstation (Apple M5 Ultra · 256 GB — Pure-RAM & >256 GB Hybrid SSD, 37 Configs)
 
 #### 2.1 256 GB Frontier LLMs (Up to 552B / 753B / 816B)
 
-| Model | Winning Engine & Recipe | Peak Prefill | Peak Decode | Long-Ctx Decode | vs Stock | Peak Wired |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | oMLX 0.8.6rc1 · `MLX 4-bit` | **9,346.7** (@32K) | [**449.7 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) *(+1)* | 64K: `332.1` | **2.75×** | 31.5 GB |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | oMLX 0.8.6rc1 · `oQ4e-MTP` | **12,372.2** (@32K) | [**345.4 tok/s**](models/llm/qwen4-35b-a3b/profiles/m5-ultra-256g-oq4e-dflash2.yaml) *(+2)* | 64K: `274.8` | **1.74×** | 42.8 GB |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | oMLX 0.8.6rc1 · `MLX 4-bit + DFlash Q8 Drafter` | **6,221.8** (@32K) | [**339.7 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) *(+1)* | 64K: `151.0` | **2.31×** | 29.8 GB |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | oMLX 0.8.6rc1 · `oQ4e-MTP (4-bit)` | **5,892.7** (@32K) | [**171.8 tok/s**](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) | 64K: `141.8` | **3.69×** | 30.8 GB |
-| [**GLM-5.3-Flash**](models/llm/glm-5.3-flash/) | oMLX 0.8.3 · `MLX 4-bit + MTP` | **2,364.0** (@32K) | [**168.1 tok/s**](models/llm/glm-5.3-flash/profiles/m5-ultra-256g-4bit-mtp.yaml) | 128K: `155.9` | **2.36×** | 195.9 GB |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | oMLX 0.8.6rc1 · `MLX 4-bit` | **2,552.6** (@32K) | [**154.5 tok/s**](models/llm/qwen3.8-27b/profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml) *(+1)* | 64K: `124.1` | **3.04×** | 31.7 GB |
-| [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | oMLX 0.8.6rc1 · `oQ8e-MTP (8-bit gs=64)` | **6,215.4** (@32K) | [**145.5 tok/s**](models/llm/qwen3.8-flash-next/profiles/m5-ultra-256g-oq8e-mtp.yaml) | 128K: `92.3` | **3.48×** | 209.8 GB |
-| [**DeepSeek-V4.1-Flash**](models/llm/deepseek-v4.1-flash/) | oMLX 0.8.3 · `oQ2.5e-MTP (~2.5-bit)` | **3,252.0** (@32K) | [**108.2 tok/s**](models/llm/deepseek-v4.1-flash/profiles/m5-ultra-256g-oq25e-mtp.yaml) *(+1)* | — | **1.98×** | 223.0 GB |
-| [**Hy4-Flash (224B MoE + Engram)**](models/llm/hy4-flash/) | oMLX 0.8.6rc1 · `oQ4h-MTP (4-bit)` | **2,765.4** (@32K) | [**78.2 tok/s**](models/llm/hy4-flash/profiles/m5-ultra-256g-oq4h-mtp.yaml) | 128K: `66.3` | **1.69×** | 143.5 GB |
-| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | llama.cpp b13056 · `GGUF UD-IQ2_M` | **206.2** (@16K) | [**46.8 tok/s**](models/llm/glm-5.3/profiles/m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml) | 32K: `22.9` | **31.2×** | 252.8 GB |
-| [**Muse-Spark-Open-816B-A42B**](models/llm/muse-spark-open-816b/) | llama.cpp b12991 · `GGUF UD-IQ2_XXS (2.06 bpw)` | **662.5** (@16K) | [**30.5 tok/s**](models/llm/muse-spark-open-816b/profiles/m5-ultra-256g-ud-iq2-xxs-llamacpp.yaml) | 80K: `24.1` | **1.33×** | 226.0 GB |
+| Model | Winning Engine & Recipe | Prefill @4K | Decode | Long-Ctx Decode | vs Stock | Peak Wired |
+| :--- | :--- | ---: | ---: | ---: | :--- | ---: |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `4-bit` · oMLX 0.8.6rc1 · `MLX 4-bit` | **11,041.1** (@4K) | [**449.7 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m5-ultra-256g-4bit-q4a8-dflash.yaml) *(+1)* | 64K: `332.1` | **2.75×** | 31.5 GB |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `4-bit` · oMLX 0.8.6rc1 · `oQ4e-MTP` | **10,744.1** (@4K) | [**345.4 tok/s**](models/llm/qwen4-35b-a3b/profiles/m5-ultra-256g-oq4e-dflash2.yaml) *(+2)* | 64K: `274.8` | **1.74×** | 42.8 GB |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `4-bit` · oMLX 0.8.6rc1 · `MLX 4-bit + DFlash Q8 Drafter` | **7,244.9** (@4K) | [**339.7 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m5-ultra-256g-4bit-dflash-tq4.yaml) *(+1)* | 64K: `151.0` | **2.31×** | 29.8 GB |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `4-bit` · oMLX 0.8.6rc1 · `oQ4e-MTP (4-bit)` | **6,189.4** (@4K) | [**171.8 tok/s**](models/llm/inkling-2-mini/profiles/m5-ultra-256g-oq4e-mtp.yaml) | 64K: `141.8` | **3.69×** | 30.8 GB |
+| [**GLM-5.3-Flash**](models/llm/glm-5.3-flash/) | `4-bit` · oMLX 0.8.3 · `MLX 4-bit + MTP` | **2,374.0** (@4K) | [**168.1 tok/s**](models/llm/glm-5.3-flash/profiles/m5-ultra-256g-4bit-mtp.yaml) | 128K: `155.9` | **2.36×** | 195.9 GB |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `4-bit` · oMLX 0.8.6rc1 · `MLX 4-bit` | **2,788.3** (@4K) | [**154.5 tok/s**](models/llm/qwen3.8-27b/profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml) *(+1)* | 64K: `124.1` | **3.04×** | 31.7 GB |
+| [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | `8-bit` · oMLX 0.8.6rc1 · `oQ8e-MTP (8-bit gs=64)` | **5,069.0** (@4K) | [**145.5 tok/s**](models/llm/qwen3.8-flash-next/profiles/m5-ultra-256g-oq8e-mtp.yaml) | 128K: `92.3` | **3.48×** | 209.8 GB |
+| [**DeepSeek-V4.1-Flash**](models/llm/deepseek-v4.1-flash/) | `2-bit` · oMLX 0.8.3 · `oQ2.5e-MTP (~2.5-bit)` | **1,547.0** (@4K) | [**108.2 tok/s**](models/llm/deepseek-v4.1-flash/profiles/m5-ultra-256g-oq25e-mtp.yaml) *(+1)* | — | **1.98×** | 223.0 GB |
+| [**Hy4-Flash (224B MoE + Engram)**](models/llm/hy4-flash/) | `4-bit` · oMLX 0.8.6rc1 · `oQ4h-MTP (4-bit)` | **2,503.0** (@4K) | [**78.2 tok/s**](models/llm/hy4-flash/profiles/m5-ultra-256g-oq4h-mtp.yaml) | 128K: `66.3` | **1.69×** | 143.5 GB |
+| [**GLM-5.3 (753B MoE)**](models/llm/glm-5.3/) | `2-bit` · llama.cpp b13056 · `GGUF UD-IQ2_M` | **318.9** (@4K) | [**46.8 tok/s**](models/llm/glm-5.3/profiles/m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml) | 32K: `22.9` | **31.2×** | 252.8 GB |
+| [**Muse-Spark-Open-816B-A42B**](models/llm/muse-spark-open-816b/) | `2-bit` · llama.cpp b12991 · `GGUF UD-IQ2_XXS (2.06 bpw)` | **711.9** (@4K) | [**30.5 tok/s**](models/llm/muse-spark-open-816b/profiles/m5-ultra-256g-ud-iq2-xxs-llamacpp.yaml) | 80K: `24.1` | **1.33×** | 226.0 GB |
 
 #### 2.2 256 GB Image & Video Generation (Incl. 128 GB Offload Unlocks)
 
 | Model | Modality | Winning Engine & Recipe | Target Spec | Verified Latency | vs Stock | Peak Wired |
-| :--- | :--- | :--- | :--- | ---: | ---: | ---: |
-| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | mflux 0.24.0 Resident Warm · `MLX 8-bit` | `1024x1024` (4-step) | [**2.04s**](models/image/flux2-klein-4b/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) | **1.18×** | 25.0 GB |
-| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | mflux 0.24.0 Resident Warm · `MLX 8-bit` | `1024x1024` (4-step) | [**3.66s**](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mflux-8bit.yaml) *(+1)* | **1.56×** | 30.0 GB |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | mflux 0.24.0 Resident Warm · `MLX 8-bit (Turbo 8-step)` | `1024x1024` (8-step) | [**5.00s**](models/image/qwen-image-2.1/profiles/m5-ultra-256g-turbo-8bit.yaml) *(+1)* | **5.32×** | 39.0 GB |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | mflux 0.24.0 · `MLX 8-bit` | `1024x1024` (8-step) | [**5.44s**](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) *(+1)* | **1.64×** | 46.0 GB |
-| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | Image | diffusers 0.43.0 + torch 2.15.0 · `BF16` | `2048x2048` (6-step) | [**13.18s**](models/image/minimax-h3-image/profiles/m5-ultra-256g-mps-bf16-2k.yaml) *(+1)* | **1.19×** | 145.7 GB |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | diffusers 0.43.0 + torch 2.15.0 · `BF16 DiT + BF16 VAE + lightx2v 4-…` | `832x480` · 5.06s (4-step) | [**82.50s**](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) *(+5)* | **21.4×** | 90.0 GB |
-| [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | Video | diffusers 0.43.0 + LakonLab + Model2Metal MPS patches · `BF16 + Online Rank-8 AdaLN Fold +…` | `1344x768` · 5.17s (4-step) | [**162.2s**](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-4step-dwd-5s.yaml) *(+4)* | **13.8×** | 147.5 GB |
+| :--- | :--- | :--- | :--- | ---: | :--- | ---: |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | `8-bit` · mflux 0.24.0 Resident Warm · `MLX 8-bit` | `1024x1024` (4-step) | [**2.04s**](models/image/flux2-klein-4b/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) | **1.18×** | 25.0 GB |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | `8-bit` · mflux 0.24.0 Resident Warm · `MLX 8-bit` | `1024x1024` (4-step) | [**3.66s**](models/image/flux2-klein-9b/profiles/m5-ultra-256g-mflux-8bit.yaml) *(+1)* | **1.56×** | 30.0 GB |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | `8-bit` · mflux 0.24.0 Resident Warm · `MLX 8-bit (Turbo 8-step)` | `1024x1024` (8-step) | [**5.00s**](models/image/qwen-image-2.1/profiles/m5-ultra-256g-turbo-8bit.yaml) *(+1)* | **5.32×** | 39.0 GB |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | `8-bit` · mflux 0.24.0 · `MLX 8-bit` | `1024x1024` (8-step) | [**5.44s**](models/image/z-image-turbo/profiles/m5-ultra-256g-mflux-warm-8bit.yaml) *(+1)* | **1.64×** | 46.0 GB |
+| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | Image | `BF16/FP16` · diffusers 0.43.0 + torch 2.15.0 · `BF16` | `2048x2048` (6-step) | [**13.18s**](models/image/minimax-h3-image/profiles/m5-ultra-256g-mps-bf16-2k.yaml) *(+1)* | **1.19×** | 145.7 GB |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | `BF16/FP16` · diffusers 0.43.0 + torch 2.15.0 · `BF16 DiT + BF16 VAE + lightx2v 4-…` | `832x480` · 5.06s (4-step) | [**82.50s**](models/video/wan2.2-t2v-a14b/profiles/m5-ultra-256g-lightning4-480p-bf16vae.yaml) *(+5)* | **21.4×** | 90.0 GB |
+| [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | Video | `BF16/FP16` · diffusers 0.43.0 + LakonLab + Model2Metal MPS patches · `BF16 + Online Rank-8 AdaLN Fold +…` | `1344x768` · 5.17s (4-step) | [**162.2s**](models/video/minimax-h3/profiles/m5-ultra-256g-pih3-4step-dwd-5s.yaml) *(+4)* | **13.8×** | 147.5 GB |
 
 ### 3. Verified Tier (Apple M1 Max · 64 GB — 33 Configs)
 
 #### 3.1 Frontier LLMs
 
-| Model | Winning Engine & Recipe | Peak Prefill | Peak Decode | Long-Ctx Decode | vs Stock | Peak Wired |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | oMLX 0.8.6rc2 · `MLX 4-bit` | **874.0** (@4K) | [**119.0 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m1-max-64g-4bit-fp16-dflash2.yaml) *(+1)* | 32K: `60.3` | **2.33×** | 29.3 GB |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | oMLX 0.8.6rc2 · `oQ4h-mtp Trellis v2` | **694.0** (@4K) | [**74.2 tok/s**](models/llm/qwen4-35b-a3b/profiles/m1-max-64g-oq4h-fp16-ple-dflash2.yaml) *(+2)* | 64K: `45.8` | **1.97×** | 29.8 GB |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | oMLX 0.8.6rc2 · `MLX 4-bit` | **462.5** (@32K) | [**61.1 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m1-max-64g-4bit-tq4-64k-m1fix.yaml) *(+3)* | 64K: `40.2` | **1.23×** | 22.6 GB |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | oMLX 0.8.6rc2 · `oQ4e-mtp` | **447.9** (@4K) | [**51.6 tok/s**](models/llm/inkling-2-mini/profiles/m1-max-64g-oq4e-fp16-dflash2.yaml) *(+2)* | 32K: `32.1` | **4.82×** | 26.9 GB |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | oMLX 0.8.6rc2 · `MLX 4-bit` | **124.8** (@4K) | [**33.3 tok/s**](models/llm/qwen3.8-27b/profiles/m1-max-64g-4bit-fp16-dflash2.yaml) *(+1)* | 32K: `29.1` | **3.17×** | 26.7 GB |
-| [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | llama.cpp b13171 · `GGUF UD-Q2_K_XL` | **226.0** (@4K) | [**32.6 tok/s**](models/llm/qwen3.8-flash-next/profiles/m1-max-64g-llamacpp-ud-q2-k-xl-ple-dflash2.yaml) *(+3)* | 32K: `30.0` | **1.44×** | 56.2 GB |
+| Model | Winning Engine & Recipe | Prefill @4K | Decode | Long-Ctx Decode | vs Stock | Peak Wired |
+| :--- | :--- | ---: | ---: | ---: | :--- | ---: |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `4-bit` · oMLX 0.8.6rc2 · `MLX 4-bit` | **874.0** (@4K) | [**119.0 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m1-max-64g-4bit-fp16-dflash2.yaml) *(+1)* | 32K: `60.3` | **2.33×** | 29.3 GB |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `4-bit` · oMLX 0.8.6rc2 · `oQ4h-mtp Trellis v2` | **694.0** (@4K) | [**74.2 tok/s**](models/llm/qwen4-35b-a3b/profiles/m1-max-64g-oq4h-fp16-ple-dflash2.yaml) *(+2)* | 64K: `45.8` | **1.97×** | 29.8 GB |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `4-bit` · oMLX 0.8.6rc2 · `MLX 4-bit` | **516.7** (@4K) | [**61.1 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m1-max-64g-4bit-tq4-64k-m1fix.yaml) *(+3)* | 64K: `40.2` | **1.23×** | 22.6 GB |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `4-bit` · oMLX 0.8.6rc2 · `oQ4e-mtp` | **447.9** (@4K) | [**51.6 tok/s**](models/llm/inkling-2-mini/profiles/m1-max-64g-oq4e-fp16-dflash2.yaml) *(+2)* | 32K: `32.1` | **4.82×** | 26.9 GB |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `4-bit` · oMLX 0.8.6rc2 · `MLX 4-bit` | **124.8** (@4K) | [**33.3 tok/s**](models/llm/qwen3.8-27b/profiles/m1-max-64g-4bit-fp16-dflash2.yaml) *(+1)* | 32K: `29.1` | **3.17×** | 26.7 GB |
+| [**Qwen3.8-Flash-Next**](models/llm/qwen3.8-flash-next/) | `2-bit` · llama.cpp b13171 · `GGUF UD-Q2_K_XL` | **226.0** (@4K) | [**32.6 tok/s**](models/llm/qwen3.8-flash-next/profiles/m1-max-64g-llamacpp-ud-q2-k-xl-ple-dflash2.yaml) *(+3)* | 32K: `30.0` | **1.44×** | 56.2 GB |
 
 #### 3.2 Image & Video Generation
 
 | Model | Modality | Winning Engine & Recipe | Target Spec | Verified Latency | vs Stock | Peak Wired |
-| :--- | :--- | :--- | :--- | ---: | ---: | ---: |
-| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (4-step) | [**23.99s**](models/image/flux2-klein-4b/profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) *(+1)* | **1.80×** | 11.5 GB |
-| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (4-step) | [**50.80s**](models/image/flux2-klein-9b/profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) | **1.91×** | 10.6 GB |
-| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | Image | Draw Things CLI v26.1128.0 · `Draw Things i4x` | `1024x1024` (6-step) | [**56.51s**](models/image/minimax-h3-image/profiles/m1-max-64g-draw-things-i4x-1k.yaml) *(+3)* | **1.03×** | 12.0 GB |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (8-step) | [**70.77s**](models/image/z-image-turbo/profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) | **1.94×** | 9.5 GB |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (8-step) | [**83.53s**](models/image/qwen-image-2.1/profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) | **1.53×** | 18.8 GB |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | Draw Things CLI v26.1128.0 · `Draw Things i8x` | `832x448` · 3.06s (4-step) | [**587.5s**](models/video/wan2.2-t2v-a14b/profiles/m1-max-64g-draw-things-i8x-448p-49f.yaml) *(+3)* | **2.45×** | 7.9 GB |
-| [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | Video | Draw Things CLI v26.1128.0 · `Draw Things i4x` | `832x448` · 3.05s (8-step) | [**619.1s**](models/video/minimax-h3/profiles/m1-max-64g-draw-things-fasth3-i4x-448p-73f.yaml) *(+1)* | **3.61×** | 10.0 GB |
+| :--- | :--- | :--- | :--- | ---: | :--- | ---: |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | `BF16/FP16` · mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (4-step) | [**23.99s**](models/image/flux2-klein-4b/profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) *(+1)* | **1.80×** | 11.5 GB |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | `BF16/FP16` · mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (4-step) | [**50.80s**](models/image/flux2-klein-9b/profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) | **1.91×** | 10.6 GB |
+| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | Image | `4-bit` · Draw Things CLI v26.1128.0 · `Draw Things i4x` | `1024x1024` (6-step) | [**56.51s**](models/image/minimax-h3-image/profiles/m1-max-64g-draw-things-i4x-1k.yaml) *(+3)* | **1.03×** | 12.0 GB |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | `BF16/FP16` · mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (8-step) | [**70.77s**](models/image/z-image-turbo/profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) | **1.94×** | 9.5 GB |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | `BF16/FP16` · mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (8-step) | [**83.53s**](models/image/qwen-image-2.1/profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) | **1.53×** | 18.8 GB |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | `8-bit` · Draw Things CLI v26.1128.0 · `Draw Things i8x` | `832x448` · 3.06s (4-step) | [**587.5s**](models/video/wan2.2-t2v-a14b/profiles/m1-max-64g-draw-things-i8x-448p-49f.yaml) *(+3)* | **2.45×** | 7.9 GB |
+| [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | Video | `4-bit` · Draw Things CLI v26.1128.0 · `Draw Things i4x` | `832x448` · 3.05s (8-step) | [**619.1s**](models/video/minimax-h3/profiles/m1-max-64g-draw-things-fasth3-i4x-448p-73f.yaml) *(+1)* | **3.61×** | 10.0 GB |
 
 ### 4. Verified Tier (Apple M4 Max · 36 GB — 34 Configs)
 
 #### 4.1 Frontier LLMs
 
-| Model | Winning Engine & Recipe | Peak Prefill | Peak Decode | Long-Ctx Decode | vs Stock | Peak Wired |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | Splash v1.8.0 · `GGUF UD-Q4_K_XL + DFlash2` | **1,387.5** (@32K) | [**226.2 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-ctx64k.yaml) *(+4)* | 32K: `152.6` | **2.90×** | 28.5 GB |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | oMLX 0.8.6rc1 · `MLX 4-bit + DFlash Q4` | **1,032.7** (@32K) | [**144.3 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-max-36g-4bit-dflash-q4-b5-bf16kv.yaml) *(+2)* | 32K: `71.2` | **1.88×** | 27.2 GB |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | Splash v1.8.0 · `GGUF UD-Q4_K_XL + incoai DFlash2` | **1,453.1** (@16K) | [**139.3 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-27800m.yaml) *(+2)* | 16K: `118.3` | **2.24×** | 30.9 GB |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | Splash v1.8.0 · `GGUF UD-Q4_K_XL + DFlash2` | **874.1** (@32K) | [**91.0 tok/s**](models/llm/inkling-2-mini/profiles/m4-max-36g-splash-ud-q4-k-xl-ctx64k.yaml) *(+2)* | 32K: `84.4` | **2.66×** | 25.2 GB |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | Splash v1.8.0 · `GGUF UD-Q4_K_XL + DFlash2 + ANE F…` | **386.3** (@32K) | [**65.6 tok/s**](models/llm/qwen3.8-27b/profiles/m4-max-36g-splash-ud-q4-k-xl-ane.yaml) *(+5)* | 32K: `51.8` | **3.49×** | 27.8 GB |
+| Model | Winning Engine & Recipe | Prefill @4K | Decode | Long-Ctx Decode | vs Stock | Peak Wired |
+| :--- | :--- | ---: | ---: | ---: | :--- | ---: |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `4-bit` · Splash v1.8.0 · `GGUF UD-Q4_K_XL + DFlash2` | **1,919.8** (@4K) | [**226.2 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-ctx64k.yaml) *(+4)* | 32K: `152.6` | **2.90×** | 28.5 GB |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `4-bit` · oMLX 0.8.6rc1 · `MLX 4-bit + DFlash Q4` | **1,242.7** (@4K) | [**144.3 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-max-36g-4bit-dflash-q4-b5-bf16kv.yaml) *(+2)* | 32K: `71.2` | **1.88×** | 27.2 GB |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `4-bit` · Splash v1.8.0 · `GGUF UD-Q4_K_XL + incoai DFlash2` | **1,533.2** (@4K) | [**139.3 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-27800m.yaml) *(+2)* | 16K: `118.3` | **2.24×** | 30.9 GB |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `4-bit` · Splash v1.8.0 · `GGUF UD-Q4_K_XL + DFlash2` | **995.4** (@4K) | [**91.0 tok/s**](models/llm/inkling-2-mini/profiles/m4-max-36g-splash-ud-q4-k-xl-ctx64k.yaml) *(+2)* | 32K: `84.4` | **2.66×** | 25.2 GB |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `4-bit` · Splash v1.8.0 · `GGUF UD-Q4_K_XL + DFlash2 + ANE F…` | **469.2** (@4K) | [**65.6 tok/s**](models/llm/qwen3.8-27b/profiles/m4-max-36g-splash-ud-q4-k-xl-ane.yaml) *(+5)* | 32K: `51.8` | **3.49×** | 27.8 GB |
 
 #### 4.2 Image & Video Generation
 
 | Model | Modality | Winning Engine & Recipe | Target Spec | Verified Latency | vs Stock | Peak Wired |
-| :--- | :--- | :--- | :--- | ---: | ---: | ---: |
-| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | Draw Things CLI v26.1128.0 · `Draw Things i8x (8-bit S)` | `1024x1024` (4-step) | [**12.02s**](models/image/flux2-klein-4b/profiles/m4-max-36g-draw-things-i8x.yaml) *(+1)* | **1.22×** | 8.1 GB |
-| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | Draw Things CLI v26.1128.0 · `Draw Things i8x (8-bit S)` | `1024x1024` (4-step) | [**20.76s**](models/image/flux2-klein-9b/profiles/m4-max-36g-draw-things-i8x.yaml) *(+1)* | **8.13×** | 10.2 GB |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | Draw Things CLI v26.1128.0 · `Draw Things i8x (8-bit S)` | `1024x1024` (8-step) | [**25.89s**](models/image/z-image-turbo/profiles/m4-max-36g-draw-things-i8x.yaml) *(+1)* | **2.42×** | 10.1 GB |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | Draw Things CLI v26.1128.0 · `Draw Things i8x (8-bit S)` | `1024x1024` (8-step) | [**30.97s**](models/image/qwen-image-2.1/profiles/m4-max-36g-draw-things-i8x.yaml) *(+1)* | **1.69×** | 11.6 GB |
-| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | Image | Draw Things CLI v26.1128.0 · `Draw Things i4x` | `2048x2048` (6-step) | [**84.16s**](models/image/minimax-h3-image/profiles/m4-max-36g-draw-things-i4x-2k.yaml) | — | 13.2 GB |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | Draw Things CLI v26.1128.0 · `Draw Things i8x` | `832x512` · 3.06s (4-step) | [**292.2s**](models/video/wan2.2-t2v-a14b/profiles/m4-max-36g-draw-things-i8x-512p-49f.yaml) *(+4)* | **2.21×** | 11.6 GB |
+| :--- | :--- | :--- | :--- | ---: | :--- | ---: |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | `8-bit` · Draw Things CLI v26.1128.0 · `Draw Things i8x (8-bit S)` | `1024x1024` (4-step) | [**12.02s**](models/image/flux2-klein-4b/profiles/m4-max-36g-draw-things-i8x.yaml) *(+1)* | **1.22×** | 8.1 GB |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | `8-bit` · Draw Things CLI v26.1128.0 · `Draw Things i8x (8-bit S)` | `1024x1024` (4-step) | [**20.76s**](models/image/flux2-klein-9b/profiles/m4-max-36g-draw-things-i8x.yaml) *(+1)* | **8.13×** | 10.2 GB |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | `8-bit` · Draw Things CLI v26.1128.0 · `Draw Things i8x (8-bit S)` | `1024x1024` (8-step) | [**25.89s**](models/image/z-image-turbo/profiles/m4-max-36g-draw-things-i8x.yaml) *(+1)* | **2.42×** | 10.1 GB |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | `8-bit` · Draw Things CLI v26.1128.0 · `Draw Things i8x (8-bit S)` | `1024x1024` (8-step) | [**30.97s**](models/image/qwen-image-2.1/profiles/m4-max-36g-draw-things-i8x.yaml) *(+1)* | **1.69×** | 11.6 GB |
+| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | Image | `4-bit` · Draw Things CLI v26.1128.0 · `Draw Things i4x` | `2048x2048` (6-step) | [**84.16s**](models/image/minimax-h3-image/profiles/m4-max-36g-draw-things-i4x-2k.yaml) | — | 13.2 GB |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | `8-bit` · Draw Things CLI v26.1128.0 · `Draw Things i8x` | `832x512` · 3.06s (4-step) | [**292.2s**](models/video/wan2.2-t2v-a14b/profiles/m4-max-36g-draw-things-i8x-512p-49f.yaml) *(+4)* | **2.21×** | 11.6 GB |
 
 ### 5. Verified Tier (Apple M2 Max · 32 GB — 30 Configs)
 
 #### 5.1 Frontier LLMs
 
-| Model | Winning Engine & Recipe | Peak Prefill | Peak Decode | Long-Ctx Decode | vs Stock | Peak Wired |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | oMLX 0.8.6rc2 · `MLX 4-bit` | **798.0** (@32K) | [**147.9 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m2-max-32g-4bit-fp16-dflash2-q8.yaml) *(+2)* | 64K: `77.1` | **2.52×** | 27.7 GB |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | oMLX 0.8.6rc2 · `MLX 4-bit` | **760.9** (@32K) | [**88.3 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m2-max-32g-4bit-fp16-tq4-64k.yaml) *(+2)* | 64K: `60.3` | **1.46×** | 23.7 GB |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | oMLX 0.8.6rc2 · `oQ4e-mtp` | **529.7** (@32K) | [**77.3 tok/s**](models/llm/inkling-2-mini/profiles/m2-max-32g-oq4e-fp16-dflash2-q8.yaml) *(+2)* | 32K: `48.6` | **5.90×** | 26.8 GB |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | oMLX 0.8.6rc2 · `oQ4h-mtp Trellis v2` | **628.9** (@32K) | [**63.3 tok/s**](models/llm/qwen4-35b-a3b/profiles/m2-max-32g-oq4h-bf16-ple-ss.yaml) *(+3)* | 32K: `52.7` | **1.23×** | 28.3 GB |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | oMLX 0.8.6rc2 · `MLX 4-bit` | **139.5** (@32K) | [**31.7 tok/s**](models/llm/qwen3.8-27b/profiles/m2-max-32g-4bit-fp16-dflash2-fixed.yaml) *(+2)* | 32K: `30.6` | **2.28×** | 26.8 GB |
+| Model | Winning Engine & Recipe | Prefill @4K | Decode | Long-Ctx Decode | vs Stock | Peak Wired |
+| :--- | :--- | ---: | ---: | ---: | :--- | ---: |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `4-bit` · oMLX 0.8.6rc2 · `MLX 4-bit` | **1,084.2** (@4K) | [**147.9 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m2-max-32g-4bit-fp16-dflash2-q8.yaml) *(+2)* | 64K: `77.1` | **2.52×** | 27.7 GB |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `4-bit` · oMLX 0.8.6rc2 · `MLX 4-bit` | **919.1** (@4K) | [**88.3 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m2-max-32g-4bit-fp16-tq4-64k.yaml) *(+2)* | 64K: `60.3` | **1.46×** | 23.7 GB |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `4-bit` · oMLX 0.8.6rc2 · `oQ4e-mtp` | **562.5** (@4K) | [**77.3 tok/s**](models/llm/inkling-2-mini/profiles/m2-max-32g-oq4e-fp16-dflash2-q8.yaml) *(+2)* | 32K: `48.6` | **5.90×** | 26.8 GB |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `4-bit` · oMLX 0.8.6rc2 · `oQ4h-mtp Trellis v2` | **532.3** (@4K) | [**63.3 tok/s**](models/llm/qwen4-35b-a3b/profiles/m2-max-32g-oq4h-bf16-ple-ss.yaml) *(+3)* | 32K: `52.7` | **1.23×** | 28.3 GB |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `4-bit` · oMLX 0.8.6rc2 · `MLX 4-bit` | **159.2** (@4K) | [**31.7 tok/s**](models/llm/qwen3.8-27b/profiles/m2-max-32g-4bit-fp16-dflash2-fixed.yaml) *(+2)* | 32K: `30.6` | **2.28×** | 26.8 GB |
 
 #### 5.2 Image & Video Generation
 
 | Model | Modality | Winning Engine & Recipe | Target Spec | Verified Latency | vs Stock | Peak Wired |
-| :--- | :--- | :--- | :--- | ---: | ---: | ---: |
-| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (4-step) | [**18.06s**](models/image/flux2-klein-4b/profiles/m2-max-32g-mflux-2stage-bf16-fp16.yaml) *(+1)* | **1.80×** | 11.8 GB |
-| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (4-step) | [**36.74s**](models/image/flux2-klein-9b/profiles/m2-max-32g-mflux-2stage-bf16-fp16.yaml) | **4.45×** | 10.0 GB |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (8-step) | [**53.14s**](models/image/z-image-turbo/profiles/m2-max-32g-mflux-2stage-bf16-fp16.yaml) | **4.13×** | 7.9 GB |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (8-step) | [**64.74s**](models/image/qwen-image-2.1/profiles/m2-max-32g-mflux-2stage-bf16-fp16.yaml) *(+1)* | **1.48×** | 19.6 GB |
-| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | Image | Draw Things CLI v26.1128.0 · `Draw Things i4x` | `1024x1024` (6-step) | [**64.91s**](models/image/minimax-h3-image/profiles/m2-max-32g-draw-things-i4x-1k.yaml) *(+1)* | **1.00×** | 10.9 GB |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | Draw Things CLI v26.1128.0 · `Draw Things i8x` | `832x448` · 3.06s (4-step) | [**433.6s**](models/video/wan2.2-t2v-a14b/profiles/m2-max-32g-draw-things-i8x-448p-49f.yaml) *(+3)* | **3.17×** | 9.0 GB |
-| [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | Video | Draw Things CLI v26.1128.0 · `Draw Things i4x` | `832x448` · 3.05s (8-step) | [**466.3s**](models/video/minimax-h3/profiles/m2-max-32g-draw-things-fasth3-i4x-448p-73f.yaml) *(+1)* | **4.79×** | 11.3 GB |
+| :--- | :--- | :--- | :--- | ---: | :--- | ---: |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | `BF16/FP16` · mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (4-step) | [**18.06s**](models/image/flux2-klein-4b/profiles/m2-max-32g-mflux-2stage-bf16-fp16.yaml) *(+1)* | **1.80×** | 11.8 GB |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | `BF16/FP16` · mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (4-step) | [**36.74s**](models/image/flux2-klein-9b/profiles/m2-max-32g-mflux-2stage-bf16-fp16.yaml) | **4.45×** | 10.0 GB |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | `BF16/FP16` · mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (8-step) | [**53.14s**](models/image/z-image-turbo/profiles/m2-max-32g-mflux-2stage-bf16-fp16.yaml) | **4.13×** | 7.9 GB |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | `BF16/FP16` · mflux 0.24.0 + M2M 2-Stage · `BF16 Weights + Native FP16 Inner…` | `1024x1024` (8-step) | [**64.74s**](models/image/qwen-image-2.1/profiles/m2-max-32g-mflux-2stage-bf16-fp16.yaml) *(+1)* | **1.48×** | 19.6 GB |
+| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | Image | `4-bit` · Draw Things CLI v26.1128.0 · `Draw Things i4x` | `1024x1024` (6-step) | [**64.91s**](models/image/minimax-h3-image/profiles/m2-max-32g-draw-things-i4x-1k.yaml) *(+1)* | **1.00×** | 10.9 GB |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | `8-bit` · Draw Things CLI v26.1128.0 · `Draw Things i8x` | `832x448` · 3.06s (4-step) | [**433.6s**](models/video/wan2.2-t2v-a14b/profiles/m2-max-32g-draw-things-i8x-448p-49f.yaml) *(+3)* | **3.17×** | 9.0 GB |
+| [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | Video | `4-bit` · Draw Things CLI v26.1128.0 · `Draw Things i4x` | `832x448` · 3.05s (8-step) | [**466.3s**](models/video/minimax-h3/profiles/m2-max-32g-draw-things-fasth3-i4x-448p-73f.yaml) *(+1)* | **4.79×** | 11.3 GB |
 
 ### 6. Verified Tier (Apple M4 · 16 GB — 25 Configs)
 
 #### 6.1 Frontier LLMs
 
-| Model | Winning Engine & Recipe | Peak Prefill | Peak Decode | Long-Ctx Decode | vs Stock | Peak Wired |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **455.0** (@16K) | [**104.2 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-16g-splash-ud-iq2-xxs-bf16state.yaml) *(+3)* | 16K: `92.8` | **2.52×** | 11.9 GB |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **285.0** (@16K) | [**62.1 tok/s**](models/llm/inkling-2-mini/profiles/m4-16g-splash-ud-iq2-xxs-ctx32k.yaml) *(+2)* | 16K: `52.7` | **3.67×** | 12.2 GB |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | Splash v1.8.0 · `GGUF UD-IQ2_XXS + incoai DFlash2` | **465.4** (@4K) | [**58.3 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-16g-splash-ud-iq2-xxs-ple256-ctx16k.yaml) *(+4)* | — | **1.82×** | 11.7 GB |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | llama.cpp b13067 · `GGUF UD-IQ2_XXS` | **331.0** (@4K) | [**36.3 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-16g-llamacpp-ud-iq2-xxs-ngram.yaml) *(+1)* | — | **1.10×** | 12.0 GB |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **171.8** (@4K) | [**27.0 tok/s**](models/llm/qwen3.8-27b/profiles/m4-16g-splash-ud-iq2-xxs-ane-bf16state.yaml) *(+2)* | — | **3.27×** | 12.4 GB |
+| Model | Winning Engine & Recipe | Prefill @4K | Decode | Long-Ctx Decode | vs Stock | Peak Wired |
+| :--- | :--- | ---: | ---: | ---: | :--- | ---: |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **539.4** (@4K) | [**104.2 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m4-16g-splash-ud-iq2-xxs-bf16state.yaml) *(+3)* | 16K: `92.8` | **2.52×** | 11.9 GB |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **306.6** (@4K) | [**62.1 tok/s**](models/llm/inkling-2-mini/profiles/m4-16g-splash-ud-iq2-xxs-ctx32k.yaml) *(+2)* | 16K: `52.7` | **3.67×** | 12.2 GB |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + incoai DFlash2` | **465.4** (@4K) | [**58.3 tok/s**](models/llm/qwen4-35b-a3b/profiles/m4-16g-splash-ud-iq2-xxs-ple256-ctx16k.yaml) *(+4)* | — | **1.82×** | 11.7 GB |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `2-bit` · llama.cpp b13067 · `GGUF UD-IQ2_XXS` | **331.0** (@4K) | [**36.3 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-16g-llamacpp-ud-iq2-xxs-ngram.yaml) *(+1)* | — | **1.10×** | 12.0 GB |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **171.8** (@4K) | [**27.0 tok/s**](models/llm/qwen3.8-27b/profiles/m4-16g-splash-ud-iq2-xxs-ane-bf16state.yaml) *(+2)* | — | **3.27×** | 12.4 GB |
 
 #### 6.2 Image & Video Generation
 
 | Model | Modality | Winning Engine & Recipe | Target Spec | Verified Latency | vs Stock | Peak Wired |
-| :--- | :--- | :--- | :--- | ---: | ---: | ---: |
-| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | `1024x1024` (4-step) | [**27.33s**](models/image/flux2-klein-4b/profiles/m4-16g-draw-things-i8x.yaml) *(+1)* | **4.50×** | 4.8 GB |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | `1024x1024` (8-step) | [**74.41s**](models/image/z-image-turbo/profiles/m4-16g-draw-things-i8x.yaml) *(+1)* | **8.78×** | 4.7 GB |
-| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict · `MLX 4-bit` | `1024x1024` (4-step) | [**104.0s**](models/image/flux2-klein-9b/profiles/m4-16g-mflux-2stage-4bit.yaml) *(+1)* | **3.74×** | 4.9 GB |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | mflux 0.24.0 CLI --low-ram · `MLX 4-bit Turbo 8-step` | `1024x1024` (8-step) | [**194.3s**](models/image/qwen-image-2.1/profiles/m4-16g-mflux-lowram-turbo-4bit.yaml) | — | 7.3 GB |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · `MLX 3-bit pre-fused 4-step LightX…` | `832x480x49f` (4-step) | [**1252.2s**](models/video/wan2.2-t2v-a14b/profiles/m4-16g-mlx3-4stage-480p-49f.yaml) | — | 6.1 GB |
+| :--- | :--- | :--- | :--- | ---: | :--- | ---: |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | `8-bit` · Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | `1024x1024` (4-step) | [**27.33s**](models/image/flux2-klein-4b/profiles/m4-16g-draw-things-i8x.yaml) *(+1)* | **4.50×** | 4.8 GB |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | `8-bit` · Draw Things CLI v1.20260430 · `Draw Things i8x (8-bit S)` | `1024x1024` (8-step) | [**74.41s**](models/image/z-image-turbo/profiles/m4-16g-draw-things-i8x.yaml) *(+1)* | **8.78×** | 4.7 GB |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | `4-bit` · mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict · `MLX 4-bit` | `1024x1024` (4-step) | [**104.0s**](models/image/flux2-klein-9b/profiles/m4-16g-mflux-2stage-4bit.yaml) *(+1)* | **3.74×** | 4.9 GB |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | `4-bit` · mflux 0.24.0 CLI --low-ram · `MLX 4-bit Turbo 8-step` | `1024x1024` (8-step) | [**194.3s**](models/image/qwen-image-2.1/profiles/m4-16g-mflux-lowram-turbo-4bit.yaml) | — | 7.3 GB |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | `3-bit` · mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · `MLX 3-bit pre-fused 4-step LightX…` | `832x480x49f` (4-step) | [**1252.2s**](models/video/wan2.2-t2v-a14b/profiles/m4-16g-mlx3-4stage-480p-49f.yaml) | — | 6.1 GB |
 
 ### 7. Verified Tier (Apple M6 · 16 GB — 33 Configs)
 
 #### 7.1 Frontier LLMs
 
-| Model | Winning Engine & Recipe | Peak Prefill | Peak Decode | Long-Ctx Decode | vs Stock | Peak Wired |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **1,675.2** (@16K) | [**167.7 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-noane.yaml) *(+3)* | 16K: `167.7` | **2.70×** | 12.3 GB |
-| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **1,062.8** (@16K) | [**115.2 tok/s**](models/llm/inkling-2-mini/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-noane.yaml) *(+3)* | 16K: `104.3` | **4.09×** | 12.7 GB |
-| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | Splash v1.8.0 · `GGUF UD-IQ2_XXS + incoai DFlash2` | **1,503.9** (@16K) | [**92.3 tok/s**](models/llm/qwen4-35b-a3b/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-nvfp4.yaml) *(+8)* | 16K: `80.4` | **1.93×** | 12.2 GB |
-| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **298.2** (@16K) | [**62.3 tok/s**](models/llm/qwen3.8-27b/profiles/m6-16g-splash-ud-iq2-xxs-noane-16k.yaml) *(+5)* | 16K: `56.9` | **4.32×** | 12.6 GB |
-| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | llama.cpp b13170 · `GGUF UD-IQ2_XXS (Q8 KV, ngram-mod)` | **1,011.5** (@4K) | [**59.5 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m6-16g-llamacpp-ud-iq2-xxs-ngram.yaml) *(+2)* | — | **1.17×** | 12.7 GB |
+| Model | Winning Engine & Recipe | Prefill @4K | Decode | Long-Ctx Decode | vs Stock | Peak Wired |
+| :--- | :--- | ---: | ---: | ---: | :--- | ---: |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **1,894.0** (@4K) | [**167.7 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-noane.yaml) *(+3)* | 16K: `167.7` | **2.70×** | 12.3 GB |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **1,157.6** (@4K) | [**115.2 tok/s**](models/llm/inkling-2-mini/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-noane.yaml) *(+3)* | 16K: `104.3` | **4.09×** | 12.7 GB |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + incoai DFlash2` | **1,681.8** (@4K) | [**92.3 tok/s**](models/llm/qwen4-35b-a3b/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-nvfp4.yaml) *(+8)* | 16K: `80.4` | **1.93×** | 12.2 GB |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **311.0** (@4K) | [**62.3 tok/s**](models/llm/qwen3.8-27b/profiles/m6-16g-splash-ud-iq2-xxs-noane-16k.yaml) *(+5)* | 16K: `56.9` | **4.32×** | 12.6 GB |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `2-bit` · llama.cpp b13170 · `GGUF UD-IQ2_XXS (Q8 KV, ngram-mod)` | **1,011.5** (@4K) | [**59.5 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m6-16g-llamacpp-ud-iq2-xxs-ngram.yaml) *(+2)* | — | **1.17×** | 12.7 GB |
 
 #### 7.2 Image & Video Generation
 
 | Model | Modality | Winning Engine & Recipe | Target Spec | Verified Latency | vs Stock | Peak Wired |
-| :--- | :--- | :--- | :--- | ---: | ---: | ---: |
-| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | mflux 0.24.0 + M2M 16GB 2-Stage TE-Evict · `Lossless BF16` | `1024x1024` (4-step) | [**13.96s**](models/image/flux2-klein-4b/profiles/m6-16g-mflux-2stage-bf16.yaml) *(+1)* | **8.08×** | 8.4 GB |
-| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict · `MLX 4-bit` | `1024x1024` (4-step) | [**28.60s**](models/image/flux2-klein-9b/profiles/m6-16g-mflux-2stage-4bit.yaml) | **15.0×** | 5.9 GB |
-| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict · `MLX 4-bit` | `1024x1024` (8-step) | [**38.29s**](models/image/z-image-turbo/profiles/m6-16g-mflux-2stage-4bit.yaml) *(+1)* | **12.5×** | 4.9 GB |
-| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | mflux 0.24.0 CLI --low-ram · `MLX 8-bit Turbo 8-step (Zero-Swap)` | `1024x1024` (8-step) | [**56.71s**](models/image/qwen-image-2.1/profiles/m6-16g-mflux-lowram-turbo-8bit.yaml) | **3.44×** | 7.7 GB |
-| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · `MLX 3-bit pre-fused 4-step LightX…` | `832x480x49f` (4-step) | [**378.6s**](models/video/wan2.2-t2v-a14b/profiles/m6-16g-mlx3-4stage-480p-49f.yaml) | **3.31×** | 6.6 GB |
+| :--- | :--- | :--- | :--- | ---: | :--- | ---: |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | Image | `BF16/FP16` · mflux 0.24.0 + M2M 16GB 2-Stage TE-Evict · `Lossless BF16` | `1024x1024` (4-step) | [**13.96s**](models/image/flux2-klein-4b/profiles/m6-16g-mflux-2stage-bf16.yaml) *(+1)* | **8.08×** | 8.4 GB |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | Image | `4-bit` · mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict · `MLX 4-bit` | `1024x1024` (4-step) | [**28.60s**](models/image/flux2-klein-9b/profiles/m6-16g-mflux-2stage-4bit.yaml) | **15.0×** | 5.9 GB |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | Image | `4-bit` · mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict · `MLX 4-bit` | `1024x1024` (8-step) | [**38.29s**](models/image/z-image-turbo/profiles/m6-16g-mflux-2stage-4bit.yaml) *(+1)* | **12.5×** | 4.9 GB |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | `8-bit` · mflux 0.24.0 CLI --low-ram · `MLX 8-bit Turbo 8-step (Zero-Swap)` | `1024x1024` (8-step) | [**56.71s**](models/image/qwen-image-2.1/profiles/m6-16g-mflux-lowram-turbo-8bit.yaml) | **3.44×** | 7.7 GB |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | `3-bit` · mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · `MLX 3-bit pre-fused 4-step LightX…` | `832x480x49f` (4-step) | [**378.6s**](models/video/wan2.2-t2v-a14b/profiles/m6-16g-mlx3-4stage-480p-49f.yaml) | **3.31×** | 6.6 GB |
 
 > Full **245-profile** breakdown across all **18** frontier models, Three-Point Baseline Rulers, and exact commands: see **[LEADERBOARD.md](LEADERBOARD.md)**, 2D lookup **[MATRIX.md](MATRIX.md)**, and **[model2metal.dev](https://model2metal.dev)**.
 <!-- M2M:HEADLINES:END -->
