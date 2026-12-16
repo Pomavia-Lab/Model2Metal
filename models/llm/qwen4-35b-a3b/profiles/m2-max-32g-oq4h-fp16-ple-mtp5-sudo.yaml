@@ -1,22 +1,34 @@
 profile_id: m2-max-32g-oq4h-fp16-ple-mtp5-sudo
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 engine: oMLX 0.8.6rc2 (FP16 + PLE + MTP5 + sudo 28G)
 quantization: oQ4h-mtp Trellis v2 (FP16 recast, PLE offload) + Built-in MTP5
-hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 disk_gb: 29.8
 mode: table-offload
 recommended: false
 tier_recommended: false
 role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1e_qwen4_sudo28g.sanitized.jsonl
+  evidence_sha256: 0bb56504e6e98645a5706dda1f2a0676cd05aec0454d2e438134f2155771e616
 metrics:
   pp_1k_tok_s: 636.5
   pp_4k_tok_s: 771.2
@@ -32,6 +44,27 @@ metrics:
   tg_batch4_tok_s: 87.1
   peak_wired_gb: 31.37
   speedup_vs_baseline: 1.63
+  tg_avg_tok_s: 82.1
+  tg_median_tok_s: 82.1
+  ttft_1k_s: 1.65
+  ttft_4k_s: 5.34
+  ttft_16k_s: 19.82
+  ttft_32k_s: 39.98
+  ttft_64k_s: 81.67
+  speedup_vs_stock: 1.59
+  speedup_vs_controlled: 1.3
+baselines:
+  stock:
+    tg_avg_tok_s: 51.5
+    pp_4k_tok_s: 678.8
+    peak_wired_gb: 23.58
+    source: llama.cpp b13304 UD-IQ4_XS (PLE CPU) on same M2 Max 32GB (zero-sudo oQ4h BF16=63.3; external DFlash2 swaps 8.6K-15.2K
+      even under sudo 28G)
+  controlled:
+    tg_avg_tok_s: 63.2
+    pp_4k_tok_s: 532.3
+    peak_wired_gb: 28.3
+    source: oMLX 0.8.6rc2 + kv_roll_fix (oQ4h-mtp (BF16, PLE SSD offload, single-step)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 51.5
   pp_tok_s: 678.8
@@ -39,17 +72,27 @@ baseline:
   peak_wired_gb: 23.58
   source: llama.cpp b13304 UD-IQ4_XS (PLE CPU) on same M2 Max 32GB (zero-sudo oQ4h BF16=63.3; external DFlash2 swaps 8.6K-15.2K
     even under sudo 28G)
+bottleneck_audit:
+  roofline_pct: 53.0
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple8 Zero-Copy FP16)
+  - llama.cpp b13304
+  - Ollama 0.40.10
+  - 'Splash v1.8.2 (probed: Apple9+ required)'
+  root_cause: '32GB Sudo 28G Cliff Flip (+33.0%): zero-extra-RAM built-in MTP5 beats external DFlash2 (0 vs 8.6K-15.2K swaps!),
+    hitting 84.2 C=1 / 75.9 TG@4K / 56.4 TG@64K / 771.2 PP@4K (217.4 GB/s, 54.4%) in 31.37 GB. (2.90 GB active oQ4h Trellis
+    v2 (FP16 recast, PLE SSD offload) + 0.25 GB built-in MTP5 (zero extra drafter RAM); M=1 sparse gather / low-bit dequantization
+    ALU dispatch ceiling verified across all applicable engines on m2-max-32g).'
 quality_check:
   passed: true
-  summary: 3/3 deterministic pass across full 1K-64K cold contexts, strictly zero swap in 31.37 GB Wired under sudo 28
-    GiB.
+  summary: 3/3 deterministic pass across full 1K-64K cold contexts, strictly zero swap in 31.37 GB Wired under sudo 28 GiB.
 notes: 32GB Sudo 28G Cliff Flip (+33.0% vs zero-sudo) & Built-In MTP5 Dominance! On 32GB, external DFlash2 drafters still
-  trigger 8.6K-15.2K swaps under sudo 28G, whereas zero-extra-RAM built-in MTP5 stays strictly zero-swap through 64K at
-  84.2 C=1 / 75.9 TG@4K / 56.4 TG@64K / 771.2 PP@4K (1.63x llama.cpp)!
+  trigger 8.6K-15.2K swaps under sudo 28G, whereas zero-extra-RAM built-in MTP5 stays strictly zero-swap through 64K at 84.2
+  C=1 / 75.9 TG@4K / 56.4 TG@64K / 771.2 PP@4K (1.63x llama.cpp)!
 recipe:
-  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && python -c "from model2metal.patches.omlx_kv_roll_fix import
-    patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room(); from omlx.cli import main; main()" serve --model-dir
-    /path/to/Qwen4-35B-A3B-oQ4h-mtp --memory-guard off --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
+  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room;
+    patch_omlx_kv_roll_reserve_room(); from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ4h-mtp
+    --memory-guard off --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
   flags:
     activation_fp16_enabled: true
     qwen4_ple_ssd_offload: true

@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-4bit-tq4
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 24
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
 engine: oMLX 0.8.3
 quantization: MLX 4-bit
 disk_gb: 15.4
@@ -25,6 +31,13 @@ metrics:
   tg_batch4_tok_s: 344.6
   peak_wired_gb: 39.1
   speedup_vs_baseline: 1.56
+  speedup_vs_stock: 1.0
+baselines:
+  stock:
+    tg_tok_s: 147.0
+    source: oMLX 0.8.3 stock 4-bit with uncompressed BF16 GQA KV (75.9 tok/s @ 64K)
+    pp_4k_tok_s: 2762.0
+    peak_wired_gb: 39.1
 baseline:
   tg_tok_s: 147.0
   tg_64k_tok_s: 75.9
@@ -33,11 +46,22 @@ baseline:
   peak_wired_gb: 39.1
   primary_metric: tg_64k
   source: oMLX 0.8.3 stock 4-bit with uncompressed BF16 GQA KV (75.9 tok/s @ 64K)
+bottleneck_audit:
+  roofline_pct: 25.7
+  engines_compared:
+  - oMLX 0.8.6rc1
+  - oMLX 0.8.5
+  - oMLX 0.8.3
+  - llama.cpp b13056
+  - mlx-lm 0.32.3
+  root_cause: 'Kernel Bottleneck: Single-token decode reads only 2.15 GB (71.7 MB/layer) at 316.1 GB/s (25.7%). Resolved in
+    recommended oMLX 0.8.5 DFlash + TQ4 profile (328.9 tok/s). (1.35 GB dense + 0.80 GB routed (8/128 of 12.85 GB 4-bit),
+    single-step; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on
+    m5-ultra-256g).'
 quality_check:
   passed: true
   summary: 2/3 no-CoT deterministic checks (mental-math off by 38 without CoT; code & logic pass)
-notes: Because Gemma-4 uses standard GQA, enabling TurboQuant 4-bit KV boosts 64K decode by +56.3% (75.9 -> 118.6
-  tok/s).
+notes: Because Gemma-4 uses standard GQA, enabling TurboQuant 4-bit KV boosts 64K decode by +56.3% (75.9 -> 118.6 tok/s).
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNU-1uwjAMfJf8nibKCmJ9Gcs0Ds2aJiEfwDTt3ecCY3RtEf8i-3w5n-0vgRvwgZQ2BjptIbmWbBRVsdy8CKyTPmDSzoLyxRrI4taQFJVCE-lFSCIfiVo4lAUndwE7iFGCU8o4vMMpg7EZlSsXaoKInTfa7m7h5rN8RNY5Ajp5Cuk3NSKegASKWpJNoELflbOiWrwuV4xNflS_P5J9WwFaunlT-wzSHe2gfjELfZLxnqx4W83idvLZj2ODgc7tuszuiiqFPP9_agKh5HFvJiEyo-kDD1ieaFTlyIp68x6huMUH3_w3YDWL6vAEBj8pcFfldFv3kHU5CYm0z2R5Ow1vYmpEtVzMkF0N_xNXzEwnoTbgUUre9cGpXeHlWb6k2kmCIy8rV7qPgWUleEOTRxE91XMjSdTxKWDKga7qUqNt28vYZrmjNK5wHtqLN_3T946_s-VMsXX7jHxG7QG2OvUenwkHiRvdZZzDZKwb6ljIXVgMMLHVnscT02_9wXQwvtLvH0TkvI4
   flags:

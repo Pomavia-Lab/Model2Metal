@@ -1,11 +1,17 @@
 profile_id: m4-pro-24g-splash-ud-iq3-xxs-ctx16k
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.7.8 (Metal 4 MPP + DFlash2 + M2M ctx16K Reclaim)
 quantization: GGUF UD-IQ3_XXS + RadixArk DFlash2 (--max-context 16384)
 disk_gb: 28.7
@@ -25,20 +31,39 @@ metrics:
   tg_batch4_tok_s: 147.6
   peak_wired_gb: 18.61
   speedup_vs_baseline: 2.46
+  speedup_vs_stock: 2.46
+baselines:
+  stock:
+    tg_tok_s: 45.2
+    source: llama.cpp b13067 GGUF UD-IQ3_XXS on same M4 Pro 24GB (oMLX oQ4e-mtp HTTP 507 OOM > 18.02 GB Metal cap)
+    pp_4k_tok_s: 485.6
+    peak_wired_gb: 18.93
 baseline:
   tg_tok_s: 45.2
   pp_tok_s: 485.6
   pp_context: 4K
   peak_wired_gb: 18.93
   source: llama.cpp b13067 GGUF UD-IQ3_XXS on same M4 Pro 24GB (oMLX oQ4e-mtp HTTP 507 OOM > 18.02 GB Metal cap)
+bottleneck_audit:
+  roofline_pct: 40.6
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: 'Flagship 48G->24G Unlock: --max-context 16384 reclaims KV runway for resident experts/PLE, hitting 111.3 tok/s
+    C=1 (2.46x llama.cpp, 147.6 C=4; 110.8 GB/s, 40.6% DRAM Roofline). (35B MoE (3B active, QSA + PLE) @ UD-IQ3_XXS + RadixArk
+    DFlash2 + --max-context 16384; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m4-pro-24g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass (151.9/132.0/124.7 tok/s), zero swap (swapouts_delta=0).
-notes: FLAGSHIP Cross-Tier 48G->24G Unlock! Clamping Splash's default 1M auto context via --max-context 16384
-  hands gigabytes of KV reserve back to resident MoE experts & PLE tables, boosting C=1 +15.0% (96.7 -> 111.3
-  tok/s, 2.46x llama.cpp), TG@4K +18.9% (70.6 -> 84.0), and C=4 +13.9% (129.6 -> 147.6) in 18.61 GB Wired with
-  zero swap. Omit --max-context 16384 if >16K context is required (default PLE auto sustains 19.4K+ ctx at 96.7
-  C=1 / 85.2 TG@16K / 17.10 GB Wired).
+notes: FLAGSHIP Cross-Tier 48G->24G Unlock! Clamping Splash's default 1M auto context via --max-context 16384 hands gigabytes
+  of KV reserve back to resident MoE experts & PLE tables, boosting C=1 +15.0% (96.7 -> 111.3 tok/s, 2.46x llama.cpp), TG@4K
+  +18.9% (70.6 -> 84.0), and C=4 +13.9% (129.6 -> 147.6) in 18.61 GB Wired with zero swap. Omit --max-context 16384 if >16K
+  context is required (default PLE auto sustains 19.4K+ ctx at 96.7 C=1 / 85.2 TG@16K / 17.10 GB Wired).
 recipe:
   launch_cmd: splash serve /path/to/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf --draft-model /path/to/Qwen4-35B-A3B-Dflash2
     --max-context 16384 --host 127.0.0.1 --port 18090
@@ -50,5 +75,5 @@ recipe:
   - path: model2metal/patches/splash_macos26_3_build.patch
     kind: git-diff
     target_pkg: incoai/splash==1.7.8
-    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1 (26.4+
-      runs stock binary)
+    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1 (26.4+ runs stock
+      binary)

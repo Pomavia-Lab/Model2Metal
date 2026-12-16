@@ -301,8 +301,10 @@ def test_existing_245_profiles_zero_breakage_and_ocp_compat() -> None:
         for pf, prof in items:
             rf = compute_profile_roofline(cat, meta, prof)
             tp = compute_three_point_ruler(cat, prof, rf, meta)
-            assert rf["spec_version"] == "1.0"
-            assert tp["spec_version"] == "1.0"
+            expected_spec = str(prof.get("bench_spec_version") or "1.0")
+            assert expected_spec in ("1.0", "1.1")
+            assert rf["spec_version"] == expected_spec
+            assert tp["spec_version"] == expected_spec
             assert "requires_bottleneck_audit" in rf
             assert "requires_bottleneck_audit" in tp
             ocp_errs = validate_ocp_gates(prof, cat, pf, peer_profiles=peers, roofline_info=rf, enforce_on_v1=False)

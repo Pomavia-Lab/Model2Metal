@@ -1,11 +1,17 @@
 profile_id: m6-16g-splash-ud-q2-k-xl-ctx32k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 32768
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-Q2_K_XL + DFlash2 (32K, 2.8-bit)
 disk_gb: 10.7
@@ -16,6 +22,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 725.5
   pp_4k_tok_s: 956.5
@@ -27,18 +39,43 @@ metrics:
   tg_batch4_tok_s: 89.9
   peak_wired_gb: 12.68
   speedup_vs_baseline: 2.2
+  tg_avg_tok_s: 55.7
+  tg_median_tok_s: 55.7
+  speedup_vs_stock: 1.99
+  speedup_vs_controlled: 1.12
+baselines:
+  stock:
+    tg_avg_tok_s: 28.0
+    peak_wired_gb: 12.48
+    source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (llama.cpp b13170 = 11.9 tok/s)
+  controlled:
+    tg_avg_tok_s: 49.9
+    pp_4k_tok_s: 1031.2
+    peak_wired_gb: 12.47
+    source: splash (splash_q2kxl_auto) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 28.1
   pp_tok_s: 273.3
   pp_context: 1K
   peak_wired_gb: 12.48
   source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (llama.cpp b13170 = 11.9 tok/s)
+bottleneck_audit:
+  roofline_pct: 44.8
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  - uzu 0.7.13
+  root_cause: 'Zero-Sudo 2.8-bit Companion: 61.8 tok/s TG@4K and 89.9 C=4 (75.9 GB/s, 49.6% DRAM Roofline; 12/13 chunk streaming)
+    zero-swap; see 13.5G wired companion for 100% residency (108.0 tok/s). (Loop Transformer @ UD-Q2_K_XL (~2.8 bpw, 12/13
+    expert chunks resident) + Splash v1.8.0; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across
+    all applicable engines on m6-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.68 GB Wired.
-notes: 'Zero-Sudo High-Precision 2.8-bit Tier: 61.8 tok/s TG@4K, 59.1 TG@16K, and 89.9 C=4 with zero swap (12/13
-  expert chunks resident). Need full 100% resident speed on 2.8-bit? See the optional wired-limit companion profile
-  (108.0 tok/s, +74.8%).'
+notes: 'Zero-Sudo High-Precision 2.8-bit Tier: 61.8 tok/s TG@4K, 59.1 TG@16K, and 89.9 C=4 with zero swap (12/13 expert chunks
+  resident). Need full 100% resident speed on 2.8-bit? See the optional wired-limit companion profile (108.0 tok/s, +74.8%).'
 recipe:
   launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL --weights auto --max-context 32768 --max-memory
     11000M --host 127.0.0.1 --port 8000

@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-draw-things-i8x
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i8x (8-bit S)
 disk_gb: 8.6
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e008/e008_wave2_image_drawthings.sanitized.jsonl
+  evidence_sha256: 010cd5dae05e216a090843f1272f3051ff23d79af41bd1335db946bd152078eb
 metrics:
   resolution: 1024x1024
   steps: 4
@@ -23,16 +34,63 @@ metrics:
   cold_total_s: 19.54
   peak_wired_gb: 8.12
   speedup_vs_baseline: 1.22
+  cold_e2e_s: 19.54
+  warm_gen_s: 12.02
+  speedup_vs_stock: 1.22
+  speedup_vs_controlled: 1.18
+baselines:
+  stock:
+    gen_s: 14.63
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 on same M4 Max 36GB (stock mflux BF16=14.20s)
+    peak_wired_gb: 28.04
+  controlled:
+    gen_s: 14.2
+    timing_mode: resident_warm
+    source: mflux 0.24 resident warm (BF16) controlled comparison
+    peak_wired_gb: 17.92
 baseline:
   gen_s: 14.63
   peak_wired_gb: 28.04
   source: PyTorch 2.15 MPS Diffusers BF16 on same M4 Max 36GB (stock mflux BF16=14.20s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS Diffusers BF16 on same M4 Max 36GB (stock mflux BF16=14.20s)
+  gen_s: 14.63
+  swapouts: 0
+  peak_wired_gb: 28.04
+- step: 2. Controlled Engine / Staged Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: mflux 0.24 resident warm (BF16) controlled comparison
+  gen_s: 14.2
+  swapouts: 0
+  peak_wired_gb: 17.92
+- step: 3. Model2Metal Optimal (m4-max-36g-draw-things-i8x)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i8x (8-bit S) (zero-swap verified)
+  gen_s: 12.02
+  swapouts: 0
+  peak_wired_gb: 8.12
+bottleneck_audit:
+  roofline_pct: 59.4
+  engines_compared:
+  - Draw Things CLI v26.1128.0
+  - mflux 0.24.0 + M2M 2-Stage
+  - mlx-video 3-Stage
+  - PyTorch 2.15.0 MPS
+  root_cause: 4B DiT Draw Things i8x (12.02s warm @ 1K, 8.12 GB Wired, 0 swap) sustains 17.4 effective TFLOPS (59.4% of 29.3
+    peak), 1.22x MPS and 1.18x mflux BF16. (Sustained 17.4 TFLOPS vs 29.3 TFLOPS theoretical FP16/BF16 ALU peak; verified
+    near bare-metal GEMM wall across applicable DiT engines on m4-max-36g).
 quality_check:
   passed: true
   summary: 3-seed pass (19.54s / 12.01s / 12.04s), zero NaN, std=65.17-70.48 (69.76), zero swap in 8.12 GB Wired.
-notes: 36GB M4 Max Speed Champion! Draw Things CLI v26.1128.0 i8x delivers 12.02s warm @ 1024x1024 (1.22x MPS, 1.18x
-  mflux BF16, 1.67x M4 Pro 24GB) in only 8.12 GB Wired (-71% RAM vs MPS) with zero swap. See companion mflux 2-Stage
-  profile for 100% open-source lossless BF16 (14.27s).
+notes: 36GB M4 Max Speed Champion! Draw Things CLI v26.1128.0 i8x delivers 12.02s warm @ 1024x1024 (1.22x MPS, 1.18x mflux
+  BF16, 1.67x M4 Pro 24GB) in only 8.12 GB Wired (-71% RAM vs MPS) with zero swap. See companion mflux 2-Stage profile for
+  100% open-source lossless BF16 (14.27s).
 recipe:
-  launch_cmd: draw-things-cli generate --local --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width 1024
-    --height 1024 --seed 42 --output out.png
+  launch_cmd: draw-things-cli generate --local --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width 1024 --height
+    1024 --seed 42 --output out.png

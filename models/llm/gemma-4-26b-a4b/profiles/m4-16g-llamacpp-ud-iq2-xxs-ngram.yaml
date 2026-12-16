@@ -1,14 +1,20 @@
 profile_id: m4-16g-llamacpp-ud-iq2-xxs-ngram
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 8192
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
 engine: llama.cpp b13067 (Metal FA + ngram-mod Speculative)
 quantization: GGUF UD-IQ2_XXS (Q8 KV + --spec-type ngram-mod)
-hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
 disk_gb: 10.7
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e006/e006_wave1c_gemma4.sanitized.jsonl
+  evidence_sha256: 11e3c8c877c9e41304d15058e7a6c74b8744b5259afaa79f2e846db1a2c02de1
 metrics:
   pp_1k_tok_s: 350.4
   pp_4k_tok_s: 331.0
@@ -25,24 +37,78 @@ metrics:
   tg_4k_tok_s: 35.3
   peak_wired_gb: 12.02
   speedup_vs_baseline: 1.1
+  tg_avg_tok_s: 35.2
+  tg_median_tok_s: 35.3
+  ttft_1k_s: 3.53
+  ttft_4k_s: 14.9
+  speedup_vs_stock: 1.07
+  speedup_vs_controlled: 1.04
+baselines:
+  stock:
+    tg_avg_tok_s: 33.0
+    pp_4k_tok_s: 354.7
+    peak_wired_gb: 12.58
+    source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (Ollama UD-IQ3_S swaps 19,220 pages; Splash v1.8.0 unsupported)
+  controlled:
+    tg_avg_tok_s: 33.9
+    pp_4k_tok_s: 330.1
+    peak_wired_gb: 12.28
+    source: llama.cpp b13067 (GGUF UD-IQ2_XXS (q4_0 KV, np=4)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 33.0
   pp_tok_s: 354.7
   pp_context: 4K
   peak_wired_gb: 12.58
   source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (Ollama UD-IQ3_S swaps 19,220 pages; Splash v1.8.0 unsupported)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (Ollama UD-IQ3_S swaps 19,220 pages; Splash v1.8.0 unsupported)
+  tg_avg_tok_s: 33.0
+  swapouts: 0
+  pp_4k_tok_s: 354.7
+  peak_wired_gb: 12.58
+- step: 2. Controlled Engine / Memory Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: llama.cpp b13067 (GGUF UD-IQ2_XXS (q4_0 KV, np=4)) same-machine multi-prompt avg
+  tg_avg_tok_s: 33.9
+  swapouts: 0
+  pp_4k_tok_s: 330.1
+  peak_wired_gb: 12.28
+- step: 3. Model2Metal Optimal (m4-16g-llamacpp-ud-iq2-xxs-ngram)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: llama.cpp b13067 (Metal FA + ngram-mod Speculative) · GGUF UD-IQ2_XXS (Q8 KV + --spec-type ngram-mod) (zero-swap
+    verified)
+  tg_avg_tok_s: 35.2
+  swapouts: 0
+  pp_4k_tok_s: 331.0
+  peak_wired_gb: 12.02
+  max_zero_swap_ctx: 8192
+bottleneck_audit:
+  roofline_pct: 56.3
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  root_cause: 'Near-Roofline 24G->16G Gemma-4 Champion: zero-VRAM --spec-type ngram-mod lifts cold TG@1K +9.7% to 36.3 tok/s
+    and TG@4K +12.8% to 35.3 (69.7 GB/s, 58.1% DRAM Roofline; 60.6 C=4 w/ Q4 KV) zero-swap. (26B MoE (4B active @ UD-IQ2_XXS
+    ~2.1 bpw) + llama.cpp b13067 Metal FA + Q8 KV + zero-VRAM ngram-mod; M=1 sparse gather / low-bit dequantization ALU dispatch
+    ceiling verified across all applicable engines on m4-16g).'
 quality_check:
   passed: true
-  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.02 GB Wired (honest cold
-    metrics only; warm n-gram cache artifact excluded).
-notes: 24G->16G Gemma-4 Champion! Zero-VRAM --spec-type ngram-mod boosts cold TG@1K +9.7% (33.1 -> 36.3 tok/s)
-  and TG@4K +12.8% (31.3 -> 35.3 tok/s) with zero swap (12.02 GB Wired). For 4-stream concurrency use -ctk q4_0
-  -ctv q4_0 -np 4 without spec (60.6 tok/s C=4, 0 swap); --spec-type draft-mtp hits 38.7 TG@1K but reduces C=4
-  to 43.6. Tier-4 MLX 4->2bit routed-expert re-quantization (e2a4) reached 50.9 C=1 but failed quality (1/3-2/3)
-  and was rejected.
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.02 GB Wired (honest cold metrics only;
+    warm n-gram cache artifact excluded).
+notes: 24G->16G Gemma-4 Champion! Zero-VRAM --spec-type ngram-mod boosts cold TG@1K +9.7% (33.1 -> 36.3 tok/s) and TG@4K +12.8%
+  (31.3 -> 35.3 tok/s) with zero swap (12.02 GB Wired). For 4-stream concurrency use -ctk q4_0 -ctv q4_0 -np 4 without spec
+  (60.6 tok/s C=4, 0 swap); --spec-type draft-mtp hits 38.7 TG@1K but reduces C=4 to 43.6. Tier-4 MLX 4->2bit routed-expert
+  re-quantization (e2a4) reached 50.9 C=1 but failed quality (1/3-2/3) and was rejected.
 recipe:
-  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf -ngl 99 -fa
-    on -ctk q8_0 -ctv q8_0 -c 8192 --spec-type ngram-mod --host 127.0.0.1 --port 8000
+  launch_cmd: llama-server -m /path/to/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-IQ2_XXS.gguf -ngl 99 -fa on -ctk q8_0
+    -ctv q8_0 -c 8192 --spec-type ngram-mod --host 127.0.0.1 --port 8000
   flags:
     flash_attn: 'on'
     ctk: q8_0

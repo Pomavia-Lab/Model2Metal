@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-draw-things-i4x-2k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+timing_mode: resident_warm
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i4x (4-bit S) + Qwen3-VL-32B-50 i8x TE
 disk_gb: 53.7
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e008/e008_wave2_minimax_h3_image.sanitized.jsonl
+  evidence_sha256: e426103df42ce120dba1f42e0bbc46d134d233b22bcc8a8472908da06a115e8b
 metrics:
   resolution: 2048x2048
   steps: 6
@@ -24,15 +35,40 @@ metrics:
   gen_1k_s: 58.47
   gen_4k_s: 398.88
   peak_wired_gb: 13.23
+  cold_e2e_s: 86.87
+  warm_gen_s: 84.16
+  speedup_vs_stock: 1.03
+baselines:
+  stock:
+    gen_s: 86.87
+    timing_mode: resident_warm
+    source: Uncached cold first-seed pass on same machine (stock BF16/MPS OOMs on 36GB tier)
+    peak_wired_gb: 13.23
+ablation_steps:
+- step: 1. Uncached Cold First-Pass Baseline (Stock BF16/MPS OOMs)
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Uncached cold first-seed pass on same machine (86.87s; stock BF16/MPS OOMs on 36GB tier)
+  gen_s: 86.87
+  swapouts: 0
+  peak_wired_gb: 13.23
+- step: 2. Model2Metal Optimal (m4-max-36g-draw-things-i4x-2k)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i4x (4-bit S) + Qwen3-VL-32B-50 i8x TE (zero-swap
+    verified)
+  gen_s: 84.16
+  swapouts: 0
+  peak_wired_gb: 13.23
 quality_check:
   passed: true
-  summary: 3-seed 2K pass (86.87s / 84.14s / 84.19s), zero NaN, std=63.41-77.48 (65.57), zero swap (swapouts_delta=0)
-    in 13.23 GB Wired; 1K (58.47s) and native 4K 16MP (398.88s) also zero-swap.
+  summary: 3-seed 2K pass (86.87s / 84.14s / 84.19s), zero NaN, std=63.41-77.48 (65.57), zero swap (swapouts_delta=0) in 13.23
+    GB Wired; 1K (58.47s) and native 4K 16MP (398.88s) also zero-swap.
 notes: 'World-First 128 GB -> 36 GB Cross-Tier Unlock (3.55x lower RAM)! Draw Things CLI v26.1128.0 minimax_h3_image_i4x.ckpt
-  (25.95 GB) + qwen_3_vl_32b_50_i8x.ckpt (26.55 GB) + minimax_h3_image_vae_f16.ckpt (1.17 GB) runs 100% zero-sudo
-  and zero-swap on 36GB M4 Max in only 13.23 GB peak Wired: native 2K (2048x2048, 6 steps) in 84.16s (Usable <=180s),
-  1K in 58.47s, and native 4K 16MP (4096x4096) in 398.88s (11.97 GB Wired). Trade-off vs 128/256GB BF16: 4-bit S DiT
-  quantization and layer-pruned TE enable 36GB execution.'
+  (25.95 GB) + qwen_3_vl_32b_50_i8x.ckpt (26.55 GB) + minimax_h3_image_vae_f16.ckpt (1.17 GB) runs 100% zero-sudo and zero-swap
+  on 36GB M4 Max in only 13.23 GB peak Wired: native 2K (2048x2048, 6 steps) in 84.16s (Usable <=180s), 1K in 58.47s, and
+  native 4K 16MP (4096x4096) in 398.88s (11.97 GB Wired). Trade-off vs 128/256GB BF16: 4-bit S DiT quantization and layer-pruned
+  TE enable 36GB execution.'
 recipe:
-  launch_cmd: draw-things-cli generate --local --model minimax_h3_image_i4x.ckpt --prompt '...' --steps 6 --cfg 1
-    --width 2048 --height 2048 --seed 42 --output out.png
+  launch_cmd: draw-things-cli generate --local --model minimax_h3_image_i4x.ckpt --prompt '...' --steps 6 --cfg 1 --width
+    2048 --height 2048 --seed 42 --output out.png

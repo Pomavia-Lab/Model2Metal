@@ -1,11 +1,17 @@
 profile_id: m4-pro-24g-splash-ud-q2-k-xl-ctx16k
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2)
 quantization: GGUF UD-Q2_K_XL + incoai/Qwen4-35B-A3B-DFlash2 (--max-context 16384)
 disk_gb: 27.7
@@ -25,24 +31,43 @@ metrics:
   tg_batch4_tok_s: 179.2
   peak_wired_gb: 18.85
   speedup_vs_baseline: 4.0
+  speedup_vs_stock: 2.25
+baselines:
+  stock:
+    tg_tok_s: 44.8
+    source: llama.cpp b13067 UD-Q2_K_XL on same M4 Pro 24GB (E-003 Splash 1.7.8 ctx16K = 165.4 C=4 / 95.8 TG@4K)
+    pp_4k_tok_s: 456.4
+    peak_wired_gb: 17.81
 baseline:
   tg_tok_s: 44.8
   pp_tok_s: 456.4
   pp_context: 4K
   peak_wired_gb: 17.81
   source: llama.cpp b13067 UD-Q2_K_XL on same M4 Pro 24GB (E-003 Splash 1.7.8 ctx16K = 165.4 C=4 / 95.8 TG@4K)
+bottleneck_audit:
+  roofline_pct: 36.5
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: 'Max-Concurrency Qwen4 Record: Splash 1.8.0 + incoai DFlash2 pushes C=4 +8.3% to 179.2 tok/s (4.00x llama.cpp)
+    and TG@4K to 100.5 (99.7 GB/s, 36.5% DRAM Roofline). (35B MoE (QSA + PLE) @ UD-Q2_K_XL + Splash v1.8.0 + incoai DFlash2
+    + --max-context 16384; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m4-pro-24g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass, zero swap (swapouts_delta=0) in 18.85 GB Wired.
-notes: 'Upgraded in E-005 to Splash v1.8.0 + incoai DFlash2: C=4 rockets +8.3% to a new 24 GB Qwen4 record of
-  179.2 tok/s (4.00x llama.cpp!) and TG@4K breaks 100 tok/s (100.5, +4.9%). Keep default int8 KV at ctx16K (forcing
-  nvfp4 at ctx16K drops C=4 -15.6% to 151.2).'
+notes: 'Upgraded in E-005 to Splash v1.8.0 + incoai DFlash2: C=4 rockets +8.3% to a new 24 GB Qwen4 record of 179.2 tok/s
+  (4.00x llama.cpp!) and TG@4K breaks 100 tok/s (100.5, +4.9%). Keep default int8 KV at ctx16K (forcing nvfp4 at ctx16K drops
+  C=4 -15.6% to 151.2).'
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL --draft-model incoai/Qwen4-35B-A3B-DFlash2
-    --language-only --max-context 16384 --max-memory 18G --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
+    --max-context 16384 --max-memory 18G --host 127.0.0.1 --port 8000
   patches:
   - path: model2metal/patches/splash_macos26_3_build.patch
     kind: git-diff
     target_pkg: splash==1.8.0
-    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS
-      26.4+/27+)
+    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS 26.4+/27+)

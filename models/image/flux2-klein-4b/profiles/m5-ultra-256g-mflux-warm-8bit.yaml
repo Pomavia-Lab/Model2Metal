@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-mflux-warm-8bit
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 16
 macos: '27.2'
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: mflux 0.24.0 Resident Warm (MLX 0.32.5)
 quantization: MLX 8-bit
 disk_gb: 16.0
@@ -24,17 +30,52 @@ metrics:
   peak_mlx_gb: 11.76
   peak_wired_gb: 25.0
   speedup_vs_baseline: 1.18
+  cold_e2e_s: 2.4
+  warm_gen_s: 2.04
+  speedup_vs_stock: 1.18
+  speedup_vs_controlled: 1.01
+baselines:
+  stock:
+    gen_s: 2.41
+    timing_mode: resident_warm
+    peak_wired_gb: 25.9
+    source: mflux 0.24.0 unquantized BF16 baseline on M5 Ultra 256GB (2.41s default / 2.06s warm @ 25.9 GB Wired)
+  controlled:
+    gen_s: 2.06
+    timing_mode: resident_warm
+    peak_wired_gb: 25.9
+    source: mflux 0.24.0 resident warm BF16 before 8-bit quantization (-54% MLX memory)
 baseline:
   gen_s: 2.4
   peak_wired_gb: 25.9
   source: mflux 0.24.0 cold single-shot CLI @ 1024x1024 (4 steps, includes 1st-run Metal JIT)
+ablation_steps:
+- step: 1. Stock BF16 Default Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: mflux 0.24.0 unquantized BF16 single-shot default
+  gen_s: 2.41
+  peak_wired_gb: 25.9
+  swapouts: 0
+- step: 2. Resident Warm Pipeline (BF16)
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Persistent resident warm Metal pipeline eliminating reload overhead
+  gen_s: 2.06
+  peak_wired_gb: 25.9
+  swapouts: 0
+- step: 3. +8-bit DiT Quantization
+  layer: quant
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Resident MLX 8-bit (cuts MLX footprint 14.47 -> 11.76 GB)
+  gen_s: 2.04
+  peak_wired_gb: 11.76
+  swapouts: 0
 quality_check:
   passed: true
-  summary: Clean photorealistic lighting & crisp English typography (zero NaN, std=53.9); unlocks 16 GB Mac mini
-    / Air!
-notes: Resident Python pipeline separates 1st-run Metal shader compilation (2.40s) from warm generation (2.04s
-  @ 1K, 10.12s @ 2048x2048). Uses only 11.76 GiB MLX memory at 1K (14.11 GiB at 2K), fitting comfortably inside
-  entry 16 GB Macs.
+  summary: Clean photorealistic lighting & crisp English typography (zero NaN, std=53.9); unlocks 16 GB Mac mini / Air!
+notes: Resident Python pipeline separates 1st-run Metal shader compilation (2.40s) from warm generation (2.04s @ 1K, 10.12s
+  @ 2048x2048). Uses only 11.76 GiB MLX memory at 1K (14.11 GiB at 2K), fitting comfortably inside entry 16 GB Macs.
 recipe:
   launch_cmd: python models/image/flux2-klein-4b/run.py --model-path /path/to/FLUX.2-klein-4B --base-model flux2-klein-4b
     -q 8 --warmup --steps 4 --width 1024 --height 1024

@@ -1,11 +1,17 @@
 profile_id: m4-24g-mflux-2stage-turbo-8bit
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 24
 min_ram_gb: 24
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 2-Stage TE-Evict
 quantization: MLX 8-bit Turbo 8-step (TE-evicted warm prompt-cached)
 disk_gb: 28.0
@@ -24,16 +30,46 @@ metrics:
   peak_mlx_gb: 21.89
   peak_wired_gb: 12.8
   speedup_vs_baseline: 1.09
+  cold_e2e_s: 190.11
+  warm_gen_s: 174.06
+  speedup_vs_stock: 1.09
+  speedup_vs_controlled: 1.0
+baselines:
+  stock:
+    gen_s: 190.11
+    timing_mode: resident_warm
+    peak_wired_gb: 7.78
+    source: Stock mflux 0.24.0 CLI --low-ram 8-bit single-shot on M4 24GB
+  controlled:
+    gen_s: 174.37
+    timing_mode: resident_warm
+    peak_wired_gb: 16.2
+    source: M2M 2-Stage 4-bit Turbo warm (16.20 GB Wired) before 8-bit CJK-crisp tier
 baseline:
   gen_s: 190.11
   peak_wired_gb: 7.44
   source: Stock mflux CLI --low-ram 8-bit single-shot on same M4 24GB (190.11s; 6-bit=194.05s; 4-bit=190.77s)
+ablation_steps:
+- step: 1. Stock mflux CLI --low-ram
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Stock mflux 0.24.0 CLI --low-ram 8-bit reloading VL TE per run
+  gen_s: 190.11
+  peak_wired_gb: 7.78
+  swapouts: 0
+- step: 2. +M2M 2-Stage TE Eviction & Prompt Cache
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: m2m_dit_24gb.py staged VL TE eviction + warm 8-bit Turbo DiT
+  gen_s: 174.06
+  peak_wired_gb: 12.8
+  swapouts: 0
 quality_check:
   passed: true
   summary: Zero NaN, std=65.50 @ 1024x1024 (8 steps), zero swap (swapouts_delta=0) in 12.80 GB Wired.
-notes: 48G->24G Cross-Tier Unlock on Base M4! Lazy TE eviction + warm prompt caching achieves 174.06s warm at
-  near-lossless 8-bit (faster than 4-bit 174.37s) in 12.80 GB Wired with zero swap.
+notes: 48G->24G Cross-Tier Unlock on Base M4! Lazy TE eviction + warm prompt caching achieves 174.06s warm at near-lossless
+  8-bit (faster than 4-bit 174.37s) in 12.80 GB Wired with zero swap.
 recipe:
   script: scripts/m2m_dit_24gb.py
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize
-    8 --steps 8 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize 8 --steps
+    8 --width 1024 --height 1024 --prompt '...'

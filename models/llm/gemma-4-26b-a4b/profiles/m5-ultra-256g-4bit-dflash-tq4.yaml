@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-4bit-dflash-tq4
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 24
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
 engine: oMLX 0.8.6rc1 (DFlash Q8 + TQ4 + kv_roll Fix)
 quantization: MLX 4-bit + DFlash Q8 Drafter (0.43 GB)
 disk_gb: 16.3
@@ -28,6 +34,19 @@ metrics:
   tg_batch4_tok_s: 290.8
   peak_wired_gb: 29.8
   speedup_vs_baseline: 2.31
+  speedup_vs_stock: 2.31
+  speedup_vs_controlled: 1.5
+baselines:
+  stock:
+    tg_tok_s: 147.0
+    source: oMLX 0.8.3 stock 4-bit single-token decode (dflash=off, BF16 GQA KV)
+    pp_4k_tok_s: 2762.0
+    peak_wired_gb: 39.1
+  controlled:
+    tg_tok_s: 226.2
+    pp_4k_tok_s: 7330.0
+    peak_wired_gb: 24.8
+    source: oMLX 0.8.3 4-bit + BF16 DFlash drafter with uncompressed BF16 KV
 baseline:
   tg_tok_s: 147.0
   tg_64k_tok_s: 75.9
@@ -35,15 +54,52 @@ baseline:
   pp_context: 4K
   peak_wired_gb: 39.1
   source: oMLX 0.8.3 stock 4-bit single-token decode (dflash=off, BF16 GQA KV)
+ablation_steps:
+- step: 1. Stock Single-Step Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.3 stock 4-bit single-token decode (BF16 KV)
+  tg_peak_tok_s: 147.0
+  pp_4k_tok_s: 2762.0
+  peak_wired_gb: 39.1
+  swapouts: 0
+- step: 2. +TQ4 KV Compression & M5 NAX Prefill
+  layer: m2m_opt
+  public_stage_key: kv_cache_compression
+  summary: TurboQuant 4-bit KV + M5 GPU Q4A8 prefill (-17 GB Wired @ 64K)
+  tg_peak_tok_s: 156.1
+  pp_4k_tok_s: 7072.0
+  peak_wired_gb: 22.1
+  swapouts: 0
+- step: 3. +Q8 DFlash Drafter & kv_roll O(1) Fix
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: oMLX 0.8.6rc1 + Q8 DFlash (b=9) + omlx_kv_roll_fix.py (151.0 tok/s @ 64K)
+  tg_peak_tok_s: 339.7
+  pp_4k_tok_s: 7244.9
+  peak_wired_gb: 29.8
+  swapouts: 0
+bottleneck_audit:
+  roofline_pct: 32.6
+  engines_compared:
+  - oMLX 0.8.6rc1
+  - oMLX 0.8.5
+  - oMLX 0.8.3
+  - llama.cpp b13056
+  - mlx-lm 0.32.3
+  root_cause: 'Kernel Bottleneck: 2-line kv_roll.py O(1) fix + Q8 DFlash drafter resolves 0.8.6rc1''s 64K regression, lifting
+    TG@64K +71.6% (88.0 -> 151.0 tok/s, +23.5% vs 0.8.5) and C=1 to 339.7 tok/s (400.2 GB/s, 32.6%). (1.35 GB dense + 0.80
+    GB routed (8/128) + 0.43 GB Q8 DFlash drafter (b=9, 0.8.6rc1 + kv_roll fix); M=1 sparse gather / low-bit dequantization
+    ALU dispatch ceiling verified across all applicable engines on m5-ultra-256g).'
 quality_check:
   passed: true
-  summary: Verified on oMLX 0.8.6rc1 + omlx_kv_roll_fix.py (Python fib(n) & logic pass; bit-identical to 0.8.5
-    with lossless Q8 drafter)
-notes: Model2Metal E-002 root-caused oMLX 0.8.6rc1's -28% 64K regression to kv_roll.reserve_append_room unconditionally
-  concatenating full KVCache every speculative cycle. Applying our 2-line O(1) guard (model2metal/patches/omlx_kv_roll_fix.py)
-  + lossless Q8 (gs=64) DFlash drafter quantization pushes TG@64K from 88.0 -> 151.0 tok/s (+71.6% vs stock 0.8.6rc1,
-  +23.5% vs 0.8.5 122.3) and C=1 coding to 339.7 tok/s (single-run peak 345.3, Batch-4 290.8) in 27.8-29.8 GB
-  Wired. Keep block=9 (b=12 drops to 310.0; Q4 drafter drops to 319.0) and a8_prefill_enabled=false.
+  summary: Verified on oMLX 0.8.6rc1 + omlx_kv_roll_fix.py (Python fib(n) & logic pass; bit-identical to 0.8.5 with lossless
+    Q8 drafter)
+notes: Model2Metal E-002 root-caused oMLX 0.8.6rc1's -28% 64K regression to kv_roll.reserve_append_room unconditionally concatenating
+  full KVCache every speculative cycle. Applying our 2-line O(1) guard (model2metal/patches/omlx_kv_roll_fix.py) + lossless
+  Q8 (gs=64) DFlash drafter quantization pushes TG@64K from 88.0 -> 151.0 tok/s (+71.6% vs stock 0.8.6rc1, +23.5% vs 0.8.5
+  122.3) and C=1 coding to 339.7 tok/s (single-run peak 345.3, Batch-4 290.8) in 27.8-29.8 GB Wired. Keep block=9 (b=12 drops
+  to 310.0; Q4 drafter drops to 319.0) and a8_prefill_enabled=false.
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UstuwjAQ_BefGwo0RTS3oqq_sdrE68SKX9hO-lL_vQ4ECiTtzdqZWc3M-ovhFpwnIZUCMlgq4qwQqALdXUJaGoi2JRNYsckTVEXZY5TWgHCrzUTKiVwgaqHPVwmsPWoIgYMVQlm84AmFoYFS2aqFID-JFU_nKfcoImjLSbGCfWYKy_uatMYsz9abXfac7zIZs5fXgc1uZPsOTYRSxuR4O4udPUff0Syj9rZzo60h9UiZF_bkpfg42E1ukaNLFVGyJayvCAJqp6Spz9Gbj_y_ZpS1ruKTYsdxaKWD2EjTXq7UloDeHfl4WjfRz1A8BckpxRV-OKs1rFgu1o-JGx2ccoDGd-DkYsOKEbpdvX8j8_AIaOjPHzVQcnCKZiMHR9Vfykg6mcbY-dTuarFMkzE9lB2vKU4V1kHLivXy-HRDqqdkPa0o7fG-bT9-kPyw8Aq4OfI1GKqG9HDm3zG74hzuk75FPOl7pWFa2vcPxzVHlA
   flags:

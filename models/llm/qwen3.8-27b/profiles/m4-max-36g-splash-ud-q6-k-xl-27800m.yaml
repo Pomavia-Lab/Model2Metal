@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-splash-ud-q6-k-xl-27800m
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 6bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
 quantization: GGUF UD-Q6_K_XL + DFlash2 (6-bit Zero-Sudo)
 disk_gb: 24.8
@@ -16,6 +22,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e008/e008_wave1c_qwen38_ext.sanitized.jsonl
+  evidence_sha256: 5740af4e244803b76280b3cb86b3b54855352f83f1a8e66c81b28ddb0b3f3aa4
 metrics:
   pp_1k_tok_s: 217.1
   pp_4k_tok_s: 223.8
@@ -27,22 +39,49 @@ metrics:
   tg_batch4_tok_s: 60.4
   peak_wired_gb: 31.47
   speedup_vs_baseline: 3.47
+  tg_avg_tok_s: 42.0
+  tg_median_tok_s: 42.0
+  ttft_1k_s: 5.06
+  ttft_4k_s: 18.67
+  ttft_16k_s: 76.31
+  speedup_vs_stock: 2.25
+  speedup_vs_controlled: 1.01
+baselines:
+  stock:
+    tg_avg_tok_s: 18.7
+    pp_4k_tok_s: 189.5
+    peak_wired_gb: 20.93
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=18.5, Q6=14.2)
+  controlled:
+    tg_avg_tok_s: 41.6
+    pp_4k_tok_s: 470.9
+    peak_wired_gb: 33.13
+    source: Splash 1.8.0 (Metal 4 MPP + DFlash2) (UD-Q6_K_XL) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 18.8
   pp_tok_s: 189.5
   pp_context: 4K
   peak_wired_gb: 20.93
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=18.5, Q6=14.2)
+bottleneck_audit:
+  roofline_pct: 51.9
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  root_cause: 'Roofline Optimal Zero-Sudo 6-bit Unlock: tuning to 27800M unlocks 6-bit Dense at 65.3 TG@16K (331.0 GB/s, 80.7%
+    of 410 GB/s) and 60.4 C=4 zero-swap. (27B Dense @ UD-Q6_K_XL (27800M zero-sudo cap) + Splash v1.8.0 + DFlash2; M=1 sparse
+    gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on m4-max-36g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass at 6-bit, zero swap in 31.47 GB Wired.
-notes: 'Zero-sudo 6-bit unlock via 27800M budget tuning: refuses to boot at 26500M but boots cleanly at --max-memory
-  27800M (inside stock 28.08 GiB Metal cap) hitting 65.3 TG@16K (4.60x llama.cpp Q6 14.2; 80.7% DRAM Roofline) and
-  60.4 C=4 zero-swap. ANE is skipped at 27800M (PP@4K=223.8); see optional 32G wired companion for Q6 + 16C ANE (PP@4K
-  470.9).'
+notes: 'Zero-sudo 6-bit unlock via 27800M budget tuning: refuses to boot at 26500M but boots cleanly at --max-memory 27800M
+  (inside stock 28.08 GiB Metal cap) hitting 65.3 TG@16K (4.60x llama.cpp Q6 14.2; 80.7% DRAM Roofline) and 60.4 C=4 zero-swap.
+  ANE is skipped at 27800M (PP@4K=223.8); see optional 32G wired companion for Q6 + 16C ANE (PP@4K 470.9).'
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q6_K_XL --language-only --state-format bf16 --max-context
-    16384 --max-memory 27800M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q6_K_XL --language-only --state-format bf16 --max-context 16384
+    --max-memory 27800M --host 127.0.0.1 --port 8000
   flags:
     language_only: true
     state_format: bf16

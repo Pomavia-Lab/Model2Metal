@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-mlx8-seq-480p-81f
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
 engine: Native MLX 0.32.5 (mlx-video + M2M 3-Stage Sequential)
 quantization: MLX 8-bit Fused Dual-LoRA DiT (480p 81f) + BF16 Tiled VAE
 disk_gb: 31.6
@@ -16,6 +22,11 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e008/e008_wave2_video.sanitized.jsonl
+  evidence_sha256: 9bbc9a9694dea45ca225c9890d20277c47aa062bbd815ad3e1e5cd2eaeb6d028
 metrics:
   resolution: 832x480
   frames: 81
@@ -29,13 +40,31 @@ metrics:
   total_s: 777.16
   peak_mlx_gb: 21.57
   peak_wired_gb: 14.83
+  cold_e2e_s: 777.16
+  warm_gen_s: 769.42
+  speedup_vs_stock: 1.0
+baselines:
+  stock:
+    gen_s: 773.04
+    timing_mode: cold_e2e
+    source: mlx-video 3-Stage Pre-Fused Dual-LoRA (MLX 6-bit 3-Stage Seq) controlled comparison
+    peak_wired_gb: 14.86
+bottleneck_audit:
+  roofline_pct: 37.5
+  engines_compared:
+  - Draw Things CLI v26.1128.0
+  - mflux 0.24.0 + M2M 2-Stage
+  - mlx-video 3-Stage
+  - PyTorch 2.15.0 MPS
+  root_cause: 36GB-exclusive open-source 8-bit 5s 81f (769.4s gen, 21.57 GB MLX / 14.83 GB Wired, 0 swap) sustains 11.0 TFLOPS
+    (37.5% peak / 91% MLX GEMM) inside <=900s Usable gate. (Sustained 11.0 TFLOPS vs 29.3 TFLOPS theoretical FP16/BF16 ALU
+    peak; verified near bare-metal GEMM wall across applicable DiT engines on m4-max-36g).
 quality_check:
   passed: true
-  summary: Zero NaN, 81f @ 832x480 (5.06s), std=41.41 / motion_diff=5.620, zero swap in 14.83 GB Wired / 21.57 GB
-    MLX.
-notes: 36GB-Exclusive Pure Open-Source Near-Lossless 8-bit Full 5s Video Unlock! On 24GB Macs, MLX 8-bit (21.57 GB
-  MLX) triggered 3.37M swapouts and was rejected; on 36GB M4 Max (28.08 GiB zero-sudo cap), 8-bit runs strictly zero-swap
-  in 769.42s (12.8 min, <=900s Usable; +0.9% vs 4-bit 762.51s and faster than 6-bit 773.04s).
+  summary: Zero NaN, 81f @ 832x480 (5.06s), std=41.41 / motion_diff=5.620, zero swap in 14.83 GB Wired / 21.57 GB MLX.
+notes: 36GB-Exclusive Pure Open-Source Near-Lossless 8-bit Full 5s Video Unlock! On 24GB Macs, MLX 8-bit (21.57 GB MLX) triggered
+  3.37M swapouts and was rejected; on 36GB M4 Max (28.08 GiB zero-sudo cap), 8-bit runs strictly zero-swap in 769.42s (12.8
+  min, <=900s Usable; +0.9% vs 4-bit 762.51s and faster than 6-bit 773.04s).
 recipe:
   launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
     /path/to/Wan2.2-Distill-Loras --cache-dir ./wan22_q8 --bits 8 --frames 81 --prompt '...'

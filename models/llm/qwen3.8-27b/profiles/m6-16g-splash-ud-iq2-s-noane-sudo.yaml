@@ -1,11 +1,17 @@
 profile_id: m6-16g-splash-ud-iq2-s-noane-sudo
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: true
+precision_tier: 2bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + 13.5G Wired)
 quantization: GGUF UD-IQ2_S + DFlash2 (49K, 13.5G Wired)
 disk_gb: 11.9
@@ -16,6 +22,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 314.6
   pp_4k_tok_s: 316.9
@@ -27,22 +39,47 @@ metrics:
   tg_batch4_tok_s: 39.6
   peak_wired_gb: 13.67
   speedup_vs_baseline: 4.04
+  tg_avg_tok_s: 39.2
+  tg_median_tok_s: 39.2
+  speedup_vs_stock: 2.72
+  speedup_vs_controlled: 1.08
+baselines:
+  stock:
+    tg_avg_tok_s: 14.4
+    peak_wired_gb: 10.87
+    source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (zero-sudo Splash UD-IQ2_S fails by 336 MiB)
+  controlled:
+    tg_avg_tok_s: 36.4
+    pp_4k_tok_s: 582.0
+    peak_wired_gb: 13.8
+    source: sudo (sudo_splash_iq2xs_wauto_bf16_ane_12800m) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 14.4
   pp_tok_s: 223.5
   pp_context: 1K
   peak_wired_gb: 10.87
   source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (zero-sudo Splash UD-IQ2_S fails by 336 MiB)
+bottleneck_audit:
+  roofline_pct: 55.8
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  - uzu 0.7.13
+  root_cause: 'Roofline Optimal 13.5G Wired Unlock: unlocks 2.5-bit UD-IQ2_S + 49K context at 58.3 tok/s TG@1K / 57.1 TG@4K
+    / 54.9 TG@16K (127.0 GB/s, 83.0% of 153 GB/s!) zero-swap. (27B Dense @ UD-IQ2_S (~2.5 bpw, 49K ctx @ 12800M) + Splash
+    v1.8.0 NAX GPU (6.4 tok/cycle); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m6-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.67 GB Wired.
-notes: 'Optional Elevated Wired-Limit Unlock (requires sudo sysctl iogpu.wired_limit_mb=13824): unlocks 2.5-bit
-  UD-IQ2_S (which cleanly fails zero-sudo 11000M by 336 MiB) with 49K context, 58.3 tok/s TG@1K, 57.1 TG@4K, and
-  54.9 TG@16K (83.0% DRAM Roofline!) at zero swap. UD-Q2_K_XL (12,176 MiB static weights) remains above 12800M.'
+notes: 'Optional Elevated Wired-Limit Unlock (requires sudo sysctl iogpu.wired_limit_mb=13824): unlocks 2.5-bit UD-IQ2_S (which
+  cleanly fails zero-sudo 11000M by 336 MiB) with 49K context, 58.3 tok/s TG@1K, 57.1 TG@4K, and 54.9 TG@16K (83.0% DRAM Roofline!)
+  at zero swap. UD-Q2_K_XL (12,176 MiB static weights) remains above 12800M.'
 recipe:
-  launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_S
-    --disable-ane --weights auto --state-format bf16 --max-cache-disk 0 --max-memory 12800M --host 127.0.0.1 --port
-    8000
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_S --disable-ane
+    --weights auto --state-format bf16 --max-cache-disk 0 --max-memory 12800M --host 127.0.0.1 --port 8000
   flags:
     wired_limit_mb: 13824
     disable_ane: true

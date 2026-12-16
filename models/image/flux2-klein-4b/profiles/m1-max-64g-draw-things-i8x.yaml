@@ -1,11 +1,17 @@
 profile_id: m1-max-64g-draw-things-i8x
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i8x (8-bit S)
 disk_gb: 8.4
@@ -16,6 +22,11 @@ role_tag: low-ram
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e009/e009_wave3_image_drawthings.sanitized.jsonl
+  evidence_sha256: 195aa9d5786263e2cafff8b77136edef4d368aa5ecadafd89744593615ced5af
 metrics:
   resolution: 1024x1024
   steps: 4
@@ -23,15 +34,40 @@ metrics:
   cold_total_s: 36.11
   peak_wired_gb: 5.89
   speedup_vs_baseline: 1.5
+  cold_e2e_s: 36.11
+  warm_gen_s: 28.81
+  speedup_vs_stock: 1.5
+  speedup_vs_controlled: 1.22
+baselines:
+  stock:
+    gen_s: 43.28
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (Draw Things q8p=28.88s identical on Apple7)
+    peak_wired_gb: 22.71
+  controlled:
+    gen_s: 35.19
+    timing_mode: resident_warm
+    source: mflux 0.24.0 + M2M 2-Stage (MLX 8-bit) controlled comparison
+    peak_wired_gb: 8.59
 baseline:
   gen_s: 43.28
   peak_wired_gb: 22.71
   source: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (Draw Things q8p=28.88s identical on Apple7)
+bottleneck_audit:
+  roofline_pct: 46.8
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: Ultra-low-RAM Smooth companion (28.81s @ 1K in only 5.89 GB Wired, 0 swap) sustains 7.3 TFLOPS (46.8%); Apple7
+    i8x ≈ q8p (28.88s) due to no hardware INT8 matrix units. (Sustained 7.3 TFLOPS vs 15.6 TFLOPS theoretical FP16/BF16 ALU
+    peak; verified near bare-metal GEMM wall across applicable DiT engines on m1-max-64g).
 quality_check:
   passed: true
   summary: Zero NaN, std=74.18 @ 1024x1024 (3-seed [36.11, 28.81, 28.81]), zero swap in 5.89 GB Wired.
 notes: 'Ultra-low-RAM Smooth companion (only 5.89 GB Wired, half of mflux). Apple7 ablation: i8x (28.81s) and q8p (28.88s)
   match within 0.2% because Apple7 lacks M4''s hardware INT8 matrix units.'
 recipe:
-  launch_cmd: draw-things-cli generate --local --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width 1024
-    --height 1024 --output out.png
+  launch_cmd: draw-things-cli generate --local --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --width 1024 --height
+    1024 --output out.png

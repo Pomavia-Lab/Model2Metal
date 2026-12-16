@@ -1,11 +1,17 @@
 profile_id: m4-24g-draw-things-i8x
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 24
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: Draw Things CLI v1.20260430 (Metal FlashAttention + ANE)
 quantization: Draw Things i8x (8-bit S)
 disk_gb: 10.5
@@ -23,18 +29,55 @@ metrics:
   cold_total_s: 67.96
   peak_wired_gb: 6.94
   speedup_vs_baseline: 3.25
+  cold_e2e_s: 67.96
+  warm_gen_s: 64.05
+  speedup_vs_stock: 3.25
+  speedup_vs_controlled: 2.21
+baselines:
+  stock:
+    gen_s: 208.33
+    timing_mode: resident_warm
+    peak_wired_gb: 15.78
+    source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on M4 24GB (3.32M swapouts)
+  controlled:
+    gen_s: 141.3
+    timing_mode: resident_warm
+    peak_wired_gb: 6.66
+    source: mflux 0.24.0 + M2M 2-Stage lossless BF16 zero-swap on M4 24GB
 baseline:
   gen_s: 208.33
   peak_wired_gb: 15.78
-  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M4 24GB (swap=3,316,625; stock mflux CLI --low-ram
-    timed out >600s w/ 9.17M swaps)
+  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M4 24GB (swap=3,316,625; stock mflux CLI --low-ram timed out
+    >600s w/ 9.17M swaps)
+ablation_steps:
+- step: 1. Stock PyTorch MPS Offload
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS BF16 CPU offload (3.32M swapouts)
+  gen_s: 208.33
+  peak_wired_gb: 15.78
+  swapouts: 3320000
+- step: 2. M2M 2-Stage Lossless MLX
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: mflux 0.24.0 + m2m_dit_24gb.py TE eviction (zero swap)
+  gen_s: 141.3
+  peak_wired_gb: 6.66
+  swapouts: 0
+- step: 3. +Draw Things Metal FA & 16C ANE i8x
+  layer: engine
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI i8x (3.25x vs MPS, beats 16C M4 Pro mflux!)
+  gen_s: 64.05
+  peak_wired_gb: 6.94
+  swapouts: 0
 quality_check:
   passed: true
   summary: Zero NaN, std=65.86 @ 1024x1024 (8 steps), zero swap in only 6.94 GB Wired.
-notes: MEGA BREAKTHROUGH! Draw Things CLI v1.20260430 (z_image_turbo_1.0_i8x.ckpt) generates 1024x1024 in 64.05s
-  end-to-end on a 10-core base M4 — 3.25x faster than PyTorch MPS (208.33s, 3.32M swaps), 2.21x faster than 2-stage
-  mflux BF16 (141.30s), and even 20.4% faster than 16-core M4 Pro mflux (80.51s) thanks to full 16-core ANE +
-  Metal FlashAttention! Only 6.94 GB Wired (fits 16 GB Macs).
+notes: MEGA BREAKTHROUGH! Draw Things CLI v1.20260430 (z_image_turbo_1.0_i8x.ckpt) generates 1024x1024 in 64.05s end-to-end
+  on a 10-core base M4 — 3.25x faster than PyTorch MPS (208.33s, 3.32M swaps), 2.21x faster than 2-stage mflux BF16 (141.30s),
+  and even 20.4% faster than 16-core M4 Pro mflux (80.51s) thanks to full 16-core ANE + Metal FlashAttention! Only 6.94 GB
+  Wired (fits 16 GB Macs).
 recipe:
-  launch_cmd: draw-things-cli generate --model z_image_turbo_1.0_i8x.ckpt --prompt '...' --steps 8 --width 1024
-    --height 1024 --seed 42 --output out.png
+  launch_cmd: draw-things-cli generate --model z_image_turbo_1.0_i8x.ckpt --prompt '...' --steps 8 --width 1024 --height 1024
+    --seed 42 --output out.png

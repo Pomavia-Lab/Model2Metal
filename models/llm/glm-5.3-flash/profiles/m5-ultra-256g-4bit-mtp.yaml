@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-4bit-mtp
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: 4bit
+max_zero_swap_ctx: 131072
 engine: oMLX 0.8.3
 quantization: MLX 4-bit + MTP
 disk_gb: 182.0
@@ -25,12 +31,50 @@ metrics:
   tg_batch4_tok_s: 88.4
   peak_wired_gb: 195.9
   speedup_vs_baseline: 2.36
+  speedup_vs_stock: 2.36
+  speedup_vs_controlled: 1.41
+baselines:
+  stock:
+    tg_tok_s: 71.2
+    source: oMLX 0.8.3 stock 4-bit single-token decode (mtp=off, default wired limit)
+    pp_4k_tok_s: 1006.0
+    peak_wired_gb: 192.4
+  controlled:
+    tg_tok_s: 119.5
+    pp_4k_tok_s: 2310.0
+    peak_wired_gb: 195.2
+    source: oMLX 0.8.3 4-bit with M5 Q4A8 prefill before adaptive MTP5 tuning
 baseline:
   tg_tok_s: 71.2
   pp_tok_s: 1006.0
   pp_context: 4K
   peak_wired_gb: 192.4
   source: oMLX 0.8.3 stock 4-bit single-token decode (mtp=off, default wired limit)
+ablation_steps:
+- step: 1. Stock Single-Step Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.3 stock 4-bit single-token decode
+  tg_peak_tok_s: 71.2
+  pp_4k_tok_s: 1006.0
+  peak_wired_gb: 192.4
+  swapouts: 0
+- step: 2. +M5 Q4A8 gather_qmm Prefill & KDA Path
+  layer: m2m_opt
+  public_stage_key: expert_residency_cliff
+  summary: 100% pure-RAM 182GB residency + M5 Q4A8(gs=64) gather_qmm
+  tg_peak_tok_s: 119.5
+  pp_4k_tok_s: 2310.0
+  peak_wired_gb: 195.2
+  swapouts: 0
+- step: 3. +Adaptive MTP5 Speculative Decode
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: Pinned oMLX 0.8.3 + adaptive MTP depth=5 (75.6% DRAM Roofline)
+  tg_peak_tok_s: 168.1
+  pp_4k_tok_s: 2374.0
+  peak_wired_gb: 195.9
+  swapouts: 0
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed

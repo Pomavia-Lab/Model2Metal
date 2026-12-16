@@ -1,14 +1,17 @@
 profile_id: m2-max-32g-mlx8-fp16-480p-81f
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
 engine: Native MLX Video (mlx-video, Level-4 Apple8 FP16)
 quantization: MLX 8-bit (FP16 scales/compute) + LightX2V 4-step (5s 81f)
 disk_gb: 31.6
@@ -16,6 +19,14 @@ mode: distilled
 recommended: false
 tier_recommended: false
 role_tag: experimental
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e010/e010_wave3c_video_wan22_mlx_mps.sanitized.jsonl
+  evidence_sha256: 2b26960ed346ad12585e3adaa927d722d8e400087cebc6137c330efd6142e082
 metrics:
   resolution: 832x480
   frames: 81
@@ -26,14 +37,39 @@ metrics:
   total_s: 1045.83
   peak_wired_gb: 14.28
   speedup_vs_baseline: 1.0
+  cold_e2e_s: 1045.83
+  warm_gen_s: 1036.34
+  speedup_vs_stock: 1.0
+  speedup_vs_controlled: 1.04
+baselines:
+  stock:
+    gen_s: 1036.34
+    timing_mode: cold_e2e
+    source: Experimental 5s 81f open-source MLX 8-bit FP16 (4-bit FP16=1034.96s, within +0.13%)
+    peak_wired_gb: 14.28
+  controlled:
+    gen_s: 1074.46
+    timing_mode: cold_e2e
+    source: Draw Things CLI v26.1128.0 (Metal FA) (Draw Things i8x (8-bit S) + Lightning v1.1 4-step (LoRA version verified))
+      controlled comparison
+    peak_wired_gb: 8.65
 baseline:
   gen_s: 1036.34
   peak_wired_gb: 14.28
   source: Experimental 5s 81f open-source MLX 8-bit FP16 (4-bit FP16=1034.96s, within +0.13%)
+bottleneck_audit:
+  roofline_pct: 37.7
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: Experimental 5s 81f Open-Source 8-bit FP16 (1036.34s gen / 1045.83s tot, 14.28 GB Wired, 0 swap) sustains 8.1
+    TFLOPS (83% MLX GEMM), matching 4-bit (1034.96s) within +0.13%. (Sustained 8.1 TFLOPS vs 21.5 TFLOPS theoretical FP16/BF16
+    ALU peak; verified near bare-metal GEMM wall across applicable DiT engines on m2-max-32g).
 quality_check:
   passed: true
-  summary: Zero NaN, 81f @ 832x480 (5.06s), std=73.45, motion_diff=4.424, strictly zero swap in 14.28 GB Wired (21.56
-    GB MLX).
+  summary: Zero NaN, 81f @ 832x480 (5.06s), std=73.45, motion_diff=4.424, strictly zero swap in 14.28 GB Wired (21.56 GB MLX).
 notes: 'Experimental 5-second (81f) Pure Open-Source 8-Bit FP16 Companion: 1036.34s gen / 1045.83s total (17.3 min, matches
   4-bit 1034.96s within +0.13%), strictly zero swap in 14.28 GB Wired; marked Experimental.'
 recipe:

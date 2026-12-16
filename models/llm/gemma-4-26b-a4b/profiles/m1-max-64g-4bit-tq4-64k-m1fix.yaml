@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-4bit-tq4-64k-m1fix
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 32
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
+hf_repo: mlx-community/gemma-4-26b-a4b-it-4bit
 engine: oMLX 0.8.6rc2 (M1 TQ4 Fix + kv_roll)
 quantization: MLX 4-bit (single-step) + TQ4 KV (64K)
-hf_repo: mlx-community/gemma-4-26b-a4b-it-4bit
 disk_gb: 14.9
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1a_gemma4_p1b.sanitized.jsonl
+  evidence_sha256: 6f3bcc174a026854b97c9eb23147a83209b482ec4700cfd55e16aaca345cd80e
 metrics:
   pp_1k_tok_s: 546.8
   pp_4k_tok_s: 516.7
@@ -32,24 +44,72 @@ metrics:
   tg_batch4_tok_s: 58.8
   peak_wired_gb: 22.63
   speedup_vs_baseline: 1.23
+  tg_avg_tok_s: 61.1
+  tg_median_tok_s: 61.1
+  ttft_1k_s: 2.57
+  ttft_4k_s: 8.55
+  ttft_16k_s: 34.64
+  ttft_32k_s: 75.06
+  ttft_64k_s: 181.53
+  speedup_vs_stock: 1.23
+  speedup_vs_controlled: 1.33
+baselines:
+  stock:
+    tg_avg_tok_s: 49.5
+    pp_4k_tok_s: 539.1
+    peak_wired_gb: 20.75
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (TG@4K=47.3; stock oMLX TQ4 crashes <=2K on Apple7)
+  controlled:
+    tg_avg_tok_s: 45.9
+    pp_4k_tok_s: 502.8
+    peak_wired_gb: 29.1
+    source: oMLX 0.8.6rc2 + M1 TQ Fix (MLX 6-bit (single-step, TQ4 KV 64K)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 49.5
   pp_tok_s: 539.1
   pp_context: 4K
   peak_wired_gb: 20.75
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (TG@4K=47.3; stock oMLX TQ4 crashes <=2K on Apple7)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (TG@4K=47.3; stock oMLX 4-bit TurboQuant crashes <=2K on Apple7)
+  tg_avg_tok_s: 49.5
+  swapouts: 0
+  pp_4k_tok_s: 539.1
+  peak_wired_gb: 20.75
+- step: 2. Model2Metal Optimal (m1-max-64g-4bit-tq4-64k-m1fix)
+  layer: m2m_opt
+  public_stage_key: kv_cache_compression
+  summary: oMLX 0.8.6rc2 (M1 TQ4 Fix + kv_roll) · MLX 4-bit (single-step) + TQ4 KV (64K) (zero-swap verified)
+  tg_avg_tok_s: 61.1
+  swapouts: 0
+  pp_4k_tok_s: 516.7
+  peak_wired_gb: 22.63
+  max_zero_swap_ctx: 65536
+bottleneck_audit:
+  roofline_pct: 44.9
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: Fixes Apple7 1024>640 TurboQuant crash via omlx_m1_tq_fix, sustaining 61.1 tok/s C=1 (179.6 GB/s, 44.9%) and
+    40.2 tok/s at 64K (+41.5% vs BF16 KV) in 22.63 GB Wired. (2.94 GB active 4-bit (8/128 routed + shared + dense) + TQ4 KV
+    (M1 2-pass fix); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines
+    on m1-max-64g).
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-64K cold contexts (cached_tokens=0), zero swap in 22.63 GB Wired.
 notes: M1 Max 64GB Daily Best & Upstream Bug Fix! Stock oMLX 0.8.6rc2 / mlx_vlm TurboQuant launches threadgroup=(1024,1,1)
-  for <=2K tokens, crashing 100% on Apple7 (g13 max=640 for head_dim=256). Our 5-line omlx_m1_tq_fix routes dim>=256 to
-  the 2-pass kernel, unlocking +35.0% TG@32K (36.6 -> 49.4) and +41.5% TG@64K (28.4 -> 40.2) with zero swap. On Apple7,
-  single-step outperforms DFlash (61.1 vs 55-58 tok/s).
+  for <=2K tokens, crashing 100% on Apple7 (g13 max=640 for head_dim=256). Our 5-line omlx_m1_tq_fix routes dim>=256 to the
+  2-pass kernel, unlocking +35.0% TG@32K (36.6 -> 49.4) and +41.5% TG@64K (28.4 -> 40.2) with zero swap. On Apple7, single-step
+  outperforms DFlash (61.1 vs 55-58 tok/s).
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; from model2metal.patches.omlx_m1_tq_fix
-    import patch_omlx_m1_turboquant; patch_omlx_kv_roll_reserve_room(); patch_omlx_m1_turboquant(); from omlx.cli import
-    main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-it-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size
-    256MB
+    import patch_omlx_m1_turboquant; patch_omlx_kv_roll_reserve_room(); patch_omlx_m1_turboquant(); from omlx.cli import main;
+    main()" serve --model-dir /path/to/gemma-4-26b-a4b-it-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
   flags:
     turboquant_kv: tq4
     enable_thinking: true

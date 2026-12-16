@@ -1,11 +1,17 @@
 profile_id: m4-24g-splash-ud-iq3-xxs
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 24
 min_ram_gb: 24
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
 quantization: GGUF UD-IQ3_XXS + DFlash2 (INT8 KV)
 disk_gb: 12.6
@@ -27,20 +33,36 @@ metrics:
   tg_batch4_tok_s: 73.3
   peak_wired_gb: 16.6
   speedup_vs_baseline: 3.21
+  speedup_vs_stock: 3.2
+baselines:
+  stock:
+    tg_tok_s: 15.5
+    source: Ollama 0.40.21 GGUF UD-Q4_K_M on same M4 24GB
+    peak_wired_gb: 19.16
 baseline:
   tg_tok_s: 15.5
   pp_tok_s: 128.2
   pp_context: 1K
   peak_wired_gb: 19.16
   source: Ollama 0.40.21 GGUF UD-Q4_K_M on same M4 24GB
+bottleneck_audit:
+  roofline_pct: 57.2
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: 'Compact 24GB companion: 49.6 tok/s TG@16K and 73.3 C=4 (68.7 GB/s, 57.3% DRAM Roofline) in only 16.60 GB Wired
+    with zero swap. (Loop Transformer @ UD-IQ3_XXS (~3.1 bpw, 16.6 GB Wired) + Splash v1.8.0 Metal 4 MPP + DFlash2; M=1 sparse
+    gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on m4-24g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap in only 16.60 GB Wired.
-notes: Compact 24GB companion saving 2.2 GB Wired (16.60 GB) while delivering 49.6 tok/s TG@16K and 73.3 tok/s
-  C=4.
+notes: Compact 24GB companion saving 2.2 GB Wired (16.60 GB) while delivering 49.6 tok/s TG@16K and 73.3 tok/s C=4.
 recipe:
-  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ3_XXS --max-memory 18G --host 127.0.0.1 --port
-    8000
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ3_XXS --max-memory 18G --host 127.0.0.1 --port 8000
   flags:
     max_memory: 18G
     kv_format: int8

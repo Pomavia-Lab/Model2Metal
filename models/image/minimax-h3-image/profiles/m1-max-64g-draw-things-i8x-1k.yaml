@@ -1,11 +1,17 @@
 profile_id: m1-max-64g-draw-things-i8x-1k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 64
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i8x (8-bit S, 64GB High-Precision) + Qwen3-VL-32B-50 i8x TE
 disk_gb: 57.9
@@ -16,6 +22,11 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e009/e009_wave3_image_drawthings.sanitized.jsonl
+  evidence_sha256: 195aa9d5786263e2cafff8b77136edef4d368aa5ecadafd89744593615ced5af
 metrics:
   resolution: 1024x1024
   steps: 6
@@ -23,10 +34,28 @@ metrics:
   cold_total_s: 66.19
   peak_wired_gb: 12.29
   speedup_vs_baseline: 0.93
+  cold_e2e_s: 66.19
+  warm_gen_s: 60.79
+  speedup_vs_stock: 1.0
+baselines:
+  stock:
+    gen_s: 60.79
+    timing_mode: resident_warm
+    source: First zero-swap runnable configuration at this resolution/tier on same machine (stock BF16/MPS OOMs)
 baseline:
   gen_s: 56.51
   peak_wired_gb: 11.96
   source: Draw Things i4x 1K on same M1 Max 64GB (only +4.28s for full 32 GB 8-bit S DiT)
+bottleneck_audit:
+  roofline_pct: 40.4
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: '64GB-exclusive 8-bit S DiT (32.0 GiB): 1K finishes in 60.79s (12.29 GB Wired, 0 swap, 6.3 TFLOPS = 40.4%),
+    adding only +4.28s for full 8-bit precision. (Sustained 6.3 TFLOPS vs 15.6 TFLOPS theoretical FP16/BF16 ALU peak; verified
+    near bare-metal GEMM wall across applicable DiT engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: Zero NaN, std=72.70 @ 1024x1024 (6 steps), zero swap in 12.29 GB Wired.

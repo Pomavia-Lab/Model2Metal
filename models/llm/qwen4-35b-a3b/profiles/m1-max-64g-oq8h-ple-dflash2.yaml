@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-oq8h-ple-dflash2
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 64
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ8h
 engine: oMLX 0.8.6rc2 (PLE Offload + incoai DFlash2)
 quantization: oQ8h-mtp (8-bit, PLE SSD offload) + incoai DFlash2 Q4
-hf_repo: mlx-community/Qwen4-35B-A3B-oQ8h
 disk_gb: 54.0
 mode: table-offload
 recommended: false
@@ -17,6 +23,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1e_qwen4.sanitized.jsonl
+  evidence_sha256: d1a302b661e92774c9718d884395ad8fcac2ea815814b114da3f045f816e1278
 metrics:
   pp_4k_tok_s: 515.7
   tg_peak_tok_s: 57.0
@@ -27,17 +39,40 @@ metrics:
   tg_batch4_tok_s: 62.2
   peak_wired_gb: 44.07
   speedup_vs_baseline: 1.51
+  tg_avg_tok_s: 53.9
+  tg_median_tok_s: 53.9
+  ttft_1k_s: 2.89
+  ttft_4k_s: 8.17
+  ttft_16k_s: 31.89
+  ttft_32k_s: 61.74
+  speedup_vs_stock: 1.43
+baselines:
+  stock:
+    tg_avg_tok_s: 37.7
+    pp_4k_tok_s: 491.5
+    peak_wired_gb: 27.71
+    source: llama.cpp b13171 UD-Q4_K_XL on same M1 Max 64GB
 baseline:
   tg_tok_s: 37.7
   pp_tok_s: 491.5
   pp_context: 4K
   peak_wired_gb: 27.71
   source: llama.cpp b13171 UD-Q4_K_XL on same M1 Max 64GB
+bottleneck_audit:
+  roofline_pct: 50.8
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: '64GB zero-swap near-lossless 8-bit Qwen4: sustains 214.8 GB/s (53.7%, 57.0 C=1, 44.8 TG@32K, 62.2 C=4) in 44.07
+    GB Wired via PLE offload. (4.80 GB active near-lossless oQ8h (8-bit, PLE SSD offload) + 0.40 GB incoai DFlash2 Q4; M=1
+    sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass up to 32K cold context, strictly zero swap in 44.07 GB Wired.
-notes: 64GB-exclusive near-lossless 8-bit Qwen4! Offloading the PLE table to SSD fits full 8-bit MoE weights in 44.07
-  GB Wired with strictly 0 swap and Smooth 57.0 peak / 44.8 TG@32K / 62.2 C=4.
+notes: 64GB-exclusive near-lossless 8-bit Qwen4! Offloading the PLE table to SSD fits full 8-bit MoE weights in 44.07 GB Wired
+  with strictly 0 swap and Smooth 57.0 peak / 44.8 TG@32K / 62.2 C=4.
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ8h --hot-cache-max-size 256MB --paged-ssd-cache-max-size

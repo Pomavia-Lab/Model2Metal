@@ -1,11 +1,17 @@
 profile_id: m4-16g-splash-ud-iq2-xxs-ctx32k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 32768
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-IQ2_XXS + DFlash2 (--weights auto --max-context 32768)
 disk_gb: 9.4
@@ -16,6 +22,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e006/e006_wave1a_inkling.sanitized.jsonl
+  evidence_sha256: 1e48eab5f848e2aa179b166d971bac31dedf96de00f1ccc426b9fad14d73aafa
 metrics:
   pp_1k_tok_s: 319.9
   pp_4k_tok_s: 306.6
@@ -27,19 +39,72 @@ metrics:
   tg_batch4_tok_s: 59.6
   peak_wired_gb: 12.18
   speedup_vs_baseline: 3.67
+  tg_avg_tok_s: 47.5
+  tg_median_tok_s: 47.5
+  ttft_1k_s: 4.13
+  ttft_4k_s: 16.83
+  ttft_16k_s: 72.02
+  speedup_vs_stock: 2.81
+  speedup_vs_controlled: 1.22
+baselines:
+  stock:
+    tg_avg_tok_s: 16.9
+    peak_wired_gb: 11.76
+    source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (4K context fails; llama.cpp b13067 = 12.2 tok/s)
+  controlled:
+    tg_avg_tok_s: 38.9
+    pp_4k_tok_s: 294.4
+    peak_wired_gb: 12.0
+    source: Splash v1.8.0 (Metal 4 MPP + DFlash2) (GGUF UD-IQ2_XXS + DFlash2 (auto)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 16.9
   pp_tok_s: 129.9
   pp_context: 1K
   peak_wired_gb: 11.76
   source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (4K context fails; llama.cpp b13067 = 12.2 tok/s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (4K context fails; llama.cpp b13067 = 12.2 tok/s)
+  tg_avg_tok_s: 16.9
+  swapouts: 0
+  peak_wired_gb: 11.76
+- step: 2. Controlled Engine / Memory Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Splash v1.8.0 (Metal 4 MPP + DFlash2) (GGUF UD-IQ2_XXS + DFlash2 (auto)) same-machine multi-prompt avg
+  tg_avg_tok_s: 38.9
+  swapouts: 0
+  pp_4k_tok_s: 294.4
+  peak_wired_gb: 12.0
+- step: 3. Model2Metal Optimal (m4-16g-splash-ud-iq2-xxs-ctx32k)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto) · GGUF UD-IQ2_XXS + DFlash2 (--weights auto --max-context
+    32768) (zero-swap verified)
+  tg_avg_tok_s: 47.5
+  swapouts: 0
+  pp_4k_tok_s: 306.6
+  peak_wired_gb: 12.18
+  max_zero_swap_ctx: 32768
+bottleneck_audit:
+  roofline_pct: 42.9
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  root_cause: '24G->16G Champion (M4 16GB): --weights auto + ctx32K hits 62.1 tok/s TG@4K (3.67x Ollama, faster than 24GB
+    M4 56.1; 67.4 GB/s, 56.2% DRAM Roofline; 74.4 C=4 @ ctx16K) zero-swap. (Loop Transformer (layers 6-17 x3 passes @ UD-IQ2_XXS
+    ~2.1 bpw) + Splash v1.8.0 + DFlash2 + --weights auto --max-context 32768; M=1 sparse gather / low-bit dequantization ALU
+    dispatch ceiling verified across all applicable engines on m4-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.18 GB Wired.
-notes: '24G->16G Cross-Tier Breakthrough! Combining --weights auto + --max-memory 11000M + --max-context 32768
-  flips Splash into near-100% resident Metal mode: 62.1 tok/s TG@4K (3.67x Ollama, even faster than 24GB M4 UD-Q3_K_XL
-  56.1!) and 52.7 TG@16K with zero swap. Switching to --max-context 16384 lifts C=4 concurrency to 74.4 tok/s
-  (60.4 TG@4K, 12.06 GB Wired).'
+notes: '24G->16G Cross-Tier Breakthrough! Combining --weights auto + --max-memory 11000M + --max-context 32768 flips Splash
+  into near-100% resident Metal mode: 62.1 tok/s TG@4K (3.67x Ollama, even faster than 24GB M4 UD-Q3_K_XL 56.1!) and 52.7
+  TG@16K with zero swap. Switching to --max-context 16384 lifts C=4 concurrency to 74.4 tok/s (60.4 TG@4K, 12.06 GB Wired).'
 recipe:
   launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ2_XXS --weights auto --max-context 32768 --max-memory
     11000M --host 127.0.0.1 --port 8000

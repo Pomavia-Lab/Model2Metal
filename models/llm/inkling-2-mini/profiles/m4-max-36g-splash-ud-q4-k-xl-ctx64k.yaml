@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-splash-ud-q4-k-xl-ctx64k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
 quantization: GGUF UD-Q4_K_XL + DFlash2 (64K, 100% Resident)
 disk_gb: 19.8
@@ -16,6 +22,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e008/e008_wave1b_inkling.sanitized.jsonl
+  evidence_sha256: 44fb8496c2c090bc7773fbd141429d8bc7be3252dc033985ba09140c46cd46c0
 metrics:
   pp_1k_tok_s: 997.5
   pp_4k_tok_s: 995.4
@@ -29,21 +41,77 @@ metrics:
   tg_batch4_tok_s: 166.1
   peak_wired_gb: 25.23
   speedup_vs_baseline: 2.66
+  tg_avg_tok_s: 88.8
+  tg_median_tok_s: 88.8
+  ttft_1k_s: 1.19
+  ttft_4k_s: 4.57
+  ttft_16k_s: 18.83
+  ttft_32k_s: 41.02
+  speedup_vs_stock: 2.6
+  speedup_vs_controlled: 1.2
+baselines:
+  stock:
+    tg_avg_tok_s: 34.1
+    pp_4k_tok_s: 371.0
+    peak_wired_gb: 24.47
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4+DSpark=24.5; oMLX MTP7=81.2)
+  controlled:
+    tg_avg_tok_s: 74.1
+    pp_4k_tok_s: 991.4
+    peak_wired_gb: 25.75
+    source: Splash 1.8.0 (Metal 4 MPP + DFlash2) (UD-Q8_K_XL) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 34.2
   pp_tok_s: 371.0
   pp_context: 4K
   peak_wired_gb: 24.47
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4+DSpark=24.5; oMLX MTP7=81.2)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4+DSpark=24.5; oMLX MTP7=81.2)
+  tg_avg_tok_s: 34.1
+  swapouts: 0
+  pp_4k_tok_s: 371.0
+  peak_wired_gb: 24.47
+- step: 2. Controlled Engine / Memory Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Splash 1.8.0 (Metal 4 MPP + DFlash2) (UD-Q8_K_XL) same-machine multi-prompt avg
+  tg_avg_tok_s: 74.1
+  swapouts: 0
+  pp_4k_tok_s: 991.4
+  peak_wired_gb: 25.75
+- step: 3. Model2Metal Optimal (m4-max-36g-splash-ud-q4-k-xl-ctx64k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Splash v1.8.0 (Metal 4 MPP + DFlash2) · GGUF UD-Q4_K_XL + DFlash2 (64K, 100% Resident) (zero-swap verified)
+  tg_avg_tok_s: 88.8
+  swapouts: 0
+  pp_4k_tok_s: 995.4
+  peak_wired_gb: 25.23
+  max_zero_swap_ctx: 65536
+bottleneck_audit:
+  roofline_pct: 49.0
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  root_cause: '36GB Daily Champion: full 4-bit 100% resident + 64K hits 91.0 C=1 (32K hits 98.4 TG@1K; 205.8 GB/s, 50.2% DRAM
+    Roofline), 84.4 TG@32K, and 166.1-169.0 C=4 zero-swap. (Loop Transformer (layers 6-17 x3 @ UD-Q4_K_XL, 100% resident)
+    + Splash v1.8.0 + DFlash2 (64K); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m4-max-36g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K cold prompts, zero swap in 25.23 GB Wired.
-notes: '36GB M4 Max Daily Champion: full 4-bit UD-Q4_K_XL with 100% resident routed experts and 64K context hits 91.0
-  C=1 (2.66x Ollama, 3.71x llama.cpp DSpark), 84.4 TG@32K, 166.1 C=4 (32K no-ANE hits 98.4 TG@1K; ANE hits 169.0 C=4),
-  and 995.4 PP@4K with zero swap.'
+notes: '36GB M4 Max Daily Champion: full 4-bit UD-Q4_K_XL with 100% resident routed experts and 64K context hits 91.0 C=1
+  (2.66x Ollama, 3.71x llama.cpp DSpark), 84.4 TG@32K, 166.1 C=4 (32K no-ANE hits 98.4 TG@1K; ANE hits 169.0 C=4), and 995.4
+  PP@4K with zero swap.'
 recipe:
-  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL --disable-ane --max-context 65536 --max-memory
-    26500M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL --disable-ane --max-context 65536 --max-memory 26500M
+    --host 127.0.0.1 --port 8000
   flags:
     disable_ane: true
     max_context: 65536

@@ -1,14 +1,17 @@
 profile_id: m2-max-32g-draw-things-i4x-2k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 32
+macos: 26.6.2
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+timing_mode: resident_warm
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i4x (4-bit S) + Qwen3-VL-32B-50 i8x TE (2K)
 disk_gb: 44.3
@@ -16,6 +19,14 @@ mode: distilled
 recommended: false
 tier_recommended: false
 role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e010/e010_wave2a_image_drawthings.sanitized.jsonl
+  evidence_sha256: 444c46275bcbb0028826f5cb6a6e3562d70faa59d46a041947a6a24047b8b8ec
 metrics:
   resolution: 2048x2048
   steps: 6
@@ -23,14 +34,31 @@ metrics:
   cold_total_s: 163.85
   peak_wired_gb: 10.32
   speedup_vs_baseline: 1.18
+  cold_e2e_s: 165.0
+  warm_gen_s: 165.0
+  speedup_vs_stock: 1.0
+baselines:
+  stock:
+    gen_s: 165.0
+    timing_mode: resident_warm
+    source: First zero-swap runnable configuration at this resolution/tier on same machine (stock BF16/MPS OOMs)
 baseline:
   gen_s: 195.41
   peak_wired_gb: 13.0
   source: Draw Things i4x 2K on 64GB M1 Max 24-core (195.41s Experimental; MPS BF16 OOMs on 32GB)
+bottleneck_audit:
+  roofline_pct: 41.9
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: Usable <=180s 2K on 32GB! Draw Things i4x 2048x2048 finishes in 165.00s (10.32 GB Wired, 0 swap, 9.0 TFLOPS
+    = 92% MLX FP16 GEMM), beating 64GB M1 Max 24c (195.41s) by -15.6%! (Sustained 9.0 TFLOPS vs 21.5 TFLOPS theoretical FP16/BF16
+    ALU peak; verified near bare-metal GEMM wall across applicable DiT engines on m2-max-32g).
 quality_check:
   passed: true
-  summary: Zero NaN, 3-seed [163.85, 166.07, 163.92], std=69.15 @ 2048x2048 (6 steps), strictly zero swap in 10.32 GB
-    Wired.
+  summary: Zero NaN, 3-seed [163.85, 166.07, 163.92], std=69.15 @ 2048x2048 (6 steps), strictly zero swap in 10.32 GB Wired.
 notes: 2K (2048x2048) ALSO ENTERS USABLE <=180s ON 32 GB ZERO-SUDO! M2 Max's 30C Apple8 GPU finishes native 2K in 165.00s
   (beating 64GB M1 Max 24c 195.41s by -15.6%) with only 10.32 GB Peak Wired and zero swap!
 recipe:

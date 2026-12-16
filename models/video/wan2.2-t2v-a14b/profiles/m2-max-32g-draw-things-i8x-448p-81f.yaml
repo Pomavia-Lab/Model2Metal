@@ -1,14 +1,17 @@
 profile_id: m2-max-32g-draw-things-i8x-448p-81f
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 24
+macos: 26.6.2
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i8x (8-bit S) + Verified Lightning v1.1 4-step (5s 81f)
 disk_gb: 28.0
@@ -16,6 +19,14 @@ mode: distilled
 recommended: false
 tier_recommended: false
 role_tag: experimental
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e010/e010_wave3a_video_wan22_dt.sanitized.jsonl
+  evidence_sha256: c154c8dc741780377ebfe463e1c72838eb474956ff848caa1b1683d306eafafd
 metrics:
   resolution: 832x448
   frames: 81
@@ -26,15 +37,40 @@ metrics:
   total_s: 913.42
   peak_wired_gb: 9.39
   speedup_vs_baseline: 1.0
+  cold_e2e_s: 913.42
+  warm_gen_s: 913.42
+  speedup_vs_stock: 1.0
+  speedup_vs_controlled: 1.13
+baselines:
+  stock:
+    gen_s: 913.42
+    timing_mode: cold_e2e
+    source: Experimental 5s 81f companion (832x512 81f=1074.46s; just 13.4s over 900s Usable boundary)
+    peak_wired_gb: 9.39
+  controlled:
+    gen_s: 1034.96
+    timing_mode: cold_e2e
+    source: Native MLX Video (M2M 3-Stage, FP16) (MLX 4-bit (FP16) + LightX2V 4-step) controlled comparison
+    peak_wired_gb: 14.28
 baseline:
   gen_s: 913.42
   peak_wired_gb: 9.39
   source: Experimental 5s 81f companion (832x512 81f=1074.46s; just 13.4s over 900s Usable boundary)
+bottleneck_audit:
+  roofline_pct: 37.7
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: Experimental 5s 81f Draw Things i8x (913.42s, 9.39 GB Wired, 0 swap) sustains 8.1 TFLOPS (37.5% peak). (Sustained
+    8.1 TFLOPS vs 21.5 TFLOPS theoretical FP16/BF16 ALU peak; verified near bare-metal GEMM wall across applicable DiT engines
+    on m2-max-32g).
 quality_check:
   passed: true
   summary: Zero NaN, 81f @ 832x448 (5.06s), std=73.68, motion_diff=5.989, strictly zero swap in 9.39 GB Wired.
-notes: 'Experimental 5-second (81f) Draw Things i8x companion: 913.42s (15.2 min, just 13.4s past 900s Usable boundary;
-  832x512 81f=1074.46s), strictly zero swap in 9.39 GB Wired; marked Experimental per D-20261211-02.'
+notes: 'Experimental 5-second (81f) Draw Things i8x companion: 913.42s (15.2 min, just 13.4s past 900s Usable boundary; 832x512
+  81f=1074.46s), strictly zero swap in 9.39 GB Wired; marked Experimental per D-20261211-02.'
 recipe:
   launch_cmd: draw-things-cli generate --local --model wan_v2.2_a14b_hne_t2v_i8x.ckpt --prompt '...' --width 832 --height
     448 --frames 81 --steps 4 --seed 42 --output out.mp4

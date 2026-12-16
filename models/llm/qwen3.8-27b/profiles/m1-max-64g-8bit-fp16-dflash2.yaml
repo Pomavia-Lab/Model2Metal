@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-8bit-fp16-dflash2
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 48
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Qwen3.8-27B-8bit
 engine: oMLX 0.8.6rc2 (M1 FP16 Cast + incoai DFlash2)
 quantization: MLX 8-bit (FP16 cast) + incoai DFlash2 Q4 (BF16 draft, b=8)
-hf_repo: mlx-community/Qwen3.8-27B-8bit
 disk_gb: 30.2
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1c_qwen38_fp16_ext.sanitized.jsonl
+  evidence_sha256: e09f1c55f941f721ec44821025560994e9a169581d59355d26a7890754ead3fc
 metrics:
   pp_4k_tok_s: 120.2
   tg_peak_tok_s: 23.6
@@ -27,6 +39,25 @@ metrics:
   tg_batch4_tok_s: 29.9
   peak_wired_gb: 40.37
   speedup_vs_baseline: 2.13
+  tg_avg_tok_s: 23.3
+  tg_median_tok_s: 23.3
+  ttft_1k_s: 12.13
+  ttft_4k_s: 34.54
+  ttft_16k_s: 143.0
+  ttft_32k_s: 297.18
+  speedup_vs_stock: 2.1
+  speedup_vs_controlled: 1.24
+baselines:
+  stock:
+    tg_avg_tok_s: 11.1
+    pp_4k_tok_s: 114.4
+    peak_wired_gb: 31.81
+    source: llama.cpp b13171 Q8_0 single-step on same M1 Max 64GB (stock BF16 8-bit oMLX PP@4K=85.1, C4=24.4)
+  controlled:
+    tg_avg_tok_s: 18.8
+    pp_4k_tok_s: 81.6
+    peak_wired_gb: 24.08
+    source: oMLX 0.8.6rc2 + kv_roll_fix (MLX 4-bit (single-step)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 11.1
   pp_tok_s: 114.4
@@ -36,8 +67,8 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K, zero swap in 40.37 GB Wired.
-notes: Zero-sudo near-lossless 8-bit 27B Dense on 64GB M1 Max! FP16 base cast lifts PP@4K +41.2% (85.1 -> 120.2), TG@4K
-  +18.9% (19.6 -> 23.3), and C=4 +22.5% (24.4 -> 29.9, beating 4-bit C=4 28.2!) while cutting Wired 41.36 -> 40.37 GB.
+notes: Zero-sudo near-lossless 8-bit 27B Dense on 64GB M1 Max! FP16 base cast lifts PP@4K +41.2% (85.1 -> 120.2), TG@4K +18.9%
+  (19.6 -> 23.3), and C=4 +22.5% (24.4 -> 29.9, beating 4-bit C=4 28.2!) while cutting Wired 41.36 -> 40.37 GB.
 recipe:
   launch_cmd: python scripts/convert_mlx_bf16_to_fp16.py --src /path/to/Qwen3.8-27B-8bit --dst /path/to/Qwen3.8-27B-8bit-fp16
     && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();

@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-oq4e-dflash2
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 48
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
 engine: oMLX 0.8.6rc1 (DFlash2 Q8 b4 + Q4A8 + kv_roll Fix)
 quantization: oQ4e-MTP (4-bit gs=64) + DFlash2 Q8 (0.40 GB)
 disk_gb: 36.0
@@ -30,20 +36,66 @@ metrics:
   tg_c2_16k_tok_s: 337.1
   peak_wired_gb: 42.8
   speedup_vs_baseline: 1.74
+  speedup_vs_stock: 1.74
+  speedup_vs_controlled: 1.27
+baselines:
+  stock:
+    tg_tok_s: 198.9
+    source: oMLX 0.8.6rc1 stock oQ4e-mtp out-of-box load (a8=off, speculative=off, BF16 KV)
+    pp_4k_tok_s: 2391.0
+    peak_wired_gb: 42.4
+  controlled:
+    tg_tok_s: 271.3
+    pp_4k_tok_s: 11028.1
+    peak_wired_gb: 43.4
+    source: oMLX 0.8.6rc1 oQ4e-mtp with built-in Lightning MTP5 before external Q8 DFlash2 + kv_roll fix
 baseline:
   tg_tok_s: 198.9
   pp_tok_s: 2391.0
   pp_context: 4K
   peak_wired_gb: 42.4
   source: oMLX 0.8.6rc1 stock oQ4e-mtp out-of-box load (a8=off, speculative=off, BF16 KV)
+ablation_steps:
+- step: 1. Stock Single-Step Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.6rc1 stock oQ4e-mtp out-of-box load (A8 off, speculative off)
+  tg_peak_tok_s: 198.9
+  pp_4k_tok_s: 2391.0
+  peak_wired_gb: 42.4
+  swapouts: 0
+- step: 2. +M5 Q4A8 Prefill & Built-In MTP5
+  layer: engine
+  public_stage_key: engine_switch
+  summary: M5 GPU Q4A8(m64) + built-in Lightning MTP depth=5
+  tg_peak_tok_s: 271.3
+  pp_4k_tok_s: 11028.1
+  peak_wired_gb: 43.4
+  swapouts: 0
+- step: 3. +External RadixArk DFlash2 (BF16)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: External RadixArk DFlash2 BF16 drafter (0.79 GB, 2.71 tok/cycle)
+  tg_peak_tok_s: 308.9
+  pp_4k_tok_s: 10744.1
+  peak_wired_gb: 44.1
+  swapouts: 0
+- step: 4. +Q8 Drafter Quantization & kv_roll Fix
+  layer: m2m_opt
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Lossless Q8 (gs=64, 0.40 GB) DFlash2 + omlx_kv_roll_fix.py (274.8 @ 64K)
+  tg_peak_tok_s: 345.4
+  pp_4k_tok_s: 10744.1
+  peak_wired_gb: 42.8
+  swapouts: 0
 quality_check:
   passed: true
-  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; exact rejection-sampled DFlash2
-    Q8 b4 adaptive, med=342.0 tok/s)
-notes: Enabling lossless Q8 (gs=64) drafter quantization on RadixArk/Qwen4-35B-A3B-Dflash2 (0.79 -> 0.40 GB) with
-  block=4 adaptive + omlx_kv_roll_fix.py lifts steady-state decode +11.8% vs E-001 BF16 drafter (308.9 -> 345.4
-  tok/s, median 342.0, sampled 320.5) and TG@64K +11.9% (245.5 -> 274.8) while trimming Wired RAM to 42.8 GB.
-  For maximum coding peak (360.6 tok/s), see the companion fixed-block b8 profile.
+  summary: 3/3 deterministic checks passed (Python fib(n), arithmetic, logic; exact rejection-sampled DFlash2 Q8 b4 adaptive,
+    med=342.0 tok/s)
+notes: Enabling lossless Q8 (gs=64) drafter quantization on RadixArk/Qwen4-35B-A3B-Dflash2 (0.79 -> 0.40 GB) with block=4
+  adaptive + omlx_kv_roll_fix.py lifts steady-state decode +11.8% vs E-001 BF16 drafter (308.9 -> 345.4 tok/s, median 342.0,
+  sampled 320.5) and TG@64K +11.9% (245.5 -> 274.8) while trimming Wired RAM to 42.8 GB. For maximum coding peak (360.6 tok/s),
+  see the companion fixed-block b8 profile.
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UlluwjAQvYu_C2UJiOYP1Au0Fxg58TixvGI7KbTq3WtCKEvS_ll-i96bmS9CN-A8cqEUoKGFQkby6Bt8ukW0MBCtRBNIvs4SVEbR0iisAe7m66uSUxWSlCG6gCihzeYJrDzVEAIDy7my9IbHFQ01FMqWEoL4RJJnv7_MUx5BW4aK5OSdMnHYevn89oEmmyxXu8l2uZu8dtwFeVDtG2oiFCKmwJtR7KHsCKPytnF9qvU11riwRS_4sUubwlJGXZoQpljc-hIhUO2UMNVv8_qY_TcYZa0r2WCu_XeQwkGshZG3ltoi4MGhjxe7gX6E4jEIhqku96etWkPy2XSxStzo4NIDND0AQxdrkvfQo_U-rWW5AmpweE83lAycwtHKwWH5lzKiTqFpbHya7nw6Sz99eygaVmEcKqwDSfLF7Px0p1YvKXqyKOx5v7LtDyTrDO-Agd0dGsoa9WnP129yx-kWlO4iXq6kVRqGU_v-AX-aR30
   flags:

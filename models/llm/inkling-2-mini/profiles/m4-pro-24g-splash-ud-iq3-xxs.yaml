@@ -1,11 +1,17 @@
 profile_id: m4-pro-24g-splash-ud-iq3-xxs
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2)
 quantization: GGUF UD-IQ3_XXS + DFlash2 (INT8 KV)
 disk_gb: 15.0
@@ -27,24 +33,40 @@ metrics:
   tg_batch4_tok_s: 124.2
   peak_wired_gb: 16.53
   speedup_vs_baseline: 4.55
+  speedup_vs_stock: 4.55
+baselines:
+  stock:
+    tg_tok_s: 19.6
+    source: Ollama 0.40.21 stock UD-Q4_K_M on same M4 Pro 24GB (E-003 Splash 1.7.8 UD-IQ3_XXS = 79.3 TG@1K / 119.1 C=4)
+    peak_wired_gb: 18.42
 baseline:
   tg_tok_s: 19.6
   pp_tok_s: 127.1
   pp_context: 1K
   peak_wired_gb: 18.42
-  source: Ollama 0.40.21 stock UD-Q4_K_M on same M4 Pro 24GB (E-003 Splash 1.7.8 UD-IQ3_XXS = 79.3 TG@1K / 119.1
-    C=4)
+  source: Ollama 0.40.21 stock UD-Q4_K_M on same M4 Pro 24GB (E-003 Splash 1.7.8 UD-IQ3_XXS = 79.3 TG@1K / 119.1 C=4)
+bottleneck_audit:
+  roofline_pct: 45.2
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: 'Compact 24GB Record (Splash 1.8.0): TG@1K jumps +12.5% to 89.2 tok/s and C=4 hits 124.2 tok/s (+4.3%; 123.5
+    GB/s, 45.2% DRAM Roofline) in only 16.53 GB Wired. (Loop Transformer @ UD-IQ3_XXS (~3.1 bpw, 16.53 GB Wired) + Splash
+    v1.8.0 Metal 4 MPP + DFlash2; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m4-pro-24g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass through 16K context, zero swap (swapouts_delta=0) in only 16.53 GB Wired.
-notes: 'Upgraded in E-005 to Splash v1.8.0: TG@1K surges +12.5% (79.3 -> 89.2 tok/s), C=4 hits a new 24 GB record
-  of 124.2 tok/s (+4.3%), and PP@4K reaches 502.5 (+5.1%) while cutting Wired to 16.53 GB.'
+notes: 'Upgraded in E-005 to Splash v1.8.0: TG@1K surges +12.5% (79.3 -> 89.2 tok/s), C=4 hits a new 24 GB record of 124.2
+  tok/s (+4.3%), and PP@4K reaches 502.5 (+5.1%) while cutting Wired to 16.53 GB.'
 recipe:
-  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ3_XXS --max-memory 18G --host 127.0.0.1 --port
-    8000
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ3_XXS --max-memory 18G --host 127.0.0.1 --port 8000
   patches:
   - path: model2metal/patches/splash_macos26_3_build.patch
     kind: git-diff
     target_pkg: splash==1.8.0
-    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS
-      26.4+/27+)
+    description: 2-line macOS 26.3 minimum version unlock for Splash v1.8.0 on macOS 26.3.1 (unneeded on macOS 26.4+/27+)

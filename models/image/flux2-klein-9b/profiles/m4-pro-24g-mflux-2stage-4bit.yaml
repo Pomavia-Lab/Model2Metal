@@ -1,11 +1,17 @@
 profile_id: m4-pro-24g-mflux-2stage-4bit
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 16
 macos: 26.3.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+timing_mode: resident_warm
 engine: 'mflux 0.24.0 + M2M 2-Stage Component-Evict (Fixes #832)'
 quantization: MLX 4-bit (Zero-Swap 2-Stage)
 disk_gb: 34.7
@@ -25,19 +31,56 @@ metrics:
   peak_mlx_gb: 6.58
   peak_wired_gb: 6.81
   speedup_vs_baseline: 4.06
+  cold_e2e_s: 69.5
+  warm_gen_s: 59.11
+  speedup_vs_stock: 4.06
+  speedup_vs_controlled: 1.8
+baselines:
+  stock:
+    gen_s: 239.75
+    timing_mode: resident_warm
+    peak_wired_gb: 20.51
+    source: PyTorch 2.15 MPS Diffusers CPU offload on M4 Pro 24GB (9.49M swapouts)
+  controlled:
+    gen_s: 106.35
+    timing_mode: resident_warm
+    peak_wired_gb: 14.8
+    source: 'Stock mflux 0.24.0 CLI --low-ram (1.39M swapouts from upstream #832 eager BF16 load)'
 baseline:
   gen_s: 239.75
   peak_wired_gb: 20.51
-  source: PyTorch 2.15 MPS Diffusers BF16 + CPU offload on same M4 Pro 24GB (swap=9.49M; stock mflux CLI --low-ram
-    = 106.35s, swap=1.39M; stock mflux Python API = >420s timeout)
+  source: PyTorch 2.15 MPS Diffusers BF16 + CPU offload on same M4 Pro 24GB (swap=9.49M; stock mflux CLI --low-ram = 106.35s,
+    swap=1.39M; stock mflux Python API = >420s timeout)
+ablation_steps:
+- step: 1. Stock PyTorch MPS Offload
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS CPU offload (9,486,705 swapouts)
+  gen_s: 239.75
+  peak_wired_gb: 20.51
+  swapouts: 9486705
+- step: 2. Stock mflux CLI --low-ram
+  layer: engine
+  public_stage_key: engine_switch
+  summary: 'Stock mflux 0.24.0 --low-ram (still hits 1.39M swaps via #832)'
+  gen_s: 106.35
+  peak_wired_gb: 14.8
+  swapouts: 1390000
+- step: 3. +M2M 2-Stage TE Eviction (4-bit)
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: m2m_dit_24gb.py staged TE eviction + 4-bit DiT (0 swap, 4.06x)
+  gen_s: 59.11
+  peak_wired_gb: 6.81
+  swapouts: 0
 quality_check:
   passed: true
   summary: Zero NaN, std=66.10 @ 1024x1024 (4 steps), zero swap (swapouts_delta=0 vs 9.49M MPS / 1.39M stock CLI).
-notes: '24GB M4 Pro Champion! Root-caused upstream mflux #832 eager 34 GB BF16 load bug in Flux2Initializer causing
-  5.75M-8.40M swapouts (>420s timeout) in Python API and 1.39M swapouts (106.35s) even in stock CLI --low-ram.
-  M2M 2-stage isolated TE load -> prompt cache -> TE eviction -> quantized DiT slashes time 4.06x vs MPS (1.80x
-  vs stock CLI --low-ram) to 59.11s in only 6.58 GB MLX / 6.81 GB Wired with zero swap (unlocks 16 GB Macs!).'
+notes: '24GB M4 Pro Champion! Root-caused upstream mflux #832 eager 34 GB BF16 load bug in Flux2Initializer causing 5.75M-8.40M
+  swapouts (>420s timeout) in Python API and 1.39M swapouts (106.35s) even in stock CLI --low-ram. M2M 2-stage isolated TE
+  load -> prompt cache -> TE eviction -> quantized DiT slashes time 4.06x vs MPS (1.80x vs stock CLI --low-ram) to 59.11s
+  in only 6.58 GB MLX / 6.81 GB Wired with zero swap (unlocks 16 GB Macs!).'
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --quantize 4
-    --steps 4 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --quantize 4 --steps 4 --width
+    1024 --height 1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

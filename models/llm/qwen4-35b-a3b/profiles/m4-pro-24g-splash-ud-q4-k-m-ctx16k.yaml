@@ -1,11 +1,17 @@
 profile_id: m4-pro-24g-splash-ud-q4-k-m-ctx16k
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.7.8 (Metal 4 MPP + DFlash2 + M2M ctx16K Reclaim)
 quantization: GGUF UD-Q4_K_M + RadixArk DFlash2 (4-bit High Precision)
 disk_gb: 34.4
@@ -25,17 +31,36 @@ metrics:
   tg_batch4_tok_s: 91.3
   peak_wired_gb: 18.61
   speedup_vs_baseline: 1.46
+  speedup_vs_stock: 1.46
+baselines:
+  stock:
+    tg_tok_s: 45.2
+    source: llama.cpp b13067 GGUF UD-IQ3_XXS on same M4 Pro 24GB (Splash UD-Q4_K_M auto ctx = 51.9 C=1 / 65.2 C=4)
+    pp_4k_tok_s: 485.6
+    peak_wired_gb: 18.93
 baseline:
   tg_tok_s: 45.2
   pp_tok_s: 485.6
   pp_context: 4K
   peak_wired_gb: 18.93
   source: llama.cpp b13067 GGUF UD-IQ3_XXS on same M4 Pro 24GB (Splash UD-Q4_K_M auto ctx = 51.9 C=1 / 65.2 C=4)
+bottleneck_audit:
+  roofline_pct: 45.3
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: 'Full 4-bit 48G->24G companion: --max-context 16384 boosts C=1 +26.8% (51.9 -> 65.8) and C=4 +40.0% (65.2 ->
+    91.3; 123.6 GB/s, 45.3% DRAM Roofline) with zero swap. (35B MoE (QSA + PLE) @ UD-Q4_K_M + RadixArk DFlash2 + --max-context
+    16384; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on m4-pro-24g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap; full 4-bit precision on 24GB.
-notes: Full 4-bit Qwen4-35B-A3B precision companion on 24GB! --max-context 16384 lifts Splash UD-Q4_K_M +26.8%
-  C=1 (51.9 -> 65.8 tok/s) and +40.0% C=4 (65.2 -> 91.3 tok/s) with zero swap.
+notes: Full 4-bit Qwen4-35B-A3B precision companion on 24GB! --max-context 16384 lifts Splash UD-Q4_K_M +26.8% C=1 (51.9 ->
+  65.8 tok/s) and +40.0% C=4 (65.2 -> 91.3 tok/s) with zero swap.
 recipe:
   launch_cmd: splash serve /path/to/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf --draft-model /path/to/Qwen4-35B-A3B-Dflash2
     --max-context 16384 --host 127.0.0.1 --port 18090
@@ -47,5 +72,5 @@ recipe:
   - path: model2metal/patches/splash_macos26_3_build.patch
     kind: git-diff
     target_pkg: incoai/splash==1.7.8
-    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1 (26.4+
-      runs stock binary)
+    description: Optional 2-line native build patch unlocking Splash v1.7.8 Metal 4 MPP on macOS 26.3.1 (26.4+ runs stock
+      binary)

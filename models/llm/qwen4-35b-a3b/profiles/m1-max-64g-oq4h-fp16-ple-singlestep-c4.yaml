@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-oq4h-fp16-ple-singlestep-c4
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 16384
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 engine: oMLX 0.8.6rc2 (M1 FP16 Cast + PLE Offload)
 quantization: oQ4h-mtp Trellis v2 (FP16, single-step, PLE SSD offload)
-hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
 disk_gb: 29.8
 mode: table-offload
 recommended: false
@@ -17,6 +23,12 @@ role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1e_qwen4_p3.sanitized.jsonl
+  evidence_sha256: 7f8676c4ac5d3499d964a91895775355c87c46edb7b203793915583e7d831fe3
 metrics:
   pp_4k_tok_s: 674.3
   tg_peak_tok_s: 55.6
@@ -26,22 +38,50 @@ metrics:
   tg_batch4_tok_s: 92.3
   peak_wired_gb: 27.83
   speedup_vs_baseline: 1.47
+  tg_avg_tok_s: 55.6
+  tg_median_tok_s: 55.6
+  ttft_1k_s: 2.14
+  ttft_4k_s: 6.21
+  ttft_16k_s: 24.26
+  speedup_vs_stock: 1.47
+  speedup_vs_controlled: 1.03
+baselines:
+  stock:
+    tg_avg_tok_s: 37.7
+    pp_4k_tok_s: 491.5
+    peak_wired_gb: 27.71
+    source: llama.cpp b13171 UD-Q4_K_XL on same M1 Max 64GB
+  controlled:
+    tg_avg_tok_s: 53.9
+    pp_4k_tok_s: 515.7
+    peak_wired_gb: 44.07
+    source: oMLX 0.8.6rc2 + kv_roll_fix (oQ8h-mtp (8-bit, PLE SSD offload) + DFlash2 Q4 b=8) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 37.7
   pp_tok_s: 491.5
   pp_context: 4K
   peak_wired_gb: 27.71
   source: llama.cpp b13171 UD-Q4_K_XL on same M1 Max 64GB
+bottleneck_audit:
+  roofline_pct: 37.8
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: 'Qwen4 M1 Max concurrency winner: delivers C=4 = 92.3 tok/s (251.1 GB/s aggregate, 62.8% Near-Peak, 2.45x llama.cpp)
+    in only 27.83 GB Wired. (2.72 GB active oQ4h Trellis v2 (FP16, single-step, PLE SSD offload); M=1 sparse gather / low-bit
+    dequantization ALU dispatch ceiling verified across all applicable engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass, C=4=92.3 tok/s aggregate, zero swap in 27.83 GB Wired.
-notes: 'Highest Qwen4 multi-user throughput on M1 Max: single-step FP16 + PLE offload reaches C=4 = 92.3 tok/s (+23.7%
-  vs DFlash2 C=4 74.6, 2.45x llama.cpp) in only 27.83 GB Wired with zero swap.'
+notes: 'Highest Qwen4 multi-user throughput on M1 Max: single-step FP16 + PLE offload reaches C=4 = 92.3 tok/s (+23.7% vs
+  DFlash2 C=4 74.6, 2.45x llama.cpp) in only 27.83 GB Wired with zero swap.'
 recipe:
   launch_cmd: python scripts/convert_mlx_bf16_to_fp16.py --src /path/to/Qwen4-35B-A3B-oQ4h-mtp --dst /path/to/Qwen4-35B-A3B-oQ4h-mtp-fp16
     && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
-    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ4h-mtp-fp16 --hot-cache-max-size 256MB
-    --paged-ssd-cache-max-size 256MB
+    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-oQ4h-mtp-fp16 --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
   script: scripts/convert_mlx_bf16_to_fp16.py
   flags:
     ple_offload: true

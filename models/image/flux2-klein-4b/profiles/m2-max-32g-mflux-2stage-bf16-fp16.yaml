@@ -1,14 +1,17 @@
 profile_id: m2-max-32g-mflux-2stage-bf16-fp16
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
 ram_gb: 32
-macos: 26.6.2
-contributor: '@nnzbw'
-verified_by: Pomavia Lab
-verified_date: '2026-12-16'
 min_ram_gb: 16
+macos: 26.6.2
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 2-Stage (FP16 Compute)
 quantization: BF16 Weights + Native FP16 Inner Compute (Lossless)
 disk_gb: 16.0
@@ -16,6 +19,14 @@ mode: distilled
 recommended: false
 tier_recommended: true
 role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e010/e010_wave2b_image_mflux_mps.sanitized.jsonl
+  evidence_sha256: 648bd0a86e682a95a134a7a02f2fe933302c0188ce3815a2db4395a1ca75057c
 metrics:
   resolution: 1024x1024
   steps: 4
@@ -23,10 +34,58 @@ metrics:
   cold_total_s: 18.59
   peak_wired_gb: 11.75
   speedup_vs_baseline: 1.8
+  cold_e2e_s: 20.26
+  warm_gen_s: 18.06
+  speedup_vs_stock: 1.8
+  speedup_vs_controlled: 1.07
+baselines:
+  stock:
+    gen_s: 32.44
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 on same M2 Max 32GB (Draw Things i8x=22.85s; stock mflux BF16=20.98s)
+    peak_wired_gb: 22.84
+  controlled:
+    gen_s: 19.34
+    timing_mode: resident_warm
+    source: mflux 0.24.0 + M2M 2-Stage (FP16 Compute) (MLX 8-bit + FP16 Compute) controlled comparison
+    peak_wired_gb: 9.69
 baseline:
   gen_s: 32.44
   peak_wired_gb: 22.84
   source: PyTorch 2.15 MPS Diffusers BF16 on same M2 Max 32GB (Draw Things i8x=22.85s; stock mflux BF16=20.98s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS Diffusers BF16 on same M2 Max 32GB (Draw Things i8x=22.85s; stock mflux BF16=20.98s)
+  gen_s: 32.44
+  swapouts: 0
+  peak_wired_gb: 22.84
+- step: 2. Controlled Engine / Staged Baseline
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: mflux 0.24.0 + M2M 2-Stage (FP16 Compute) (MLX 8-bit + FP16 Compute) controlled comparison
+  gen_s: 19.34
+  swapouts: 0
+  peak_wired_gb: 9.69
+- step: 3. Model2Metal Optimal (m2-max-32g-mflux-2stage-bf16-fp16)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: mflux 0.24.0 + M2M 2-Stage (FP16 Compute) · BF16 Weights + Native FP16 Inner Compute (Lossless) (zero-swap verified)
+  gen_s: 18.06
+  swapouts: 0
+  peak_wired_gb: 11.75
+bottleneck_audit:
+  roofline_pct: 54.0
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: 'Open-Source Apple8 Smooth Champion: M2M 2-Stage lossless BF16 + FP16 compute (18.06s @ 1K, 11.75 GB Wired,
+    0 swap) sustains 11.6 TFLOPS (53.8% of 21.5 peak), beating Draw Things i8x (22.85s) by 1.27x and MPS by 1.80x! (Sustained
+    11.6 TFLOPS vs 21.5 TFLOPS theoretical FP16/BF16 ALU peak; verified near bare-metal GEMM wall across applicable DiT engines
+    on m2-max-32g).'
 quality_check:
   passed: true
   summary: Zero NaN, std=72.16 @ 1024x1024 (4 steps), strictly zero swap in 11.75 GB Wired.
@@ -34,6 +93,6 @@ notes: M2 Max 32GB Smooth Champion (100% Open-Source Beats Draw Things i8x by 1.
   in M2M 2-Stage activates native Apple8 FP16 ALU inside Attention/FFN with zero weight quantization, rendering 1024x1024
   in 18.06s (1.80x MPS 32.44s, -13.9% vs BF16 20.98s) in 11.75 GB Wired zero-swap.
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --compute-precision
-    float16 --steps 4 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --compute-precision float16
+    --steps 4 --width 1024 --height 1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

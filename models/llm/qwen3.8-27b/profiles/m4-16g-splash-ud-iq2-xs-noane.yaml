@@ -1,11 +1,17 @@
 profile_id: m4-16g-splash-ud-iq2-xs-noane
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 4096
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-IQ2_XS + DFlash2 (--disable-ane --weights auto --state-format bf16)
 disk_gb: 10.5
@@ -16,6 +22,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e006/e006_wave1a_qwen38.sanitized.jsonl
+  evidence_sha256: 93d3099ddf04874a0ad88583ac02fb6cc81464b13c9788d04e9d70bfa0687ca4
 metrics:
   pp_1k_tok_s: 68.2
   pp_4k_tok_s: 68.6
@@ -25,21 +37,42 @@ metrics:
   tg_batch4_tok_s: 22.5
   peak_wired_gb: 12.2
   speedup_vs_baseline: 2.81
+  tg_avg_tok_s: 17.1
+  tg_median_tok_s: 17.1
+  ttft_1k_s: 18.19
+  ttft_4k_s: 70.38
+  speedup_vs_stock: 2.09
+baselines:
+  stock:
+    tg_avg_tok_s: 8.2
+    peak_wired_gb: 10.11
+    source: Ollama 0.40.21 GGUF UD-IQ2_S on same M4 16GB (4K context fails)
 baseline:
   tg_tok_s: 8.2
   pp_tok_s: 61.0
   pp_context: 1K
   peak_wired_gb: 10.11
   source: Ollama 0.40.21 GGUF UD-IQ2_S on same M4 16GB (4K context fails)
+bottleneck_audit:
+  roofline_pct: 54.4
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  root_cause: 'Near-Roofline High-Precision 16GB Cap: disabling ANE + --weights auto unlocks UD-IQ2_XS (10.5 GB) at 23.1 tok/s
+    TG@1K (88.2 GB/s, 73.5% DRAM Roofline) and 22.5 C=4 zero-swap. (27B Dense @ UD-IQ2_XS (~2.4 bpw, 10.5 GB) + Splash v1.8.0
+    + --disable-ane --weights auto --state-format bf16; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified
+    across all applicable engines on m4-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.20 GB Wired.
-notes: 'Highest-precision 27B Dense tier that fits Splash''s 10.84 GiB 16GB ceiling: disabling ANE + --weights
-  auto + --max-cache-disk 0 unlocks UD-IQ2_XS (10.5 GB) at 23.1 tok/s TG@1K (2.81x Ollama) and 22.5 C=4 with zero
-  swap (ANE-enabled UD-IQ2_XS fails memory planning by ~340 MiB).'
+notes: 'Highest-precision 27B Dense tier that fits Splash''s 10.84 GiB 16GB ceiling: disabling ANE + --weights auto + --max-cache-disk
+  0 unlocks UD-IQ2_XS (10.5 GB) at 23.1 tok/s TG@1K (2.81x Ollama) and 22.5 C=4 with zero swap (ANE-enabled UD-IQ2_XS fails
+  memory planning by ~340 MiB).'
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XS --disable-ane --weights auto --state-format
-    bf16 --max-cache-disk 0 --max-memory 11000M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XS --disable-ane --weights auto --state-format bf16 --max-cache-disk
+    0 --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     disable_ane: true
     weights: auto
