@@ -1,6 +1,11 @@
-"""Deterministic LLM sanity prompts & audio WAV RMS/clipping checker."""
+"""Deterministic LLM sanity prompts, n-gram repetition loop detector, and WAV audio RMS/clipping checker."""
 from __future__ import annotations
 
+from collections import Counter
+import math
+import re
+import struct
+from typing import Any
 import wave
 
 STANDARD_LLM_CHECKS = [
@@ -21,11 +26,155 @@ STANDARD_LLM_CHECKS = [
     },
 ]
 
+_WORD_OR_CJK_RE = re.compile(r"[A-Za-z0-9_]+|[\u4e00-\u9fff]")
+
+
+def detect_ngram_loop(
+    text: str,
+    *,
+    n: int = 8,
+    repeat_threshold: int = 4,
+    min_tokens: int = 24,
+) -> dict[str, Any]:
+    """Detect pathological low-bit / lossy-KV n-gram repetition loops in generated text.
+
+    Checks three complementary failure signatures:
+    1. Any lexical `n`-gram (`n >= 4`, default 8 words/identifiers) repeating `>= repeat_threshold` times.
+    2. Consecutive identical non-trivial lines (`len >= 20`) repeated `>= repeat_threshold` times.
+    3. Severe 4-gram diversity collapse (`unique_4gram_ratio < 0.28` on outputs with `>= 64` lexical tokens).
+    """
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return {
+            "loop_detected": False,
+            "max_ngram_repeats": 0,
+            "unique_4gram_ratio": 1.0,
+            "reason": "empty_output",
+        }
+
+    # Check consecutive duplicate non-trivial lines (classic newline loop)
+    non_empty_lines = [ln.strip() for ln in cleaned.splitlines() if len(ln.strip()) >= 20]
+    consec_run = 1
+    max_line_run = 1 if non_empty_lines else 0
+    for idx in range(1, len(non_empty_lines)):
+        if non_empty_lines[idx] == non_empty_lines[idx - 1]:
+            consec_run += 1
+            if consec_run > max_line_run:
+                max_line_run = consec_run
+        else:
+            consec_run = 1
+
+    tokens = [tok.lower() for tok in _WORD_OR_CJK_RE.findall(cleaned)]
+    eff_n = max(3, int(n))
+
+    if len(tokens) < max(min_tokens, eff_n):
+        loop_hit = max_line_run >= repeat_threshold
+        return {
+            "loop_detected": loop_hit,
+            "max_ngram_repeats": max_line_run,
+            "unique_4gram_ratio": 1.0,
+            "reason": f"consecutive_line_repeat={max_line_run}" if loop_hit else "ok_short",
+        }
+
+    ngrams = [tuple(tokens[i : i + eff_n]) for i in range(len(tokens) - eff_n + 1)]
+    counts = Counter(ngrams)
+    max_rep = counts.most_common(1)[0][1] if counts else 0
+
+    four_grams = [tuple(tokens[i : i + 4]) for i in range(len(tokens) - 3)] if len(tokens) >= 4 else []
+    unique_4gram_ratio = round(len(set(four_grams)) / len(four_grams), 4) if four_grams else 1.0
+
+    if max_rep >= repeat_threshold:
+        return {
+            "loop_detected": True,
+            "max_ngram_repeats": int(max_rep),
+            "unique_4gram_ratio": unique_4gram_ratio,
+            "reason": f"{eff_n}-gram repeated {max_rep} times (threshold {repeat_threshold})",
+        }
+    if max_line_run >= repeat_threshold:
+        return {
+            "loop_detected": True,
+            "max_ngram_repeats": int(max_line_run),
+            "unique_4gram_ratio": unique_4gram_ratio,
+            "reason": f"identical line repeated {max_line_run} consecutive times",
+        }
+    if len(tokens) >= 64 and unique_4gram_ratio < 0.28:
+        return {
+            "loop_detected": True,
+            "max_ngram_repeats": int(max_rep),
+            "unique_4gram_ratio": unique_4gram_ratio,
+            "reason": f"4-gram diversity collapse (unique_4gram_ratio={unique_4gram_ratio:.3f} < 0.28)",
+        }
+
+    return {
+        "loop_detected": False,
+        "max_ngram_repeats": int(max(max_rep, max_line_run)),
+        "unique_4gram_ratio": unique_4gram_ratio,
+        "reason": "ok",
+    }
+
+
+def evaluate_batch_loop_rate(
+    outputs: list[str],
+    *,
+    n: int = 8,
+    repeat_threshold: int = 4,
+) -> dict[str, Any]:
+    """Evaluate n-gram repetition loop rate (%) across a batch of benchmark outputs."""
+    details = [detect_ngram_loop(out, n=n, repeat_threshold=repeat_threshold) for out in outputs]
+    looped = sum(1 for item in details if item["loop_detected"])
+    total = len(details)
+    rate_pct = round((looped / total) * 100.0, 2) if total > 0 else 0.0
+    return {
+        "passed": looped == 0,
+        "total": total,
+        "looped_count": looped,
+        "ngram_loop_rate": rate_pct,
+        "details": details,
+    }
+
+
+def evaluate_smoke_checks(
+    responses_by_id: dict[str, str],
+    checks: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Verify deterministic 3/3 LLM smoke checks plus zero n-gram loop on every response."""
+    suite = checks if checks is not None else STANDARD_LLM_CHECKS
+    results: list[dict[str, Any]] = []
+    passed_count = 0
+
+    for item in suite:
+        cid = item["id"]
+        expected = item["expected_substring"]
+        reply = str(responses_by_id.get(cid) or "")
+        normalized_reply = reply.replace(",", "") if expected.isdigit() else reply
+        substr_ok = expected in normalized_reply
+        loop_info = detect_ngram_loop(reply)
+        ok = substr_ok and not loop_info["loop_detected"]
+        if ok:
+            passed_count += 1
+        results.append(
+            {
+                "id": cid,
+                "passed": ok,
+                "expected_substring": expected,
+                "matched_substring": substr_ok,
+                "loop_detected": loop_info["loop_detected"],
+            }
+        )
+
+    total = len(suite)
+    all_passed = passed_count == total
+    return {
+        "passed": all_passed,
+        "passed_count": passed_count,
+        "total": total,
+        "summary": f"{passed_count}/{total} deterministic smoke checks passed",
+        "checks": results,
+    }
+
 
 def inspect_wav_stats(wav_path: str) -> dict[str, float | int | bool]:
     """Return sample rate, channels, duration, RMS, peak, and clipping flag for a 16-bit PCM WAV."""
-    import struct, math
-
     with wave.open(wav_path, "rb") as wf:
         sr = wf.getframerate()
         ch = wf.getnchannels()
