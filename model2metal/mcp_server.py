@@ -55,7 +55,12 @@ from .registry import (
     recommend_top_picks_for_host,
 )
 from .runners.prepare import media_launch, stage_support
-from .schema import classify_usability_tier
+from .schema import (
+    classify_usability_tier,
+    extract_headline_perf,
+    extract_headline_speedup,
+    infer_precision_tier,
+)
 from .verify import verify_local_endpoint
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
@@ -75,6 +80,16 @@ def hf_url_for_repo(repo_id: str) -> str:
     if clean.startswith(("http://", "https://")):
         return clean
     return f"https://huggingface.co/{clean}"
+
+
+def _format_headline_metric(category: str, hp: dict[str, Any]) -> str:
+    val = hp.get("value")
+    if val is None:
+        return ""
+    fval = float(val)
+    if category in ("llm", "vlm"):
+        return f"{fval:.1f} tok/s"
+    return f"{fval:.2f}s" if fval < 100 else f"{fval:.1f}s"
 
 
 def _detect_installed_engines() -> dict[str, bool]:
@@ -398,7 +413,9 @@ def _deployment_profile(
     profile = {k: public[k] for k in (
         "chip", "ram_gb", "min_ram_gb", "disk_gb", "metrics", "mode", "verified_by",
         "verified_date", "contributor", "role_tag", "tier_recommended", "recommended",
-        "min_macos", "min_chip", "requires_sudo",
+        "min_macos", "min_chip", "requires_sudo", "bench_spec_version", "evidence_tier",
+        "status", "superseded_by", "gpu_cores", "precision_tier", "max_zero_swap_ctx",
+        "timing_mode", "baseline", "baselines", "ablation_steps", "quant_quality", "_quant_quality",
     ) if k in public}
     profile.update(remote)
     if (space := install_disk_gb(rec.slug, profile)) is not None:
@@ -598,6 +615,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     metal_working_set_mb=eff_metal_ws_mb,
                 )
                 cut = classify_usability_tier(r.category, cand)
+                chp = extract_headline_perf(r.category, cand)
+                chs = extract_headline_speedup(r.category, cand)
                 available_profiles.append({
                     "profile_id": cand["profile_id"],
                     "plan_id": public_plan_id(r.slug, cand["profile_id"]),
@@ -606,6 +625,16 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "role_tag": cand.get("role_tag") or ("daily-best" if (cand.get("tier_recommended") or cand.get("recommended")) else ""),
                     "tier_recommended": bool(cand.get("tier_recommended") or cand.get("recommended")),
                     "usability_tier": cut["tier"],
+                    "bench_spec_version": chp["spec_version"],
+                    "spec_badge": chp["spec_badge"],
+                    "precision_tier": infer_precision_tier(cand),
+                    "headline_perf": chp["value"],
+                    "headline_metric_key": chp["metric_key"],
+                    "headline_unit": chp["unit"],
+                    "headline_metric": _format_headline_metric(r.category, chp),
+                    "speedup_vs_stock": chs["vs_stock"],
+                    "speedup_vs_controlled": chs["vs_controlled"],
+                    "pure_opt_pct": chs["pure_opt_pct"],
                     "disk_gb": cc["disk_gb"],
                     "disk_status": cc["disk_status"],
                     "min_macos": cc["min_macos"],
@@ -614,6 +643,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "metrics": cand["metrics"],
                 })
 
+            hp = extract_headline_perf(r.category, p)
+            hs = extract_headline_speedup(r.category, p)
             runnable.append({
                 "slug": r.slug,
                 "name": r.name,
@@ -627,6 +658,16 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "benchmark_url": f"https://model2metal.dev/models/{r.slug}/",
                 "role_tag": p.get("role_tag") or ("daily-best" if (p.get("tier_recommended") or p.get("recommended")) else ""),
                 "usability_tier": ut["tier"],
+                "bench_spec_version": hp["spec_version"],
+                "spec_badge": hp["spec_badge"],
+                "precision_tier": infer_precision_tier(p),
+                "headline_perf": hp["value"],
+                "headline_metric_key": hp["metric_key"],
+                "headline_unit": hp["unit"],
+                "headline_metric": _format_headline_metric(r.category, hp),
+                "speedup_vs_stock": hs["vs_stock"],
+                "speedup_vs_controlled": hs["vs_controlled"],
+                "pure_opt_pct": hs["pure_opt_pct"],
                 "min_macos": p_compat["min_macos"],
                 "min_chip": p_compat["min_chip"],
                 "requires_sudo": p_compat["requires_sudo"],
@@ -667,7 +708,10 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "slot", "badge_en", "badge_zh", "slug", "name", "category", "aa_score", "hardware_match", "plan_id",
             "profile_id", "chip", "ram_gb", "disk_gb", "role_tag", "min_macos", "min_chip",
             "requires_sudo", "usability_tier", "usability_label_en", "usability_label_zh",
-            "headline_metric", "peak_wired_gb", "speedup", "alt_quality_profile_id", "alt_quality_metric",
+            "bench_spec_version", "spec_badge", "precision_tier",
+            "headline_metric", "peak_wired_gb", "speedup",
+            "speedup_vs_stock", "speedup_vs_controlled", "pure_opt_pct",
+            "alt_quality_profile_id", "alt_quality_metric",
         )
         out: dict[str, Any] = {
             "target_ram_gb": ram,
@@ -706,6 +750,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             free_disk_gb=ctx["free_disk_gb"],
             metal_working_set_mb=eff_metal_ws_mb,
         )
+        hp = extract_headline_perf(rec.category, prof)
+        hs = extract_headline_speedup(rec.category, prof)
         return {
             "slug": rec.slug,
             "name": rec.name,
@@ -730,6 +776,16 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "min_macos": reqs["min_macos"],
                 "min_chip": reqs["min_chip"],
                 "requires_sudo": reqs["requires_sudo"],
+                "bench_spec_version": hp["spec_version"],
+                "spec_badge": hp["spec_badge"],
+                "precision_tier": infer_precision_tier(prof),
+                "headline_perf": hp["value"],
+                "headline_metric_key": hp["metric_key"],
+                "headline_unit": hp["unit"],
+                "headline_metric": _format_headline_metric(rec.category, hp),
+                "speedup_vs_stock": hs["vs_stock"],
+                "speedup_vs_controlled": hs["vs_controlled"],
+                "pure_opt_pct": hs["pure_opt_pct"],
                 "install_guide": resolve_install_guide(
                     engine, prof, macos_version=eff_macos or hw.macos_version, chip_family=eff_chip or hw.chip_family
                 ),

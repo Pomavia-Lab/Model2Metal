@@ -22,6 +22,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .hardware import normalize_chip_family
+from .schema import extract_headline_perf, extract_headline_speedup
+
 # Theoretical Unified Memory Bandwidth (GB/s) and Peak BF16/FP16 GPU Compute (TFLOPS)
 CHIP_HARDWARE_CEILINGS: list[tuple[str, float, float]] = [
     ("m5 ultra", 1228.0, 138.0),
@@ -1381,21 +1384,114 @@ MEDIA_PROFILE_TFLOPS: dict[str, tuple[float, str, str]] = {
 }
 
 
-def resolve_chip_ceilings(chip_name: str, ram_gb: int | None = None) -> tuple[float, float]:
-    low = chip_name.lower()
+# SKU-level (chip_family, gpu_cores) physical ceilings: (DRAM_BW_GB_s, Peak_FP16_BF16_TFLOPS).
+# Distinguishes binned vs full Apple Silicon dies (e.g. M2 Max 30C vs 38C, M3 Max 30C 300GB/s vs 40C 400GB/s,
+# M4 Max 32C 410GB/s vs 40C 546GB/s, M1 Pro 14C vs 16C).
+CHIP_SKU_CEILINGS: dict[tuple[str, int], tuple[float, float]] = {
+    ("m5-ultra", 64): (1228.0, 110.4),
+    ("m5-ultra", 80): (1228.0, 138.0),
+    ("m3-ultra", 60): (819.0, 40.7),
+    ("m3-ultra", 80): (819.0, 54.2),
+    ("m2-ultra", 60): (800.0, 42.9),
+    ("m2-ultra", 76): (800.0, 54.4),
+    ("m1-ultra", 48): (800.0, 31.2),
+    ("m1-ultra", 64): (800.0, 41.6),
+    ("m5-max", 32): (460.0, 55.2),
+    ("m5-max", 40): (614.0, 69.0),
+    ("m4-max", 32): (410.0, 29.3),
+    ("m4-max", 40): (546.0, 36.6),
+    ("m3-max", 30): (300.0, 21.3),
+    ("m3-max", 40): (400.0, 28.4),
+    ("m2-max", 30): (400.0, 21.5),
+    ("m2-max", 38): (400.0, 27.2),
+    ("m1-max", 24): (400.0, 15.6),
+    ("m1-max", 32): (400.0, 20.8),
+    ("m5-pro", 16): (307.0, 27.6),
+    ("m5-pro", 20): (307.0, 34.5),
+    ("m4-pro", 16): (273.0, 18.3),
+    ("m4-pro", 20): (273.0, 22.9),
+    ("m3-pro", 14): (150.0, 10.0),
+    ("m3-pro", 18): (150.0, 12.8),
+    ("m2-pro", 16): (200.0, 11.5),
+    ("m2-pro", 19): (200.0, 13.6),
+    ("m1-pro", 14): (200.0, 9.1),
+    ("m1-pro", 16): (200.0, 10.4),
+    ("m6", 10): (153.0, 17.1),
+    ("m6", 12): (170.0, 20.5),
+    ("m5", 8): (153.0, 13.8),
+    ("m5", 10): (153.0, 17.2),
+    ("m4", 8): (120.0, 7.4),
+    ("m4", 10): (120.0, 9.2),
+    ("m3", 8): (100.0, 5.7),
+    ("m3", 10): (100.0, 7.1),
+    ("m2", 8): (100.0, 5.7),
+    ("m2", 10): (100.0, 7.1),
+    ("m1", 7): (68.25, 4.55),
+    ("m1", 8): (68.25, 5.2),
+}
+
+CHIP_DEFAULT_GPU_CORES: dict[str, int] = {
+    "m5-ultra": 80,
+    "m3-ultra": 80,
+    "m2-ultra": 76,
+    "m1-ultra": 64,
+    "m5-max": 40,
+    "m4-max": 40,
+    "m3-max": 40,
+    "m2-max": 38,
+    "m1-max": 32,
+    "m5-pro": 20,
+    "m4-pro": 16,
+    "m3-pro": 18,
+    "m2-pro": 19,
+    "m1-pro": 16,
+    "m6": 12,
+    "m5": 10,
+    "m4": 10,
+    "m3": 10,
+    "m2": 10,
+    "m1": 8,
+}
+
+_CHIP_CORES_RE = re.compile(r"\b(\d+)\s*(?:-\s*core(?:\s*gpu)?|c(?:\s*gpu)?)\b", re.I)
+
+
+def _extract_gpu_cores(chip_name: str, gpu_cores: int | None = None) -> int | None:
+    if isinstance(gpu_cores, int) and not isinstance(gpu_cores, bool) and gpu_cores > 0:
+        return int(gpu_cores)
+    m = _CHIP_CORES_RE.search(chip_name or "")
+    if m:
+        return int(m.group(1))
+    return None
+
+
+def resolve_chip_ceilings(
+    chip_name: str,
+    ram_gb: int | None = None,
+    gpu_cores: int | None = None,
+) -> tuple[float, float]:
+    """Resolve `(dram_bw_gbs, peak_tflops)` for an Apple Silicon chip family and optional `gpu_cores` SKU."""
+    low = (chip_name or "").lower()
+    fam = normalize_chip_family(chip_name or "")
+    eff_cores = _extract_gpu_cores(chip_name or "", gpu_cores)
+
     for key, bw, tflops in CHIP_HARDWARE_CEILINGS:
-        if key in low:
+        key_fam = key.replace(" ", "-")
+        if key in low or (fam and fam == key_fam):
+            resolved_bw, resolved_tf = bw, tflops
+            if eff_cores is not None:
+                sku = CHIP_SKU_CEILINGS.get((key_fam, eff_cores))
+                if sku is not None:
+                    resolved_bw, resolved_tf = sku
+                elif key_fam in CHIP_DEFAULT_GPU_CORES:
+                    base_cores = CHIP_DEFAULT_GPU_CORES[key_fam]
+                    resolved_tf = round(tflops * (eff_cores / base_cores), 1)
+            elif key == "m4 max" and ram_gb is not None and int(ram_gb) <= 36:
+                resolved_bw, resolved_tf = 410.0, 29.3
+
             if key == "m6" and ram_gb is not None and int(ram_gb) <= 16:
-                return 153.0, tflops
-            if key == "m4 max" and (
-                "32-core" in low or "32c" in low or (ram_gb is not None and int(ram_gb) <= 36)
-            ):
-                return 410.0, 29.3
-            if key == "m2 max" and ("30-core" in low or "30c" in low):
-                return 400.0, 21.5
-            if key == "m1 max" and ("24-core" in low or "24c" in low):
-                return 400.0, 15.6
-            return bw, tflops
+                resolved_bw = 153.0
+            return resolved_bw, resolved_tf
     return 1228.0, 138.0
 
 
@@ -1423,7 +1519,13 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
     slug = str(meta.get("slug", ""))
     pid = str(profile.get("profile_id", ""))
     metrics = profile.get("metrics", {}) or {}
-    bw_gbs, peak_tflops = resolve_chip_ceilings(str(profile.get("chip", "")), ram_gb=profile.get("ram_gb"))
+    perf = extract_headline_perf(category, profile)
+    sp = extract_headline_speedup(category, profile)
+    bw_gbs, peak_tflops = resolve_chip_ceilings(
+        str(profile.get("chip", "")),
+        ram_gb=profile.get("ram_gb"),
+        gpu_cores=profile.get("gpu_cores"),
+    )
 
     if category in ("llm", "vlm"):
         spec = (
@@ -1431,7 +1533,7 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
             or LLM_PROFILE_PHYSICS.get(pid)
             or _fallback_llm_physics(meta, profile)
         )
-        tg = float(metrics.get("tg_peak_tok_s") or metrics.get("tg_128_tok_s") or metrics.get("tg_16k_tok_s") or 0.0)
+        tg = float(perf["value"] or 0.0)
         act_gb = float(spec["active_gb_per_tok"])
         mtp_mult = float(spec["mtp_mult"])
         eff_bw_gbs = round((tg * act_gb) / max(0.01, mtp_mult), 1)
@@ -1484,12 +1586,22 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
             "short_tag_zh": short_tag_zh,
             "diagnosis_en": spec["diagnosis_en"],
             "diagnosis_zh": spec["diagnosis_zh"],
+            "spec_version": perf["spec_version"],
+            "spec_badge": perf["spec_badge"],
+            "vs_stock": sp["vs_stock"],
+            "vs_controlled": sp["vs_controlled"],
+            "pure_opt_pct": sp["pure_opt_pct"],
+            "requires_bottleneck_audit": bool(primary_pct < 60.0),
         }
 
     # Image / Video Diffusion Transformer — Compute FLOPs Roofline
     m_entry = MEDIA_PROFILE_TFLOPS.get(f"{slug}:{pid}")
     if m_entry:
         tflops, diag_en, diag_zh = m_entry
+    elif isinstance(metrics.get("sustained_tflops"), (int, float)) and not isinstance(metrics.get("sustained_tflops"), bool) and float(metrics["sustained_tflops"]) > 0:
+        tflops = float(metrics["sustained_tflops"])
+        diag_en = "Compute-bound DiT evaluated against calibrated SKU Metal tensor ceiling."
+        diag_zh = "计算密集型 DiT，按校准后的 SKU Metal 矩阵算力天花板评估。"
     else:
         tflops = round(peak_tflops * 0.72, 1)
         diag_en = "Compute-bound DiT evaluated against Metal BF16 tensor core ceiling."
@@ -1513,6 +1625,12 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
         "short_tag_zh": tag_zh,
         "diagnosis_en": diag_en,
         "diagnosis_zh": diag_zh,
+        "spec_version": perf["spec_version"],
+        "spec_badge": perf["spec_badge"],
+        "vs_stock": sp["vs_stock"],
+        "vs_controlled": sp["vs_controlled"],
+        "pure_opt_pct": sp["pure_opt_pct"],
+        "requires_bottleneck_audit": bool(eta_comp < 60.0),
     }
 
 
@@ -1561,17 +1679,17 @@ def compute_three_point_ruler(
 ) -> dict[str, Any]:
     """Compute the Three-Point Ruler: Out-of-Box Baseline -> Model2Metal Tuned -> Apple Silicon Roofline Ceiling."""
     rf = roofline if isinstance(roofline, dict) else compute_profile_roofline(category, meta or {}, profile)
-    metrics = profile.get("metrics") or {}
+    perf = extract_headline_perf(category, profile)
+    sp = extract_headline_speedup(category, profile)
+    metrics = profile.get("metrics") if isinstance(profile.get("metrics"), dict) else {}
+    baselines = profile.get("baselines") if isinstance(profile.get("baselines"), dict) else {}
+    stock_blk = baselines.get("stock") if isinstance(baselines.get("stock"), dict) else None
     base = profile.get("baseline") if isinstance(profile.get("baseline"), dict) else {}
     primary_pct = float(rf.get("primary_pct") or 0.0)
+    req_ba = bool(rf.get("requires_bottleneck_audit", primary_pct < 60.0))
 
     if category in ("llm", "vlm"):
-        tuned_val = float(
-            metrics.get("tg_peak_tok_s")
-            or metrics.get("tg_128_tok_s")
-            or metrics.get("tg_16k_tok_s")
-            or 0.0
-        )
+        tuned_val = float(perf["value"] or 0.0)
         if rf.get("regime") == "nvme" and primary_pct > 0.0:
             ceiling_val = round(tuned_val / (primary_pct / 100.0), 1)
             ceiling_label = f"Apple NVMe Physical Ceiling ({rf.get('nvme_ceiling_gbs', APPLE_NVME_CEILING_GBS):.2f} GB/s)"
@@ -1582,15 +1700,22 @@ def compute_three_point_ruler(
             ceiling_val = round((chip_bw * mtp) / max(0.01, act_gb), 1)
             ceiling_label = f"Silicon DRAM Ceiling ({chip_bw:.0f} GB/s)"
 
-        raw_base_tg = base.get("tg_tok_s")
+        if stock_blk is not None:
+            raw_base_tg = stock_blk.get("tg_avg_tok_s") if "tg_avg_tok_s" in stock_blk else stock_blk.get("tg_tok_s")
+            base_source = str(stock_blk.get("source") or "")
+            pm = "tg"
+        else:
+            raw_base_tg = base.get("tg_tok_s")
+            base_source = str(base.get("source") or "")
+            pm = str(base.get("primary_metric") or "tg")
+
         base_tg = float(raw_base_tg) if isinstance(raw_base_tg, (int, float)) and not isinstance(raw_base_tg, bool) else None
         base_pct = round(min(100.0, (base_tg / ceiling_val) * 100.0), 1) if (base_tg is not None and ceiling_val > 0.0) else None
 
-        pm = str(base.get("primary_metric") or "tg")
         headline_base = base_tg
         headline_tuned = round(tuned_val, 1)
         headline_unit = "tok/s"
-        if pm == "pp" and isinstance(base.get("pp_tok_s"), (int, float)):
+        if stock_blk is None and pm == "pp" and isinstance(base.get("pp_tok_s"), (int, float)):
             ctx = str(base.get("pp_context") or "2K")
             ctx_key = f"pp_{ctx.lower()}_tok_s"
             pp_t = metrics.get(ctx_key) or metrics.get("pp_2k_tok_s") or metrics.get("pp_4k_tok_s") or metrics.get("pp_16k_tok_s") or metrics.get("pp_32k_tok_s")
@@ -1598,18 +1723,14 @@ def compute_three_point_ruler(
                 headline_base = round(float(base["pp_tok_s"]), 1)
                 headline_tuned = round(float(pp_t), 1)
                 headline_unit = f"tok/s PP@{ctx}"
-        elif pm == "tg_64k" and isinstance(base.get("tg_64k_tok_s"), (int, float)) and metrics.get("tg_64k_tok_s") is not None:
+        elif stock_blk is None and pm == "tg_64k" and isinstance(base.get("tg_64k_tok_s"), (int, float)) and metrics.get("tg_64k_tok_s") is not None:
             headline_base = round(float(base["tg_64k_tok_s"]), 1)
             headline_tuned = round(float(metrics["tg_64k_tok_s"]), 1)
             headline_unit = "tok/s TG@64K"
 
-        sp_raw = metrics.get("speedup_vs_baseline")
-        if sp_raw is not None:
-            speedup = round(float(sp_raw), 2)
-        elif headline_base and headline_base > 0.0 and headline_tuned > 0.0:
+        speedup = sp["vs_stock"] if sp["vs_stock"] is not None else sp["primary"]
+        if speedup is None and headline_base and headline_base > 0.0 and headline_tuned > 0.0:
             speedup = round(headline_tuned / headline_base, 2)
-        else:
-            speedup = None
 
         return {
             "has_baseline": base_tg is not None,
@@ -1621,31 +1742,41 @@ def compute_three_point_ruler(
             "baseline_pct": base_pct,
             "tuned_pct": round(primary_pct, 1),
             "speedup": speedup,
-            "baseline_source": str(base.get("source") or ""),
-            "baseline_short_label": extract_baseline_short_label(str(base.get("source") or "")),
+            "baseline_source": base_source,
+            "baseline_short_label": extract_baseline_short_label(base_source),
             "ceiling_label": ceiling_label,
             "primary_metric": pm,
             "headline_base": headline_base,
             "headline_tuned": headline_tuned,
             "headline_unit": headline_unit,
+            "spec_version": perf["spec_version"],
+            "spec_badge": perf["spec_badge"],
+            "vs_stock": sp["vs_stock"],
+            "vs_controlled": sp["vs_controlled"],
+            "pure_opt_pct": sp["pure_opt_pct"],
+            "requires_bottleneck_audit": req_ba,
         }
 
-    tuned_val = float(metrics.get("gen_s") if "gen_s" in metrics else (metrics.get("total_s") or 0.0))
+    tuned_val = float(perf["value"] or 0.0)
     chip_tflops = float(rf.get("chip_peak_tflops") or 138.0)
     ceiling_val = round(tuned_val * (primary_pct / 100.0), 2) if (tuned_val > 0.0 and primary_pct > 0.0) else 0.0
     ceiling_label = f"Silicon Compute Floor ({chip_tflops:.0f} TFLOPS)"
 
-    raw_base_s = base.get("gen_s")
+    if stock_blk is not None:
+        raw_base_s = stock_blk.get("gen_s")
+        base_source = str(stock_blk.get("source") or "")
+        pm = "gen_s"
+    else:
+        raw_base_s = base.get("gen_s")
+        base_source = str(base.get("source") or "")
+        pm = str(base.get("primary_metric") or "gen_s")
+
     base_s = float(raw_base_s) if isinstance(raw_base_s, (int, float)) and not isinstance(raw_base_s, bool) else None
     base_pct = round(min(100.0, (ceiling_val / base_s) * 100.0), 1) if (base_s is not None and base_s > 0.0 and ceiling_val > 0.0) else None
 
-    sp_raw = metrics.get("speedup_vs_baseline")
-    if sp_raw is not None:
-        speedup = round(float(sp_raw), 2)
-    elif base_s is not None and base_s > 0.0 and tuned_val > 0.0:
+    speedup = sp["vs_stock"] if sp["vs_stock"] is not None else sp["primary"]
+    if speedup is None and base_s is not None and base_s > 0.0 and tuned_val > 0.0:
         speedup = round(base_s / tuned_val, 2)
-    else:
-        speedup = None
 
     return {
         "has_baseline": base_s is not None,
@@ -1657,11 +1788,17 @@ def compute_three_point_ruler(
         "baseline_pct": base_pct,
         "tuned_pct": round(primary_pct, 1),
         "speedup": speedup,
-        "baseline_source": str(base.get("source") or ""),
-        "baseline_short_label": extract_baseline_short_label(str(base.get("source") or "")),
+        "baseline_source": base_source,
+        "baseline_short_label": extract_baseline_short_label(base_source),
         "ceiling_label": ceiling_label,
-        "primary_metric": str(base.get("primary_metric") or "gen_s"),
+        "primary_metric": pm,
         "headline_base": round(base_s, 2) if base_s is not None else None,
         "headline_tuned": round(tuned_val, 2),
         "headline_unit": "s",
+        "spec_version": perf["spec_version"],
+        "spec_badge": perf["spec_badge"],
+        "vs_stock": sp["vs_stock"],
+        "vs_controlled": sp["vs_controlled"],
+        "pure_opt_pct": sp["pure_opt_pct"],
+        "requires_bottleneck_audit": req_ba,
     }

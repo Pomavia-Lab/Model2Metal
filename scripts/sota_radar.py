@@ -56,6 +56,7 @@ if str(REPO_ROOT) not in sys.path:
 from model2metal.hardware import normalize_chip_family
 from model2metal.registry import ModelRecord, find_repo_root, load_registry
 from model2metal.roofline import compute_profile_roofline
+from model2metal.schema import extract_headline_perf
 
 GITHUB_REPO = "Pomavia-Lab/Model2Metal"
 DEFAULT_SECRET_DIR = Path.home() / ".m2m-secrets"
@@ -356,18 +357,19 @@ def build_local_baselines(repo_root: Path) -> tuple[dict[str, dict[str, Any]], s
         best_gen = 999999.0
         tier_bests: dict[tuple[str, int], float] = {}
         for p in rec.profiles:
-            m = p.get("metrics", {})
+            hp = extract_headline_perf(rec.category, p)
+            val = hp.get("value")
             fam = normalize_chip_family(str(p.get("chip", "")))
             ram = int(p.get("ram_gb") or 0)
             tier_key = (fam, ram) if fam and ram else None
             if is_llm:
-                tg = float(m.get("tg_peak_tok_s") or m.get("tg_128_tok_s") or 0.0)
+                tg = float(val) if val is not None else 0.0
                 if tg > best_tg:
                     best_tg = tg
                 if tier_key and tg > 0.0 and tg > tier_bests.get(tier_key, 0.0):
                     tier_bests[tier_key] = tg
             else:
-                gs = float(m.get("gen_s") if "gen_s" in m else m.get("total_s", 999999.0))
+                gs = float(val) if val is not None else 999999.0
                 if gs < best_gen:
                     best_gen = gs
                 if tier_key and 0.0 < gs < tier_bests.get(tier_key, 999999.0):
@@ -984,10 +986,12 @@ def evaluate_architecture_retests(
         eng_str = str(rec_prof.get("engine", ""))
         eng_summary = _extract_profile_engine_versions(rec.category, rec.meta, rec.profiles)
         m = rec_prof.get("metrics", {})
+        hp = extract_headline_perf(rec.category, rec_prof)
+        pp_val = hp.get("pp_4k_tok_s") if hp.get("pp_4k_tok_s") is not None else hp.get("pp_fallback_val")
         cur_perf = (
-            f"TG {m.get('tg_peak_tok_s')} / PP {m.get('pp_32k_tok_s') or m.get('pp_16k_tok_s') or m.get('pp_4k_tok_s')} tok/s"
+            f"TG {hp.get('value')} / PP {pp_val} tok/s"
             if rec.category in ("llm", "vlm")
-            else f"{m.get('gen_s') or m.get('total_s')}s ({m.get('resolution', '')})"
+            else f"{hp.get('value')}s ({m.get('resolution', '')})"
         )
 
         reasons: list[str] = []
