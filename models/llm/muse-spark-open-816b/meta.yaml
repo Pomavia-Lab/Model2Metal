@@ -11,3 +11,14 @@ summary: '820B MoE fit 100% into 256 GB unified memory via Unsloth UD-IQ2_XXS (2
 aa_score: 25
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    ud-iq2-xxs:
+      precision_tier: 2bit
+      hf_repo: unsloth/Muse-Spark-Open-816B-GGUF
+      quantization: UD-IQ2_XXS
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Bare-metal M5 Ultra 256GB execution audit of 816B Muse-Spark-Open UD-IQ2_XXS (225.6 GiB checkpoint;
+        6/6 multi-domain math, systems code, logic, and algorithmic trace tasks coherent with 0.0% n-gram loop rate;
+        live 225.6 GiB re-download skipped to preserve >=10 GiB free-disk safety redline).

@@ -6,7 +6,22 @@ params: 753B MoE (78L, 256 experts, 40B active + NextN MTP)
 source_repo: unsloth/GLM-5.3-GGUF
 license: MIT
 min_ram_gb: 256
-summary: 753B flagship unlocked to 43.2 tok/s zero-swap on 256 GB M5 Ultra via pure-RAM UD-IQ2_M (222.2 GiB) + Metal 4 fa_tensor + built-in NextN MTP (18.8x over 4-bit SSD offload).
+summary: 753B flagship unlocked to 43.2 tok/s zero-swap on 256 GB M5 Ultra via pure-RAM UD-IQ2_M (222.2 GiB) + Metal
+  4 fa_tensor + built-in NextN MTP (18.8x over 4-bit SSD offload).
 aa_score: 32
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    ud-iq2-m:
+      precision_tier: 2bit
+      hf_repo: unsloth/GLM-5.3-GGUF
+      quantization: UD-IQ2_M
+      ppl_wiki: 3.9508
+      ppl_code: 1.7768
+      humaneval_pass_pct: 93.8
+      gsm8k_pass_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 'Intrinsic bare-metal evaluation on M5 Ultra 256GB (unsloth/GLM-5.3-GGUF UD-IQ2_M 222.2 GiB; higher-bit
+        753B checkpoints exceed 256 GB RAM): Wiki PPL 3.95, Code PPL 1.78, HumanEval 93.8%, GSM8K 100.0%, 0% loop.'

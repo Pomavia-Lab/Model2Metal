@@ -9,7 +9,31 @@ alt_repos:
 - multimodalart/MiniMax-H3-Pruned (95KB adaln_affine.safetensors)
 license: MiniMax Community
 min_ram_gb: 32
-summary: '#1 open video+audio flagship: unlocked on 32 GB Macs zero-swap via Draw Things FastH3-Omni 8-Step (448p 3s + 32 kHz stereo audio in 466.3s @ 11.28 GB Wired; 619.1s on 64 GB M1 Max) and accelerated 13.8x-27.0x on 128–256 GB MPS via 16K-chunked SolH3SwiGLU, 95KB online AdaLN folding & TE offload.'
+summary: '#1 open video+audio flagship: unlocked on 32 GB Macs zero-swap via Draw Things FastH3-Omni 8-Step (448p
+  3s + 32 kHz stereo audio in 466.3s @ 11.28 GB Wired; 619.1s on 64 GB M1 Max) and accelerated 13.8x-27.0x on 128–256
+  GB MPS via 16K-chunked SolH3SwiGLU, 95KB online AdaLN folding & TE offload.'
 aa_score: 1155
 aa_metric: AA Video Elo
 aa_url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+quant_quality:
+  variants:
+    bf16-pih3:
+      precision_tier: lossless
+      quantization: BF16
+      ssim: 0.871
+      lpips: 0.062
+      passed: true
+      summary: BF16 + 95KB Online Rank-8 AdaLN Fold measured on M5 Ultra 256GB vs unpruned 2688-dim BF16 reference
+        (50-layer modulation cosine=1.000000) across 3 fixed seed=42 prompts (768x448x124f).
+  runtime_modifiers:
+    adaln_rank8_fold:
+      kind: weight_surgery
+      match:
+      - adaln
+      - minimax_h3_mps.py
+      - rank-8 adaln
+      ssim: 0.871
+      lpips: 0.062
+      passed: true
+      summary: Online Rank-8 AdaLN projection folding (13.03B redundant params folded via 95KB adaln_affine.safetensors;
+        50-layer cosine=1.000000) verified on M5 Ultra 256GB vs unpruned 2688-dim BF16 AdaLN.

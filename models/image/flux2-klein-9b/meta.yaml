@@ -11,3 +11,43 @@ summary: 'Fastest 1K model tested: 3.45s warm MPS / 5.7s cold MLX 8-bit in only 
 aa_score: 931
 aa_metric: AA Image Elo
 aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+quant_quality:
+  variants:
+    bf16:
+      precision_tier: lossless
+      hf_repo: black-forest-labs/FLUX.2-klein-9B
+      quantization: BF16
+      ssim: 1.0
+      lpips: 0.0
+      passed: true
+      summary: Lossless BF16 reference across 3 fixed seed=42 prompts at 1024x1024 (black-forest-labs/FLUX.2-klein-9B).
+    mlx-8bit:
+      precision_tier: 8bit
+      hf_repo: black-forest-labs/FLUX.2-klein-9B
+      quantization: MLX 8-bit
+      ssim: 0.9276
+      lpips: 0.0256
+      passed: true
+      summary: MLX 8-bit (gs=64) DiT measured on M5 Ultra 256GB vs black-forest-labs/FLUX.2-klein-9B BF16 reference
+        at 1024x1024 across 3 fixed seed=42 prompts.
+    i8x:
+      precision_tier: 8bit
+      hf_repo: black-forest-labs/FLUX.2-klein-9B
+      quantization: i8x
+      ssim: 0.9301
+      lpips: 0.0252
+      passed: true
+      summary: 8-bit symmetric block (gs=64, i8x) DiT measured on M5 Ultra 256GB vs black-forest-labs/FLUX.2-klein-9B
+        BF16 reference at 1024x1024.
+  runtime_modifiers:
+    bf16_to_fp16:
+      kind: weight_surgery
+      match:
+      - fp16 inner compute
+      - bf16_to_fp16
+      - fp16 cast
+      ssim: 0.9236
+      lpips: 0.0271
+      passed: true
+      summary: Apple7/8 native FP16 DiT execution path (233 tensors cast) vs BF16 reference at 1024x1024 on M5 Ultra
+        256GB.

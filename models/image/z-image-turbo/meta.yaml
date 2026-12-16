@@ -6,9 +6,31 @@ params: 6B DiT (31 GB total, 8–9 steps)
 source_repo: Tongyi-MAI/Z-Image-Turbo
 license: Apache-2.0
 min_ram_gb: 16
-summary: 'Photorealistic bilingual DiT champion: 5.44s @ 1K on M5 Ultra 256GB, and cross-tier unlocked on 24GB
-  M4 Pro (32G->24G) at 80.51s lossless BF16 (6.81 GB Wired, 0 swap) via M2M 2-stage component-evict (1.88x
-  vs PyTorch MPS).'
+summary: 'Photorealistic bilingual DiT champion: 5.44s @ 1K on M5 Ultra 256GB, and cross-tier unlocked on 24GB M4
+  Pro (32G->24G) at 80.51s lossless BF16 (6.81 GB Wired, 0 swap) via M2M 2-stage component-evict (1.88x vs PyTorch
+  MPS).'
 aa_score: 936
 aa_metric: AA Image Elo
 aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+quant_quality:
+  variants:
+    i8x:
+      precision_tier: 8bit
+      quantization: Draw Things i8x
+      ssim: 0.8188
+      lpips: 0.1325
+      passed: true
+      summary: 8-bit symmetric block (gs=64, i8x) DiT measured on M5 Ultra 256GB vs Tongyi-MAI/Z-Image-Turbo BF16
+        reference at 1024x1024.
+  runtime_modifiers:
+    bf16_to_fp16:
+      kind: weight_surgery
+      match:
+      - fp16 inner compute
+      - bf16_to_fp16
+      - fp16 cast
+      ssim: 0.9388
+      lpips: 0.0349
+      passed: true
+      summary: Apple7/8 native FP16 DiT execution path (521 tensors cast) vs BF16 reference at 1024x1024 on M5 Ultra
+        256GB.

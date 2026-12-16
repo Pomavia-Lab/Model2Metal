@@ -15,3 +15,126 @@ summary: 'Speed demon 35B sparse MoE: 449.7 tok/s C=1 (597.0 C=4) on M5 Ultra 25
 aa_score: 19
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    mlx-4bit:
+      precision_tier: 4bit
+      quantization: MLX 4-bit
+      ppl_wiki: 4.056
+      ppl_code: 1.5609
+      kld_wiki: 0.0
+      kld_code: 0.0
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 95.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: MLX 4-bit reference checkpoint measured on M5 Ultra 256GB.
+    ud-mlx-3bit:
+      precision_tier: 3bit
+      quantization: UD-MLX-3bit
+      ppl_wiki: 4.7439
+      ppl_code: 1.6172
+      kld_wiki: 0.115019
+      kld_code: 0.035797
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 3-bit MLX dynamic expert trunk quantization (gs=64) measured in-RAM on M5 Ultra 256GB vs Qwen3.6-35B-A3B-4bit
+        reference.
+    ud-iq3-xxs:
+      precision_tier: 3bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: UD-IQ3_XXS
+      ppl_wiki: 3.4438
+      ppl_code: 1.6103
+      kld_wiki: 0.0
+      kld_code: 0.0
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 95.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Reference GGUF checkpoint (unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf) measured
+        on M5 Ultra 256GB.
+    ud-q2-k-xl:
+      precision_tier: 2bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: UD-Q2_K_XL
+      ppl_wiki: 3.5489
+      ppl_code: 1.6139
+      kld_wiki: 0.074344
+      kld_code: 0.031849
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 90.0
+      gsm8k_retention_pct: 94.7
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf reference
+        checkpoint.
+    ud-iq2-m:
+      precision_tier: 2bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: UD-IQ2_M
+      ppl_wiki: 3.6795
+      ppl_code: 1.6941
+      kld_wiki: 0.112653
+      kld_code: 0.031015
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 95.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf reference
+        checkpoint.
+    ud-iq2-xxs:
+      precision_tier: 2bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: UD-IQ2_XXS
+      ppl_wiki: 3.8528
+      ppl_code: 1.6793
+      kld_wiki: 0.143907
+      kld_code: 0.044649
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 95.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf reference
+        checkpoint.
+    ud-iq1-m:
+      precision_tier: sub2bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: UD-IQ1_M
+      ppl_wiki: 3.8116
+      ppl_code: 1.6971
+      kld_wiki: 0.149492
+      kld_code: 0.040001
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 93.8
+      gsm8k_pass_pct: 90.0
+      gsm8k_retention_pct: 94.7
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf reference
+        checkpoint.
+  runtime_modifiers:
+    bf16_to_fp16:
+      kind: weight_surgery
+      match:
+      - fp16 cast
+      - fp16 recast
+      - convert_mlx_bf16_to_fp16
+      - activation_fp16_enabled
+      logit_kld_delta: 0.003032
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: 'Apple7/8 BF16->FP16 cast (1245 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.003032,
+        100%/100% 16K/32K 3-Needle.'
