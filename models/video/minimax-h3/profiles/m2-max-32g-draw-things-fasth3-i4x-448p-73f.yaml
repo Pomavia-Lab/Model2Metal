@@ -1,0 +1,42 @@
+profile_id: m2-max-32g-draw-things-fasth3-i4x-448p-73f
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i4x (4-bit S) FastH3-Omni 8-Step + 32 kHz Stereo Audio
+disk_gb: 55.4
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+metrics:
+  resolution: 832x448
+  frames: 73
+  fps: 24
+  duration_s: 3.05
+  steps: 8
+  gen_s: 466.3
+  total_s: 466.3
+  peak_wired_gb: 11.28
+  speedup_vs_baseline: 4.79
+baseline:
+  gen_s: 2232.0
+  peak_wired_gb: 147.3
+  source: Official 50-step MiniMax H3 BF16 PyTorch MPS (requires 88.4-147.3 GB Wired -> OOM on 32GB; 64GB M1 Max=619.13s)
+quality_check:
+  passed: true
+  summary: Zero NaN, 73f @ 832x448 24fps (3.05s) + verified 32 kHz stereo AAC audio (189 kb/s), std=59.29, motion_diff=6.966,
+    strictly zero swap in 11.28 GB Wired.
+notes: WORLD-FIRST 64 GB -> 32 GB (4x DOWN FROM ORIGINAL 128 GB!) VIDEO+AUDIO UNLOCK AT USABLE <=900s! Draw Things CLI
+  v26.1128.0 FastH3-Omni 8-Step renders 3.05s 24fps video + native 32 kHz stereo AAC audio in 466.30s (7.8 min — -24.7%
+  faster than 64GB M1 Max 619.13s!) with only 11.28 GB Peak Wired and zero swap!
+recipe:
+  launch_cmd: draw-things-cli generate --local --model fasth3_omni_i4x.ckpt --prompt '...' --width 832 --height 448 --frames
+    73 --steps 8 --seed 42 --output out.mp4

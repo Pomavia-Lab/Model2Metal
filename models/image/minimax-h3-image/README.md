@@ -23,3 +23,6 @@ Undisputed #1 open-weights image model on 256 GB M5 Ultra — **fastest AND high
 
 - **1K Daily Best + 64GB-Exclusive 8-Bit `i8x` Upgrade**: On M1 Max's 512-bit `400 GB/s` bus, `Draw Things CLI v26.1128.0` **`i4x 1K`** renders in **`56.51s`** (`11.96 GB` Wired, `sw=0`, Usable — beating 32C M4 Max 36GB `58.47s`!), and 64GB-exclusive **`i8x 1K` (32 GB 8-bit S DiT)** renders in **`60.79s`** (`12.29 GB` Wired, `sw=0`, only `+4.28s` for 8-bit precision!).
 - **2K Experimental Companions**: `2048x2048` completes strictly zero-swap in **`195.41s` (`i4x`, `13.00 GB`)** and **`200.95s` (`i8x`, `10.63 GB`)** (`180-300s` Experimental tier, `recommended: false`).
+## Apple M2 Max 32GB Bare-Metal Verification (E-010 · World-First `36 GB -> 32 GB` Usable Unlock!)
+
+- **Zero-Sudo 1K & 2K Both Enter Usable `<=180s` (`min_ram_gb: 36 -> 32`)**: `Draw Things CLI v26.1128.0 i4x` renders **1K in `64.91s`** (`cold 68.93s`, `10.94 GB` Wired, `sw=0`) AND **2K (`2048x2048`) in `165.00s`** (`3-seed [163.85, 166.07, 163.92]`, `10.32 GB` Wired, `sw=0`) — beating 64GB M1 Max 24c's 2K (`195.41s`) by **`-15.6%`**! Negative ablation: 8-bit `i8x` (`32 GiB` ckpt) triggers `41,864` swaps during 32GB cold load and is excluded.

@@ -1,0 +1,58 @@
+profile_id: m2-max-32g-oq4h-fp16-ple-ss-sudo
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: true
+engine: oMLX 0.8.6rc2 (FP16 + PLE + sudo 28G, Single-Step)
+quantization: oQ4h-mtp Trellis v2 (FP16 recast, PLE offload, single-step)
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
+disk_gb: 29.8
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+metrics:
+  pp_1k_tok_s: 633.1
+  pp_4k_tok_s: 795.4
+  pp_16k_tok_s: 878.5
+  pp_32k_tok_s: 867.2
+  pp_64k_tok_s: 847.6
+  tg_peak_tok_s: 69.0
+  tg_1k_tok_s: 68.4
+  tg_4k_tok_s: 64.5
+  tg_16k_tok_s: 59.6
+  tg_32k_tok_s: 56.9
+  tg_64k_tok_s: 54.3
+  tg_batch4_tok_s: 106.0
+  peak_wired_gb: 29.82
+  speedup_vs_baseline: 1.34
+baseline:
+  tg_tok_s: 51.5
+  pp_tok_s: 678.8
+  pp_context: 4K
+  peak_wired_gb: 23.58
+  source: llama.cpp b13304 UD-IQ4_XS (PLE CPU) on same M2 Max 32GB (zero-sudo oQ4h FP16 swaps 9,568)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass through full 64K cold context, C=4 = 106.0 tok/s, strictly zero swap in 29.82 GB Wired.
+notes: '32GB Qwen4 Max-Concurrency Winner: sudo 28 GiB clears zero-sudo FP16 swaps (9,568 -> 0), lifting PP@4K +49.4%
+  (532.3 -> 795.4) and pushing 4 concurrent streams to 106.0 tok/s (2.05x llama.cpp C=1) with 54.3 TG@64K.'
+recipe:
+  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && python -c "from model2metal.patches.omlx_kv_roll_fix import
+    patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room(); from omlx.cli import main; main()" serve --model-dir
+    /path/to/Qwen4-35B-A3B-oQ4h-mtp --memory-guard off --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
+  flags:
+    activation_fp16_enabled: true
+    qwen4_ple_ssd_offload: true
+    wired_limit_mb: 28672
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room

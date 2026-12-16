@@ -1,0 +1,62 @@
+profile_id: m2-max-32g-3bit-fp16-ple-dflash2
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc2 (Zero-Copy FP16 + PLE + DFlash2)
+quantization: MLX 3-bit (FP16 recast, PLE offload) + incoai DFlash2 Q4 (b=8)
+hf_repo: mlx-community/Qwen4-35B-A3B-3bit
+disk_gb: 22.8
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+metrics:
+  pp_1k_tok_s: 670.5
+  pp_4k_tok_s: 794.8
+  pp_16k_tok_s: 828.5
+  pp_32k_tok_s: 821.3
+  pp_64k_tok_s: 805.8
+  tg_peak_tok_s: 64.0
+  tg_1k_tok_s: 64.1
+  tg_4k_tok_s: 58.1
+  tg_16k_tok_s: 60.3
+  tg_32k_tok_s: 81.4
+  tg_64k_tok_s: 52.7
+  tg_batch4_tok_s: 81.8
+  peak_wired_gb: 24.58
+  speedup_vs_baseline: 1.24
+baseline:
+  tg_tok_s: 51.5
+  pp_tok_s: 678.8
+  pp_context: 4K
+  peak_wired_gb: 23.58
+  source: llama.cpp b13304 UD-IQ4_XS (PLE CPU offload) on same M2 Max 32GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-64K cold contexts, strictly zero swap in only 24.58 GB Wired.
+notes: 'Zero-Sudo 64K Low-RAM Qwen4 Companion: saves 3.72 GB Wired RAM (24.58 GB zero-swap), enables Apple8 FP16 prefill
+  (794.8 PP@4K / 805.8 PP@64K), and sustains 52.7 tok/s at full 64K without sudo.'
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
+    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-3bit --memory-guard aggressive --hot-cache-max-size
+    256MB --paged-ssd-cache-max-size 256MB
+  flags:
+    activation_fp16_enabled: true
+    qwen4_ple_ssd_offload: true
+    dflash_enabled: true
+    dflash_draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    dflash_block_size: 8
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 4
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room

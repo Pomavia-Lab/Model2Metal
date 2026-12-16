@@ -1,0 +1,38 @@
+profile_id: m2-max-32g-draw-things-i4x-1k
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i4x (4-bit S) + Qwen3-VL-32B-50 i8x TE
+disk_gb: 44.3
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+metrics:
+  resolution: 1024x1024
+  steps: 6
+  gen_s: 64.91
+  cold_total_s: 68.93
+  peak_wired_gb: 10.94
+  speedup_vs_baseline: 1.0
+baseline:
+  gen_s: 64.91
+  peak_wired_gb: 145.7
+  source: Official PyTorch BF16 MPS requires 82.9-145.7 GB Wired (OOM on 32GB Macs; Draw Things i8x swaps 41.8K on 32GB)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=72.04 @ 1024x1024 (6 steps), strictly zero swap in 10.94 GB Wired.
+notes: 'WORLD-FIRST 36 GB -> 32 GB CROSS-TIER UNLOCK AT USABLE <=180s! Draw Things CLI i4x renders #1 Open Image Arena
+  flagship MiniMax H3-Image 1K in 64.91s with only 10.94 GB Peak Wired and zero swap on 32GB zero-sudo Macs! Note: 8-bit
+  i8x (32 GiB ckpt) swaps 41.8K on 32GB cold load and is excluded.'
+recipe:
+  launch_cmd: draw-things-cli generate --local --model minimax_h3_image_i4x.ckpt --prompt '...' --steps 6 --cfg 1 --width
+    1024 --height 1024 --output out.png

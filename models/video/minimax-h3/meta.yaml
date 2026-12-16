@@ -8,8 +8,8 @@ alt_repos:
 - Lakonik/pi-H3
 - multimodalart/MiniMax-H3-Pruned (95KB adaln_affine.safetensors)
 license: MiniMax Community
-min_ram_gb: 64
-summary: '#1 open video+audio flagship: unlocked on 64 GB Macs zero-swap via Draw Things FastH3-Omni 8-Step (448p 3s + 32 kHz stereo audio in 619.1s @ 9.99 GB Wired) and accelerated 13.8x-27.0x on 128–256 GB MPS via 16K-chunked SolH3SwiGLU, 95KB online AdaLN folding & TE offload.'
+min_ram_gb: 32
+summary: '#1 open video+audio flagship: unlocked on 32 GB Macs zero-swap via Draw Things FastH3-Omni 8-Step (448p 3s + 32 kHz stereo audio in 466.3s @ 11.28 GB Wired; 619.1s on 64 GB M1 Max) and accelerated 13.8x-27.0x on 128–256 GB MPS via 16K-chunked SolH3SwiGLU, 95KB online AdaLN folding & TE offload.'
 aa_score: 1155
 aa_metric: AA Video Elo
 aa_url: https://artificialanalysis.ai/video/leaderboard/text-to-video

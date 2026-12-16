@@ -1,0 +1,37 @@
+profile_id: m2-max-32g-draw-things-i8x
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 16
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S)
+disk_gb: 8.4
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: low-ram
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 22.85
+  cold_total_s: 34.13
+  peak_wired_gb: 6.05
+  speedup_vs_baseline: 1.42
+baseline:
+  gen_s: 32.44
+  peak_wired_gb: 22.84
+  source: PyTorch 2.15 MPS Diffusers BF16 on same M2 Max 32GB (Draw Things q8p=22.94s)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=77.50 @ 1024x1024 (4 steps), strictly zero swap in only 6.05 GB Wired.
+notes: Ultra-low-RAM Smooth companion (22.85s in only 6.05 GB Wired — half of MLX BF16, zero swap). Confirmed Apple8 i8x
+  (22.85s) ≈ q8p (22.94s) due to lack of hardware INT8 matrix units.
+recipe:
+  launch_cmd: draw-things-cli generate --local --model flux_2_klein_4b_i8x.ckpt --prompt '...' --steps 4 --cfg 1 --width
+    1024 --height 1024 --output out.png

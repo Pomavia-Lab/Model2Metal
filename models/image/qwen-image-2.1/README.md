@@ -47,3 +47,7 @@
 ## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
 
 - **Open-Source Lossless BF16 Champion (`m1-max-64g-mflux-2stage-bf16-fp16.yaml`)**: `M2M 2-Stage BF16 + --compute-precision float16` completes `1024x1024` 8-step Turbo in **`83.53s`** (`cold 85.70s`, `18.83 GB` Wired, `sw=0`) — **`1.07x`** faster than Draw Things `i8x` (`89.47s`, `i4x=88.97s`) and **`1.53x`** faster than stock resident `mflux Q8` (`127.89s`, `432` swaps) while preserving full unquantized BF16 CJK typography.
+## Apple M2 Max 32GB Bare-Metal Verification (E-010 · 30-core Apple8 GPU, Zero-Sudo)
+
+- **4-for-4 Open-Source Sweep (`m2-max-32g-mflux-2stage-bf16-fp16.yaml`)**: `M2M 2-Stage` lossless BF16 + `--compute-precision float16` finishes 1K 8-step in **`64.74s`** (`cold 69.08s`, `19.59 GB` Wired, `sw=0`) — **`1.48x` (`-32.4%`)** faster than stock `mflux Q8 BF16` (`95.75s`) and faster than Draw Things `i8x` (`67.38s`).
+- **Low-RAM Companion (`m2-max-32g-draw-things-i8x.yaml`)**: Cuts Peak Wired by **`-9.28 GB`** (`10.31 GB`, `sw=0`) at `67.38s` (`i4x=67.85s`).

@@ -1,0 +1,48 @@
+profile_id: m2-max-32g-llamacpp-ud-q6-k-xl-sudo
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: true
+engine: llama.cpp b13304 (FP16 KV + sudo 28G Wired)
+quantization: GGUF UD-Q6_K_XL (6-bit, FP16 KV)
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+disk_gb: 22.8
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+metrics:
+  pp_1k_tok_s: 823.3
+  pp_4k_tok_s: 748.2
+  pp_16k_tok_s: 466.7
+  pp_32k_tok_s: 301.1
+  tg_peak_tok_s: 57.3
+  tg_1k_tok_s: 55.1
+  tg_4k_tok_s: 53.1
+  tg_16k_tok_s: 47.8
+  tg_32k_tok_s: 42.0
+  peak_wired_gb: 27.53
+  speedup_vs_baseline: 1.01
+baseline:
+  tg_tok_s: 57.0
+  pp_tok_s: 675.4
+  pp_context: 4K
+  peak_wired_gb: 27.37
+  source: Zero-sudo llama.cpp UD-Q6_K_XL on same M2 Max 32GB (triggers 10,812 swapouts at 24.96 GiB default cap)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-32K cold contexts, strictly zero swap in 27.53 GB Wired under sudo 28 GiB.
+notes: 'Optional sudo 28 GiB High-Precision 6-Bit Unlock! Zero-sudo UD-Q6_K_XL hits 10,812 swapouts; raising iogpu.wired_limit_mb=28672
+  clears swaps to 0 with 57.3 C=1 / 748.2 PP@4K / 42.0 TG@32K (Smooth). Note: MLX 8-bit swaps 348K+ even under sudo 28G
+  and is excluded.'
+recipe:
+  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && llama-server -m /path/to/gemma-4-26B-A4B-it-UD-Q6_K_XL.gguf
+    -ngl 99 -fa on -ctk f16 -ctv f16 -c 36864 --port 18080
+  flags:
+    wired_limit_mb: 28672

@@ -1,0 +1,40 @@
+profile_id: m2-max-32g-draw-things-i8x-448p-81f
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 24
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S) + Verified Lightning v1.1 4-step (5s 81f)
+disk_gb: 28.0
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: experimental
+metrics:
+  resolution: 832x448
+  frames: 81
+  fps: 16
+  duration_s: 5.06
+  steps: 4
+  gen_s: 913.42
+  total_s: 913.42
+  peak_wired_gb: 9.39
+  speedup_vs_baseline: 1.0
+baseline:
+  gen_s: 913.42
+  peak_wired_gb: 9.39
+  source: Experimental 5s 81f companion (832x512 81f=1074.46s; just 13.4s over 900s Usable boundary)
+quality_check:
+  passed: true
+  summary: Zero NaN, 81f @ 832x448 (5.06s), std=73.68, motion_diff=5.989, strictly zero swap in 9.39 GB Wired.
+notes: 'Experimental 5-second (81f) Draw Things i8x companion: 913.42s (15.2 min, just 13.4s past 900s Usable boundary;
+  832x512 81f=1074.46s), strictly zero swap in 9.39 GB Wired; marked Experimental per D-20261211-02.'
+recipe:
+  launch_cmd: draw-things-cli generate --local --model wan_v2.2_a14b_hne_t2v_i8x.ckpt --prompt '...' --width 832 --height
+    448 --frames 81 --steps 4 --seed 42 --output out.mp4
