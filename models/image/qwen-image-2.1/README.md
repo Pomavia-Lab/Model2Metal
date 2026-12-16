@@ -1,34 +1,119 @@
-# Qwen-Image-2.1 & Turbo — Apple Silicon Optimization Guide
+# Qwen-Image-2.1 & Turbo — Apple Silicon Battle-Report Datasheet
 
-## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+> **Slug**: `qwen-image-2.1` · **Modality**: Image Generation · **Architecture**: `7B DiT + 17.5 GB Text Encoder (33 GB)` · **Upstream**: `Qwen/Qwen-Image-2.1` · **License**: `Apache-2.0` · **Min Unified Memory**: **`16 GB`**
+> **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/qwen-image-2.1/)
 
-- **One-Command Auto-Deploy** *(pulls `Qwen/Qwen-Image-2.1-Turbo` + configures packaged 2-stage zero-swap runner)*:
-  ```bash
-  pip install "mflux==0.24.0" "mlx>=0.32.5"
-  m2m deploy qwen-image-2.1 --cn && m2m run qwen-image-2.1
-  ```
+---
+
+## 1. 30-Second Quickstart
+
+- **Hardware Minimum & Coverage**: **`16 GB` Unified Memory** minimum · `13` verified profiles across `8` Mac tiers (`M4 (10-core GPU) / 16GB`, `M6 (12-core GPU) / 16GB`, `M4 (10-core GPU) / 24GB`, `M4 Pro (16-core GPU) / 24GB`, `M2 Max (30-core GPU) / 32GB`, `M4 Max (32-core GPU) / 36GB`, `M1 Max (24-core GPU) / 64GB`, `M5 Ultra / 256GB`)
+- **Compatibility & Safety Baseline**: `macOS 14.0+ (engine-specific up to 15.0+)` · Apple `M1+` · Zero-`sudo` out-of-box tier defaults with audited `vm_stat` zero-swap (`swapouts_delta == 0`)
+- **Verified Performance Span**: M6 (12-core GPU) / 16GB [**56.71s**](profiles/m6-16g-mflux-lowram-turbo-8bit.yaml) → M5 Ultra / 256GB [**5.00s**](profiles/m5-ultra-256g-turbo-8bit.yaml)
+
+```bash
+# Option A: Interactive terminal wizard (auto-detects your Mac chip & Unified Memory)
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
+
+# Option B: Preview, deploy & run the hardware-matched zero-swap recipe (append --cn in Mainland China)
+m2m deploy qwen-image-2.1 --dry-run
+m2m deploy qwen-image-2.1
+m2m run qwen-image-2.1
+```
+
+> Step-by-step engine setup & Mainland China high-speed mirror guide: **[docs/QUICKSTART.md](../../../docs/QUICKSTART.md)** · **[中文新手指南 (`docs/QUICKSTART.zh-CN.md`)](../../../docs/QUICKSTART.zh-CN.md)**
+
+<details>
+<summary><b>Direct Engine / Runner CLI Reference</b></summary>
+
 - **24 GB Mac mini (`M4 Pro` `102.3s` · `M4` `174.1s`, crisp CJK/English typography, zero swap)**:
   ```bash
   python3 -m model2metal.runners.dit_2stage --arch qwen21 \
     --model-dir ~/Models/qwen-image-2.1 --quantize 8 --steps 8 --width 1024 --height 1024 \
     --prompt "A movie poster reading 'Apple Silicon AI' with neon reflections" --out-png out.png && open out.png
   ```
-- **256 GB Mac Studio (`M5 Ultra` `5.00s` warm Turbo)**: See [`m5-ultra-256g-turbo-8bit.yaml`](profiles/m5-ultra-256g-turbo-8bit.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+</details>
 
 ---
 
+## 2. Apple Silicon Lab Telemetry Datasheets
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../docs/charts/qwen-image-2.1/attribution-waterfall-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../docs/charts/qwen-image-2.1/attribution-waterfall-light.svg" />
+    <img alt="Qwen-Image-2.1 & Turbo Stepwise Optimization Attribution Waterfall & Silicon Roofline" src="../../../docs/charts/qwen-image-2.1/attribution-waterfall-light.svg" width="100%" />
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../docs/charts/qwen-image-2.1/pareto-and-context-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../docs/charts/qwen-image-2.1/pareto-and-context-light.svg" />
+    <img alt="Qwen-Image-2.1 & Turbo Quality-Speed Pareto Frontier & Long-Context / Concurrency Telemetry" src="../../../docs/charts/qwen-image-2.1/pareto-and-context-light.svg" width="100%" />
+  </picture>
+</p>
+
+---
+
+## 3. Cross-Silicon Unified Benchmark & Fidelity Matrix
+
+<!-- M2M:MODEL_MATRIX:START -->
+### 3.1 Cross-Silicon Verified Hardware Profiles
+
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`13` active verified profiles** across **`8` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+
+| Hardware | Precision Tier | Engine & Quant | Target Spec | Latency | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
+| :--- | :---: | :--- | :--- | ---: | ---: | :--- | ---: | :--- |
+| M5 Ultra / 256GB | `8-bit` | mflux 0.24.0 Resident Warm · `MLX 8-bit` | `1024x1024` · 8 steps | **5.00s** `warm · v1.0` | 39.0 GB | **5.32× vs Stock** · `+224% Pure Opt` | `76.8%` | ⭐ [`m5-ultra-256g-turbo-8bit`](profiles/m5-ultra-256g-turbo-8bit.yaml) |
+| M5 Ultra / 256GB | `8-bit` | mflux 0.24.0 Resident Warm · `MLX 8-bit` | `1024x1024` · 30 steps | **16.21s** `warm · v1.0` | 38.0 GB | **1.64× vs Stock** | `75.0%` | [`m5-ultra-256g-mflux-8bit`](profiles/m5-ultra-256g-mflux-8bit.yaml) |
+| M1 Max (24-core GPU) / 64GB | `BF16/FP16` | mflux 0.24.0 + M2M 2-Stage · `BF16` | `1024x1024` · 8 steps | **83.53s** `warm · v1.1` | 18.8 GB | **1.53× vs Stock** · `+3% Pure Opt` | `40.4%` | ⭐ [`m1-max-64g-mflux-2stage-bf16-fp16`](profiles/m1-max-64g-mflux-2stage-bf16-fp16.yaml) |
+| M4 Max (32-core GPU) / 36GB | `8-bit` | Draw Things CLI v26.1128.0 · `i8x` | `1024x1024` · 8 steps | **30.97s** `warm · v1.1` | 11.6 GB | **1.69× vs Stock** · `+67% Pure Opt` | `58.4%` | ⭐ [`m4-max-36g-draw-things-i8x`](profiles/m4-max-36g-draw-things-i8x.yaml) |
+| M4 Max (32-core GPU) / 36GB | `8-bit` | mflux 0.24.0 + … · `MLX 8-bit` | `1024x1024` · 8 steps | **52.88s** `warm · v1.1` | 12.7 GB | **0.99× vs Stock** | `34.1%` | [`m4-max-36g-mflux-2stage-turbo-8bit`](profiles/m4-max-36g-mflux-2stage-turbo-8bit.yaml) |
+| M2 Max (30-core GPU) / 32GB | `BF16/FP16` | mflux 0.24.0 + M2M 2-Stage · `BF16` | `1024x1024` · 8 steps | **64.74s** `warm · v1.1` | 19.6 GB | **1.48× vs Stock** · `+4% Pure Opt` | `37.7%` | ⭐ [`m2-max-32g-mflux-2stage-bf16-fp16`](profiles/m2-max-32g-mflux-2stage-bf16-fp16.yaml) |
+| M2 Max (30-core GPU) / 32GB | `8-bit` | Draw Things CLI v26.1128.0 · `i8x` | `1024x1024` · 8 steps | **67.38s** `warm · v1.1` | 10.3 GB | **1.42× vs Stock** · `+1% Pure Opt` | `36.3%` | [`m2-max-32g-draw-things-i8x`](profiles/m2-max-32g-draw-things-i8x.yaml) |
+| M4 (10-core GPU) / 24GB | `8-bit` | mflux 0.24.0 + … · `MLX 8-bit` | `1024x1024` · 8 steps | **174.06s** `warm · v1.0` | 12.8 GB | **1.09× vs Stock** · `+0% Pure Opt` | `71.7%` | ⭐ [`m4-24g-mflux-2stage-turbo-8bit`](profiles/m4-24g-mflux-2stage-turbo-8bit.yaml) |
+| M4 (10-core GPU) / 24GB | `4-bit` | mflux 0.24.0 + … · `MLX 4-bit` | `1024x1024` · 8 steps | **174.37s** `warm · v1.0` | 16.2 GB | **1.09× vs Stock** | `71.7%` | [`m4-24g-mflux-2stage-turbo-4bit`](profiles/m4-24g-mflux-2stage-turbo-4bit.yaml) |
+| M4 Pro (16-core GPU) / 24GB | `4-bit` | mflux 0.24.0 + … · `MLX 4-bit` | `1024x1024` · 8 steps | **102.27s** `warm · v1.0` | 16.2 GB | **1.11× vs Stock** · `+1% Pure Opt` | `72.1%` | ⭐ [`m4-pro-24g-mflux-2stage-turbo-4bit`](profiles/m4-pro-24g-mflux-2stage-turbo-4bit.yaml) |
+| M4 Pro (16-core GPU) / 24GB | `8-bit` | mflux 0.24.0 + … · `MLX 8-bit` | `1024x1024` · 8 steps | **103.28s** `warm · v1.0` | 12.3 GB | **1.10× vs Stock** | `72.1%` | [`m4-pro-24g-mflux-2stage-turbo-8bit`](profiles/m4-pro-24g-mflux-2stage-turbo-8bit.yaml) |
+| M4 (10-core GPU) / 16GB | `4-bit` | mflux 0.24.0 CLI --low-ram · `MLX 4-bit` | `1024x1024` · 8 steps | **194.29s** `2-stage e2e · v1.1` | 7.3 GB | **1.00× vs Stock** · `+0% Pure Opt` | `71.7%` | 🟠 [`m4-16g-mflux-lowram-turbo-4bit`](profiles/m4-16g-mflux-lowram-turbo-4bit.yaml) |
+| M6 (12-core GPU) / 16GB | `8-bit` | mflux 0.24.0 CLI --low-ram · `MLX 8-bit` | `1024x1024` · 8 steps | **56.71s** `2-stage e2e · v1.1` | 7.7 GB | **1.03× vs Stock** | `45.4%` | ⭐ [`m6-16g-mflux-lowram-turbo-8bit`](profiles/m6-16g-mflux-lowram-turbo-8bit.yaml) |
+
+### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
+
+| Variant | Precision Tier | Quantization | SSIM (vs BF16) | LPIPS (vs BF16) | Gate | Reference Notes |
+| :--- | :---: | :--- | ---: | ---: | :---: | :--- |
+| `bf16` | `BF16/FP16` | `BF16` | `1.0000` | `0.0000` | `PASS` | Lossless BF16 reference across 3 fixed seed=42 prompts at 1024x1024 (Qwen/Qwen-Image-2.1-Turbo). |
+| `mlx-8bit-turbo` | `8-bit` | `MLX 8-bit` | `0.9458` | `0.0261` | `PASS` | MLX 8-bit Turbo 8-step DiT measured on M5 Ultra 256GB vs Qwen/Qwen-Image-2.1-Turbo BF16 reference at 1024x1024 across 3 fixed seed=42 prompts. |
+| `mlx-8bit-base` | `8-bit` | `MLX 8-bit` | `0.9458` | `0.0261` | `PASS` | MLX 8-bit DiT quantization measured on M5 Ultra 256GB vs Qwen/Qwen-Image-2.1-Turbo BF16 reference at 1024x1024. |
+| `i8x` | `8-bit` | `i8x` | `0.9417` | `0.0266` | `PASS` | 8-bit symmetric block (gs=64, i8x) DiT measured on M5 Ultra 256GB vs Qwen/Qwen-Image-2.1-Turbo BF16 reference at 1024x1024. |
+
+| Runtime Modifier | Kind | SSIM (vs BF16) | LPIPS (vs BF16) | Gate | Mechanism & Scope |
+| :--- | :--- | ---: | ---: | :---: | :--- |
+| `bf16_to_fp16` | `weight_surgery` | `0.9181` | `0.0440` | `PASS` | Apple7/8 native FP16 DiT execution path (297 tensors cast) vs BF16 reference at 1024x1024 on M5 Ultra 256GB. |
+<!-- M2M:MODEL_MATRIX:END -->
+
+---
+
+## 4. Micro-Architecture Mechanisms, Patches & Negative-Result Ablation Archive
+
 `mflux` MLX **8-bit** is the clear winner (`21.1s` @ 1024²×30 vs `24.2s` BF16 vs `26.6s` PyTorch MPS). Avoid `4-bit` (`21.2s`, hurts Chinese typography). Turbo 8-step cuts 2K from `106.1s` to **`35.2s` (3.0×)**.
-## E-002 Negative Ablation — `mx.compile` Recompilation Overhead (2026-12-08)
+
+### E-002 Negative Ablation — `mx.compile` Recompilation Overhead (2026-12-08)
 
 - Wrapping 32 DiT blocks with `mx.compile` (`cosine=1.0`) regressed Turbo 8-step latency `-8.4%` (`5.00s -> 5.42s`) due to graph capture/recompilation overhead at `76.8%` Compute Roofline. Keep eager warm `mflux` profile unchanged.
-## E-003 Engineering Traceability & 24 GB M4 Pro Cross-Tier Unlock (2026-12-09)
+
+### E-003 Engineering Traceability & 24 GB M4 Pro Cross-Tier Unlock (2026-12-09)
 
 - **Cross-Tier `48 GB -> 24 GB` Unlock (`min_ram_gb: 24`)**: Leveraging lazy TE eviction and cached prompt embeddings in `scripts/m2m_dit_24gb.py`, 8-step Turbo `1024x1024` runs zero-swap on 24 GB M4 Pro in **`102.27s` (4-bit, `16.24 GB` Wired)** and **`103.28s` (near-lossless 8-bit, `12.30 GB` Wired, only `+1.01s`)** vs `113.24–113.44s` single-shot cold CLI (`swapouts=0`, `nan=False`, `std=54.7–57.1`).
 - **Negative Ablation**: `StepCache 0.5` on 8-step distilled Turbo achieved zero step skips (`L1=0.00`, `102.10s`) and is not used.
-## E-004 Engineering Traceability & 24 GB Base M4 (10c GPU) Benchmark (2026-12-09)
+
+### E-004 Engineering Traceability & 24 GB Base M4 (10c GPU) Benchmark (2026-12-09)
 
 - **Zero-Swap `48 GB -> 24 GB` Base M4 (`m4-24g-mflux-2stage-turbo-8bit.yaml` / `4bit.yaml`)**: `scripts/m2m_dit_24gb.py` runs 8-step Turbo `1024x1024` zero-swap in **`174.06s` (near-lossless 8-bit, `12.80 GB` Wired)** and **`174.37s` (4-bit, `16.20 GB` Wired)** vs `190.11–190.77s` single-shot cold `mflux CLI --low-ram` (`1.09x`, exact `1.69x` GPU compute ratio vs 16c M4 Pro `103.28s`, `nan=False`, `std=65.5–69.2`).
-### Mac mini M4 16GB (E-006 · Experimental `48G -> 16G` Zero-Swap Profile — `min_ram_gb` Kept at `24 GB`)
+
+#### Mac mini M4 16GB (E-006 · Experimental `48G -> 16G` Zero-Swap Profile — `min_ram_gb` Kept at `24 GB`)
 
 | Profile / Ablation | Engine & Quant | Gen (`1024×1024`, 8-step) | Peak MLX / Wired | Swapouts | Status |
 |---|---|---:|---:|---:|---|
@@ -36,18 +121,22 @@
 | `m2m_dit_16gb.py` VL-Evict Q4 *(ablation)* | `m.qwen_vl_encoder = None` + `TilingConfig()` | `179.50s` warm | `8.70 GB` *(-53.2% vs 18.58 GB)* / `7.19 GB` | `170,352` *(stage handoff)* | Rejected on 16GB (transient swap) |
 
 - **4D Cost & Usability Gate Decision**: While fixing `mflux 0.24.0`'s `m.qwen_vl_encoder` leak slashed Peak MLX by `-53.2%` (`18.58 -> 8.70 GB`), it still incurred `170K` transient swapouts during initial VL->DiT handoff on 16GB; we therefore ship only the strictly **zero-swap** `mflux CLI --low-ram` profile (`194.29s`, `7.35 GB` Wired) as an isolated **`experimental`** profile (`tier_recommended: false`, `min_ram_gb` remains `24 GB` since `194.29s > 180s` usable image ceiling).
-## Apple M6 16GB Bare-Metal Verification (E-007) — `min_ram_gb: 24 -> 16` Legally Unlocked
+
+### Apple M6 16GB Bare-Metal Verification (E-007) — `min_ram_gb: 24 -> 16` Legally Unlocked
 
 - **From Experimental to Usable (`3.44x` Faster than M4 16GB)**: On `Apple M6 16GB` (12-core NAX GPU), stock zero-swap `mflux CLI --low-ram` runs near-lossless **8-bit Turbo in `56.71s`** (`4-bit`: `58.51s`) with strictly **`0` swap** in `7.71 GB` Wired (`nan=False, std=50.58`) — **`3.44x`** faster than M4 16GB (`194.94s` experimental) and **`1.82x` faster than 16-core M4 Pro 24GB (`103.28s`)**, legally satisfying the `<=180s` Usable gate to lower `min_ram_gb` from `24` to **`16 GB`**.
 - **Strict Zero-Swap Pruning**: Warm `m2m_dit_16gb.py` (`VL-Evict`) reaches `44.01s` (`Q6`) / `44.62s` (`Q4`) / `46.64s` (`Q8`), but still incurs `204K-225K` stage-switch swapouts and is excluded from public profiles in favor of strictly zero-swap `--low-ram 8-bit`.
-## Apple M4 Max 36GB Bare-Metal Verification (E-008 · 32-core GPU, Zero-Sudo)
+
+### Apple M4 Max 36GB Bare-Metal Verification (E-008 · 32-core GPU, Zero-Sudo)
 
 - **First Non-Ultra Mac in Smooth `<=45s` Tier (`m4-max-36g-draw-things-i8x.yaml`)**: `Draw Things CLI v26.1128.0 i8x` delivers **`30.97s`** warm (`cold 33.96s`, 3-seed `[33.96, 31.01, 30.93]`, `11.62 GB` Wired, `swapouts=0`) — **`-41.4%` (`1.69x`)** faster than stock resident `mflux Q8` (`52.20s`, `252K` swaps) and M2M 2-Stage Q8 (`52.88s`). `i4x` runs `30.52s` (`-0.45s` delta), confirming `i8x` as the clear near-lossless winner.
 - **Pure Open-Source Zero-Swap (`m4-max-36g-mflux-2stage-turbo-8bit.yaml`)**: Cuts MLX peak `-63%` (`35.22 -> 12.88 GB`) and eliminates all `252,260` swapouts at steady **`52.88s`** (`12.65 GB` Wired; `Q4 = 52.99s @ 8.89 GB`; `step-cache=0.15` gave zero 8-step gain at `53.00s`).
-## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+### Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
 
 - **Open-Source Lossless BF16 Champion (`m1-max-64g-mflux-2stage-bf16-fp16.yaml`)**: `M2M 2-Stage BF16 + --compute-precision float16` completes `1024x1024` 8-step Turbo in **`83.53s`** (`cold 85.70s`, `18.83 GB` Wired, `sw=0`) — **`1.07x`** faster than Draw Things `i8x` (`89.47s`, `i4x=88.97s`) and **`1.53x`** faster than stock resident `mflux Q8` (`127.89s`, `432` swaps) while preserving full unquantized BF16 CJK typography.
-## Apple M2 Max 32GB Bare-Metal Verification (E-010 · 30-core Apple8 GPU, Zero-Sudo)
+
+### Apple M2 Max 32GB Bare-Metal Verification (E-010 · 30-core Apple8 GPU, Zero-Sudo)
 
 - **4-for-4 Open-Source Sweep (`m2-max-32g-mflux-2stage-bf16-fp16.yaml`)**: `M2M 2-Stage` lossless BF16 + `--compute-precision float16` finishes 1K 8-step in **`64.74s`** (`cold 69.08s`, `19.59 GB` Wired, `sw=0`) — **`1.48x` (`-32.4%`)** faster than stock `mflux Q8 BF16` (`95.75s`) and faster than Draw Things `i8x` (`67.38s`).
 - **Low-RAM Companion (`m2-max-32g-draw-things-i8x.yaml`)**: Cuts Peak Wired by **`-9.28 GB`** (`10.31 GB`, `sw=0`) at `67.38s` (`i4x=67.85s`).

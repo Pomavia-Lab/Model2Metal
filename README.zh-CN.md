@@ -22,9 +22,32 @@
 [![PRs Welcome](https://img.shields.io/badge/欢迎社区共建-PR_Welcome-ff69b4.svg)](CONTRIBUTING.md)
 <!-- M2M:BADGES:END -->
 
-[**🌐 在线交互式排行榜 (model2metal.dev)**](https://model2metal.dev/zh-cn/) · [English](README.md) · [简体中文](README.zh-CN.md) · [全量榜单 LEADERBOARD](LEADERBOARD.md) · **[全机型矩阵 MATRIX](MATRIX.md)** · [永久贡献者名录 CONTRIBUTORS](CONTRIBUTORS.md) · [Apple Silicon 五大法则](docs/laws/01-system-baseline.md) · [提交配方与补丁](CONTRIBUTING.md)
+[**🌐 在线交互式排行榜 (model2metal.dev)**](https://model2metal.dev/zh-cn/) · [English](README.md) · [简体中文](README.zh-CN.md) · [全量榜单 LEADERBOARD](LEADERBOARD.md) · **[全机型矩阵 MATRIX](MATRIX.md)** · [永久贡献者名录 CONTRIBUTORS](CONTRIBUTORS.md) · [M2M-OCP 准入规范](docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Apple Silicon 五大法则](docs/laws/01-system-baseline.md) · [提交配方与补丁](CONTRIBUTING.md)
 
 </div>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/charts/hero-attribution-waterfall-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/charts/hero-attribution-waterfall-light.svg" />
+    <img alt="Model2Metal 阶梯归因瀑布图与 Apple Silicon 物理屋脊线遥测" src="docs/charts/hero-attribution-waterfall-light.svg" width="100%" />
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/charts/hero-silicon-scaling-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/charts/hero-silicon-scaling-light.svg" />
+    <img alt="Qwen4-35B-A3B 跨 8 档已核验 Apple Silicon 真机效率缩放矩阵" src="docs/charts/hero-silicon-scaling-light.svg" width="100%" />
+  </picture>
+</p>
+
+> ### 🛠️ **有更快的 Metal / GGUF / MLX 调优配方？一次提交 → Pomavia Lab 免费 8+ 档真机裸金属复现与永久署名工程图卡**
+>
+> 手头只有 **1 台自用 Mac**？只需提交可复现的引擎参数配方、量化配置、Python 运行时 Hook、权重手术脚本或 Metal/C++ `.patch` —— **[Pomavia Lab](https://pomavia.com)** 免费在 **8+ 档物理 Apple Silicon 真机集群**（`M4 16GB` → `M6 16GB` → `M4 / M4 Pro 24GB` → `M2 Max 32GB` → `M4 Max 36GB` → `M1 Max 64GB` → `M5 Ultra 256GB`）执行冷缓存、零换页 `m2m bench` 标准复现：
+> - **5 分钟低门槛准入与同赛道公平守擂**：本机跑完 `m2m bench ... --mode quick` + `m2m certify --profile` 即可提交，严格按 **`(chip_family, ram_gb, precision_tier, requires_sudo)` 四维同赛道**公平评比。
+> - **实验室盖章工程图卡与永久署名**：复现通过即授予 `verified_by: Pomavia Lab`、自动生成专属矢量遥测图纸，并将你的 `@contributor` 永久写入 **[CONTRIBUTORS.md](CONTRIBUTORS.md)**、**[LEADERBOARD.md](LEADERBOARD.md)** 与 **[model2metal.dev](https://model2metal.dev/zh-cn/)**。
+> - 👉 **[提交调优配方与代码补丁（`CONTRIBUTING.md`）](CONTRIBUTING.md)** · **[阅读 `M2M-OCP` v2 五重准入认证规范（`docs/OPTIMIZATION_AND_CERTIFICATION.md`）](docs/OPTIMIZATION_AND_CERTIFICATION.md)**
 
 ---
 
@@ -329,15 +352,21 @@ from model2metal.patches.wan22_mps import apply_wan22_lightx2v_4step, apply_wan2
 ```text
 Model2Metal/
 ├── models/
-│   ├── llm/          # 11 款前沿大语言模型目录（含 README、meta.yaml、profiles/）
+│   ├── llm/          # 11 款前沿大语言模型目录（含 4 段式标准战报 README、meta.yaml、profiles/）
 │   ├── image/        # 5 款前沿文生图模型目录（FLUX.2-klein-4B/9B、MiniMax H3-Image、Qwen-Image-2.1/Turbo、Z-Image-Turbo）
 │   └── video/        # 2 款前沿视频模型目录（MiniMax H3 + pi-H3 1.5、Wan2.2-T2V-A14B）
+├── machines/         # 整机 M2M-OCP 100% 三态满贯认证账本（`<chip>-<ram>g.yaml`）
 ├── model2metal/
-│   ├── cli.py        # `m2m` 命令行工具（detect、list、recommend、show、sys-tune、validate、leaderboard、challenge）
-│   ├── patches/      # 可直接导入的 MPS/MLX 算子与运行时补丁
-│   └── bench/        # Wired 显存采样器与确定性质量检查工具
-├── docs/laws/        # Apple Silicon 推理五大实证法则
-├── scripts/          # 榜单/矩阵/贡献者账本与双语 README 自动同步生成器、Schema/AST 安全校验、SOTA 雷达
+│   ├── cli.py        # `m2m` 命令行工具（quickstart、detect、recommend、deploy、bench、certify、charts、leaderboard、challenge）
+│   ├── bench/        # 零重依赖全三模态标准压测套件（`llm | image | video`）、vm_stat 零换页与热节流审计
+│   ├── certify.py    # M2M-OCP 单配置五重硬门禁与整机满贯账本核验器
+│   ├── charts.py     # 纯标准库 Apple Silicon Lab Telemetry Datasheet 矢量 SVG 图纸引擎
+│   └── patches/      # 可直接导入的 MPS/MLX 算子与运行时补丁
+├── docs/
+│   ├── charts/       # 自动生成的明暗自适应 `< 30 KB` 矢量 SVG 工程图纸
+│   ├── laws/         # Apple Silicon 推理五大实证法则
+│   └── OPTIMIZATION_AND_CERTIFICATION.md  # M2M-OCP v2 物理测量口径与五重准入认证权威规范
+├── scripts/          # 榜单/矩阵/贡献者账本与双语 README 自动同步生成器、Schema/AST 安全校验、证据脱敏、SOTA 雷达
 ├── CONTRIBUTORS.md   # 自动生成的永久贡献者与 Pomavia Lab 真机核验账本
 ├── MATRIX.md         # 自动生成的二维芯片 × 内存 × 模型速查表与三点基线标尺
 ├── LEADERBOARD.md    # 自动从 models/*/*/profiles/*.yaml 生成的全量榜单

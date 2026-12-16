@@ -22,9 +22,32 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-ff69b4.svg)](CONTRIBUTING.md)
 <!-- M2M:BADGES:END -->
 
-[**🌐 Live Interactive Leaderboard (model2metal.dev)**](https://model2metal.dev) · [English](README.md) · [简体中文](README.zh-CN.md) · [Leaderboard](LEADERBOARD.md) · **[Hardware Matrix](MATRIX.md)** · [Permanent Contributor Ledger](CONTRIBUTORS.md) · [5 Apple Silicon Laws](docs/laws/01-system-baseline.md) · [Submit Recipe / Patch](CONTRIBUTING.md)
+[**🌐 Live Interactive Leaderboard (model2metal.dev)**](https://model2metal.dev) · [English](README.md) · [简体中文](README.zh-CN.md) · [Leaderboard](LEADERBOARD.md) · **[Hardware Matrix](MATRIX.md)** · [Permanent Contributor Ledger](CONTRIBUTORS.md) · [M2M-OCP Spec](docs/OPTIMIZATION_AND_CERTIFICATION.md) · [5 Apple Silicon Laws](docs/laws/01-system-baseline.md) · [Submit Recipe / Patch](CONTRIBUTING.md)
 
 </div>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/charts/hero-attribution-waterfall-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/charts/hero-attribution-waterfall-light.svg" />
+    <img alt="Model2Metal Stepwise Optimization Attribution Waterfall & Apple Silicon Roofline Telemetry" src="docs/charts/hero-attribution-waterfall-light.svg" width="100%" />
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/charts/hero-silicon-scaling-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/charts/hero-silicon-scaling-light.svg" />
+    <img alt="Qwen4-35B-A3B Cross-Silicon Scaling Across 8 Verified Apple Silicon Mac Tiers" src="docs/charts/hero-silicon-scaling-light.svg" width="100%" />
+  </picture>
+</p>
+
+> ### 🛠️ **Have a Faster Metal/GGUF/MLX Recipe? Submit Once → Free 8-Mac Bare-Metal Lab Reproduction & Signed Datasheet**
+>
+> Most Metal, GGUF, and MLX hackers only have **1 personal Mac** on their desk. Submit your reproducible engine recipe, quantization config, runtime Python hook, weight-surgery script, or Metal/C++ `.patch` — **[Pomavia Lab](https://pomavia.com)** reproduces validated breakthroughs **for free across 8+ physical Apple Silicon hardware tiers** (`M4 16GB` → `M6 16GB` → `M4 / M4 Pro 24GB` → `M2 Max 32GB` → `M4 Max 36GB` → `M1 Max 64GB` → `M5 Ultra 256GB`) under cold-cache, zero-swap `m2m bench` auditing:
+> - **Low-Friction 5-Minute Entry**: Run `m2m bench ... --mode quick` + `m2m certify --profile` locally and compete fairly inside your **4D Track** `(chip_family, ram_gb, precision_tier, requires_sudo)`.
+> - **Signed Lab Datasheet & Permanent Attribution**: Receive `verified_by: Pomavia Lab`, auto-generated vector telemetry datasheets, and permanent `@contributor` credit in **[CONTRIBUTORS.md](CONTRIBUTORS.md)**, **[LEADERBOARD.md](LEADERBOARD.md)**, and **[model2metal.dev](https://model2metal.dev)**.
+> - 👉 **[Submit Your Recipe or Patch (`CONTRIBUTING.md`)](CONTRIBUTING.md)** · **[Read the `M2M-OCP` v2 Five-Gate Certification Spec (`docs/OPTIMIZATION_AND_CERTIFICATION.md`)](docs/OPTIMIZATION_AND_CERTIFICATION.md)**
 
 ---
 
@@ -336,15 +359,21 @@ See the auto-generated 2D **Chip × RAM × Model** quick-lookup table & Three-Po
 ```text
 Model2Metal/
 ├── models/
-│   ├── llm/          # 11 frontier LLM directories (each with README, meta.yaml, profiles/)
+│   ├── llm/          # 11 frontier LLM directories (4-section datasheet README, meta.yaml, profiles/)
 │   ├── image/        # 5 frontier Image directories (FLUX.2-klein-4B/9B, MiniMax H3-Image, Qwen-Image-2.1/Turbo, Z-Image-Turbo)
 │   └── video/        # 2 frontier Video directories (MiniMax H3 + pi-H3 1.5, Wan2.2-T2V-A14B)
+├── machines/         # Full-machine M2M-OCP 100% tri-state certification ledgers (`<chip>-<ram>g.yaml`)
 ├── model2metal/
-│   ├── cli.py        # `m2m` CLI (detect, list, recommend, show, sys-tune, validate, leaderboard, challenge)
-│   ├── patches/      # Importable MPS/MLX optimization patches
-│   └── bench/        # Wired memory sampler & deterministic quality checkers
-├── docs/laws/        # The 5 empirical Apple Silicon inference laws
-├── scripts/          # Leaderboard, Matrix, Contributor ledger & README auto-sync generator, schema/AST validator, SOTA radar
+│   ├── cli.py        # `m2m` CLI (quickstart, detect, recommend, deploy, bench, certify, charts, leaderboard, challenge)
+│   ├── bench/        # Zero-dependency tri-modal benchmark suite (`llm | image | video`), vm_stat zero-swap & thermal audit
+│   ├── certify.py    # M2M-OCP 5-Gate profile certification & full-machine grand-slam ledger verifier
+│   ├── charts.py     # Pure-stdlib Apple Silicon Lab Telemetry Datasheet vector SVG generator
+│   └── patches/      # Importable MPS/MLX optimization patches
+├── docs/
+│   ├── charts/       # Auto-generated light/dark adaptive vector SVG datasheets (`< 30 KB`)
+│   ├── laws/         # The 5 empirical Apple Silicon inference laws
+│   └── OPTIMIZATION_AND_CERTIFICATION.md  # Authoritative M2M-OCP v2 physical measurement & 5-Gate spec
+├── scripts/          # Leaderboard/Matrix/README auto-sync generator, schema/AST validator, evidence sanitizer, SOTA radar
 ├── CONTRIBUTORS.md   # Auto-generated permanent contributor & Pomavia Lab verification ledger
 ├── MATRIX.md         # Auto-generated 2D Chip × RAM × Model lookup & Three-Point Baseline Ruler
 ├── LEADERBOARD.md    # Auto-generated from models/*/*/profiles/*.yaml

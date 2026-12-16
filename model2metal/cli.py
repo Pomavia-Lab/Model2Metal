@@ -14,6 +14,13 @@ from typing import Optional
 from . import __version__
 from . import bench as _bench_mod
 from .certify import cmd_certify, register_certify_subparser
+from .charts import (
+    generate_repo_charts,
+    render_attribution_waterfall_svg,
+    render_pareto_and_context_svg,
+    render_silicon_scaling_svg,
+    render_svg_to_png_bytes,
+)
 from .engines import (
     detect_installed_engines,
     post_start_usage,
@@ -387,6 +394,90 @@ def cmd_leaderboard(args: argparse.Namespace) -> int:
     if args.check:
         lb_argv.append("--check")
     return build_leaderboard.main(lb_argv)
+
+
+def cmd_charts(args: argparse.Namespace) -> int:
+    root_arg = getattr(args, "root", "")
+    repo = Path(root_arg).resolve() if root_arg else find_repo_root()
+    out_dir = Path(args.out_dir).resolve() if getattr(args, "out_dir", "") else (repo / "docs" / "charts")
+    audience = str(args.audience)
+    kind = str(args.kind)
+    theme_arg = str(args.theme)
+    social = bool(getattr(args, "social", False))
+    slug_arg = str(getattr(args, "slug", "") or "").strip()
+    prof_arg = str(getattr(args, "profile", "") or "").strip() or None
+
+    if not slug_arg and prof_arg is None and kind == "all" and theme_arg == "both" and not social:
+        written = generate_repo_charts(repo, out_dir=out_dir, audience=audience)
+    else:
+        records = load_registry(repo)
+        by_slug = {r.slug: r for r in records}
+        if slug_arg:
+            if slug_arg not in by_slug:
+                raise ValueError(f"Unknown model slug '{slug_arg}'. Run `m2m list` to see available slugs.")
+            slugs = [slug_arg]
+        elif prof_arg:
+            matched_slug = next(
+                (r.slug for r in records if any(p.get("profile_id") == prof_arg for p in r.profiles)),
+                None,
+            )
+            if not matched_slug:
+                raise ValueError(f"Profile '{prof_arg}' not found in any active model.")
+            slugs = [matched_slug]
+        else:
+            slugs = sorted(by_slug)
+
+        if prof_arg and kind not in ("all", "waterfall"):
+            raise ValueError("--profile only applies when --kind is 'waterfall' or 'all'.")
+
+        kinds = ("waterfall", "pareto", "scaling") if kind == "all" else (kind,)
+        themes = ("light", "dark") if theme_arg == "both" else (theme_arg,)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        written = []
+        soc_suffix = "-social" if social else ""
+
+        for sl in slugs:
+            for kd in kinds:
+                for th in themes:
+                    if kd == "waterfall":
+                        svg = render_attribution_waterfall_svg(
+                            repo, sl, prof_arg, audience=audience, theme=th, social=social
+                        )
+                        stem = f"attribution-waterfall{f'-{prof_arg}' if (prof_arg and audience == 'oss') else ''}{soc_suffix}-{th}.svg"
+                        rel = Path(sl) / stem if (audience == "oss" and not social) else Path(f"{sl}-waterfall{soc_suffix}-{th}.svg")
+                    elif kd == "pareto":
+                        svg = render_pareto_and_context_svg(
+                            repo, sl, audience=audience, theme=th, social=social
+                        )
+                        rel = (
+                            Path(sl) / f"pareto-and-context-{th}.svg"
+                            if (audience == "oss" and not social)
+                            else Path(f"{sl}-pareto{soc_suffix}-{th}.svg")
+                        )
+                    else:
+                        svg = render_silicon_scaling_svg(
+                            repo, sl, audience=audience, theme=th, social=social
+                        )
+                        rel = (
+                            Path(sl) / f"silicon-scaling-{th}.svg"
+                            if (audience == "oss" and not social)
+                            else Path(f"{sl}-scaling{soc_suffix}-{th}.svg")
+                        )
+                    dest = out_dir / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(svg if svg.endswith("\n") else svg + "\n", encoding="utf-8", newline="\n")
+                    written.append(dest)
+
+    if getattr(args, "png", False):
+        png_paths: list[Path] = []
+        for svg_p in written:
+            png_p = svg_p.with_suffix(".png")
+            png_p.write_bytes(render_svg_to_png_bytes(svg_p.read_text(encoding="utf-8")))
+            png_paths.append(png_p)
+        print(f"Generated {len(written)} SVG datasheet(s) and {len(png_paths)} PNG(s) in {out_dir}")
+    else:
+        print(f"Generated {len(written)} SVG datasheet(s) in {out_dir}")
+    return 0
 
 
 def cmd_deploy(args: argparse.Namespace) -> int:
@@ -922,6 +1013,17 @@ def main(argv: Optional[list[str]] = None) -> int:
     lb.add_argument("--check", action="store_true", help="Exit non-zero if LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md, or README.zh-CN.md is out of date.")
     lb.add_argument("--root", default="", help="Optional repository root override.")
 
+    ct = sub.add_parser("charts", help="Generate Apple Silicon Lab Telemetry Datasheet vector SVG charts.")
+    ct.add_argument("--slug", default="", help="Target model slug (defaults to all models when omitted).")
+    ct.add_argument("--profile", default="", help="Optional specific profile_id for waterfall attribution.")
+    ct.add_argument("--kind", choices=["all", "waterfall", "pareto", "scaling"], default="all", help="Datasheet chart kind.")
+    ct.add_argument("--audience", choices=["oss", "site"], default="oss", help="Output boundary mode ('oss' full details vs 'site' 13-stage desensitized).")
+    ct.add_argument("--theme", choices=["light", "dark", "both"], default="both", help="Color theme ('light', 'dark', or 'both').")
+    ct.add_argument("--social", action="store_true", help="Render 1600x900 social share card viewBox.")
+    ct.add_argument("--out-dir", default="", help="Output directory (defaults to <repo>/docs/charts).")
+    ct.add_argument("--root", default="", help="Optional repository root override.")
+    ct.add_argument("--png", action="store_true", help="Also rasterize PNG files via optional model2metal[charts] (resvg-py).")
+
     sub.add_parser("mcp", help="Start the Model2Metal MCP stdio server for local AI agents (WorkBuddy, Claude, Cursor, Trae, etc.).")
 
     dp = sub.add_parser("deploy", help="Hardware-aware download & optimal Apple Silicon runner generator.")
@@ -1005,6 +1107,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "show": cmd_show,
         "validate": cmd_validate,
         "leaderboard": cmd_leaderboard,
+        "charts": cmd_charts,
         "deploy": cmd_deploy,
         "quickstart": cmd_quickstart,
         "verify": cmd_verify,

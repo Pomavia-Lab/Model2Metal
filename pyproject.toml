@@ -25,6 +25,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+charts = ["resvg-py>=0.2"]
 dev = ["pytest>=8.0"]
 video = ["torch>=2.10", "diffusers>=0.40", "safetensors>=0.4", "pillow>=10.0"]
 
