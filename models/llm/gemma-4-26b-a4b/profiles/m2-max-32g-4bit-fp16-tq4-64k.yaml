@@ -1,0 +1,66 @@
+profile_id: m2-max-32g-4bit-fp16-tq4-64k
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc2 (M1/M2 TQ4 Fix + FP16)
+quantization: MLX 4-bit (zero-copy FP16 recast) + TQ4 KV (64K)
+hf_repo: mlx-community/gemma-4-26b-a4b-it-4bit
+disk_gb: 14.9
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+metrics:
+  pp_1k_tok_s: 877.4
+  pp_4k_tok_s: 919.1
+  pp_16k_tok_s: 870.8
+  pp_32k_tok_s: 760.9
+  pp_64k_tok_s: 630.6
+  tg_peak_tok_s: 88.3
+  tg_1k_tok_s: 82.6
+  tg_4k_tok_s: 80.5
+  tg_16k_tok_s: 74.2
+  tg_32k_tok_s: 68.9
+  tg_64k_tok_s: 60.3
+  tg_batch4_tok_s: 54.8
+  peak_wired_gb: 23.73
+  speedup_vs_baseline: 1.46
+baseline:
+  tg_tok_s: 60.6
+  pp_tok_s: 668.7
+  pp_context: 4K
+  peak_wired_gb: 20.59
+  source: Ollama 0.40.10 stock UD-Q4_K_XL on same M2 Max 32GB (stock BF16 oMLX PP@4K=656.9; stock TQ4 crashes <=2K on
+    Apple8)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-64K cold contexts (cached_tokens=0), strictly zero swap in 23.73 GB Wired.
+notes: M2 Max 32GB Daily Best & Apple8 Upstream Bug Fix! Stock oMLX 0.8.6rc2 TurboQuant crashes on Apple8 (g14) for head_dim=256
+  (1024 > 640 threads). Extending omlx_m1_tq_fix to g13+g14 plus built-in zero-disk-copy activation_fp16_enabled lifts
+  PP@4K +39.9% (656.9 -> 919.1) and hits 88.3 C=1 / 68.9 TG@32K / 60.3 TG@64K zero-swap (1.46x Ollama; single-step beats
+  DFlash 77-81 on Apple8 128-expert MoE).
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; from model2metal.patches.omlx_m1_tq_fix
+    import patch_omlx_m1_turboquant; patch_omlx_kv_roll_reserve_room(); patch_omlx_m1_turboquant(); from omlx.cli import
+    main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-it-4bit --memory-guard aggressive --hot-cache-max-size 256MB
+    --paged-ssd-cache-max-size 256MB
+  flags:
+    activation_fp16_enabled: true
+    turboquant_kv: tq4
+    enable_thinking: true
+  patches:
+  - path: model2metal/patches/omlx_m1_tq_fix.py
+    kind: python-hook
+    target_pkg: mlx-vlm
+    description: Routes Apple7/Apple8 (g13/g14) dim>=256 TurboQuant 1-pass decode to 2-pass kernel
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room full-KV copy

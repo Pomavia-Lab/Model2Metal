@@ -53,3 +53,6 @@ Best 32 GB+ bilingual photorealistic speed model: **`7.9s`** (mflux 8-bit, 8 ste
 ## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
 
 - **Open-Source Unquantized Champion (`m1-max-64g-mflux-2stage-bf16-fp16.yaml`)**: Even on 64GB Macs, stock resident `mflux BF16` suffers `270,667` swapouts (`94.31s`) from `#832` eager loading. `M2M 2-Stage BF16 + --compute-precision float16` eliminates all swaps and finishes `1024x1024` 8-step in **`70.77s`** (`9.48 GB` Wired, `sw=0`) — **`1.08x`** faster than Draw Things `i8x` (`76.27s`), **`1.33x`** stock `mflux BF16`, and **`1.94x`** PyTorch MPS (`137.19s`).
+## Apple M2 Max 32GB Bare-Metal Verification (E-010 · 30-core Apple8 GPU, Zero-Sudo)
+
+- **Open-Source Unquantized Champion (`m2-max-32g-mflux-2stage-bf16-fp16.yaml`)**: `M2M 2-Stage` lossless BF16 + `--compute-precision float16` finishes 1K 8-step in **`53.14s`** (`cold 53.95s`, `7.93 GB` Wired, `sw=0`) — **`4.13x`** faster than PyTorch MPS (`219.29s`), **`1.10x`** faster than Draw Things `i8x` (`58.35s`), and `-14.5%` vs BF16 (`62.17s`).

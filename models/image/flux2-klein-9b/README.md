@@ -51,3 +51,6 @@
 ## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
 
 - **Open-Source Unquantized Champion (`m1-max-64g-mflux-2stage-bf16-fp16.yaml`)**: `M2M 2-Stage BF16 + --compute-precision float16` completes `1024x1024` 4-step in **`50.80s`** (`cold 50.78s`, `10.58 GB` Wired, `sw=0`) — **`1.11x`** faster than Draw Things `i8x` (`56.27s`), **`1.49x`** faster than stock `mflux Q8` (`75.89s`), and **`1.91x`** faster than PyTorch MPS (`96.80s`).
+## Apple M2 Max 32GB Bare-Metal Verification (E-010 · 30-core Apple8 GPU, Zero-Sudo)
+
+- **Smooth `<=45s` Open-Source Sweep (`m2-max-32g-mflux-2stage-bf16-fp16.yaml`)**: `M2M 2-Stage` lossless BF16 + `--compute-precision float16` enters **Smooth** at **`36.74s`** (`cold 37.18s`, `10.02 GB` Wired, `sw=0`) — **`4.45x`** faster than PyTorch MPS (`163.55s` with `3.11M` swaps!) and **`1.20x`** faster than Draw Things `i8x` (`43.95s`), beating quantized 8-bit (`39.48s`) and 4-bit (`40.08s`).

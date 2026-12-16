@@ -1,0 +1,38 @@
+profile_id: m2-max-32g-mflux-2stage-bf16-fp16
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: mflux 0.24.0 + M2M 2-Stage (FP16 Compute)
+quantization: BF16 Weights + Native FP16 Inner Compute (Lossless)
+disk_gb: 54.0
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 64.74
+  cold_total_s: 69.08
+  peak_wired_gb: 19.59
+  speedup_vs_baseline: 1.48
+baseline:
+  gen_s: 95.75
+  peak_wired_gb: 12.83
+  source: Stock mflux 0.24.0 Q8 BF16 on same M2 Max 32GB (Draw Things i8x=67.38s; mflux Q8 FP16=69.54s)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=71.81 @ 1024x1024 (8 steps), strictly zero swap in 19.59 GB Wired.
+notes: 4-for-4 Open-Source Sweep on Apple8! M2M 2-Stage lossless BF16 + --compute-precision float16 renders in 64.74s
+  (-32.4% / 1.48x faster than BF16 Q8 95.75s, beating Draw Things i8x 67.38s) with zero quantization loss on Chinese typography.
+recipe:
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen-image-2.1 --model-dir /path/to/Qwen-Image-2.1-Turbo --compute-precision
+    float16 --steps 8 --width 1024 --height 1024 --prompt '...'
+  script: scripts/m2m_dit_24gb.py

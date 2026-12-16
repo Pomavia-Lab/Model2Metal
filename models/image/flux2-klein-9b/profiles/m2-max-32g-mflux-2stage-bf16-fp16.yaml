@@ -1,0 +1,39 @@
+profile_id: m2-max-32g-mflux-2stage-bf16-fp16
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 16
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: mflux 0.24.0 + M2M 2-Stage (FP16 Compute)
+quantization: BF16 Weights + Native FP16 Inner Compute (Lossless)
+disk_gb: 34.0
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 36.74
+  cold_total_s: 37.18
+  peak_wired_gb: 10.02
+  speedup_vs_baseline: 4.45
+baseline:
+  gen_s: 163.55
+  peak_wired_gb: 6.64
+  source: PyTorch 2.15 MPS Diffusers seq-offload on same M2 Max 32GB (3.11M swaps; Draw Things i8x=43.95s; BF16 mflux=42.61s)
+quality_check:
+  passed: true
+  summary: Zero NaN, std=72.87 @ 1024x1024 (4 steps), strictly zero swap in 10.02 GB Wired.
+notes: Smooth <=45s Open-Source Unquantized Breakthrough! M2M 2-Stage + --compute-precision float16 renders lossless BF16
+  FLUX.2-9B in 36.74s (4.45x faster than MPS's 163.55s/3.11M swaps, 1.20x faster than Draw Things i8x 43.95s, and faster
+  than 8-bit 39.48s / 4-bit 40.08s) in 10.02 GB Wired zero-swap.
+recipe:
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --compute-precision
+    float16 --steps 4 --width 1024 --height 1024 --prompt '...'
+  script: scripts/m2m_dit_24gb.py

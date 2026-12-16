@@ -123,7 +123,7 @@ def main():
     ap.add_argument("--lora-dir", required=True)
     ap.add_argument("--cache-dir", required=True)
     ap.add_argument("--bits", type=int, default=4, choices=[4, 6, 8])
-    ap.add_argument("--dtype", choices=["bf16", "fp16"], default="bf16", help="DiT quantization scales & compute dtype (use 'fp16' on Apple M1/Apple7 for -25%% latency)")
+    ap.add_argument("--dtype", choices=["bf16", "fp16"], default="bf16", help="DiT quantization scales & compute dtype (use 'fp16' on Apple M1/M2 [Apple7/Apple8] for -24%% to -26%% latency)")
     ap.add_argument("--steps", type=int, default=4)
     ap.add_argument("--width", type=int, default=832)
     ap.add_argument("--height", type=int, default=480)

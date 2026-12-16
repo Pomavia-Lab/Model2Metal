@@ -1,0 +1,59 @@
+profile_id: m2-max-32g-oq3e-fp16-dflash2
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+engine: oMLX 0.8.6rc2 (Zero-Copy FP16 + DFlash2 Q4)
+quantization: oQ3e-mtp (3-bit FP16 recast) + incoai DFlash2 Q4 (b=8)
+hf_repo: mlx-community/Inkling-2-Mini-oQ3e-mtp
+disk_gb: 17.4
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: low-ram
+metrics:
+  pp_1k_tok_s: 470.8
+  pp_4k_tok_s: 598.8
+  pp_16k_tok_s: 608.0
+  pp_32k_tok_s: 563.7
+  tg_peak_tok_s: 57.0
+  tg_1k_tok_s: 49.5
+  tg_4k_tok_s: 50.7
+  tg_16k_tok_s: 46.3
+  tg_32k_tok_s: 26.0
+  tg_batch4_tok_s: 68.9
+  peak_wired_gb: 24.3
+  speedup_vs_baseline: 4.35
+baseline:
+  tg_tok_s: 13.1
+  pp_tok_s: 203.8
+  pp_context: 4K
+  peak_wired_gb: 21.7
+  source: llama.cpp b13304 UD-Q4_K_XL on same M2 Max 32GB
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-32K, strictly zero swap in only 24.30 GB Wired (-2.5 GB vs oQ4e).
+notes: 'Low-RAM Multitasking Companion: saves 2.53 GB Wired RAM (24.30 GB zero-swap) while hitting Inkling''s fastest
+  M2 Max prefill (598.8 PP@4K / 608.0 PP@16K) and Smooth 57.0 C=1 / 68.9 C=4.'
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
+    from omlx.cli import main; main()" serve --model-dir /path/to/Inkling-2-Mini-oQ3e-mtp --memory-guard aggressive --hot-cache-max-size
+    256MB --paged-ssd-cache-max-size 256MB
+  flags:
+    activation_fp16_enabled: true
+    dflash_enabled: true
+    dflash_draft_model: incoai/Inkling-2-Mini-DFlash2
+    dflash_block_size: 8
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 4
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room

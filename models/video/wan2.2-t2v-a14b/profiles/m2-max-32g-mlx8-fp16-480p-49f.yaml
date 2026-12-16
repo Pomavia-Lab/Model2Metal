@@ -1,0 +1,44 @@
+profile_id: m2-max-32g-mlx8-fp16-480p-49f
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: Native MLX Video (mlx-video, Level-4 Apple8 FP16)
+quantization: MLX 8-bit (FP16 scales/compute) + LightX2V 4-step
+disk_gb: 31.6
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+metrics:
+  resolution: 832x480
+  frames: 49
+  fps: 16
+  duration_s: 3.06
+  steps: 4
+  gen_s: 528.42
+  total_s: 538.14
+  peak_wired_gb: 14.28
+  speedup_vs_baseline: 2.55
+baseline:
+  gen_s: 1374.41
+  peak_wired_gb: 11.28
+  source: PyTorch 2.15 MPS Diffusers seq-offload on same M2 Max 32GB (13.94M swaps; stock BF16 MLX 4-bit=691.37s)
+quality_check:
+  passed: true
+  summary: Zero NaN, 49f @ 832x480 (3.06s), std=73.46, motion_diff=6.538, strictly zero swap in 14.28 GB Wired (19.17
+    GB MLX).
+notes: Pure Open-Source Level-4 Apple8 FP16 Champion! Enabling --dtype fp16 cuts DiT latency -26.5% (623.2 -> 458.2s)
+  and renders near-lossless 8-bit 480p 49f in 528.42s gen / 538.14s total (within +0.48% of 4-bit 525.90s!, 2.55x faster
+  than MPS total, eliminating 13.94M swaps).
+recipe:
+  launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
+    /path/to/Wan2.2-Distill-Loras --cache-dir ~/.cache/m2m_wan22_fp16 --bits 8 --dtype fp16 --steps 4 --width 832 --height
+    480 --frames 49 --prompt '...' --output out.mp4
+  script: models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py

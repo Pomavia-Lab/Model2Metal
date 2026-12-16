@@ -1,0 +1,63 @@
+profile_id: m2-max-32g-oq4h-fp16-ple-mtp5-sudo
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: true
+engine: oMLX 0.8.6rc2 (FP16 + PLE + MTP5 + sudo 28G)
+quantization: oQ4h-mtp Trellis v2 (FP16 recast, PLE offload) + Built-in MTP5
+hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
+disk_gb: 29.8
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+metrics:
+  pp_1k_tok_s: 636.5
+  pp_4k_tok_s: 771.2
+  pp_16k_tok_s: 827.8
+  pp_32k_tok_s: 820.3
+  pp_64k_tok_s: 802.7
+  tg_peak_tok_s: 84.2
+  tg_1k_tok_s: 82.5
+  tg_4k_tok_s: 75.9
+  tg_16k_tok_s: 67.5
+  tg_32k_tok_s: 61.9
+  tg_64k_tok_s: 56.4
+  tg_batch4_tok_s: 87.1
+  peak_wired_gb: 31.37
+  speedup_vs_baseline: 1.63
+baseline:
+  tg_tok_s: 51.5
+  pp_tok_s: 678.8
+  pp_context: 4K
+  peak_wired_gb: 23.58
+  source: llama.cpp b13304 UD-IQ4_XS (PLE CPU) on same M2 Max 32GB (zero-sudo oQ4h BF16=63.3; external DFlash2 swaps 8.6K-15.2K
+    even under sudo 28G)
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across full 1K-64K cold contexts, strictly zero swap in 31.37 GB Wired under sudo 28
+    GiB.
+notes: 32GB Sudo 28G Cliff Flip (+33.0% vs zero-sudo) & Built-In MTP5 Dominance! On 32GB, external DFlash2 drafters still
+  trigger 8.6K-15.2K swaps under sudo 28G, whereas zero-extra-RAM built-in MTP5 stays strictly zero-swap through 64K at
+  84.2 C=1 / 75.9 TG@4K / 56.4 TG@64K / 771.2 PP@4K (1.63x llama.cpp)!
+recipe:
+  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && python -c "from model2metal.patches.omlx_kv_roll_fix import
+    patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room(); from omlx.cli import main; main()" serve --model-dir
+    /path/to/Qwen4-35B-A3B-oQ4h-mtp --memory-guard off --hot-cache-max-size 256MB --paged-ssd-cache-max-size 256MB
+  flags:
+    activation_fp16_enabled: true
+    qwen4_ple_ssd_offload: true
+    mtp_enabled: true
+    mtp_num_draft_tokens: 5
+    wired_limit_mb: 28672
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room

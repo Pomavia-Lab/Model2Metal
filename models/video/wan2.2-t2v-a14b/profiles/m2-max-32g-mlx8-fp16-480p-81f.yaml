@@ -1,0 +1,43 @@
+profile_id: m2-max-32g-mlx8-fp16-480p-81f
+chip: Apple M2 Max (30-core GPU)
+ram_gb: 32
+macos: 26.6.2
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+min_ram_gb: 32
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+engine: Native MLX Video (mlx-video, Level-4 Apple8 FP16)
+quantization: MLX 8-bit (FP16 scales/compute) + LightX2V 4-step (5s 81f)
+disk_gb: 31.6
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: experimental
+metrics:
+  resolution: 832x480
+  frames: 81
+  fps: 16
+  duration_s: 5.06
+  steps: 4
+  gen_s: 1036.34
+  total_s: 1045.83
+  peak_wired_gb: 14.28
+  speedup_vs_baseline: 1.0
+baseline:
+  gen_s: 1036.34
+  peak_wired_gb: 14.28
+  source: Experimental 5s 81f open-source MLX 8-bit FP16 (4-bit FP16=1034.96s, within +0.13%)
+quality_check:
+  passed: true
+  summary: Zero NaN, 81f @ 832x480 (5.06s), std=73.45, motion_diff=4.424, strictly zero swap in 14.28 GB Wired (21.56
+    GB MLX).
+notes: 'Experimental 5-second (81f) Pure Open-Source 8-Bit FP16 Companion: 1036.34s gen / 1045.83s total (17.3 min, matches
+  4-bit 1034.96s within +0.13%), strictly zero swap in 14.28 GB Wired; marked Experimental.'
+recipe:
+  launch_cmd: python models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --lora-dir
+    /path/to/Wan2.2-Distill-Loras --cache-dir ~/.cache/m2m_wan22_fp16 --bits 8 --dtype fp16 --steps 4 --width 832 --height
+    480 --frames 81 --prompt '...' --output out.mp4
+  script: models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py

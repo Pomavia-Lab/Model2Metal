@@ -512,6 +512,10 @@ def resolve_profile_weights(meta: dict[str, Any], profile: dict[str, Any]) -> di
             allow_patterns.append("*UD-Q2_K_XL*")
         elif "ud-q4-k-xl" in pid.lower():
             allow_patterns.append("*UD-Q4_K_XL*")
+        elif "ud-q5-k-xl" in pid.lower():
+            allow_patterns.append("*UD-Q5_K_XL*")
+        elif "ud-q6-k-xl" in pid.lower():
+            allow_patterns.append("*UD-Q6_K_XL*")
         if isinstance(flags.get("draft_repo"), str) and flags["draft_repo"].strip():
             extra_repos.append(str(flags["draft_repo"]).strip())
         if "mtp" in pid.lower() and slug == "gemma-4-26b-a4b":
