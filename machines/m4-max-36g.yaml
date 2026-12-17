@@ -1,4 +1,7 @@
 machine_id: m4-max-36g
+chassis: Mac Studio
+mac_slug: mac-studio-m4-max-36gb
+hw_model: Mac16,9
 chip: Apple M4 Max (32-core GPU)
 ram_gb: 36
 gpu_cores: 32

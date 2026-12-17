@@ -1,11 +1,17 @@
 """Strict schema validation for Model2Metal model metadata, v2 hardware profiles, M2M-OCP gates, and machine ledgers."""
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 from typing import Any
 
-from .hardware import normalize_chip_family
+from .hardware import (
+    CHASSIS_SLUG_PREFIXES,
+    HW_MODEL_RE,
+    VALID_CHASSIS_FAMILIES,
+    normalize_chip_family,
+)
 
 VALID_CATEGORIES = {"llm", "vlm", "image", "video"}
 VALID_MODES = {"pure-ram", "table-offload", "moe-offload", "double-hybrid", "distilled", "training-free-cache", "baseline"}
@@ -22,6 +28,7 @@ VALID_PRECISION_TIERS = ("lossless", "8bit", "6bit", "5bit", "4bit", "3bit", "2b
 VALID_TIMING_MODES = ("cold_e2e", "resident_warm")
 VALID_ABLATION_LAYERS = ("stock", "engine", "quant", "m2m_opt", "speculative")
 VALID_MACHINE_MODEL_STATES = ("admitted", "measured_rejected", "physically_infeasible")
+VALID_SWAP_STATES = ("zero_swap", "scoped_experimental_swap", "legacy_unstructured", "invalid")
 REQUIRED_V2_LLM_TASKS = ("code_py", "code_rust", "math_reason", "prose_en", "structured_json")
 
 PUBLIC_STAGE_KEYS = (
@@ -97,6 +104,7 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HEX_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 GIT_REV_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
+SWAP_SCOPE_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{1,63}$")
 
 # Keep customer/public OSS repository free of private internal cluster names.
 FORBIDDEN_INTERNAL_TERMS = ("z1_relpath", "10.61.12.2", "hitsjt")
@@ -211,11 +219,64 @@ _RECIPE_CTX_KV_RE = re.compile(
 
 
 def _is_num(v: Any) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
 
 
 def _is_pos_num(v: Any) -> bool:
     return _is_num(v) and float(v) > 0.0
+
+
+def _is_nonneg_int_num(v: Any) -> bool:
+    return _is_num(v) and float(v) >= 0.0 and float(v).is_integer()
+
+
+def classify_swap_state(profile: dict[str, Any]) -> dict[str, Any]:
+    """Classify a profile under the 3-state swap contract (v2.2 §2.1).
+
+    States:
+      - 'zero_swap' (State 1): bench_env mapping present with finite numeric swapouts_delta == 0 and no swap_scope.
+      - 'scoped_experimental_swap' (State 2): bench_env mapping present with finite positive int swapouts_delta > 0
+        and a valid non-empty bench_env.swap_scope token (allowed only for non-recommended experimental non-v2.0 profiles).
+      - 'legacy_unstructured' (State 3): bench_env absent/None OR swapouts_delta absent/None with no swap_scope
+        (allowed only for legacy v1.0 records without v2 telemetry markers).
+      - 'invalid': malformed bench_env, bool/negative/NaN/inf/non-integer swapouts_delta, missing swap_scope on >0,
+        or stray swap_scope on 0/null.
+    """
+    if not isinstance(profile, dict):
+        return {"state": "invalid", "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
+    if "bench_env" not in profile or profile["bench_env"] is None:
+        return {"state": "legacy_unstructured", "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
+    benv = profile["bench_env"]
+    if not isinstance(benv, dict):
+        return {"state": "invalid", "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
+
+    raw_sw = benv.get("swapouts_delta")
+    raw_scope = benv.get("swap_scope")
+    scope_str = raw_scope.strip() if isinstance(raw_scope, str) else None
+    scope_valid = bool(scope_str and SWAP_SCOPE_RE.match(scope_str))
+
+    if raw_sw is None:
+        if raw_scope is not None:
+            return {"state": "invalid", "swapouts_delta": None, "swap_scope": scope_str, "zero_swap_verified": False}
+        return {"state": "legacy_unstructured", "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
+
+    if not _is_nonneg_int_num(raw_sw):
+        return {"state": "invalid", "swapouts_delta": None, "swap_scope": scope_str, "zero_swap_verified": False}
+
+    sw_int = int(float(raw_sw))
+    if sw_int == 0:
+        if raw_scope is not None:
+            return {"state": "invalid", "swapouts_delta": 0, "swap_scope": scope_str, "zero_swap_verified": False}
+        return {"state": "zero_swap", "swapouts_delta": 0, "swap_scope": None, "zero_swap_verified": True}
+
+    if not scope_valid:
+        return {"state": "invalid", "swapouts_delta": sw_int, "swap_scope": scope_str, "zero_swap_verified": False}
+    return {
+        "state": "scoped_experimental_swap",
+        "swapouts_delta": sw_int,
+        "swap_scope": scope_str,
+        "zero_swap_verified": False,
+    }
 
 
 def _match_precision_segment(text: str) -> str | None:
@@ -885,14 +946,84 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
         if not _has_valid_bottleneck_audit(profile):
             errs.append(f"{path}: bottleneck_audit must be a non-empty string or structured mapping")
 
-    # === bench_env Telemetry Rules ===
-    if "bench_env" in profile and profile["bench_env"] is not None:
+    # === Precompute Usability Tier for 3-State Swap Gate ===
+    metrics = profile.get("metrics")
+    ut_pre: dict[str, Any] | None = None
+    if isinstance(metrics, dict) and category in VALID_CATEGORIES:
+        ut_pre = classify_usability_tier(category, profile)
+    is_experimental = ut_pre is not None and ut_pre["tier"] == "experimental"
+    is_daily_rec = bool(
+        profile.get("recommended") is True
+        or profile.get("tier_recommended") is True
+        or profile.get("role_tag") == "daily-best"
+    )
+
+    # === bench_env 3-State Swap & Telemetry Rules ===
+    benv_present = "bench_env" in profile and profile["bench_env"] is not None
+    if benv_present:
         benv = profile["bench_env"]
         if not isinstance(benv, dict):
             errs.append(f"{path}: bench_env must be a mapping")
         else:
-            if "swapouts_delta" not in benv or not _is_num(benv.get("swapouts_delta")) or float(benv["swapouts_delta"]) != 0.0:
-                errs.append(f"{path}: bench_env.swapouts_delta must be 0 (zero-swap hard gate)")
+            raw_sw = benv.get("swapouts_delta")
+            raw_scope = benv.get("swap_scope")
+            if raw_sw is None:
+                if spec_ver in ("1.1", "2.0"):
+                    errs.append(
+                        f"{path}: v{spec_ver} bench_env.swapouts_delta cannot be missing or null "
+                        "(State 3 legacy unstructured swap is only allowed on v1.0)"
+                    )
+                else:
+                    has_v2_marker = (
+                        (isinstance(metrics, dict) and metrics.get("tg_by_task") is not None)
+                        or str(benv.get("timing_source") or "").strip().lower() in ("m2m_bench_v2", "m2m_bench")
+                        or str(benv.get("protocol_version") or "").strip().startswith("2")
+                        or benv.get("cold_cache_violations") is not None
+                        or benv.get("prompt_token_tolerance_pct") is not None
+                    )
+                    if has_v2_marker:
+                        errs.append(
+                            f"{path}: v1.0 bench_env cannot omit/null swapouts_delta when v2 telemetry markers "
+                            "are present (version-downgrade bypass forbidden)"
+                        )
+                    if raw_scope is not None:
+                        errs.append(
+                            f"{path}: bench_env.swap_scope cannot be set when swapouts_delta is missing/null"
+                        )
+            elif not _is_nonneg_int_num(raw_sw):
+                errs.append(
+                    f"{path}: bench_env.swapouts_delta must be a finite non-negative integer (non-bool)"
+                )
+            else:
+                sw_int = int(float(raw_sw))
+                if sw_int == 0:
+                    if raw_scope is not None:
+                        errs.append(
+                            f"{path}: bench_env.swap_scope must not be set when bench_env.swapouts_delta == 0"
+                        )
+                else:
+                    # State 2: scoped experimental swapouts (only allowed for non-recommended experimental non-v2.0)
+                    if not isinstance(raw_scope, str) or not SWAP_SCOPE_RE.match(raw_scope.strip()):
+                        errs.append(
+                            f"{path}: bench_env.swapouts_delta > 0 ({sw_int}) requires non-empty "
+                            f"bench_env.swap_scope matching {SWAP_SCOPE_RE.pattern}"
+                        )
+                    if spec_ver == "2.0":
+                        errs.append(
+                            f"{path}: v2.0 certified profile requires bench_env.swapouts_delta == 0 (got {sw_int})"
+                        )
+                    if not is_experimental:
+                        tier_lbl = ut_pre["tier"] if ut_pre is not None else "unknown"
+                        errs.append(
+                            f"{path}: bench_env.swapouts_delta > 0 ({sw_int}) is only allowed for experimental "
+                            f"profiles (got usability_tier='{tier_lbl}')"
+                        )
+                    if is_daily_rec:
+                        errs.append(
+                            f"{path}: bench_env.swapouts_delta > 0 ({sw_int}) cannot be set on "
+                            "recommended/tier_recommended/daily-best profiles"
+                        )
+
             if "cold_cache_violations" in benv and benv["cold_cache_violations"] is not None:
                 if not isinstance(benv["cold_cache_violations"], int) or isinstance(benv["cold_cache_violations"], bool) or benv["cold_cache_violations"] != 0:
                     errs.append(f"{path}: bench_env.cold_cache_violations must be 0")
@@ -910,11 +1041,19 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                 esha = str(benv["evidence_sha256"]).strip()
                 if not HEX_SHA256_RE.match(esha):
                     errs.append(f"{path}: bench_env.evidence_sha256 must be a 64-char hex SHA256 digest")
-    elif "bench_env" in profile and profile["bench_env"] is None and spec_ver == "2.0":
-        errs.append(f"{path}: v2.0 bench_env cannot be null")
+    else:
+        if spec_ver in ("1.1", "2.0"):
+            errs.append(
+                f"{path}: v{spec_ver} profile requires bench_env with valid swapouts_delta "
+                "(missing/null bench_env is only allowed on legacy v1.0)"
+            )
+        elif isinstance(metrics, dict) and metrics.get("tg_by_task") is not None:
+            errs.append(
+                f"{path}: v1.0 profile cannot omit/null bench_env while declaring v2.0 metrics.tg_by_task "
+                "(version-downgrade bypass forbidden)"
+            )
 
     # === Metrics Validation ===
-    metrics = profile.get("metrics")
     if isinstance(metrics, dict):
         if category in ("llm", "vlm"):
             if not any(k.startswith("pp_") for k in metrics) or not any(k.startswith("tg_") for k in metrics):
@@ -1103,8 +1242,8 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                 if "peak_wired_gb" in st_item and st_item["peak_wired_gb"] is not None and not _is_pos_num(st_item["peak_wired_gb"]):
                     errs.append(f"{path}: ablation_steps[{idx}].peak_wired_gb must be a positive number")
                 if "swapouts" in st_item and st_item["swapouts"] is not None:
-                    if not _is_num(st_item["swapouts"]) or float(st_item["swapouts"]) < 0.0:
-                        errs.append(f"{path}: ablation_steps[{idx}].swapouts must be >= 0")
+                    if not _is_nonneg_int_num(st_item["swapouts"]):
+                        errs.append(f"{path}: ablation_steps[{idx}].swapouts must be a finite non-negative integer or null")
 
             if len(valid_step_dicts) == len(steps) and len(valid_step_dicts) >= 2:
                 for idx in range(1, len(valid_step_dicts)):
@@ -1120,8 +1259,17 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                     errs.append(
                         f"{path}: final ablation_steps[-1] metric ({final_perf}) must match profile headline metric ({headline_perf})"
                     )
-                if _is_num(final_step.get("swapouts")) and float(final_step["swapouts"]) != 0.0:
-                    errs.append(f"{path}: final ablation_steps[-1].swapouts must be 0")
+                final_sw = final_step.get("swapouts")
+                if _is_nonneg_int_num(final_sw):
+                    sw_state = classify_swap_state(profile)
+                    if sw_state["state"] == "scoped_experimental_swap":
+                        if int(float(final_sw)) != sw_state["swapouts_delta"]:
+                            errs.append(
+                                f"{path}: final ablation_steps[-1].swapouts ({final_sw}) must match "
+                                f"bench_env.swapouts_delta ({sw_state['swapouts_delta']})"
+                            )
+                    elif int(float(final_sw)) != 0:
+                        errs.append(f"{path}: final ablation_steps[-1].swapouts must be 0")
 
     qc = profile.get("quality_check")
     if not isinstance(qc, dict) or not isinstance(qc.get("passed"), bool) or not qc.get("summary"):
@@ -1321,6 +1469,32 @@ def validate_machine_ledger(
         gc = ledger["gpu_cores"]
         if not isinstance(gc, int) or isinstance(gc, bool) or not (1 <= gc <= 512):
             errs.append(f"{path}: gpu_cores must be an integer between 1 and 512")
+
+    chassis_val: str | None = None
+    if "chassis" in ledger:
+        ch = ledger["chassis"]
+        if not isinstance(ch, str) or ch not in VALID_CHASSIS_FAMILIES:
+            errs.append(f"{path}: chassis '{ch}' invalid (valid: {list(VALID_CHASSIS_FAMILIES)})")
+        else:
+            chassis_val = ch
+
+    if "mac_slug" in ledger:
+        ms = ledger["mac_slug"]
+        if not isinstance(ms, str) or not SLUG_RE.match(ms):
+            errs.append(f"{path}: mac_slug '{ms}' must be a valid slug")
+        elif chassis_val is not None:
+            exp_prefix = CHASSIS_SLUG_PREFIXES[chassis_val]
+            if not ms.startswith(exp_prefix):
+                errs.append(
+                    f"{path}: mac_slug '{ms}' must start with '{exp_prefix}' for chassis '{chassis_val}'"
+                )
+
+    if "hw_model" in ledger and ledger["hw_model"] is not None:
+        hwm = ledger["hw_model"]
+        if not isinstance(hwm, str) or not HW_MODEL_RE.match(hwm.strip()):
+            errs.append(
+                f"{path}: hw_model '{hwm}' must match Apple hardware model identifier (e.g. 'Mac16,10', 'Mac14,13')"
+            )
 
     if "macos_version" in ledger and ledger["macos_version"] is not None:
         mv = str(ledger["macos_version"]).strip()

@@ -59,7 +59,7 @@ ablation_steps:
   public_stage_key: stock_baseline
   summary: Stock resident mflux 0.24.0 Q8 on same M1 Max 64GB (432 swaps; Draw Things i8x=89.47s)
   gen_s: 127.89
-  swapouts: 0
+  swapouts: 432
   peak_wired_gb: 32.74
 - step: 2. Controlled Engine / Staged Baseline
   layer: m2m_opt

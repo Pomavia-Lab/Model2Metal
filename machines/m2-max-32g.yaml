@@ -1,4 +1,7 @@
 machine_id: m2-max-32g
+chassis: Mac Studio
+mac_slug: mac-studio-m2-max-32gb
+hw_model: Mac14,13
 chip: Apple M2 Max (30-core GPU)
 ram_gb: 32
 gpu_cores: 30

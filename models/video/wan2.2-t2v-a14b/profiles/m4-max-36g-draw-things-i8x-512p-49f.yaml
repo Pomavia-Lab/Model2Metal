@@ -65,7 +65,7 @@ ablation_steps:
   summary: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s = 888.0s
     total, 13.94M swaps)
   gen_s: 644.83
-  swapouts: 0
+  swapouts: 13936959
   peak_wired_gb: 9.38
 - step: 2. Controlled Engine / Staged Baseline
   layer: engine

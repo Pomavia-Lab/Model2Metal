@@ -116,6 +116,10 @@ def cmd_detect(args: argparse.Namespace) -> int:
     hw = detect_hardware()
     engines = detect_installed_engines()
     print(f"OS / Arch        : {hw.os_name} / {hw.arch}")
+    if hw.hw_model or hw.chassis:
+        model_parts = [p for p in (hw.hw_model, hw.chassis) if p]
+        slug_suffix = f" [{hw.mac_slug}]" if hw.mac_slug else ""
+        print(f"Model / Chassis  : {' · '.join(model_parts)}{slug_suffix}")
     print(f"Chip             : {hw.chip}" + (f" [family: {hw.chip_family}]" if hw.chip_family else ""))
     if hw.gpu_cores:
         print(f"GPU Cores        : {hw.gpu_cores}-core")
@@ -256,6 +260,9 @@ def cmd_recommend(args: argparse.Namespace) -> int:
         macos_version=eff_macos,
         free_disk_gb=free_disk,
         priority=priority,
+        gpu_cores=None if simulating else getattr(hw, "gpu_cores", None),
+        chassis=None if simulating else getattr(hw, "chassis", None),
+        mac_slug=None if simulating else getattr(hw, "mac_slug", None),
     )
     if picks and not args.category:
         print("👑 Best Picks for This Mac:")

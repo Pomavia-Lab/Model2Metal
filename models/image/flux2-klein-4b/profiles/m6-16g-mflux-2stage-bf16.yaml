@@ -60,7 +60,7 @@ ablation_steps:
   public_stage_key: stock_baseline
   summary: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M6 16GB (swap=2,367,479; stock mflux --low-ram Q8 = 25.00s)
   gen_s: 112.76
-  swapouts: 0
+  swapouts: 2367479
   peak_wired_gb: 12.05
 - step: 2. Controlled Engine / Staged Baseline
   layer: m2m_opt

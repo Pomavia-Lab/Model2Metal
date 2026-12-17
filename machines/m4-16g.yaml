@@ -1,4 +1,7 @@
 machine_id: m4-16g
+chassis: Mac mini
+mac_slug: mac-mini-m4-16gb
+hw_model: Mac16,10
 chip: Apple M4 (10-core GPU)
 ram_gb: 16
 gpu_cores: 10

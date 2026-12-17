@@ -59,7 +59,7 @@ ablation_steps:
   public_stage_key: stock_baseline
   summary: Stock mflux 0.24.0 resident BF16 on same M4 Max 36GB (swap=2.06M; PyTorch MPS BF16=46.81s, swap=101K)
   gen_s: 62.65
-  swapouts: 0
+  swapouts: 2061195
   peak_wired_gb: 11.72
 - step: 2. Controlled Engine / Staged Baseline
   layer: engine

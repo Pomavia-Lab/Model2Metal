@@ -1,4 +1,6 @@
 machine_id: m5-ultra-256g
+chassis: Mac Studio
+mac_slug: mac-studio-m5-ultra-256gb
 chip: Apple M5 Ultra (80-core GPU)
 ram_gb: 256
 gpu_cores: 80

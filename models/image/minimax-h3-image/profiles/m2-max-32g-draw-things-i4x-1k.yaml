@@ -60,7 +60,7 @@ ablation_steps:
   public_stage_key: stock_baseline
   summary: Official PyTorch BF16 MPS requires 82.9-145.7 GB Wired (OOM on 32GB Macs; Draw Things i8x swaps 41.8K on 32GB)
   gen_s: 64.91
-  swapouts: 0
+  swapouts: null
   peak_wired_gb: 145.7
 - step: 2. Controlled Engine / Staged Baseline
   layer: engine

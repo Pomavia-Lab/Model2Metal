@@ -76,7 +76,7 @@ ablation_steps:
   public_stage_key: stock_baseline
   summary: Ollama 0.40.10 stock UD-Q4_K_XL on same M2 Max 32GB (stock BF16 oMLX PP@4K=749.8)
   tg_avg_tok_s: 58.6
-  swapouts: 0
+  swapouts: 40
   pp_4k_tok_s: 932.5
   peak_wired_gb: 24.81
 - step: 2. Controlled Engine / Memory Baseline

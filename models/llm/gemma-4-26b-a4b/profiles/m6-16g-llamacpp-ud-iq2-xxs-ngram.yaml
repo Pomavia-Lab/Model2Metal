@@ -64,7 +64,7 @@ ablation_steps:
   public_stage_key: stock_baseline
   summary: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (triggers 31,560 swapouts; Splash v1.8.0 unsupported)
   tg_avg_tok_s: 50.7
-  swapouts: 0
+  swapouts: 31560
   pp_4k_tok_s: 1035.9
   peak_wired_gb: 13.32
 - step: 2. Controlled Engine / Memory Baseline

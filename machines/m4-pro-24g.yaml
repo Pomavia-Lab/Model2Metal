@@ -1,4 +1,6 @@
 machine_id: m4-pro-24g
+chassis: Mac mini
+mac_slug: mac-mini-m4-pro-24gb
 chip: Apple M4 Pro (16-core GPU)
 ram_gb: 24
 gpu_cores: 16

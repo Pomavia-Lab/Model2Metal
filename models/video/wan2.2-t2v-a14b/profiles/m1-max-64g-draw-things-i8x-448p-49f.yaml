@@ -62,7 +62,7 @@ ablation_steps:
   public_stage_key: stock_baseline
   summary: PyTorch 2.15 MPS Diffusers sequential CPU offload on same M1 Max 64GB (1656.0s total, 11.13M swaps)
   gen_s: 1437.81
-  swapouts: 0
+  swapouts: 11131508
   peak_wired_gb: 31.21
 - step: 2. Controlled Engine / Staged Baseline
   layer: engine

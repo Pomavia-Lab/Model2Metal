@@ -1,4 +1,7 @@
 machine_id: m1-max-64g
+chassis: Mac Studio
+mac_slug: mac-studio-m1-max-64gb
+hw_model: Mac13,1
 chip: Apple M1 Max (24-core GPU)
 ram_gb: 64
 gpu_cores: 24

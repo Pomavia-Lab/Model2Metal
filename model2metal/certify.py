@@ -992,13 +992,17 @@ def certify_profile(
                     f"{p_path}: Gate 1 — v2.0 LLM/VLM bench_env must record prompt_token_tolerance_pct <= 2.0"
                 )
     if isinstance(benv, dict):
+        if benv.get("telemetry_valid") is False:
+            g1_errs.append(
+                f"{p_path}: Gate 1 — bench_env.telemetry_valid is false (failed/regressed vm_stat or pmset telemetry cannot pass zero-swap admission)"
+            )
         tstate = benv.get("thermal_state")
         if tstate is not None:
             ts_str = str(tstate).strip().lower()
             if ts_str not in VALID_THERMAL_STATES:
                 g1_errs.append(
                     f"{p_path}: Gate 1 — invalid bench_env.thermal_state '{tstate}' "
-                    f"(must be one of {list(VALID_THERMAL_STATES)}; throttled/critical runs cannot be admitted)"
+                    f"(must be one of {list(VALID_THERMAL_STATES)}; unknown/throttled/critical runs cannot be admitted)"
                 )
             elif ts_str == "serious":
                 g1_warns.append(f"{p_path}: Gate 1 — bench_env.thermal_state is 'serious' (verify passive cooling margin)")
