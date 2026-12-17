@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from model2metal.registry import ModelRecord, find_repo_root, load_registry
+from model2metal.registry import ModelRecord, find_repo_root, get_profile_requirements, load_registry
 from model2metal.roofline import compute_profile_roofline, compute_three_point_ruler
 from model2metal.schema import (
     PRECISION_TIER_BADGES,
@@ -40,6 +40,22 @@ README_SECTION_KEYS: tuple[str, ...] = (
     "WHATS_NEW",
     "HEADLINES",
     "HW_MATRIX_SUMMARY",
+)
+
+MODEL_MATRIX_START = "<!-- M2M:MODEL_MATRIX:START -->"
+MODEL_MATRIX_END = "<!-- M2M:MODEL_MATRIX:END -->"
+
+_CLEAN_QUANT_RE = re.compile(
+    r"\b(?:"
+    r"GGUF\s+(?:UD-)?(?:I?Q[0-9][A-Z0-9_]*|MXFP4(?:_MOE)?|FP8|BF16|F16)"
+    r"|MLX\s+oQ[0-9.]+[he]?\s+[0-9]+-bit"
+    r"|MLX-Affine\s+~?[0-9]+-bit"
+    r"|(?:UD-)?MLX[- ][0-9]+-?bit"
+    r"|oQ[0-9.]+[he]?(?:-mtp|-MTP)?"
+    r"|i[234568]x"
+    r"|BF16|FP16|FP8|GGUF"
+    r")\b",
+    re.I,
 )
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -1437,6 +1453,310 @@ def build_readme_sections(records: list[ModelRecord], lang: str) -> dict[str, st
     }
 
 
+def clean_quant_label(qraw: str) -> str:
+    """Extract clean primary weight quantization label (e.g. `GGUF Q8_0`, `GGUF UD-Q4_K_XL`, `MLX 4-bit`)."""
+    head = re.split(r"[+(/]", str(qraw or ""), maxsplit=1)[0].strip()
+    m = _CLEAN_QUANT_RE.search(head)
+    if not m:
+        return _esc_cell(head) if head else "—"
+    tok = " ".join(m.group(0).split())
+    m_mlx = re.match(r"^(?:UD-)?MLX[- ]([0-9]+)-?bit$", tok, re.I)
+    if m_mlx:
+        return f"MLX {m_mlx.group(1)}-bit"
+    return _esc_cell(tok)
+
+
+def _compact_engine_only(engine_raw: str, max_len: int = 34) -> str:
+    eng = _esc_cell(str(engine_raw or ""))
+    if len(eng) > max_len and "(" in eng:
+        head = eng.split("(", 1)[0].strip()
+        if head:
+            eng = head
+    if len(eng) > max_len and " + " in eng:
+        parts = eng.split(" + ")
+        if len(parts[0]) <= max_len:
+            eng = parts[0] + " + …"
+    return eng
+
+
+def _local_profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
+    ut = classify_usability_tier(rec.category, prof)
+    if ut["tier"] == "experimental":
+        prefix = "🟠 "
+    elif prof.get("recommended") or prof.get("tier_recommended"):
+        prefix = "⭐ "
+    else:
+        prefix = ""
+    pid = str(prof["profile_id"])
+    return f"{prefix}[`{pid}`](profiles/{pid}.yaml)"
+
+
+def _fmt_ttft_cell(metrics: dict[str, Any]) -> str:
+    t4 = metrics.get("ttft_4k_s")
+    if isinstance(t4, (int, float)) and not isinstance(t4, bool) and float(t4) > 0:
+        return f"`{float(t4):.2f}s`"
+    t1 = metrics.get("ttft_1k_s")
+    if isinstance(t1, (int, float)) and not isinstance(t1, bool) and float(t1) > 0:
+        return f"`{float(t1):.2f}s` *(@1K)*"
+    return "—"
+
+
+def _fmt_media_latency_with_spec(category: str, prof: dict[str, Any]) -> tuple[str, float]:
+    hp = extract_headline_perf(category, prof)
+    raw = hp.get("value")
+    val = float(raw) if raw is not None else 0.0
+    decimals = 2 if category == "image" else 1
+    spec_ver = str(hp.get("spec_version") or prof.get("bench_spec_version") or "1.0")
+    tmode = str(prof.get("timing_mode") or "").strip()
+    if tmode == "resident_warm":
+        mode_lbl = "warm"
+    elif tmode == "cold_e2e":
+        mode_lbl = "2-stage e2e"
+    else:
+        badge = str(hp.get("spec_badge") or "").strip()
+        mode_lbl = badge if badge and not badge.startswith("v") else "e2e"
+    return f"**{val:.{decimals}f}s** `{mode_lbl} · v{spec_ver}`", val
+
+
+def _render_quant_quality_tables(rec: ModelRecord) -> list[str]:
+    qq = rec.meta.get("quant_quality")
+    if not isinstance(qq, dict) or not qq:
+        return []
+
+    out: list[str] = [
+        "",
+        "### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)",
+        "",
+    ]
+
+    raw_variants = qq.get("variants")
+    variants: list[tuple[str, dict[str, Any]]] = []
+    if isinstance(raw_variants, dict):
+        variants = [(str(k), v) for k, v in raw_variants.items() if isinstance(v, dict)]
+    elif isinstance(raw_variants, list):
+        variants = [
+            (str(v.get("id") or v.get("variant_id") or v.get("quantization") or f"v{i}"), v)
+            for i, v in enumerate(raw_variants)
+            if isinstance(v, dict)
+        ]
+
+    if variants:
+        if rec.category in ("llm", "vlm"):
+            out.extend([
+                "| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |",
+                "| :--- | :---: | :--- | ---: | ---: | ---: | ---: | ---: | :---: |",
+            ])
+            for vid, vd in variants:
+                pt = str(vd.get("precision_tier") or "4bit")
+                p_short = _DEFAULT_PRECISION_SHORTS.get(pt, pt)
+                q_lbl = clean_quant_label(str(vd.get("quantization") or vid))
+                pw, kw = vd.get("ppl_wiki"), vd.get("kld_wiki")
+                if isinstance(pw, (int, float)):
+                    wiki_s = f"`{float(pw):.3f}`" + (f" (`KLD {float(kw):.3f}`)" if isinstance(kw, (int, float)) else "")
+                elif isinstance(kw, (int, float)):
+                    wiki_s = f"`KLD {float(kw):.3f}`"
+                else:
+                    wiki_s = "—"
+                pc, kc = vd.get("ppl_code"), vd.get("kld_code")
+                if isinstance(pc, (int, float)):
+                    code_s = f"`{float(pc):.3f}`" + (f" (`KLD {float(kc):.3f}`)" if isinstance(kc, (int, float)) else "")
+                elif isinstance(kc, (int, float)):
+                    code_s = f"`KLD {float(kc):.3f}`"
+                else:
+                    code_s = "—"
+                he = vd.get("humaneval_pass_pct", vd.get("humaneval_retention_pct"))
+                he_s = f"`{float(he):.1f}%`" if isinstance(he, (int, float)) else "—"
+                gs = vd.get("gsm8k_pass_pct", vd.get("gsm8k_retention_pct"))
+                gs_s = f"`{float(gs):.1f}%`" if isinstance(gs, (int, float)) else "—"
+                lr = vd.get("ngram_loop_rate", vd.get("loop_rate_pct"))
+                lr_s = f"`{float(lr):.1f}%`" if isinstance(lr, (int, float)) else "—"
+                gate_s = "`PASS`" if vd.get("passed", True) else "`FAIL`"
+                out.append(
+                    f"| `{_esc_cell(vid)}` | `{p_short}` | `{q_lbl}` | {wiki_s} | {code_s} | {he_s} | {gs_s} | {lr_s} | {gate_s} |"
+                )
+        else:
+            out.extend([
+                "| Variant | Precision Tier | Quantization | SSIM (vs BF16) | LPIPS (vs BF16) | Gate | Reference Notes |",
+                "| :--- | :---: | :--- | ---: | ---: | :---: | :--- |",
+            ])
+            for vid, vd in variants:
+                pt = str(vd.get("precision_tier") or "8bit")
+                p_short = _DEFAULT_PRECISION_SHORTS.get(pt, pt)
+                q_lbl = clean_quant_label(str(vd.get("quantization") or vid))
+                ssim = vd.get("ssim")
+                lpips = vd.get("lpips")
+                ssim_s = f"`{float(ssim):.4f}`" if isinstance(ssim, (int, float)) else "—"
+                lpips_s = f"`{float(lpips):.4f}`" if isinstance(lpips, (int, float)) else "—"
+                gate_s = "`PASS`" if vd.get("passed", True) else "`FAIL`"
+                note_s = _esc_cell(str(vd.get("summary") or "—"))
+                out.append(
+                    f"| `{_esc_cell(vid)}` | `{p_short}` | `{q_lbl}` | {ssim_s} | {lpips_s} | {gate_s} | {note_s} |"
+                )
+
+    raw_mods = qq.get("runtime_modifiers")
+    mods: list[tuple[str, dict[str, Any]]] = []
+    if isinstance(raw_mods, dict):
+        mods = [(str(k), v) for k, v in raw_mods.items() if isinstance(v, dict)]
+    elif isinstance(raw_mods, list):
+        mods = [
+            (str(v.get("id") or v.get("kind") or f"m{i}"), v)
+            for i, v in enumerate(raw_mods)
+            if isinstance(v, dict)
+        ]
+
+    if mods:
+        out.append("")
+        if rec.category in ("llm", "vlm"):
+            out.extend([
+                "| Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Gate | Mechanism & Scope |",
+                "| :--- | :--- | ---: | ---: | ---: | :---: | :--- |",
+            ])
+            for mid, md in mods:
+                kind_s = f"`{_esc_cell(str(md.get('kind') or 'runtime'))}`"
+                kld_d = md.get("logit_kld_delta")
+                kld_s = f"`{float(kld_d):.4f}`" if isinstance(kld_d, (int, float)) else "—"
+                n16 = md.get("needle_16k_pct", md.get("needle_pass_pct"))
+                n16_s = f"`{float(n16):.1f}%`" if isinstance(n16, (int, float)) else "—"
+                n32 = md.get("needle_32k_pct")
+                n32_s = f"`{float(n32):.1f}%`" if isinstance(n32, (int, float)) else "—"
+                gate_s = "`PASS`" if md.get("passed", True) else "`FAIL`"
+                note_s = _esc_cell(str(md.get("summary") or "—"))
+                out.append(
+                    f"| `{_esc_cell(mid)}` | {kind_s} | {kld_s} | {n16_s} | {n32_s} | {gate_s} | {note_s} |"
+                )
+        else:
+            out.extend([
+                "| Runtime Modifier | Kind | SSIM (vs BF16) | LPIPS (vs BF16) | Gate | Mechanism & Scope |",
+                "| :--- | :--- | ---: | ---: | :---: | :--- |",
+            ])
+            for mid, md in mods:
+                kind_s = f"`{_esc_cell(str(md.get('kind') or 'weight_surgery'))}`"
+                ssim = md.get("ssim")
+                lpips = md.get("lpips")
+                ssim_s = f"`{float(ssim):.4f}`" if isinstance(ssim, (int, float)) else "—"
+                lpips_s = f"`{float(lpips):.4f}`" if isinstance(lpips, (int, float)) else "—"
+                gate_s = "`PASS`" if md.get("passed", True) else "`FAIL`"
+                note_s = _esc_cell(str(md.get("summary") or "—"))
+                out.append(
+                    f"| `{_esc_cell(mid)}` | {kind_s} | {ssim_s} | {lpips_s} | {gate_s} | {note_s} |"
+                )
+
+    return out
+
+
+def render_model_datasheet_matrix(rec: ModelRecord) -> str:
+    """Render Section 3 (Cross-Silicon Unified Benchmark & Fidelity Matrix) for `models/<cat>/<slug>/README.md`."""
+    hw_tiers = {(p["chip"], int(p["ram_gb"])) for p in rec.profiles}
+    lines: list[str] = [
+        "### 3.1 Cross-Silicon Verified Hardware Profiles",
+        "",
+        (
+            f"> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). "
+            f"**`{len(rec.profiles)}` active verified profiles** across **`{len(hw_tiers)}` Apple Silicon tiers** · "
+            f"Min Unified Memory: **`{rec.min_ram_gb} GB`** (`⭐` = tier default · `🟠` = experimental batch-only)."
+        ),
+        "",
+    ]
+
+    def _prof_order(p: dict[str, Any]) -> tuple[int, str, int, float, str]:
+        hp = extract_headline_perf(rec.category, p)
+        val = hp.get("value")
+        if hp.get("higher_is_better", rec.category in ("llm", "vlm")):
+            perf_rank = -(float(val) if val is not None else 0.0)
+        else:
+            perf_rank = float(val) if val is not None else 999999.0
+        rec_rank = 0 if (p.get("recommended") or p.get("tier_recommended")) else 1
+        return (
+            -int(p.get("ram_gb") or 0),
+            _short_chip(str(p.get("chip") or ""), int(p.get("ram_gb") or 0)),
+            rec_rank,
+            perf_rank,
+            str(p.get("profile_id") or ""),
+        )
+
+    ordered = sorted(rec.profiles, key=_prof_order)
+
+    if rec.category in ("llm", "vlm"):
+        lines.extend([
+            "| Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |",
+            "| :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |",
+        ])
+        for p in ordered:
+            m = p.get("metrics") or {}
+            reqs = get_profile_requirements(p)
+            hw_cell = _short_chip(p["chip"], int(p["ram_gb"])) + (" `sudo`" if reqs["requires_sudo"] else "")
+            eng_q = f"{_compact_engine_only(str(p.get('engine') or ''))} · `{clean_quant_label(str(p.get('quantization') or ''))}`"
+            tg_str, _ = _best_tg(p, rec.category)
+            pp_str, _ = _best_pp(p)
+            ttft_str = _fmt_ttft_cell(m)
+            rf = compute_profile_roofline(rec.category, rec.meta, p)
+            eta_str = f"`{float(rf['primary_pct']):.1f}%`"
+            lines.append(
+                f"| {hw_cell} "
+                f"| {_precision_badge(p)} "
+                f"| {eng_q} "
+                f"| {tg_str} "
+                f"| {pp_str} "
+                f"| {ttft_str} "
+                f"| {_peak_mem(m)} "
+                f"| {_speedup(rec.category, p)} "
+                f"| {eta_str} "
+                f"| {_local_profile_link(rec, p)} |"
+            )
+    else:
+        lines.extend([
+            "| Hardware | Precision Tier | Engine & Quant | Target Spec | Latency | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |",
+            "| :--- | :---: | :--- | :--- | ---: | ---: | :--- | ---: | :--- |",
+        ])
+        for p in ordered:
+            m = p.get("metrics") or {}
+            reqs = get_profile_requirements(p)
+            hw_cell = _short_chip(p["chip"], int(p["ram_gb"])) + (" `sudo`" if reqs["requires_sudo"] else "")
+            eng_q = f"{_compact_engine_only(str(p.get('engine') or ''))} · `{clean_quant_label(str(p.get('quantization') or ''))}`"
+            res = _esc_cell(str(m.get("resolution", "—")))
+            steps = m.get("steps", "—")
+            if rec.category == "video":
+                frames = m.get("frames", "—")
+                dur = m.get("duration_s")
+                dur_s = f" ({dur}s)" if dur is not None else ""
+                target_spec = f"`{res}` · {frames}f{dur_s} · {steps} steps"
+            else:
+                target_spec = f"`{res}` · {steps} steps"
+            lat_str, _ = _fmt_media_latency_with_spec(rec.category, p)
+            rf = compute_profile_roofline(rec.category, rec.meta, p)
+            eta_str = f"`{float(rf['primary_pct']):.1f}%`"
+            lines.append(
+                f"| {hw_cell} "
+                f"| {_precision_badge(p)} "
+                f"| {eng_q} "
+                f"| {target_spec} "
+                f"| {lat_str} "
+                f"| {_peak_mem(m)} "
+                f"| {_speedup(rec.category, p)} "
+                f"| {eta_str} "
+                f"| {_local_profile_link(rec, p)} |"
+            )
+
+    lines.extend(_render_quant_quality_tables(rec))
+    return "\n".join(lines)
+
+
+def inject_model_readme_matrix(template_text: str, matrix_md: str, filename: str) -> str:
+    """Replace `<!-- M2M:MODEL_MATRIX:START/END -->` inside a model 4-Section Battle-Report Datasheet."""
+    out = template_text.replace("\r\n", "\n")
+    if out.count(MODEL_MATRIX_START) != 1 or out.count(MODEL_MATRIX_END) != 1:
+        raise ValueError(f"{filename}: missing or duplicate auto-sync marker {MODEL_MATRIX_START} ... {MODEL_MATRIX_END}")
+    start_idx = out.index(MODEL_MATRIX_START)
+    end_idx = out.index(MODEL_MATRIX_END)
+    if start_idx >= end_idx:
+        raise ValueError(f"{filename}: malformed auto-sync marker order {MODEL_MATRIX_START} ... {MODEL_MATRIX_END}")
+    replacement = f"{MODEL_MATRIX_START}\n{matrix_md.strip()}\n{MODEL_MATRIX_END}"
+    out = out[:start_idx] + replacement + out[end_idx + len(MODEL_MATRIX_END):]
+    if not out.endswith("\n"):
+        out += "\n"
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Build or check LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md, and README.zh-CN.md"
@@ -1477,6 +1797,20 @@ def main(argv: list[str] | None = None) -> int:
             existing_txt = tgt.read_text(encoding="utf-8")
             rendered_rm = inject_readme_sections(existing_txt, build_readme_sections(active_records, lang), name)
             readme_targets.append((tgt, rendered_rm, name))
+        except ValueError as exc:
+            marker_errors.append(str(exc))
+
+    for rec in active_records:
+        m_rm = rec.path / "README.md"
+        if not m_rm.is_file():
+            continue
+        existing_m_txt = m_rm.read_text(encoding="utf-8")
+        if MODEL_MATRIX_START not in existing_m_txt and MODEL_MATRIX_END not in existing_m_txt:
+            continue
+        rel_name = m_rm.relative_to(repo).as_posix()
+        try:
+            rendered_m = inject_model_readme_matrix(existing_m_txt, render_model_datasheet_matrix(rec), rel_name)
+            readme_targets.append((m_rm, rendered_m, rel_name))
         except ValueError as exc:
             marker_errors.append(str(exc))
 

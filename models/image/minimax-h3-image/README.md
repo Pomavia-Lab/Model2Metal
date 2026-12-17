@@ -1,4 +1,80 @@
-# MiniMax H3-Image — Apple Silicon Optimization Guide
+# MiniMax H3-Image — Apple Silicon Battle-Report Datasheet
+
+> **Slug**: `minimax-h3-image` · **Modality**: Image Generation · **Architecture**: `68.7 GB DiT + 66.7 GB Qwen3-VL Text Encoder (6-step no-CFG)` · **Upstream**: `MiniMaxAI/MiniMax-H3-Image` · **License**: `MiniMax Community` · **Min Unified Memory**: **`32 GB`**
+> **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/minimax-h3-image/)
+
+---
+
+## 1. 30-Second Quickstart
+
+- **Hardware Minimum & Coverage**: **`32 GB` Unified Memory** minimum · `9` verified profiles across `4` Mac tiers (`M2 Max (30-core GPU) / 32GB`, `M4 Max (32-core GPU) / 36GB`, `M1 Max (24-core GPU) / 64GB`, `M5 Ultra / 256GB`)
+- **Compatibility & Safety Baseline**: `macOS 15.0+` · Apple `M1+` · Zero-`sudo` out-of-box tier defaults with audited `vm_stat` zero-swap (`swapouts_delta == 0`)
+- **Verified Performance Span**: M2 Max (30-core GPU) / 32GB [**64.91s**](profiles/m2-max-32g-draw-things-i4x-1k.yaml) → M5 Ultra / 256GB [**13.18s**](profiles/m5-ultra-256g-mps-bf16-2k.yaml)
+
+```bash
+# Option A: Interactive terminal wizard (auto-detects your Mac chip & Unified Memory)
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
+
+# Option B: Preview, deploy & run the hardware-matched zero-swap recipe (append --cn in Mainland China)
+m2m deploy minimax-h3-image --dry-run
+m2m deploy minimax-h3-image
+m2m run minimax-h3-image
+```
+
+> Step-by-step engine setup & Mainland China high-speed mirror guide: **[docs/QUICKSTART.md](../../../docs/QUICKSTART.md)** · **[中文新手指南 (`docs/QUICKSTART.zh-CN.md`)](../../../docs/QUICKSTART.zh-CN.md)**
+
+---
+
+## 2. Apple Silicon Lab Telemetry Datasheets
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../docs/charts/minimax-h3-image/attribution-waterfall-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../docs/charts/minimax-h3-image/attribution-waterfall-light.svg" />
+    <img alt="MiniMax H3-Image Stepwise Optimization Attribution Waterfall & Silicon Roofline" src="../../../docs/charts/minimax-h3-image/attribution-waterfall-light.svg" width="100%" />
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../docs/charts/minimax-h3-image/pareto-and-context-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../docs/charts/minimax-h3-image/pareto-and-context-light.svg" />
+    <img alt="MiniMax H3-Image Quality-Speed Pareto Frontier & Long-Context / Concurrency Telemetry" src="../../../docs/charts/minimax-h3-image/pareto-and-context-light.svg" width="100%" />
+  </picture>
+</p>
+
+---
+
+## 3. Cross-Silicon Unified Benchmark & Fidelity Matrix
+
+<!-- M2M:MODEL_MATRIX:START -->
+### 3.1 Cross-Silicon Verified Hardware Profiles
+
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`9` active verified profiles** across **`4` Apple Silicon tiers** · Min Unified Memory: **`32 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+
+| Hardware | Precision Tier | Engine & Quant | Target Spec | Latency | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
+| :--- | :---: | :--- | :--- | ---: | ---: | :--- | ---: | :--- |
+| M5 Ultra / 256GB `sudo` | `BF16/FP16` | diffusers 0.43.0 + torch 2.15.0 · `BF16` | `2048x2048` · 6 steps | **13.18s** `warm · v1.0` | 145.7 GB | **1.19× vs Stock** · `+11% Pure Opt` | `84.6%` | ⭐ [`m5-ultra-256g-mps-bf16-2k`](profiles/m5-ultra-256g-mps-bf16-2k.yaml) |
+| M5 Ultra / 256GB `sudo` | `BF16/FP16` | diffusers 0.43.0 + torch 2.15.0 · `BF16` | `2048x2048` · 6 steps | **31.31s** `2-stage e2e · v1.0` | 82.9 GB | **0.50× vs Stock** | `68.6%` | [`m5-ultra-256g-mps-bf16-2k-te-offload`](profiles/m5-ultra-256g-mps-bf16-2k-te-offload.yaml) |
+| M1 Max (24-core GPU) / 64GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `1024x1024` · 6 steps | **56.51s** `warm · v1.1` | 12.0 GB | **1.08× vs Stock** | `43.6%` | ⭐ [`m1-max-64g-draw-things-i4x-1k`](profiles/m1-max-64g-draw-things-i4x-1k.yaml) |
+| M1 Max (24-core GPU) / 64GB | `8-bit` | Draw Things CLI v26.1128.0 · `i8x` | `1024x1024` · 6 steps | **60.79s** `warm · v1.1` | 12.3 GB | **1.00× vs Stock** | `40.4%` | [`m1-max-64g-draw-things-i8x-1k`](profiles/m1-max-64g-draw-things-i8x-1k.yaml) |
+| M1 Max (24-core GPU) / 64GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **195.41s** `warm · v1.1` | 13.0 GB | **1.03× vs Stock** | `48.7%` | 🟠 [`m1-max-64g-draw-things-i4x-2k`](profiles/m1-max-64g-draw-things-i4x-2k.yaml) |
+| M1 Max (24-core GPU) / 64GB | `8-bit` | Draw Things CLI v26.1128.0 · `i8x` | `2048x2048` · 6 steps | **200.95s** `warm · v1.1` | 10.6 GB | **1.00× vs Stock** | `47.4%` | 🟠 [`m1-max-64g-draw-things-i8x-2k`](profiles/m1-max-64g-draw-things-i8x-2k.yaml) |
+| M4 Max (32-core GPU) / 36GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **84.16s** `warm · v1.1` | 13.2 GB | **1.03× vs Stock** | `60.1%` | ⭐ [`m4-max-36g-draw-things-i4x-2k`](profiles/m4-max-36g-draw-things-i4x-2k.yaml) |
+| M2 Max (30-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `1024x1024` · 6 steps | **64.91s** `warm · v1.1` | 10.9 GB | **1.00× vs Stock** · `+7% Pure Opt` | `27.4%` | ⭐ [`m2-max-32g-draw-things-i4x-1k`](profiles/m2-max-32g-draw-things-i4x-1k.yaml) |
+| M2 Max (30-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **165.00s** `warm · v1.1` | 10.3 GB | **1.00× vs Stock** | `41.9%` | [`m2-max-32g-draw-things-i4x-2k`](profiles/m2-max-32g-draw-things-i4x-2k.yaml) |
+
+### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
+
+| Variant | Precision Tier | Quantization | SSIM (vs BF16) | LPIPS (vs BF16) | Gate | Reference Notes |
+| :--- | :---: | :--- | ---: | ---: | :---: | :--- |
+| `bf16` | `BF16/FP16` | `BF16` | `1.0000` | `0.0000` | `PASS` | Lossless BF16 reference across 3 fixed seed=42 prompts at 1024x1024 (MiniMaxAI/MiniMax-H3-Image). |
+| `draw-things-i8x` | `8-bit` | `i8x` | `0.8619` | `0.0855` | `PASS` | 8-bit block-32 (i8x) DiT + 8-bit Qwen3-VL TE measured on M5 Ultra 256GB vs MiniMaxAI/MiniMax-H3-Image BF16 reference at 1024x1024. |
+<!-- M2M:MODEL_MATRIX:END -->
+
+---
+
+## 4. Micro-Architecture Mechanisms, Patches & Negative-Result Ablation Archive
 
 Undisputed #1 open-weights image model on 256 GB M5 Ultra — **fastest AND highest quality at 2K–4K** with perfect Chinese + English typography!
 
@@ -8,21 +84,25 @@ Undisputed #1 open-weights image model on 256 GB M5 Ultra — **fastest AND high
 | **BF16 (Recommended)** | **2048×2048** | 6 | **14.6 s** | 145.6 GB | Photorealistic, exact calligraphy |
 | BF16 | **4096×4096 (16 MP)** | 6 | **70.8 s** | 151.6 GB | Native 4K details, no upscaler |
 | FP16 | 2048×2048 | 6 | 15.7 s | 144.0 GB | Slower than BF16 on M5 — stick to BF16 |
-## E-002 Engineering Traceability & 128 GB Mac Unlock (2026-12-08)
+
+### E-002 Engineering Traceability & 128 GB Mac Unlock (2026-12-08)
 
 - **256 GB Resident Warm Steady-State**: Post-JIT warm median drops `2048x2048` 6-step `-9.7%` (`14.6s -> 13.18s`, `[13.15, 13.18, 13.18]`, `84.6%` Compute Roofline) and `1024x1024` `-6.1%` (`3.6s -> 3.38s`).
 - **128 GB M4/M5 Max Unlock (`run_h3_offload_or_warm.py` / `enable_two_stage_mps_offload`)**: Overriding `_execution_device -> mps` and keeping the 62 GB Qwen3-VL `text_encoder` and 62 GB DiT mutually exclusive on MPS slashes Peak Wired **-43.1%** (`145.7 -> 82.9 GB`, `31.31s` incl. 62 GB staging, `NaN=False`), unlocking 2K generation on 128 GB Macs.
-## Apple M4 Max 36GB Cross-Tier Unlock (E-008 · `min_ram_gb: 128 -> 36`, Zero-Sudo)
+
+### Apple M4 Max 36GB Cross-Tier Unlock (E-008 · `min_ram_gb: 128 -> 36`, Zero-Sudo)
 
 - **World-First 36 GB Zero-Swap Unlock (`m4-max-36g-draw-things-i4x-2k.yaml`)**: `Draw Things CLI v26.1128.0` (`minimax_h3_image_i4x.ckpt` `25.95 GB` + `qwen_3_vl_32b_50_i8x.ckpt` `26.55 GB` + `minimax_h3_image_vae_f16.ckpt` `1.17 GB`) runs 100% zero-sudo and **zero-swap (`swapouts_delta = 0`)** on a 36 GB Mac Studio M4 Max in only **`13.23 GB` peak Wired**:
   - **2K (`2048x2048`, 6 steps, 3-seed verified)**: **`84.16s`** (`cold 86.87s`, `[86.87, 84.14, 84.19]`, `nan=False`, `std=65.57`, **Usable `<=180s`**!).
   - **1K (`1024x1024`)**: **`58.47s`** (`12.18 GB` Wired, `sw=0`).
   - **Native 4K 16MP (`4096x4096`)**: **`398.88s`** (`6.6 min`, `11.97 GB` Wired, `std=67.37`, `sw=0`).
 - **4D Cost Disclosure**: Replaces BF16 MPS (`82.9–145.7 GB` Wired) with `4-bit S` DiT quantization + pruned 50-layer `Qwen3-VL-32B` `i8x` TE via closed free Draw Things CLI (`53.7 GB` disk), cutting minimum RAM `3.55x` (`128 -> 36 GB`).
-## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+### Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
 
 - **1K Daily Best + 64GB-Exclusive 8-Bit `i8x` Upgrade**: On M1 Max's 512-bit `400 GB/s` bus, `Draw Things CLI v26.1128.0` **`i4x 1K`** renders in **`56.51s`** (`11.96 GB` Wired, `sw=0`, Usable — beating 32C M4 Max 36GB `58.47s`!), and 64GB-exclusive **`i8x 1K` (32 GB 8-bit S DiT)** renders in **`60.79s`** (`12.29 GB` Wired, `sw=0`, only `+4.28s` for 8-bit precision!).
 - **2K Experimental Companions**: `2048x2048` completes strictly zero-swap in **`195.41s` (`i4x`, `13.00 GB`)** and **`200.95s` (`i8x`, `10.63 GB`)** (`180-300s` Experimental tier, `recommended: false`).
-## Apple M2 Max 32GB Bare-Metal Verification (E-010 · World-First `36 GB -> 32 GB` Usable Unlock!)
+
+### Apple M2 Max 32GB Bare-Metal Verification (E-010 · World-First `36 GB -> 32 GB` Usable Unlock!)
 
 - **Zero-Sudo 1K & 2K Both Enter Usable `<=180s` (`min_ram_gb: 36 -> 32`)**: `Draw Things CLI v26.1128.0 i4x` renders **1K in `64.91s`** (`cold 68.93s`, `10.94 GB` Wired, `sw=0`) AND **2K (`2048x2048`) in `165.00s`** (`3-seed [163.85, 166.07, 163.92]`, `10.32 GB` Wired, `sw=0`) — beating 64GB M1 Max 24c's 2K (`195.41s`) by **`-15.6%`**! Negative ablation: 8-bit `i8x` (`32 GiB` ckpt) triggers `41,864` swaps during 32GB cold load and is excluded.
