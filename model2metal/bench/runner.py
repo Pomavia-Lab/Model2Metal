@@ -1047,11 +1047,32 @@ def run_llm_benchmark(
     if draft_accept_samples:
         metrics["draft_accept_tokens"] = round(statistics.mean(draft_accept_samples), 2)
 
-    peak_wired = round(max(float(mem_snap["peak_wired_gb"]), 0.01), 2)
-    metrics["peak_wired_gb"] = peak_wired
+    vm_ok = (
+        mem_snap.get("vm_stat_valid") is not False
+        and mem_snap.get("valid") is not False
+        and isinstance(mem_snap.get("swapouts_delta"), int)
+        and not isinstance(mem_snap.get("swapouts_delta"), bool)
+        and int(mem_snap["swapouts_delta"]) >= 0
+        and isinstance(mem_snap.get("peak_wired_gb"), (int, float))
+        and not isinstance(mem_snap.get("peak_wired_gb"), bool)
+    )
+    raw_therm = str(mem_snap.get("thermal_state") or "unknown").strip().lower()
+    therm_ok = (
+        mem_snap.get("thermal_valid") is not False
+        and mem_snap.get("valid") is not False
+        and raw_therm in ("nominal", "fair", "serious")
+    )
+    telemetry_valid = bool(vm_ok and therm_ok)
 
-    swapouts_delta = int(mem_snap["swapouts_delta"])
-    max_zero_swap_ctx = max(context_results.keys()) if (swapouts_delta == 0 and context_results) else None
+    if vm_ok:
+        peak_wired = round(max(float(mem_snap["peak_wired_gb"]), 0.01), 2)
+        metrics["peak_wired_gb"] = peak_wired
+        swapouts_delta: int | None = int(mem_snap["swapouts_delta"])
+    else:
+        swapouts_delta = None
+
+    thermal_state = raw_therm if therm_ok else "unknown"
+    max_zero_swap_ctx = max(context_results.keys()) if (vm_ok and swapouts_delta == 0 and context_results) else None
 
     jsonl_bytes, evidence_sha256 = serialize_sanitized_jsonl(raw_events)
     eff_raw_jsonl = raw_jsonl_path or raw_jsonl
@@ -1075,19 +1096,24 @@ def run_llm_benchmark(
         "prompt_token_tolerance_pct": round(max_prompt_err_pct, 2),
         "cold_cache_violations": cold_cache_violations,
         "swapouts_delta": swapouts_delta,
-        "thermal_state": str(mem_snap["thermal_state"]),
+        "thermal_state": thermal_state,
         "ngram_loop_rate": loop_eval["ngram_loop_rate"],
         "background_load": "idle",
         "evidence_sha256": evidence_sha256,
     }
+    if not telemetry_valid:
+        bench_env["telemetry_valid"] = False
+        if mem_snap.get("errors"):
+            bench_env["telemetry_errors"] = list(mem_snap["errors"])
     if eff_raw_jsonl:
         bench_env["evidence_ref"] = Path(eff_raw_jsonl).name
 
-    quality_passed = bool(smoke_eval["passed"] and loop_eval["passed"])
+    quality_passed = bool(smoke_eval["passed"] and loop_eval["passed"] and telemetry_valid)
     quality_summary = (
         f"{smoke_eval['passed_count']}/{smoke_eval['total']} deterministic smoke pass, "
         f"5-task loop rate {loop_eval['ngram_loop_rate']:.1f}%, "
         f"swapouts_delta={swapouts_delta}"
+        + ("" if telemetry_valid else ", telemetry_valid=false")
     )
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")

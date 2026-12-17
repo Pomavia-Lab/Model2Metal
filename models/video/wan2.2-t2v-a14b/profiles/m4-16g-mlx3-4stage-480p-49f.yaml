@@ -18,13 +18,15 @@ disk_gb: 12.8
 mode: distilled
 recommended: false
 tier_recommended: false
+usability_tier: experimental
 role_tag: experimental
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'
 bench_env:
   timing_source: legacy_raw_jsonl
-  swapouts_delta: 0
+  swapouts_delta: 11668
+  swap_scope: stage1_umt5
   evidence_ref: release:evidence-e006/e006_wave3_video.sanitized.jsonl
   evidence_sha256: 64da83231bb0a6fcfaf6cc867fe49833e92be3b71dceeaf0f60180cb0118ac8e
 metrics:

@@ -921,15 +921,35 @@ def run_media_benchmark(
     warm_gen_s = max(0.001, warm_gen_s)
     gen_s = warm_gen_s if timing_mode == "resident_warm" else cold_e2e_s
 
-    peak_wired_gb = round(max(float(mem_snap["peak_wired_gb"]), 0.01), 2)
-    swapouts_delta = int(mem_snap["swapouts_delta"])
+    vm_ok = (
+        mem_snap.get("vm_stat_valid") is not False
+        and mem_snap.get("valid") is not False
+        and isinstance(mem_snap.get("swapouts_delta"), int)
+        and not isinstance(mem_snap.get("swapouts_delta"), bool)
+        and int(mem_snap["swapouts_delta"]) >= 0
+        and isinstance(mem_snap.get("peak_wired_gb"), (int, float))
+        and not isinstance(mem_snap.get("peak_wired_gb"), bool)
+    )
+    raw_therm = str(mem_snap.get("thermal_state") or "unknown").strip().lower()
+    therm_ok = (
+        mem_snap.get("thermal_valid") is not False
+        and mem_snap.get("valid") is not False
+        and raw_therm in ("nominal", "fair", "serious")
+    )
+    telemetry_valid = bool(vm_ok and therm_ok)
 
     metrics: dict[str, Any] = {
         "gen_s": gen_s,
         "cold_e2e_s": cold_e2e_s,
         "warm_gen_s": warm_gen_s,
-        "peak_wired_gb": peak_wired_gb,
     }
+    if vm_ok:
+        metrics["peak_wired_gb"] = round(max(float(mem_snap["peak_wired_gb"]), 0.01), 2)
+        swapouts_delta: int | None = int(mem_snap["swapouts_delta"])
+    else:
+        swapouts_delta = None
+    thermal_state = raw_therm if therm_ok else "unknown"
+
     if artifact_info.get("resolution"):
         metrics["resolution"] = artifact_info["resolution"]
     m_steps = re.search(r"--steps(?:=|\s+)(\d+)", cmd)
@@ -955,10 +975,14 @@ def run_media_benchmark(
         "runs": eff_runs,
         "seed": int(seed),
         "swapouts_delta": swapouts_delta,
-        "thermal_state": str(mem_snap["thermal_state"]),
+        "thermal_state": thermal_state,
         "artifact_sha256": artifact_info["sha256"],
         "evidence_sha256": evidence_sha256,
     }
+    if not telemetry_valid:
+        bench_env["telemetry_valid"] = False
+        if mem_snap.get("errors"):
+            bench_env["telemetry_errors"] = list(mem_snap["errors"])
     if norm_cat == "image":
         bench_env["pixel_std"] = artifact_info["pixel_std"]
     else:
@@ -971,6 +995,7 @@ def run_media_benchmark(
         q_summary = (
             f"Valid {artifact_info['format'].upper()} {artifact_info['resolution']}, "
             f"pixel_std={artifact_info['pixel_std']:.2f}, swapouts_delta={swapouts_delta}"
+            + ("" if telemetry_valid else ", telemetry_valid=false")
         )
     else:
         aud_tag = ", audio=non-empty" if artifact_info["audio_non_empty"] else ""
@@ -978,6 +1003,7 @@ def run_media_benchmark(
             f"Valid {artifact_info['format'].upper()} {artifact_info['frame_count']}f "
             f"{artifact_info['resolution']}{aud_tag}, motion_diff={artifact_info['motion_diff']:.2f}, "
             f"swapouts_delta={swapouts_delta}"
+            + ("" if telemetry_valid else ", telemetry_valid=false")
         )
 
     evidence_tier = "lab-audited" if eff_runs >= 2 else "standard"
@@ -1011,7 +1037,7 @@ def run_media_benchmark(
         "metrics": metrics,
         "artifact": artifact_info,
         "quality_check": {
-            "passed": bool(artifact_info["valid"]),
+            "passed": bool(artifact_info["valid"] and telemetry_valid),
             "summary": q_summary,
         },
         "memory_thermal_sampler": mem_snap,

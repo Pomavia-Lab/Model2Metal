@@ -67,7 +67,7 @@ ablation_steps:
   public_stage_key: stock_baseline
   summary: llama.cpp b13067 GGUF UD-IQ2_XXS on same M4 16GB (swap=3,300; stock Ollama fails split GGUF)
   tg_avg_tok_s: 32.0
-  swapouts: 0
+  swapouts: 3300
   pp_4k_tok_s: 282.2
   peak_wired_gb: 13.05
 - step: 2. Controlled Engine / Memory Baseline

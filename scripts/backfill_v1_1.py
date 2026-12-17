@@ -488,6 +488,48 @@ def _is_pos_num(v: Any) -> bool:
     return _is_num(v) and float(v) > 0.0
 
 
+def _opt_nonneg_int(v: Any) -> int | None:
+    """Parse an explicit non-negative numeric counter without fabricating 0 when missing/invalid."""
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        fv = float(v)
+        if fv >= 0.0 and fv == fv and fv != float("inf"):
+            return int(fv)
+    return None
+
+
+def _parse_swaps_from_source(src: str) -> int | None:
+    """Extract verified swapout count from a baseline source description, returning None if unstructured."""
+    if not isinstance(src, str) or not src.strip():
+        return None
+    # Restrict to primary clause before ';' so parenthetical secondary-engine notes do not hijack the primary baseline.
+    primary = src.split(";", 1)[0]
+
+    def _to_int(num_s: str, unit: str | None) -> int:
+        val = float(num_s.replace(",", ""))
+        u = (unit or "").lower()
+        if u == "m":
+            val *= 1_000_000.0
+        elif u == "k":
+            val *= 1_000.0
+        return int(round(val))
+
+    for pat in (
+        r"\bswap(?:outs)?\s*=\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*([kKmM])?\b",
+        r"\btriggers?\s+([0-9][0-9,]*(?:\.[0-9]+)?)\s*([kKmM])?\s+swap(?:outs|s)?\b",
+        r"\(\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*([kKmM])?\s+swap(?:outs|s)?\b",
+        r"(?:,|w/)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*([kKmM])?\s+swap(?:outs|s)?\b",
+    ):
+        m = re.search(pat, primary, re.I)
+        if m:
+            return _to_int(m.group(1), m.group(2))
+
+    if re.search(r"\b(?:zero[-\s]swap|0\s+swap(?:outs|s)?)\b", primary, re.I):
+        return 0
+    return None
+
+
 def _discover_tools_dir(repo_root: Path) -> Path | None:
     """Auto-discover local `code/tools` directory without hardcoding any host user path."""
     candidates: list[Path] = [
@@ -594,7 +636,7 @@ def _parse_e007_summary_text(
                     "had_artifact_star": had_artifact_star,
                     "contexts": ctx_d,
                     "peak_wired_gb": float(w_m.group(1)) if w_m else None,
-                    "swapouts_delta": int(sw_m.group(1)) if sw_m else 0,
+                    "swapouts_delta": int(sw_m.group(1)) if sw_m else None,
                     "c4": float(c4_m.group(1)) if c4_m else None,
                     "evidence_ref": evidence_ref,
                     "evidence_sha256": evidence_sha256,
@@ -633,7 +675,7 @@ def _parse_e007_summary_text(
                     "gen_s": gen_s if gen_s is not None else warm,
                     "total_s": tot_s,
                     "peak_wired_gb": w,
-                    "swapouts_delta": int(sw_m.group(1)) if sw_m else 0,
+                    "swapouts_delta": int(sw_m.group(1)) if sw_m else None,
                     "evidence_ref": evidence_ref,
                     "evidence_sha256": evidence_sha256,
                 }
@@ -685,7 +727,7 @@ def _parse_jsonl_text(
                         "had_artifact_star": False,
                         "contexts": ctx_d,
                         "peak_wired_gb": float(mem["peak_wired_gb"]) if _is_pos_num(mem.get("peak_wired_gb")) else None,
-                        "swapouts_delta": int(mem.get("swapouts_delta") or 0) if mem.get("swapouts_delta") is not None else None,
+                        "swapouts_delta": _opt_nonneg_int(mem.get("swapouts_delta")),
                         "c4": float(c4_v) if _is_pos_num(c4_v) else None,
                         "evidence_ref": evidence_ref,
                         "evidence_sha256": evidence_sha256,
@@ -711,7 +753,7 @@ def _parse_jsonl_text(
                         "gen_s": float(d["gen_s"]) if _is_pos_num(d.get("gen_s")) else (float(d["warm_gen_s"]) if _is_pos_num(d.get("warm_gen_s")) else None),
                         "total_s": float(d["total_s"]) if _is_pos_num(d.get("total_s")) else None,
                         "peak_wired_gb": float(mem["peak_wired_gb"]) if _is_pos_num(mem.get("peak_wired_gb")) else None,
-                        "swapouts_delta": int(mem.get("swapouts_delta") or 0),
+                        "swapouts_delta": _opt_nonneg_int(mem.get("swapouts_delta")),
                         "evidence_ref": evidence_ref,
                         "evidence_sha256": evidence_sha256,
                     }
@@ -756,7 +798,7 @@ def _parse_jsonl_text(
                     "had_artifact_star": False,
                     "contexts": ctx_d,
                     "peak_wired_gb": float(o["peak_wired_gb"]) if _is_pos_num(o.get("peak_wired_gb")) else None,
-                    "swapouts_delta": int(o.get("swapouts_delta") or 0) if o.get("swapouts_delta") is not None else None,
+                    "swapouts_delta": _opt_nonneg_int(o.get("swapouts_delta")),
                     "c4": float(c4_v) if _is_pos_num(c4_v) else None,
                     "evidence_ref": evidence_ref,
                     "evidence_sha256": evidence_sha256,
@@ -794,7 +836,7 @@ def _parse_jsonl_text(
                     "gen_s": float(gen_raw) if gen_raw is not None else None,
                     "total_s": float(tot_raw) if tot_raw is not None else None,
                     "peak_wired_gb": float(o["peak_wired_gb"]) if _is_pos_num(o.get("peak_wired_gb")) else None,
-                    "swapouts_delta": int(o.get("swapouts_delta") or 0),
+                    "swapouts_delta": _opt_nonneg_int(o.get("swapouts_delta")),
                     "evidence_ref": evidence_ref,
                     "evidence_sha256": evidence_sha256,
                 }
@@ -1107,7 +1149,7 @@ def _resolve_v1_1_llm_baselines(
     profile: dict[str, Any],
     matched_row: dict[str, Any] | None,
     exp_rows: list[dict[str, Any]],
-    tuned_avg: float,
+    tuned_avg: float | None,
 ) -> dict[str, dict[str, Any]]:
     """Resolve same-caliber `stock` and `controlled` LLM baselines from same-machine raw telemetry."""
     same_slug = [r for r in exp_rows if r.get("slug") == slug and (r.get("c1") or [])]
@@ -1247,12 +1289,28 @@ def _resolve_v1_1_llm_baselines(
     ):
         stock_row = None
 
+    existing_stock = (profile.get("baselines") or {}).get("stock") if isinstance(profile.get("baselines"), dict) else None
     if stock_row is not None:
         src_txt = legacy_src if legacy_src else None
         baselines["stock"] = _to_blk(stock_row, label_override=src_txt)
-    elif _is_pos_num(legacy.get("tg_tok_s")) and legacy_src:
+    elif (
+        isinstance(existing_stock, dict)
+        and _is_pos_num(existing_stock.get("tg_avg_tok_s"))
+        and isinstance(existing_stock.get("source"), str)
+        and existing_stock["source"].strip()
+    ):
+        baselines["stock"] = copy.deepcopy(existing_stock)
+    elif _is_pos_num(legacy.get("tg_avg_tok_s")) and legacy_src:
         baselines["stock"] = {
-            "tg_avg_tok_s": round(float(legacy["tg_tok_s"]), 1),
+            "tg_avg_tok_s": round(float(legacy["tg_avg_tok_s"]), 1),
+            "source": legacy_src,
+        }
+        if _is_pos_num(legacy.get("peak_wired_gb")):
+            baselines["stock"]["peak_wired_gb"] = round(float(legacy["peak_wired_gb"]), 2)
+    elif _is_pos_num(legacy.get("tg_tok_s")) and legacy_src:
+        # Preserve legacy peak key honestly — NEVER relabel peak `tg_tok_s` as `tg_avg_tok_s`!
+        baselines["stock"] = {
+            "tg_tok_s": round(float(legacy["tg_tok_s"]), 1),
             "source": legacy_src,
         }
         if _is_pos_num(legacy.get("peak_wired_gb")):
@@ -1260,7 +1318,7 @@ def _resolve_v1_1_llm_baselines(
 
     # 2. Controlled baseline (same-engine pre-M2M / single-step / default-plan / zero-sudo peer)
     ctrl_row: dict[str, Any] | None = None
-    if "splash" in eng_low:
+    if tuned_avg is not None and "splash" in eng_low:
         splash_rows = [r for r in same_slug if "splash" in str(r.get("tag") or "").lower() and r.get("tag") != matched_tag]
         slower_auto = [
             r
@@ -1276,7 +1334,7 @@ def _resolve_v1_1_llm_baselines(
             slower_any = [r for r in splash_rows if _row_avg(r) < tuned_avg - 0.2]
             if slower_any:
                 ctrl_row = min(slower_any, key=_row_avg)
-    elif "omlx" in eng_low:
+    elif tuned_avg is not None and "omlx" in eng_low:
         omlx_rows = [r for r in same_slug if "omlx" in str(r.get("tag") or "").lower() and r.get("tag") != matched_tag]
         ss_bf16 = [
             r
@@ -1292,7 +1350,7 @@ def _resolve_v1_1_llm_baselines(
             slower_omlx = [r for r in omlx_rows if _row_avg(r) < tuned_avg - 0.2]
             if slower_omlx:
                 ctrl_row = min(slower_omlx, key=_row_avg)
-    elif "llama.cpp" in eng_low:
+    elif tuned_avg is not None and "llama.cpp" in eng_low:
         other_llama = [r for r in llama_rows if r.get("tag") != matched_tag]
         slower_llama = [
             r
@@ -1526,9 +1584,10 @@ def _build_v1_1_ablation_steps(
     ctrl_b = baselines.get("controlled")
     steps: list[dict[str, Any]] = []
 
-    def _extract_swaps(src: str) -> int:
-        msw = re.search(r"\((\d+)\s+swapouts\)", src)
-        return int(msw.group(1)) if msw else 0
+    def _extract_swaps(src: str) -> int | None:
+        return _parse_swaps_from_source(src)
+
+    final_swaps = _opt_nonneg_int((profile.get("bench_env") or {}).get("swapouts_delta"))
 
     if category in ("llm", "vlm"):
         if stock_b and _is_pos_num(stock_b.get("tg_avg_tok_s")):
@@ -1570,7 +1629,7 @@ def _build_v1_1_ablation_steps(
             "public_stage_key": fin_key,
             "summary": f"{profile.get('engine')} · {profile.get('quantization')} (zero-swap verified)",
             "tg_avg_tok_s": round(headline_val, 1),
-            "swapouts": 0,
+            "swapouts": final_swaps,
         }
         if _is_pos_num(m.get("pp_4k_tok_s")):
             s_fin["pp_4k_tok_s"] = round(float(m["pp_4k_tok_s"]), 1)
@@ -1629,7 +1688,7 @@ def _build_v1_1_ablation_steps(
         "public_stage_key": fin_key,
         "summary": f"{profile.get('engine')} · {profile.get('quantization')} (zero-swap verified)",
         "gen_s": round(headline_val, 2),
-        "swapouts": 0,
+        "swapouts": final_swaps,
     }
     if _is_pos_num(m.get("peak_wired_gb")):
         s_fin["peak_wired_gb"] = round(float(m["peak_wired_gb"]), 2)
@@ -1830,15 +1889,17 @@ def run_backfill(
                     exp_rows = corpus["llm"].get(exp_id, [])
                     matched_raw, samples = _match_llm_raw_row(rec.slug, p, exp_rows)
                     if samples:
-                        avg_tg = round(statistics.mean(samples), 1)
-                        med_tg = round(statistics.median(samples), 1)
+                        avg_tg: float | None = round(statistics.mean(samples), 1)
+                        med_tg: float | None = round(statistics.median(samples), 1)
                     else:
-                        # Offline / already-backfilled repo or synthetic unit-test fixture without raw logs
-                        fb = float(metrics.get("tg_avg_tok_s") or metrics.get("tg_peak_tok_s") or old_perf["value"] or 0.0)
-                        avg_tg = round(fb, 1)
-                        med_tg = round(float(metrics["tg_median_tok_s"]), 1) if _is_pos_num(metrics.get("tg_median_tok_s")) else round(fb, 1)
-                    metrics["tg_avg_tok_s"] = avg_tg
-                    metrics["tg_median_tok_s"] = med_tg
+                        # Offline / already-backfilled repo: preserve existing verified tg_avg_tok_s,
+                        # NEVER backfill tg_avg_tok_s from peak tg_peak_tok_s / tg_tok_s!
+                        avg_tg = round(float(metrics["tg_avg_tok_s"]), 1) if _is_pos_num(metrics.get("tg_avg_tok_s")) else None
+                        med_tg = round(float(metrics["tg_median_tok_s"]), 1) if _is_pos_num(metrics.get("tg_median_tok_s")) else None
+                    if avg_tg is not None:
+                        metrics["tg_avg_tok_s"] = avg_tg
+                    if med_tg is not None:
+                        metrics["tg_median_tok_s"] = med_tg
 
                     # Populate real raw TTFT where present (NEVER fabricate TTFT for E-007!)
                     if exp_id != "E-007" and matched_raw is not None:
@@ -1859,7 +1920,9 @@ def run_backfill(
 
                     benv: dict[str, Any] = dict(p.get("bench_env") or {})
                     benv["timing_source"] = str(benv.get("timing_source") or "legacy_raw_jsonl")
-                    benv["swapouts_delta"] = int(benv.get("swapouts_delta") or 0)
+                    raw_sw = _opt_nonneg_int((matched_raw or {}).get("swapouts_delta"))
+                    existing_sw = _opt_nonneg_int(benv.get("swapouts_delta"))
+                    benv["swapouts_delta"] = existing_sw if existing_sw is not None else raw_sw
                     benv["cold_cache_violations"] = int(benv.get("cold_cache_violations") or 0)
                     if matched_raw and matched_raw.get("evidence_ref") and matched_raw.get("evidence_sha256"):
                         benv["evidence_ref"] = matched_raw["evidence_ref"]
@@ -1927,7 +1990,9 @@ def run_backfill(
 
                     benv = dict(p.get("bench_env") or {})
                     benv["timing_source"] = str(benv.get("timing_source") or "legacy_raw_jsonl")
-                    benv["swapouts_delta"] = int(benv.get("swapouts_delta") or 0)
+                    raw_sw = _opt_nonneg_int((matched_raw or {}).get("swapouts_delta"))
+                    existing_sw = _opt_nonneg_int(benv.get("swapouts_delta"))
+                    benv["swapouts_delta"] = existing_sw if existing_sw is not None else raw_sw
                     if matched_raw and matched_raw.get("evidence_ref") and matched_raw.get("evidence_sha256"):
                         benv["evidence_ref"] = matched_raw["evidence_ref"]
                         benv["evidence_sha256"] = matched_raw["evidence_sha256"]
@@ -2261,7 +2326,7 @@ def run_backfill(
                                 "public_stage_key": "stock_baseline",
                                 "summary": str(b_stock.get("source") or "Same-machine stock baseline"),
                                 m_key: float(b_val),
-                                "swapouts": 0,
+                                "swapouts": _parse_swaps_from_source(str(b_stock.get("source") or "")),
                             },
                             {
                                 "step": f"2. Model2Metal Optimal ({p['profile_id']})",
@@ -2269,7 +2334,7 @@ def run_backfill(
                                 "public_stage_key": fin_k,
                                 "summary": f"{p.get('engine')} · {p.get('quantization')}",
                                 m_key: headline_val,
-                                "swapouts": 0,
+                                "swapouts": _opt_nonneg_int((p.get("bench_env") or {}).get("swapouts_delta")),
                             },
                         ]
                 if p.get("ablation_steps"):

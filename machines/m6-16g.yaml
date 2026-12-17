@@ -1,4 +1,7 @@
 machine_id: m6-16g
+chassis: Mac mini
+mac_slug: mac-mini-m6-16gb
+hw_model: Mac18,5
 chip: Apple M6 (12-core GPU)
 ram_gb: 16
 gpu_cores: 12

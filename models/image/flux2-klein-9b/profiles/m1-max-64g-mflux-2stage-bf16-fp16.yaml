@@ -59,7 +59,7 @@ ablation_steps:
   public_stage_key: stock_baseline
   summary: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (Draw Things i8x=56.27s; stock mflux Q8=75.89s)
   gen_s: 96.8
-  swapouts: 0
+  swapouts: 20
   peak_wired_gb: 35.63
 - step: 2. Controlled Engine / Staged Baseline
   layer: m2m_opt

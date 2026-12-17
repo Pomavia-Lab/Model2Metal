@@ -46,6 +46,7 @@ from .hardware import (
 from .recipe_api import KEY_ENV, RecipeError, child_env, fetch_profile, require_api_key
 from .registry import (
     check_profile_compatibility,
+    classify_hardware_match,
     get_profile_requirements,
     hardware_match,
     install_disk_gb,
@@ -359,6 +360,11 @@ def resolve_target_hardware(args: dict[str, Any], hw: Any = None) -> dict[str, A
         eff_disk = None
 
     eff_metal_ws_mb: Optional[int] = hw_mws if not simulating_other_host else None
+    explicit_chassis = str(args.get("chassis") or "").strip() or None
+    explicit_mac_slug = str(args.get("mac_slug") or "").strip().lower() or None
+    eff_chassis = explicit_chassis if explicit_chassis is not None else (None if simulating_other_host else getattr(hw, "chassis", None))
+    eff_mac_slug = explicit_mac_slug if explicit_mac_slug is not None else (None if simulating_other_host else getattr(hw, "mac_slug", None))
+    eff_hw_model = None if simulating_other_host else getattr(hw, "hw_model", None)
 
     return {
         "hw": hw,
@@ -370,6 +376,9 @@ def resolve_target_hardware(args: dict[str, Any], hw: Any = None) -> dict[str, A
         "explicit_ram": explicit_ram,
         "simulating_other_host": simulating_other_host,
         "gpu_cores": None if simulating_other_host else getattr(hw, "gpu_cores", None),
+        "hw_model": eff_hw_model,
+        "chassis": eff_chassis,
+        "mac_slug": eff_mac_slug,
     }
 
 
@@ -413,8 +422,9 @@ def _deployment_profile(
     profile = {k: public[k] for k in (
         "chip", "ram_gb", "min_ram_gb", "disk_gb", "metrics", "mode", "verified_by",
         "verified_date", "contributor", "role_tag", "tier_recommended", "recommended",
-        "min_macos", "min_chip", "requires_sudo", "bench_spec_version", "evidence_tier",
-        "status", "superseded_by", "gpu_cores", "precision_tier", "max_zero_swap_ctx",
+        "min_macos", "tested_macos", "min_chip", "requires_sudo", "bench_spec_version", "evidence_tier",
+        "status", "superseded_by", "gpu_cores", "chassis", "mac_slug", "hw_model", "machine_id",
+        "precision_tier", "max_zero_swap_ctx",
         "timing_mode", "baseline", "baselines", "ablation_steps", "quant_quality", "_quant_quality",
     ) if k in public}
     profile.update(remote)
@@ -461,6 +471,9 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "chip_family": hw.chip_family,
             "chip_generation": hw.chip_gen,
             "gpu_cores": hw.gpu_cores,
+            "hw_model": hw.hw_model,
+            "chassis": hw.chassis,
+            "mac_slug": hw.mac_slug,
             "ram_gb": ram,
             "macos_version": hw.macos_version,
             "free_disk_gb": hw.free_disk_gb,
@@ -669,12 +682,21 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "speedup_vs_controlled": hs["vs_controlled"],
                 "pure_opt_pct": hs["pure_opt_pct"],
                 "min_macos": p_compat["min_macos"],
+                "tested_macos": p_compat["tested_macos"],
                 "min_chip": p_compat["min_chip"],
                 "requires_sudo": p_compat["requires_sudo"],
                 "disk_gb": p_compat["disk_gb"],
+                "install_disk_gb": p_compat["install_disk_gb"],
+                "min_free_disk_gib": p_compat["min_free_disk_gib"],
+                "recommended_free_disk_gib": p_compat["recommended_free_disk_gib"],
                 "disk_status": p_compat["disk_status"],
                 "disk_warning": p_compat["disk_warning"],
-                "hardware_match": hardware_match(p, eff_chip, ram, ctx["gpu_cores"]),
+                "hardware_match": hardware_match(
+                    p, eff_chip, ram, ctx["gpu_cores"], chassis=ctx["chassis"], mac_slug=ctx["mac_slug"]
+                ),
+                "hardware_match_evidence": classify_hardware_match(
+                    p, eff_chip, ram, ctx["gpu_cores"], chassis=ctx["chassis"], mac_slug=ctx["mac_slug"]
+                ),
                 "plan_id": public_plan_id(r.slug, p["profile_id"]),
                 "ready_for_download": ut["is_recommendable"] and p_compat["disk_status"] != "insufficient",
                 "source_repo": repo_for_url,
@@ -691,6 +713,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             free_disk_gb=eff_disk,
             priority=priority,
             gpu_cores=ctx["gpu_cores"],
+            chassis=ctx["chassis"],
+            mac_slug=ctx["mac_slug"],
         )
         upgrade_hints: list[str] = []
         if skipped_by_os_count > 0 and eff_macos:
@@ -705,8 +729,11 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             )
 
         pick_public_keys = (
-            "slot", "badge_en", "badge_zh", "slug", "name", "category", "aa_score", "hardware_match", "plan_id",
-            "profile_id", "chip", "ram_gb", "disk_gb", "role_tag", "min_macos", "min_chip",
+            "slot", "badge_en", "badge_zh", "slug", "name", "category", "aa_score",
+            "hardware_match", "hardware_match_evidence", "plan_id",
+            "profile_id", "chip", "ram_gb", "disk_gb", "install_disk_gb",
+            "min_free_disk_gib", "recommended_free_disk_gib", "role_tag",
+            "min_macos", "tested_macos", "min_chip",
             "requires_sudo", "usability_tier", "usability_label_en", "usability_label_zh",
             "bench_spec_version", "spec_badge", "precision_tier",
             "headline_metric", "peak_wired_gb", "speedup",
@@ -758,7 +785,12 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "category": rec.category,
             "min_ram_gb": rec.min_ram_gb,
             "plan_id": public_plan_id(rec.slug, prof["profile_id"]),
-            "hardware_match": hardware_match(prof, eff_chip, eff_ram, ctx["gpu_cores"]),
+            "hardware_match": hardware_match(
+                prof, eff_chip, eff_ram, ctx["gpu_cores"], chassis=ctx["chassis"], mac_slug=ctx["mac_slug"]
+            ),
+            "hardware_match_evidence": classify_hardware_match(
+                prof, eff_chip, eff_ram, ctx["gpu_cores"], chassis=ctx["chassis"], mac_slug=ctx["mac_slug"]
+            ),
             "source_repo": rec.meta["source_repo"],
             "huggingface_url": hf_url_for_repo(rec.meta["source_repo"]),
             "license": rec.meta["license"],
@@ -845,6 +877,9 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         disk_check = {
             "weights_path": str(weights_path),
             "required_gb": compat["disk_gb"],
+            "install_disk_gb": compat["install_disk_gb"],
+            "min_free_disk_gib": compat["min_free_disk_gib"],
+            "recommended_free_disk_gib": compat["recommended_free_disk_gib"],
             "free_disk_gb": target_free_gb,
             "status": compat["disk_status"],
             "warning": compat["disk_warning"],

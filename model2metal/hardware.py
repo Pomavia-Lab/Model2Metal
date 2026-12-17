@@ -113,6 +113,168 @@ def is_chip_at_least(chip_str: str, min_chip: str) -> Optional[bool]:
     return actual_gen >= min_gen
 
 
+VALID_CHASSIS_FAMILIES: tuple[str, ...] = (
+    "Mac mini",
+    "MacBook Air",
+    "MacBook Pro",
+    "Mac Studio",
+    "iMac",
+    "Mac Pro",
+)
+
+CHASSIS_SLUG_PREFIXES: dict[str, str] = {
+    "Mac mini": "mac-mini-",
+    "MacBook Air": "macbook-air-",
+    "MacBook Pro": "macbook-pro-",
+    "Mac Studio": "mac-studio-",
+    "iMac": "imac-",
+    "Mac Pro": "mac-pro-",
+}
+
+HW_MODEL_RE = re.compile(r"^(?:Mac|MacBookAir|MacBookPro|Macmini|MacPro|iMac)\d+,\d+$")
+
+# Authoritative Apple Silicon `hw.model` -> canonical chassis family mapping (M1–M6).
+HW_MODEL_CHASSIS_MAP: dict[str, str] = {
+    # M1 generation
+    "MacBookAir10,1": "MacBook Air",
+    "MacBookPro17,1": "MacBook Pro",
+    "MacBookPro18,1": "MacBook Pro",
+    "MacBookPro18,2": "MacBook Pro",
+    "MacBookPro18,3": "MacBook Pro",
+    "MacBookPro18,4": "MacBook Pro",
+    "Macmini9,1": "Mac mini",
+    "iMac21,1": "iMac",
+    "iMac21,2": "iMac",
+    "Mac13,1": "Mac Studio",
+    "Mac13,2": "Mac Studio",
+    # M2 generation
+    "Mac14,2": "MacBook Air",
+    "Mac14,3": "Mac mini",
+    "Mac14,5": "MacBook Pro",
+    "Mac14,6": "MacBook Pro",
+    "Mac14,7": "MacBook Pro",
+    "Mac14,8": "Mac Pro",
+    "Mac14,9": "MacBook Pro",
+    "Mac14,10": "MacBook Pro",
+    "Mac14,12": "Mac mini",
+    "Mac14,13": "Mac Studio",
+    "Mac14,14": "Mac Studio",
+    "Mac14,15": "MacBook Air",
+    # M3 generation
+    "Mac15,3": "MacBook Pro",
+    "Mac15,4": "iMac",
+    "Mac15,5": "iMac",
+    "Mac15,6": "MacBook Pro",
+    "Mac15,7": "MacBook Pro",
+    "Mac15,8": "MacBook Pro",
+    "Mac15,9": "MacBook Pro",
+    "Mac15,10": "MacBook Pro",
+    "Mac15,11": "MacBook Pro",
+    "Mac15,12": "MacBook Air",
+    "Mac15,13": "MacBook Air",
+    "Mac15,14": "Mac Studio",
+    # M4 generation
+    "Mac16,1": "MacBook Pro",
+    "Mac16,2": "iMac",
+    "Mac16,3": "iMac",
+    "Mac16,5": "MacBook Pro",
+    "Mac16,6": "MacBook Pro",
+    "Mac16,7": "MacBook Pro",
+    "Mac16,8": "MacBook Pro",
+    "Mac16,9": "Mac Studio",
+    "Mac16,10": "Mac mini",
+    "Mac16,11": "Mac mini",
+    "Mac16,12": "MacBook Air",
+    "Mac16,13": "MacBook Air",
+    # M5 / M6 generation
+    "Mac17,2": "MacBook Pro",
+    "Mac17,3": "MacBook Air",
+    "Mac17,4": "MacBook Air",
+    "Mac17,5": "MacBook Pro",
+    "Mac17,6": "MacBook Pro",
+    "Mac17,7": "MacBook Pro",
+    "Mac17,8": "MacBook Pro",
+    "Mac17,9": "Mac Studio",
+    "Mac17,10": "Mac Studio",
+    "Mac18,5": "Mac mini",
+}
+
+_CHASSIS_TEXT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("MacBook Air", re.compile(r"(?:\bmacbook[\s_-]*air\b|^macbook-air-)", re.I)),
+    ("MacBook Pro", re.compile(r"(?:\bmacbook[\s_-]*pro\b|^macbook-pro-|\bmbp\b)", re.I)),
+    ("Mac Studio", re.compile(r"(?:\bmac[\s_-]*studio\b|^mac-studio-)", re.I)),
+    ("Mac mini", re.compile(r"(?:\bmac[\s_-]*mini\b|^mac-mini-|^macmini\d)", re.I)),
+    ("Mac Pro", re.compile(r"(?:\bmac[\s_-]*pro\b|^mac-pro-|^macpro\d)", re.I)),
+    ("iMac", re.compile(r"(?:\bimac\b|^imac-|^imac\d)", re.I)),
+)
+
+
+def normalize_chassis_family(raw: Optional[str]) -> str:
+    """Normalize a chassis name, product string, or mac_slug into a canonical Apple Silicon chassis family."""
+    if not raw or not isinstance(raw, str):
+        return ""
+    cleaned = raw.strip()
+    if not cleaned:
+        return ""
+    if cleaned in VALID_CHASSIS_FAMILIES:
+        return cleaned
+    low = cleaned.lower()
+    for fam, prefix in CHASSIS_SLUG_PREFIXES.items():
+        if low.startswith(prefix):
+            return fam
+    for fam, pat in _CHASSIS_TEXT_PATTERNS:
+        if pat.search(cleaned):
+            return fam
+    return ""
+
+
+def parse_chassis_from_hw_model(
+    hw_model: Optional[str],
+    product_name: Optional[str] = None,
+) -> Optional[str]:
+    """Parse canonical Mac chassis family from `sysctl -n hw.model` (e.g. 'Mac16,10' -> 'Mac mini')."""
+    if isinstance(hw_model, str):
+        token = hw_model.strip()
+        if token:
+            if token in HW_MODEL_CHASSIS_MAP:
+                return HW_MODEL_CHASSIS_MAP[token]
+            low = token.lower()
+            for key, fam in HW_MODEL_CHASSIS_MAP.items():
+                if key.lower() == low:
+                    return fam
+            if low.startswith("macbookair"):
+                return "MacBook Air"
+            if low.startswith("macbookpro"):
+                return "MacBook Pro"
+            if low.startswith("macmini"):
+                return "Mac mini"
+            if low.startswith("imac"):
+                return "iMac"
+            if low.startswith("macpro"):
+                return "Mac Pro"
+    if product_name:
+        fam = normalize_chassis_family(product_name)
+        if fam:
+            return fam
+    return None
+
+
+def resolve_mac_slug(
+    chassis: Optional[str],
+    chip_family: Optional[str],
+    ram_gb: Optional[int],
+) -> Optional[str]:
+    """Build canonical site/registry mac_slug (e.g. 'Mac mini', 'm4', 16 -> 'mac-mini-m4-16gb')."""
+    fam = normalize_chassis_family(chassis or "")
+    chip = normalize_chip_family(chip_family or "")
+    if not fam or not chip or not isinstance(ram_gb, int) or isinstance(ram_gb, bool) or ram_gb <= 0:
+        return None
+    prefix = CHASSIS_SLUG_PREFIXES.get(fam)
+    if not prefix:
+        return None
+    return f"{prefix}{chip}-{ram_gb}gb"
+
+
 @dataclass
 class HostHardware:
     os_name: str
@@ -125,6 +287,22 @@ class HostHardware:
     free_disk_gb: float
     gpu_cores: Optional[int] = None
     metal_working_set_mb: Optional[int] = None
+    hw_model: Optional[str] = None
+    chassis: Optional[str] = None
+    mac_slug: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        if isinstance(self.hw_model, str):
+            self.hw_model = self.hw_model.strip() or None
+        if self.chassis is None and self.hw_model:
+            self.chassis = parse_chassis_from_hw_model(self.hw_model)
+        elif isinstance(self.chassis, str):
+            norm = normalize_chassis_family(self.chassis)
+            self.chassis = norm or (self.chassis.strip() or None)
+        if isinstance(self.mac_slug, str):
+            self.mac_slug = self.mac_slug.strip().lower() or None
+        if self.mac_slug is None and self.chassis and self.chip_family and self.ram_gb:
+            self.mac_slug = resolve_mac_slug(self.chassis, self.chip_family, self.ram_gb)
 
     @property
     def is_apple_silicon(self) -> bool:
@@ -221,12 +399,18 @@ def detect_hardware() -> HostHardware:
             free_disk_gb=free_gb,
             gpu_cores=None,
             metal_working_set_mb=None,
+            hw_model=None,
+            chassis=None,
+            mac_slug=None,
         )
 
     chip = _sysctl("machdep.cpu.brand_string") or "Apple Silicon"
     mem_raw = _sysctl("hw.memsize")
     ram_gb = int(round(int(mem_raw) / (1024 ** 3))) if mem_raw and mem_raw.isdigit() else 0
     macos = platform.mac_ver()[0] or "unknown"
+    hw_model = _sysctl("hw.model")
+    chassis = parse_chassis_from_hw_model(hw_model)
+    mac_slug = resolve_mac_slug(chassis, normalize_chip_family(chip), ram_gb)
     wlim = _sysctl("iogpu.wired_limit_mb")
     wlwm = _sysctl("iogpu.wired_lwm_mb")
     gpu_cores = _detect_gpu_cores() if arch == "arm64" else None
@@ -242,4 +426,7 @@ def detect_hardware() -> HostHardware:
         free_disk_gb=free_gb,
         gpu_cores=gpu_cores,
         metal_working_set_mb=metal_ws_mb,
+        hw_model=hw_model,
+        chassis=chassis,
+        mac_slug=mac_slug,
     )

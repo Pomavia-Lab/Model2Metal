@@ -253,12 +253,24 @@ def cmd_bench(args: argparse.Namespace) -> int:
 
     benv = report.get("bench_env") or {}
     qc = report.get("quality_check") or {}
-    if int(benv.get("swapouts_delta", 0)) > 0:
-        print(f"[m2m bench] Zero-swap gate failed: swapouts_delta={benv.get('swapouts_delta')}", file=sys.stderr)
-        return 1
-    if int(benv.get("cold_cache_violations", 0)) > 0:
+    if benv.get("telemetry_valid") is False:
         print(
-            f"[m2m bench] Cold-cache gate failed: cold_cache_violations={benv.get('cold_cache_violations')}",
+            f"[m2m bench] Telemetry validity gate failed: errors={benv.get('telemetry_errors')}",
+            file=sys.stderr,
+        )
+        return 1
+    sw_delta = benv.get("swapouts_delta")
+    if sw_delta is None or isinstance(sw_delta, bool) or not isinstance(sw_delta, (int, float)) or int(sw_delta) != 0:
+        print(f"[m2m bench] Zero-swap gate failed: swapouts_delta={sw_delta!r}", file=sys.stderr)
+        return 1
+    tstate = str(benv.get("thermal_state") or "unknown").strip().lower()
+    if tstate not in ("nominal", "fair", "serious"):
+        print(f"[m2m bench] Thermal telemetry gate failed: thermal_state={tstate!r}", file=sys.stderr)
+        return 1
+    cc_val = benv.get("cold_cache_violations")
+    if cc_val is not None and (isinstance(cc_val, bool) or int(cc_val) > 0):
+        print(
+            f"[m2m bench] Cold-cache gate failed: cold_cache_violations={cc_val!r}",
             file=sys.stderr,
         )
         return 1

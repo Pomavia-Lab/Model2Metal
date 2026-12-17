@@ -63,7 +63,7 @@ ablation_steps:
   summary: PyTorch 2.15 MPS Diffusers BF16 seq offload on same M6 16GB (Option-A redline timeout >480s w/ 4.79M swaps; stock
     mflux --low-ram >420s w/ 5.08M swaps)
   gen_s: 480.0
-  swapouts: 0
+  swapouts: 4788735
   peak_wired_gb: 3.28
 - step: 2. Controlled Engine / Staged Baseline
   layer: m2m_opt
