@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 from collections import Counter, defaultdict
@@ -345,6 +346,16 @@ def _short_chip(chip: str, ram_gb: int) -> str:
     return f"{short} / {ram_gb}GB"
 
 
+def _result_id(rec: ModelRecord, prof: dict[str, Any]) -> str:
+    """Public opaque identifier shared with the website's registry projection."""
+    return hashlib.sha256(f"{rec.slug}/{prof['profile_id']}".encode()).hexdigest()[:24]
+
+
+def _result_url(rec: ModelRecord, prof: dict[str, Any], lang: str = "en") -> str:
+    base = "zh-cn/" if lang == "zh" else ""
+    return f"https://model2metal.dev/{base}models/{rec.slug}/#result-{_result_id(rec, prof)}"
+
+
 def _profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
     rel = Path(prof["_file"]).as_posix()
     ut = classify_usability_tier(rec.category, prof)
@@ -354,7 +365,7 @@ def _profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
         prefix = "⭐ "
     else:
         prefix = ""
-    return f"{prefix}[`{prof['profile_id']}`]({rel})"
+    return f"{prefix}[`{prof['profile_id']}`]({rel}) · [Result]({_result_url(rec, prof)})"
 
 
 def _model_link(rec: ModelRecord) -> str:
@@ -729,6 +740,36 @@ def render_matrix(records: list[ModelRecord]) -> str:
             out.append(f"| {_model_link(rec)} | `{rec.min_ram_gb} GB` | " + " | ".join(cells) + " |")
         return out
 
+    def hardware(p):
+        return int(p["ram_gb"]), re.sub(r"\s*\([^)]*\)", "", p["chip"]).removeprefix("Apple ")
+
+    tiers = sorted({hardware(p) for rec in records for p in rec.profiles})
+    exact = [
+        "## Verified results by chip and memory",
+        "",
+        "Each column covers one chip and memory size. Decode uses v1.0 peak or v1.1/v2.0 average throughput. "
+        "Image and video times are in seconds. Compare like protocols and workloads only.",
+        "",
+        "| Model | " + " | ".join(f"{chip} · {ram} GB" for ram, chip in tiers) + " |",
+        "| :--- |" + " ---: |" * len(tiers),
+    ]
+    for rec in sorted(records, key=lambda r: (r.category != "llm", r.category, r.slug)):
+        groups = defaultdict(list)
+        for prof in rec.profiles:
+            groups[hardware(prof)].append(prof)
+        cells = []
+        for tier in tiers:
+            candidates = groups[tier]
+            if not candidates:
+                cells.append("—")
+                continue
+            best = _pick_best_profile(rec.category, candidates)
+            badge = "🟠 (Exp) " if not classify_usability_tier(rec.category, best)["is_recommendable"] else ""
+            value = (_best_tg(best, rec.category)[0] + " tok/s" if rec.category in ("llm", "vlm")
+                     else _best_media_gen(rec.category, best)[0])
+            cells.append(f"[{badge}{value}]({_result_url(rec, best)})")
+        exact.append(f"| {_model_link(rec)} | " + " | ".join(cells) + " |")
+
     lines: list[str] = [
         "# Model2Metal Hardware × Model Quick-Lookup Matrix",
         "",
@@ -736,8 +777,12 @@ def render_matrix(records: list[ModelRecord]) -> str:
         "> Verified in CI on every Pull Request (`m2m leaderboard --check`). Do not hand-edit.",
         "",
         f"- **Tracked Frontier Models**: `{total_models}` (`llm`, `image`, `video`) · **Verified Profiles**: `{total_profiles}`",
-        f"- **Matrix Coverage**: `{verified_cells}` usable/smooth model-tier cells (`✅`) · `{exp_only_cells}` experimental slow-only cells (`🟠`) · `{pending_cells}` runnable open slots (`🟡 Pending`, PRs welcome!)",
+        f"- **Memory bracket coverage**: `{verified_cells}` usable/smooth model-tier cells (`✅`) · `{exp_only_cells}` experimental slow-only cells (`🟠`) · `{pending_cells}` runnable open slots (`🟡 Pending`, PRs welcome!)",
         "- **Navigation**: **[LEADERBOARD.md](LEADERBOARD.md)** (Full Metrics) · **[CONTRIBUTORS.md](CONTRIBUTORS.md)** (Permanent Ledger) · **[model2metal.dev](https://model2metal.dev)** (Interactive Advisor)",
+        "",
+        *exact,
+        "",
+        "<details><summary>Memory bracket summary across chips</summary>",
         "",
         "### Legend & Apple Silicon Hardware Constraints",
         "- **`✅ <Headline Speed>`**: Bare-metal verified by **[Pomavia Lab](https://pomavia.com)** at practical usability speed (**🟢 Smooth / 🟡 Usable**: LLM `TG≥15 tok/s & PP@4K≥60`, Image `≤180s`, Video `≤900s`) — click to open the exact reproducible profile YAML (`*(+N)*` indicates additional companion profiles in the same tier).",
@@ -763,6 +808,8 @@ def render_matrix(records: list[ModelRecord]) -> str:
         "Cells show primary wall-clock generation time (seconds, lower is faster).",
         "",
         *_render_modality_table(("video",)),
+        "",
+        "</details>",
         "",
         "## 4. Three-Point Baseline Ruler (Out-of-Box Baseline → Model2Metal Tuned → Apple Silicon Roofline)",
         "",
@@ -1027,21 +1074,21 @@ def _render_readme_whats_new(records: list[ModelRecord], lang: str, max_batches:
                 selected.append(cand)
 
         hl_parts: list[str] = []
-        for rec, prof, _, tp in selected:
+        for rec, prof, _, tp in selected[:1]:
             rel = Path(prof["_file"]).as_posix()
             sp_info = extract_headline_speedup(rec.category, prof)
             sp_num = sp_info.get("primary") if sp_info.get("primary") is not None else tp.get("speedup")
             sp_s = _fmt_speedup_inline(sp_num)
             if rec.category in ("llm", "vlm"):
                 _, tg_val = _best_tg(prof, rec.category)
-                hl_parts.append(f"[**{_esc_cell(rec.name)}**]({rel}) **{tg_val:,.1f} tok/s**{sp_s}")
+                hl_parts.append(f"[**{_esc_cell(rec.name)}**]({rel}) **{tg_val:,.1f} tok/s** v{prof.get('bench_spec_version') or '1.0'}{sp_s}")
             else:
                 _, gs = _best_media_gen(rec.category, prof)
                 hl_parts.append(f"[**{_esc_cell(rec.name)}**]({rel}) **{_fmt_latency(gs)}**{sp_s}")
 
         n_models = len(by_slug)
         n_configs = len(items)
-        rem = n_models - len(selected)
+        rem = n_models - len(hl_parts)
         hw_str = _clean_hw_label(chip, ram)
         joined = " · ".join(hl_parts)
         if lang == "zh":
@@ -1442,12 +1489,39 @@ def _render_readme_hw_summary(records: list[ModelRecord], lang: str) -> str:
     return "\n".join(lines)
 
 
+def _first_results(records: list[ModelRecord], lang: str) -> str:
+    rec = next((r for r in records if r.slug == "qwen4-35b-a3b"), None)
+    if not rec:
+        return ""
+    zh = lang == "zh"
+    lines = [
+        f"### {rec.name}",
+        "",
+        "| Mac | 解码速度 | 口径 | 测试日期 |" if zh else "| Mac | Decode | Method | Tested |",
+        "| --- | ---: | --- | --- |",
+    ]
+    for ram, chip in ((16, "M4"), (24, "M4"), (256, "M5 Ultra")):
+        group = [p for p in rec.profiles if p["ram_gb"] == ram
+                 and p["chip"].split(" (")[0] == f"Apple {chip}"
+                 and classify_usability_tier(rec.category, p)["is_recommendable"]]
+        if not group:
+            continue
+        p = _pick_best_profile(rec.category, group)
+        ver = str(p.get("bench_spec_version") or "1.0")
+        method = (("历史峰值" if zh else "peak") if ver == "1.0" else ("多任务均速" if zh else "average"))
+        lines.append(f"| {chip} · {ram} GB | [{_best_tg(p)[1]:.1f} tok/s]({_result_url(rec, p, lang)}) "
+                     f"| v{ver} {method} | {p.get('verified_date', '—')} |")
+    lines.extend(["", "峰值与均速不能直接比较。点击速度查看对应实测。" if zh else
+                  "Peak and average speeds are not directly comparable. Select a speed to inspect that run."])
+    return "\n".join(lines)
+
+
 def build_readme_sections(records: list[ModelRecord], lang: str) -> dict[str, str]:
     if lang not in ("en", "zh"):
         raise ValueError(f"Unsupported README lang: {lang}")
     return {
         "BADGES": _render_readme_badges(records, lang),
-        "WHATS_NEW": _render_readme_whats_new(records, lang),
+        "WHATS_NEW": _first_results(records, lang) + "\n\n" + ("### 最近三次实测" if lang == "zh" else "### Latest tests") + "\n\n" + _render_readme_whats_new(records, lang, 3),
         "HEADLINES": _render_readme_headlines(records, lang),
         "HW_MATRIX_SUMMARY": _render_readme_hw_summary(records, lang),
     }
@@ -1488,7 +1562,8 @@ def _local_profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
     else:
         prefix = ""
     pid = str(prof["profile_id"])
-    return f"{prefix}[`{pid}`](profiles/{pid}.yaml)"
+    anchor = _result_id(rec, prof)
+    return f'<a id="result-{anchor}"></a>{prefix}[`{pid}`](profiles/{pid}.yaml) · [Result]({_result_url(rec, prof)})'
 
 
 def _fmt_ttft_cell(metrics: dict[str, Any]) -> str:

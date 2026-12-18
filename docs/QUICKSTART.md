@@ -1,65 +1,18 @@
-# ⚡ Model2Metal 3-Minute Quickstart (Apple Silicon Bare-Metal Deployment)
+# Apply tuned settings on your Mac
 
-> Designed for **24 GB Mac mini (M4 Pro / M4)**, **256 GB Mac Studio (M5 Ultra)**, and every Apple Silicon Mac. Every verified 24 GB recipe runs **zero-`sudo` and zero-swap** under stock macOS Metal limits, bare-metal reproduced by **Pomavia Lab**.
+1. [Find your Mac and model](https://model2metal.dev/models/) and choose **Apply** on a tested result.
+2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and sign in. For an AI assistant, paste the MCP configuration into its private settings, restart the service and send only the separate prompt. Without an AI client, select **Terminal**, run the copied command and enter your key when prompted. Keep both the key and the configuration out of chat.
+3. Review system requirements, free space and download size before confirming. Check for a useful reply or a playable sample after launch.
 
----
+<details><summary>No MCP client? Use Terminal</summary>
 
-## 1. Best Picks Cheat Sheet: What Should I Install First?
-
-### 🔥 24 GB Mac mini (M4 Pro / M4) — Zero `sudo`, Zero Swap
-
-| Use Case | Recommended Model | M4 Pro 24G | M4 24G | Speedup vs Stock | Winning Engine |
-| :--- | :--- | ---: | ---: | :--- | :--- |
-| **👑 Best Overall Flagship** | [**Qwen4-35B-A3B**](../models/llm/qwen4-35b-a3b/) (AA 25 · 32K ctx) | **110.8 tok/s** *(speed tier 119.5)* | **68.6 tok/s** | **2.45×–2.67×** *(vs llama.cpp)* | `Splash v1.8.0` |
-| **⚡ Fastest Instant Reply** | [**Qwen3.6-35B-A3B**](../models/llm/qwen3.6-35b-a3b/) | **202.2 tok/s** *(speed tier 203.1)* | **130.5 tok/s** | **3.46×–3.98×** *(vs Ollama)* | `Splash v1.8.0` |
-| **🎨 Fastest Local Image** | [**FLUX.2-klein-4B**](../models/image/flux2-klein-4b/) / [**Z-Image-Turbo**](../models/image/z-image-turbo/) | **20.12s** / **49.83s** | **26.61s** / **64.05s** | **2.46×–3.25×** *(vs PyTorch MPS)* | `Draw Things CLI` |
-| **🎬 Offline Local Video** | [**Wan2.2-T2V-A14B**](../models/video/wan2.2-t2v-a14b/) (480p 5s) | **24.2 min** *(12 min @ 49f)* | **41.9 min** | Eliminates 14.85M swaps | `Native MLX` |
-
----
-
-## 2. Two Zero-Friction Deployment Paths
-
-**Before fetching a deployment recipe**, [register for free or sign in to Model2Metal](https://model2metal.dev/#account). You automatically receive a personal API key immediately. No separate application is needed. Copy the prefilled MCP configuration into your local AI client and restart the MCP server. For terminal use, set `MODEL2METAL_API_KEY` locally using your secret manager. Never paste the key into chat, command arguments, or source control.
-
-Hardware detection, model search, and benchmark results stay public. `m2m_get_model_recipe`, `m2m_download_model`, and `m2m_setup_optimized_runner` require a key, including previews. Use `m2m recommend` to find compatible profile IDs. One recommended profile is returned by default. Select another with `profile_id` in MCP or `--profile <profile_id>` on `m2m show` or `m2m deploy`. If your key is rejected, copy the updated configuration from your account and restart the client.
-
-### Option A: 1-Command Interactive Terminal Wizard (No Cursor / Claude Code Required)
-
-Open macOS **Terminal** and run:
+Sign in and enter your key at the hidden prompt. Preview first, then replace `--dry-run` with `--start` to confirm the download and optionally verify the first output. Video verification requires ffmpeg.
 
 ```bash
-# Global (Hugging Face)
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
-
-# Mainland China mirror (hf-mirror.com)
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --dry-run
 ```
 
-The wizard never asks for `sudo`, never modifies system Python, detects your exact chip & RAM, shows your top 3–4 picks, asks before installing any missing engine, and generates a Spotlight-guarded `run_m2m_optimized.sh`.
-
-Or use the full `m2m` CLI directly:
-
-```bash
-git clone https://github.com/Pomavia-Lab/Model2Metal.git
-cd Model2Metal && pip install -e .
-
-m2m detect                                  # Detect chip, RAM, wired limits & engines
-m2m recommend                               # Hardware-aware Best Picks & full list
-m2m deploy qwen4-35b-a3b --dry-run          # Preview exact chip+RAM matched recipe
-m2m deploy qwen4-35b-a3b                    # Prepare Spotlight-guarded runner script
-m2m run qwen4-35b-a3b                       # Start the optimized local server
-m2m verify qwen4-35b-a3b                    # 10-second live speed check vs leaderboard
-```
-
-### Option B: 1-Sentence AI Agent Deployment (Cursor / Claude Code / Trae / WorkBuddy)
-
-Send this prompt to your local AI coding assistant:
-
-> Read `https://model2metal.dev/ai` and deploy the fastest verified open-source model for my Mac.
-
----
-
-## 3. macOS Engine Setup & Compatibility Guide
+## macOS Engine Setup & Compatibility Guide
 
 ### ① `Splash` (24 GB LLM Champion — Custom Metal 4 MPP + Native DFlash 2)
 
@@ -119,7 +72,7 @@ pip install "mflux==0.24.0" "mlx>=0.32.5"
 
 ---
 
-## 4. Connect Your Chat UI & Run a 10-Second Speed Check
+## Connect Your Chat UI & Run a 10-Second Speed Check
 
 Once `Splash` or `oMLX` is serving on `http://127.0.0.1:8000`:
 
@@ -132,3 +85,5 @@ Once `Splash` or `oMLX` is serving on `http://127.0.0.1:8000`:
    m2m verify qwen4-35b-a3b --url http://127.0.0.1:8000/v1
    ```
    Measures live TTFT and steady decode `tok/s` and compares directly against the Out-of-Box Baseline (`Ollama` / `llama.cpp`) and Pomavia Lab's verified bare-metal target for your Mac tier!
+
+</details>

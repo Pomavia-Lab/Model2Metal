@@ -125,7 +125,7 @@ def chat_local(url: str, model: str = "", message: str = "", timeout: int = 120)
                             print(text, end="", flush=True)
                             parts.append(text)
             print()
-            if not parts:
+            if not "".join(parts).strip():
                 raise ValueError("No reply. Check server logs and streaming support.")
             if message:
                 return 0

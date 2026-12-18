@@ -55,8 +55,8 @@ m2m verify deepseek-v4.1-flash
 
 | Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
-| M5 Ultra / 256GB `sudo` | `2-bit` | oMLX 0.8.3 · `oQ2.5e-MTP` | **108.2** `v1 (peak)` | **1,547.0** (@4K) | — | 223.0 GB | **1.97× vs Stock** · `+28% Pure Opt` | `75.4%` | ⭐ [`m5-ultra-256g-oq25e-mtp`](profiles/m5-ultra-256g-oq25e-mtp.yaml) |
-| M5 Ultra / 256GB `sudo` | `8-bit` | oMLX 0.8.3 · `FP8` | **31.2** `v1 (peak)` | **602.8** (@4K) | — | 220.8 GB | **3.95× vs Stock** | `96.2%` | [`m5-ultra-256g-fp8-double-hybrid`](profiles/m5-ultra-256g-fp8-double-hybrid.yaml) |
+| M5 Ultra / 256GB `sudo` | `2-bit` | oMLX 0.8.3 · `oQ2.5e-MTP` | **108.2** `v1 (peak)` | **1,547.0** (@4K) | — | 223.0 GB | **1.97× vs Stock** · `+28% Pure Opt` | `75.4%` | <a id="result-f84178208ba269943bb7c517"></a>⭐ [`m5-ultra-256g-oq25e-mtp`](profiles/m5-ultra-256g-oq25e-mtp.yaml) · [Result](https://model2metal.dev/models/deepseek-v4.1-flash/#result-f84178208ba269943bb7c517) |
+| M5 Ultra / 256GB `sudo` | `8-bit` | oMLX 0.8.3 · `FP8` | **31.2** `v1 (peak)` | **602.8** (@4K) | — | 220.8 GB | **3.95× vs Stock** | `96.2%` | <a id="result-bfcf134a3871026243224294"></a>[`m5-ultra-256g-fp8-double-hybrid`](profiles/m5-ultra-256g-fp8-double-hybrid.yaml) · [Result](https://model2metal.dev/models/deepseek-v4.1-flash/#result-bfcf134a3871026243224294) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 

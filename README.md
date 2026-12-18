@@ -1,14 +1,44 @@
-<div align="center">
+# Model2Metal
 
-<a href="https://model2metal.dev">
-  <img src="docs/assets/og-banner.jpg" alt="Model2Metal — Find the Exact Mac for Local AI" width="840" />
-</a>
+See what your Mac can run, reproduce the benchmarks, and beat the results.
 
-# ⚡ Model2Metal
+**[Check my Mac](https://model2metal.dev/#picker) · [Find a model](https://model2metal.dev/models/) · [Choose a Mac](https://model2metal.dev/mac/) · [Quick start](https://model2metal.dev/mcp/)**
 
-### Pushing Frontier AI Models to the Bare Metal on Apple Silicon
+**Star** for easy access to new benchmarks, engine improvements and buying advice. Choose **Watch → Custom → Releases** for release notifications.
 
-**Community-submitted optimization recipes & MPS/MLX patches, bare-metal reproduced by [Pomavia Lab](https://pomavia.com), and permanently recorded for every contributor.**
+English · [简体中文](README.zh-CN.md)
+
+<!-- M2M:WHATS_NEW:START -->
+### Qwen4-35B-A3B
+
+| Mac | Decode | Method | Tested |
+| --- | ---: | --- | --- |
+| M4 · 16 GB | [55.7 tok/s](https://model2metal.dev/models/qwen4-35b-a3b/#result-8382462133851edfb797e702) | v1.1 average | 2026-12-11 |
+| M4 · 24 GB | [68.6 tok/s](https://model2metal.dev/models/qwen4-35b-a3b/#result-cab0ded98cfff5705379073b) | v1.0 peak | 2026-12-09 |
+| M5 Ultra · 256 GB | [345.4 tok/s](https://model2metal.dev/models/qwen4-35b-a3b/#result-45bc4b92a32b446c1d523698) | v1.0 peak | 2026-12-08 |
+
+Peak and average speeds are not directly comparable. Select a speed to inspect that run.
+
+### Latest tests
+
+- **`2026-12-16` · Apple M2 Max · 32 GB** (*30 configs across 12 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m2-max-32g-4bit-fp16-dflash2-q8.yaml) **134.7 tok/s** v1.1 (2.30×) *(+11 more models)*
+- **`2026-12-15` · Apple M1 Max · 64 GB** (*33 configs across 13 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m1-max-64g-4bit-fp16-dflash2.yaml) **101.2 tok/s** v1.1 (1.98×) *(+12 more models)*
+- **`2026-12-13` · Apple M4 Max · 36 GB** (*34 configs across 11 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-ctx64k.yaml) **202.8 tok/s** v1.1 (2.61×) *(+10 more models)*
+
+> Auto-updated from `models/*/*/profiles/*.yaml` by `m2m leaderboard` · Explore full records in **[MATRIX.md](MATRIX.md)** · **[LEADERBOARD.md](LEADERBOARD.md)** · **[CONTRIBUTORS.md](CONTRIBUTORS.md)**.
+<!-- M2M:WHATS_NEW:END -->
+
+## Apply tuned settings on your Mac
+
+1. [Find your Mac and model](https://model2metal.dev/models/) and choose **Apply** on a tested result.
+2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and sign in. For an AI assistant, paste the MCP configuration into its private settings, restart the service and send only the separate prompt. Without an AI client, select **Terminal**, run the copied command and enter your key when prompted. Keep both the key and the configuration out of chat.
+3. Review system requirements, free space and download size before confirming. Check for a useful reply or a playable sample after launch.
+
+[Terminal and setup help](docs/QUICKSTART.md) · [Matrix](MATRIX.md) · [Leaderboard](LEADERBOARD.md)
+
+[Submit a benchmark](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=submit-benchmark.yml) · [Request hardware](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=request-mac-hardware.yml) · [Request a model](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=request-model.yml) · [Beat this speed](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=beat-this-speed.yml)
+
+Community results await reproduction. Only results verified on hardware by Pomavia Lab enter the [permanent ledger](CONTRIBUTORS.md).
 
 <!-- M2M:BADGES:START -->
 [![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)](https://model2metal.dev)
@@ -21,10 +51,6 @@
 [![Hardware](https://img.shields.io/badge/Verified_Macs-8_Mac_Tiers-8b5cf6.svg)](MATRIX.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-ff69b4.svg)](CONTRIBUTING.md)
 <!-- M2M:BADGES:END -->
-
-[**🌐 Live Interactive Leaderboard (model2metal.dev)**](https://model2metal.dev) · [English](README.md) · [简体中文](README.zh-CN.md) · [Leaderboard](LEADERBOARD.md) · **[Hardware Matrix](MATRIX.md)** · [Permanent Contributor Ledger](CONTRIBUTORS.md) · [M2M-OCP Spec](docs/OPTIMIZATION_AND_CERTIFICATION.md) · [5 Apple Silicon Laws](docs/laws/01-system-baseline.md) · [Submit Recipe / Patch](CONTRIBUTING.md)
-
-</div>
 
 <p align="center">
   <picture>
@@ -48,19 +74,6 @@
 > - **Low-Friction 5-Minute Entry**: Run `m2m bench ... --mode quick` + `m2m certify --profile` locally and compete fairly inside your **4D Track** `(chip_family, ram_gb, precision_tier, requires_sudo)`.
 > - **Signed Lab Datasheet & Permanent Attribution**: Receive `verified_by: Pomavia Lab`, auto-generated vector telemetry datasheets, and permanent `@contributor` credit in **[CONTRIBUTORS.md](CONTRIBUTORS.md)**, **[LEADERBOARD.md](LEADERBOARD.md)**, and **[model2metal.dev](https://model2metal.dev)**.
 > - 👉 **[Submit Your Recipe or Patch (`CONTRIBUTING.md`)](CONTRIBUTING.md)** · **[Read the `M2M-OCP` v2 Five-Gate Certification Spec (`docs/OPTIMIZATION_AND_CERTIFICATION.md`)](docs/OPTIMIZATION_AND_CERTIFICATION.md)**
-
----
-
-## 🔥 What's New
-
-<!-- M2M:WHATS_NEW:START -->
-- **`2026-12-16` · Apple M2 Max · 32 GB** (*30 configs across 12 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m2-max-32g-4bit-fp16-dflash2-q8.yaml) **134.7 tok/s** (2.30×) · [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/profiles/m2-max-32g-4bit-fp16-tq4-64k.yaml) **87.9 tok/s** (1.45×) · [**Inkling-2-Mini**](models/llm/inkling-2-mini/profiles/m2-max-32g-oq4e-fp16-dflash2-q8.yaml) **74.3 tok/s** (5.94×) · [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/profiles/m2-max-32g-draw-things-fasth3-i4x-448p-73f.yaml) **466.3s** (4.79×) *(+8 more models)*
-- **`2026-12-15` · Apple M1 Max · 64 GB** (*33 configs across 13 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m1-max-64g-4bit-fp16-dflash2.yaml) **101.2 tok/s** (1.98×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m1-max-64g-oq4h-fp16-ple-dflash2.yaml) **66.1 tok/s** (1.75×) · [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/profiles/m1-max-64g-4bit-tq4-64k-m1fix.yaml) **61.1 tok/s** (1.23×) · [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/profiles/m1-max-64g-draw-things-fasth3-i4x-448p-73f.yaml) **619.1s** (3.61×) *(+9 more models)*
-- **`2026-12-13` · Apple M4 Max · 36 GB** (*34 configs across 11 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-ctx64k.yaml) **202.8 tok/s** (2.61×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-27800m.yaml) **135.9 tok/s** (2.19×) · [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/profiles/m4-max-36g-4bit-dflash-q4-b5-bf16kv.yaml) **127.1 tok/s** (1.66×) · [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/profiles/m4-max-36g-draw-things-i8x.yaml) **20.76s** (8.13×) *(+7 more models)*
-- **`2026-12-12` · Apple M6 · 16 GB** (*33 configs across 10 models*): [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-noane.yaml) **131.4 tok/s** (2.12×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-nvfp4.yaml) **89.4 tok/s** (1.87×) · [**Inkling-2-Mini**](models/llm/inkling-2-mini/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-noane.yaml) **86.7 tok/s** (3.10×) · [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/profiles/m6-16g-mflux-2stage-4bit.yaml) **28.60s** (15.0×) *(+6 more models)*
-
-> Auto-updated from `models/*/*/profiles/*.yaml` by `m2m leaderboard` · Explore full records in **[MATRIX.md](MATRIX.md)** · **[LEADERBOARD.md](LEADERBOARD.md)** · **[CONTRIBUTORS.md](CONTRIBUTORS.md)**.
-<!-- M2M:WHATS_NEW:END -->
 
 ---
 
@@ -260,49 +273,6 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 <!-- M2M:HEADLINES:END -->
 
 ---
-
-## Quick Start (3-Minute Bare-Metal Setup for 24 GB Mac mini & 256 GB Mac Studio)
-
-> Full step-by-step guide (Splash, oMLX, Draw Things CLI, mflux 2-stage, Cherry Studio / Chatbox setup & China mirrors): **[docs/QUICKSTART.md](docs/QUICKSTART.md)** · **[中文新手指南](docs/QUICKSTART.zh-CN.md)**
-
-**Before fetching a deployment recipe**, [register for free or sign in to Model2Metal](https://model2metal.dev/#account). You automatically receive a personal API key immediately. No separate application is needed. Copy the prefilled MCP configuration into your local AI client and restart the MCP server. For terminal use, set `MODEL2METAL_API_KEY` locally using your secret manager. Never paste the key into chat, command arguments, or source control.
-
-Hardware detection, model search, and benchmark results stay public. `m2m_get_model_recipe`, `m2m_download_model`, and `m2m_setup_optimized_runner` require a key, including previews. Use `m2m recommend` to find compatible profile IDs. One recommended profile is returned by default. Select another with `profile_id` in MCP or `--profile <profile_id>` on `m2m show` or `m2m deploy`. If your key is rejected, copy the updated configuration from your account and restart the client.
-
-### Option A: 1-Command Interactive Terminal Wizard *(Recommended — No Cursor / Claude Needed)*
-```bash
-# Auto-detects your Mac chip & RAM -> shows Best Picks -> generates zero-swap runner
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
-
-# Mainland China high-speed mirror (hf-mirror.com)
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn
-```
-
-### Option B: 1-Sentence AI Agent / MCP Deployment *(Cursor / Claude Code / Trae / WorkBuddy)*
-Send this sentence to your AI coding assistant:
-> Read `https://model2metal.dev/ai` and deploy the fastest verified open-source model for my Mac.
-
-### Option C: Full `m2m` Developer CLI
-```bash
-git clone https://github.com/Pomavia-Lab/Model2Metal.git
-cd Model2Metal
-pip install -e .
-
-# 1. Detect your Mac chip, RAM, wired memory limit & installed engines
-m2m detect
-
-# 2. See curated Best Picks & every hardware-safe model for your Mac (or simulate any Mac!)
-m2m recommend
-m2m recommend --chip m4-pro --ram 24
-
-# 3. Preview & deploy the exact hardware-matched recipe (never downloads 48G+ weights on 24GB!)
-m2m deploy qwen4-35b-a3b --dry-run
-m2m deploy qwen4-35b-a3b
-
-# 4. Run your optimized local server & verify live tok/s in 10 seconds
-m2m run qwen4-35b-a3b
-m2m verify qwen4-35b-a3b
-```
 
 ### Use Our Reusable MPS Patches Directly in Python
 ```python
