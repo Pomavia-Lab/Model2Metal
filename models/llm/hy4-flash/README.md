@@ -55,7 +55,7 @@ m2m verify hy4-flash
 
 | Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
-| M5 Ultra / 256GB | `4-bit` | oMLX 0.8.6rc1 (MTP5 + kv_roll Fix) · `oQ4h-MTP` | **78.2** `v1 (peak)` | **2,503.0** (@4K) | — | 143.5 GB | **1.69× vs Stock** · `+1% Pure Opt` | `39.8%` | ⭐ [`m5-ultra-256g-oq4h-mtp`](profiles/m5-ultra-256g-oq4h-mtp.yaml) |
+| M5 Ultra / 256GB | `4-bit` | oMLX 0.8.6rc1 (MTP5 + kv_roll Fix) · `oQ4h-MTP` | **78.2** `v1 (peak)` | **2,503.0** (@4K) | — | 143.5 GB | **1.69× vs Stock** · `+1% Pure Opt` | `39.8%` | <a id="result-11ca45b9b9c5502234715652"></a>⭐ [`m5-ultra-256g-oq4h-mtp`](profiles/m5-ultra-256g-oq4h-mtp.yaml) · [Result](https://model2metal.dev/models/hy4-flash/#result-11ca45b9b9c5502234715652) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 

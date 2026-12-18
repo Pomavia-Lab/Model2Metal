@@ -580,6 +580,10 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         "chip": args.chip,
         "macos_version": getattr(args, "macos", ""),
     }, detect_hardware())
+    if getattr(args, "start", False) and not args.dry_run and (
+        ctx["simulating_other_host"] or args.macos or ctx["hw"].os_name != "Darwin"
+    ):
+        raise ValueError("Run on the actual Mac without system overrides to start.")
     if not ctx["ram_gb"]:
         raise ValueError("Cannot detect unified memory. Pass --ram <GB> (e.g. --chip m4 --ram 16).")
     hw, ram, chip_fam = ctx["hw"], int(ctx["ram_gb"]), ctx["chip_family"]
@@ -606,7 +610,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         print("  ⚡ Model2Metal 一键交互部署向导（Pomavia Lab 真机实测认证）")
         print("=" * 68)
         print(f"  本机芯片   : {chip_display}" + (f" [{chip_fam}]" if chip_fam else ""))
-        print(f"  统一内存   : {ram} GB" + ("（零 sudo 零换页方案就绪）" if ram <= 24 else ""))
+        print(f"  统一内存   : {ram} GB")
         print(f"  macOS / 盘 : macOS {eff_macos or hw.macos_version} | 可用磁盘 {free_disk or hw.free_disk_gb} GB")
         inst_list = [k for k, v in engines.items() if v]
         print(f"  已装引擎   : {', '.join(inst_list) if inst_list else '暂未检测到（下一步会给出 1 行安装命令）'}")
@@ -616,7 +620,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         print("  ⚡ Model2Metal Interactive Quickstart (Pomavia Lab Verified)")
         print("=" * 68)
         print(f"  Chip       : {chip_display}" + (f" [{chip_fam}]" if chip_fam else ""))
-        print(f"  Memory     : {ram} GB" + (" (zero-sudo swap-free recipes ready)" if ram <= 24 else ""))
+        print(f"  Memory     : {ram} GB")
         print(f"  macOS/Disk : macOS {eff_macos or hw.macos_version} | {free_disk or hw.free_disk_gb} GB free")
         inst_list = [k for k, v in engines.items() if v]
         print(f"  Engines    : {', '.join(inst_list) if inst_list else '(none detected yet)'}")
@@ -737,6 +741,10 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
                 print(f"  License  : Accept the upstream license on Hugging Face first ({preview.get('huggingface_url')})")
             print(f"  Weights  : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
 
+        if preview.get("disk_check"):
+            check = preview["disk_check"]
+            print("  磁盘需求" if is_zh else "  Disk required", check.get("required_gb"), "GB",
+                  check.get("status", ""), check.get("warning") or "")
         if args.dry_run:
             print()
             print(
@@ -798,7 +806,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
 
     print()
     if is_zh:
-        print("🎉 已就绪！3 步立即体验满速本地 AI：")
+        print("已生成启动脚本，尚未验证输出。")
         print(f"  1. 启动模型 : bash {setup_res['run_script']}")
         if usage.get("api_base_url"):
             print(f"  2. 客户端连接: {usage['clients_zh']}")
@@ -806,13 +814,20 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         else:
             print(f"  2. 查看产物 : {usage['clients_zh']}")
     else:
-        print("🎉 Ready! Start & verify in 3 steps:")
+        print("Runner prepared. Output has not been verified yet.")
         print(f"  1. Launch   : bash {setup_res['run_script']}")
         if usage.get("api_base_url"):
             print(f"  2. Connect  : {usage['clients_en']}")
             print(f"  3. Chat/Test: m2m chat --url {usage['api_base_url']}  or  {usage['verify_cmd']}")
         else:
             print(f"  2. Preview  : {usage['clients_en']}")
+    if getattr(args, "start", False):
+        from .first_run import first_run
+
+        question = ("现在启动并验证首次输出？首次启动可能下载权重。[y/N] " if is_zh else
+                    "Start and check first output? First launch may download weights. [y/N] ")
+        if _prompt_input(question, default="n").lower() in ("y", "yes"):
+            first_run(Path(setup_res["run_script"]), setup_res.get("post_start_usage") or usage, slug, is_zh)
     return 0
 
 
@@ -1054,6 +1069,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     qs.add_argument("--macos", default="", help="Override target macOS version.")
     qs.add_argument("--lang", choices=["auto", "zh", "en"], default="auto", help="Wizard language (auto/zh/en).")
     qs.add_argument("--dest-root", default="~/Models", help="Base directory for generated model runners (default: ~/Models).")
+    qs.add_argument("--start", action="store_true", help="Offer to start the prepared runner and verify a first reply or sample.")
     qs.add_argument("--dry-run", action="store_true", help="Preview recommended setup without installing or writing scripts.")
 
     chat = sub.add_parser("chat", help="Chat with a running local OpenAI-compatible server (/exit quits).")

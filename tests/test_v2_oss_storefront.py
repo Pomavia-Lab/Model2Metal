@@ -76,7 +76,7 @@ def test_top_level_readmes_hero_charts_recruitment_card_and_sync_parity() -> Non
     en_txt = rm_en_path.read_text(encoding="utf-8")
     zh_txt = rm_zh_path.read_text(encoding="utf-8")
 
-    # 1. Above-the-fold adaptive <picture> hero vector datasheets (before WHATS_NEW)
+    # 1. Adaptive vector charts follow the task links and verified sample results
     hero_svgs = (
         "docs/charts/hero-attribution-waterfall-dark.svg",
         "docs/charts/hero-attribution-waterfall-light.svg",
@@ -88,14 +88,18 @@ def test_top_level_readmes_hero_charts_recruitment_card_and_sync_parity() -> Non
 
     for name, txt in (("README.md", en_txt), ("README.zh-CN.md", zh_txt)):
         whats_new_idx = txt.index("<!-- M2M:WHATS_NEW:START -->")
-        above_fold = txt[:whats_new_idx]
-        assert above_fold.count("<picture>") >= 2, f"{name}: expected 2 <picture> datasheets above the fold"
-        assert '(prefers-color-scheme: dark)' in above_fold
-        assert '(prefers-color-scheme: light)' in above_fold
+        assert txt.index("/mcp/") < whats_new_idx < txt.index("<picture>")
+        assert txt.count("issues/new?template=") == 4
+        assert "Watch" in txt and "Releases" in txt and "Star" in txt
+        assert txt.index("docs/QUICKSTART") < txt.index("<picture>")
+        engineering = txt[whats_new_idx:]
+        assert engineering.count("<picture>") >= 2, f"{name}: expected 2 <picture> datasheets in technical details"
+        assert '(prefers-color-scheme: dark)' in engineering
+        assert '(prefers-color-scheme: light)' in engineering
         for rel_svg in hero_svgs:
-            assert rel_svg in above_fold, f"{name}: missing above-the-fold hero SVG {rel_svg}"
-        assert "CONTRIBUTING.md" in above_fold
-        assert "docs/OPTIMIZATION_AND_CERTIFICATION.md" in above_fold
+            assert rel_svg in engineering, f"{name}: missing technical hero SVG {rel_svg}"
+        assert "CONTRIBUTING.md" in engineering
+        assert "docs/OPTIMIZATION_AND_CERTIFICATION.md" in engineering
 
     # 2. Prominent Geek Recruitment Card headlines in EN & ZH-CN
     assert (

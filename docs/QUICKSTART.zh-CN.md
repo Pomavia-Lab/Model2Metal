@@ -1,63 +1,18 @@
-# ⚡ Model2Metal 新手 3 分钟上手指南（Apple Silicon 满血一键部署）
+# 在 Mac 上应用实测优化
 
-> 面向 **24 GB Mac mini（M4 Pro / M4）** 与 **256 GB Mac Studio（M5 Ultra）** 等 Apple Silicon 机型。所有 24 GB 主推配方均在 **macOS 出厂默认设置（零 `sudo`、零 SSD 换页）** 下由 **Pomavia Lab** 裸金属实测认证。
+1. 在[模型库](https://model2metal.dev/zh-cn/models/)选机型和模型，打开一条日用实测，点「应用实测优化」。
+2. 在 Mac 上登录，复制 MCP 配置，粘贴到支持本地 MCP 的 AI 客户端的私有设置，重启服务。需要安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。配置含个人密钥，请勿粘贴到聊天框。
+3. 发送页面上的无密钥指令，让 AI 先检查系统、磁盘和下载量。你确认后再下载、启动，收到有效回复或看到可打开的样片才算完成。
 
----
+<details><summary>没有 MCP 客户端？用终端启动</summary>
 
-## 1. 先抄作业：我的 Mac 装哪款模型最好用？
-
-### 🔥 24 GB Mac mini（M4 Pro / M4）零 `sudo` 抄作业首选
-
-| 场景 | 推荐模型 | M4 Pro 24G 实测 | M4 24G 实测 | 提速对比 | 推荐引擎 |
-| :--- | :--- | ---: | ---: | :--- | :--- |
-| **👑 日常综合最强主力** | [**Qwen4-35B-A3B**](../models/llm/qwen4-35b-a3b/)（AA 25分 · 32K） | **110.8 tok/s** *(极速档 119.5)* | **68.6 tok/s** | 快 **2.45×–2.67×** *(vs llama.cpp)* | `Splash v1.8.0` |
-| **⚡ 极致流速秒回** | [**Qwen3.6-35B-A3B**](../models/llm/qwen3.6-35b-a3b/) | **202.2 tok/s** *(极速档 203.1)* | **130.5 tok/s** | 快 **3.46×–3.98×** *(vs Ollama)* | `Splash v1.8.0` |
-| **🎨 本机最快生图** | [**FLUX.2-klein-4B**](../models/image/flux2-klein-4b/) / [**Z-Image-Turbo**](../models/image/z-image-turbo/) | **20.12s** / **49.83s** | **26.61s** / **64.05s** | 快 **2.46×–3.25×** *(vs PyTorch MPS)* | `Draw Things CLI` |
-| **🎬 离线本地视频** | [**Wan2.2-T2V-A14B**](../models/video/wan2.2-t2v-a14b/)（480p 5s） | **24.2 分钟** *(49f 仅 12 分钟)* | **41.9 分钟** | 消除 1,485 万次换页 | `Native MLX` |
-
----
-
-## 2. 两条一键安装路径（任选其一）
-
-**获取部署配方前**，请打开 [Model2Metal 账户](https://model2metal.dev/#account)。免费注册或登录 Model2Metal 后立即自动获得 API Key，无须另外申请。将已填好密钥的 MCP 配置复制到本地 AI 客户端并重启 MCP 服务。终端用户请在本地通过密钥管理器设置环境变量 `MODEL2METAL_API_KEY`。不要把密钥发到聊天中、写进命令参数或提交到仓库。
-
-硬件检测、模型搜索和公开跑分无需密钥。`m2m_get_model_recipe`、`m2m_download_model` 和 `m2m_setup_optimized_runner` 需要个人密钥，包含命令预览。先运行 `m2m recommend` 查看适配机型的配置编号。默认获取一套推荐方案，也可在 MCP 中指定 `profile_id`，或在 `m2m show`、`m2m deploy` 后附加 `--profile <profile_id>`。如遇密钥无效，请从账户页重新复制配置并重启客户端。
-
-### 方式 A：Mac 原生终端一行命令（推荐给所有用户，无需 Cursor / Claude Code）
-
-打开 macOS「终端（Terminal）」，复制粘贴下面任意一行回车即可启动交互式向导（自动识别你的芯片与内存、展示抄作业首选、按需确认安装引擎并生成专属启动脚本，不污染系统 Python、不要求 `sudo`）：
+登录后按向导提示输入密钥。先预览，再将 `--dry-run` 换成 `--start`。确认下载后可选择启动并验证首次输出。视频解码需要 ffmpeg。
 
 ```bash
-# 国内镜像一键启动（自动识别芯片与内存，可选 hf-mirror.com，无需手动建虚拟环境）
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn
-
-# 海外 / 代理直连环境
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn --dry-run
 ```
 
-也可以克隆仓库后使用完整 `m2m` CLI：
-
-```bash
-git clone https://github.com/Pomavia-Lab/Model2Metal.git
-cd Model2Metal && pip install -e .
-
-m2m detect                                  # 探测本机芯片、内存与已装引擎
-m2m recommend                               # 自动按本机芯片+内存推荐（带抄作业首选）
-m2m deploy qwen4-35b-a3b --cn --dry-run     # 预览本机精确匹配的 24GB/256GB 配方
-m2m deploy qwen4-35b-a3b --cn               # 生成防 Spotlight 索引的优化启动脚本
-m2m run qwen4-35b-a3b                       # 启动本地满血服务
-m2m verify qwen4-35b-a3b                    # 10 秒实测本机 tok/s 并与榜单对比
-```
-
-### 方式 B：AI 助手一句话部署（Cursor / Claude Code / Trae / WorkBuddy）
-
-直接把下面这句话发给你的 AI 编程助手，它会自动接入 Model2Metal MCP、识别你的 Mac 并完成部署：
-
-> 请阅读 `https://model2metal.dev/ai` 并为我的这台 Mac 推荐并部署最快的开源大模型（大陆网络请开启 `hf-mirror.com` 镜像加速）。
-
----
-
-## 3. 四大主力引擎 macOS 安装与避坑速查
+## 四大主力引擎 macOS 安装与避坑速查
 
 ### ① `Splash`（24 GB 档 LLM 绝对主力，自带 DFlash 2 与自动拉取量化权重）
 
@@ -118,7 +73,7 @@ pip install "mflux==0.24.0" "mlx>=0.32.5"
 
 ---
 
-## 4. 启动后：连接聊天客户端 & 10 秒本机验速
+## 启动后：连接聊天客户端 & 10 秒本机验速
 
 当 `Splash` 或 `oMLX` 在 `http://127.0.0.1:8000` 启动后，你会获得一个标准的 **OpenAI 兼容本地接口**：
 
@@ -132,3 +87,5 @@ pip install "mflux==0.24.0" "mlx>=0.32.5"
    m2m verify qwen4-35b-a3b --url http://127.0.0.1:8000/v1
    ```
    终端会自动测出本机首字延迟（TTFT）与生成流速（`tok/s`），并直接对比开箱基线（Ollama / llama.cpp）与 Pomavia Lab 同机型实测标杆！
+
+</details>

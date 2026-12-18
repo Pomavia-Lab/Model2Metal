@@ -1,14 +1,44 @@
-<div align="center">
+# Model2Metal
 
-<a href="https://model2metal.dev/zh-cn/">
-  <img src="docs/assets/og-banner.jpg" alt="Model2Metal — Apple Silicon 真机实测与选机社区" width="840" />
-</a>
+查看你的 Mac 跑本地 AI 有多快，复现实测，或用自己的结果挑战纪录。
 
-# ⚡ Model2Metal
+**[查我的 Mac](https://model2metal.dev/zh-cn/#picker)　·　[查模型](https://model2metal.dev/zh-cn/models/)　·　[购机顾问](https://model2metal.dev/zh-cn/mac/)　·　[快速上手](https://model2metal.dev/zh-cn/mcp/)**
 
-### 将前沿大模型、文生图与视频生成压榨到 Apple Silicon 裸金属极限
+用 **Star** 收藏最新模型实测、引擎提速与购机建议。要接收新版通知，在 **Watch → Custom** 中勾选 **Releases**。
 
-**采用「用户提交 + [Pomavia Lab](https://pomavia.com) 真机复现测试」模式的 Mac AI 模型优化开源库——所有通过真机测试的结果与贡献者（Contributor）均将被永久记录。**
+[English](README.md) · 简体中文
+
+<!-- M2M:WHATS_NEW:START -->
+### Qwen4-35B-A3B
+
+| Mac | 解码速度 | 口径 | 测试日期 |
+| --- | ---: | --- | --- |
+| M4 · 16 GB | [55.7 tok/s](https://model2metal.dev/zh-cn/models/qwen4-35b-a3b/#result-8382462133851edfb797e702) | v1.1 多任务均速 | 2026-12-11 |
+| M4 · 24 GB | [68.6 tok/s](https://model2metal.dev/zh-cn/models/qwen4-35b-a3b/#result-cab0ded98cfff5705379073b) | v1.0 历史峰值 | 2026-12-09 |
+| M5 Ultra · 256 GB | [345.4 tok/s](https://model2metal.dev/zh-cn/models/qwen4-35b-a3b/#result-45bc4b92a32b446c1d523698) | v1.0 历史峰值 | 2026-12-08 |
+
+峰值与均速不能直接比较。点击速度查看对应实测。
+
+### 最近三次实测
+
+- **`2026-12-16` · Apple M2 Max · 32 GB**（*12 款模型 / 30 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m2-max-32g-4bit-fp16-dflash2-q8.yaml) **134.7 tok/s** v1.1 (2.30×) 等共 12 款模型
+- **`2026-12-15` · Apple M1 Max · 64 GB**（*13 款模型 / 33 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m1-max-64g-4bit-fp16-dflash2.yaml) **101.2 tok/s** v1.1 (1.98×) 等共 13 款模型
+- **`2026-12-13` · Apple M4 Max · 36 GB**（*11 款模型 / 34 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-ctx64k.yaml) **202.8 tok/s** v1.1 (2.61×) 等共 11 款模型
+
+> 以上动态由 `m2m leaderboard` 自动从 `models/*/*/profiles/*.yaml` 提取更新 · 查看完整历史请访问 **[全机型矩阵 MATRIX.md](MATRIX.md)** · **[全量榜单 LEADERBOARD.md](LEADERBOARD.md)** · **[永久贡献者账本 CONTRIBUTORS.md](CONTRIBUTORS.md)**。
+<!-- M2M:WHATS_NEW:END -->
+
+## 让 AI 应用实测优化（MCP）
+
+1. 在[模型库](https://model2metal.dev/zh-cn/models/)选机型和模型，打开一条日用实测，点「应用实测优化」。
+2. 在 Mac 上登录，复制 MCP 配置，粘贴到支持本地 MCP 的 AI 客户端的私有设置，重启服务。需要安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。配置含个人密钥，请勿粘贴到聊天框。
+3. 发送页面上的无密钥指令，让 AI 先检查系统、磁盘和下载量。你确认后再下载、启动，收到有效回复或看到可打开的样片才算完成。
+
+[终端与安装帮助](docs/QUICKSTART.zh-CN.md) · [Matrix](MATRIX.md) · [Leaderboard](LEADERBOARD.md)
+
+[提交实测](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=submit-benchmark.yml) · [申请测试机型](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=request-mac-hardware.yml) · [申请测试模型](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=request-model.yml) · [挑战纪录](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=beat-this-speed.yml)
+
+社区自报结果先标为待复验。Pomavia Lab 真机复验通过后，成绩和署名进入[永久账本](CONTRIBUTORS.md)。
 
 <!-- M2M:BADGES:START -->
 [![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/zh-cn/)
@@ -21,10 +51,6 @@
 [![Hardware](https://img.shields.io/badge/已点亮真机-8_款_Mac_机型-8b5cf6.svg)](MATRIX.md)
 [![PRs Welcome](https://img.shields.io/badge/欢迎社区共建-PR_Welcome-ff69b4.svg)](CONTRIBUTING.md)
 <!-- M2M:BADGES:END -->
-
-[**🌐 在线交互式排行榜 (model2metal.dev)**](https://model2metal.dev/zh-cn/) · [English](README.md) · [简体中文](README.zh-CN.md) · [全量榜单 LEADERBOARD](LEADERBOARD.md) · **[全机型矩阵 MATRIX](MATRIX.md)** · [永久贡献者名录 CONTRIBUTORS](CONTRIBUTORS.md) · [M2M-OCP 准入规范](docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Apple Silicon 五大法则](docs/laws/01-system-baseline.md) · [提交配方与补丁](CONTRIBUTING.md)
-
-</div>
 
 <p align="center">
   <picture>
@@ -48,19 +74,6 @@
 > - **5 分钟低门槛准入与同赛道公平守擂**：本机跑完 `m2m bench ... --mode quick` + `m2m certify --profile` 即可提交，严格按 **`(chip_family, ram_gb, precision_tier, requires_sudo)` 四维同赛道**公平评比。
 > - **实验室盖章工程图卡与永久署名**：复现通过即授予 `verified_by: Pomavia Lab`、自动生成专属矢量遥测图纸，并将你的 `@contributor` 永久写入 **[CONTRIBUTORS.md](CONTRIBUTORS.md)**、**[LEADERBOARD.md](LEADERBOARD.md)** 与 **[model2metal.dev](https://model2metal.dev/zh-cn/)**。
 > - 👉 **[提交调优配方与代码补丁（`CONTRIBUTING.md`）](CONTRIBUTING.md)** · **[阅读 `M2M-OCP` v2 五重准入认证规范（`docs/OPTIMIZATION_AND_CERTIFICATION.md`）](docs/OPTIMIZATION_AND_CERTIFICATION.md)**
-
----
-
-## 🔥 最新突破动态（What's New）
-
-<!-- M2M:WHATS_NEW:START -->
-- **`2026-12-16` · Apple M2 Max · 32 GB**（*12 款模型 / 30 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m2-max-32g-4bit-fp16-dflash2-q8.yaml) **134.7 tok/s** (2.30×) · [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/profiles/m2-max-32g-4bit-fp16-tq4-64k.yaml) **87.9 tok/s** (1.45×) · [**Inkling-2-Mini**](models/llm/inkling-2-mini/profiles/m2-max-32g-oq4e-fp16-dflash2-q8.yaml) **74.3 tok/s** (5.94×) · [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/profiles/m2-max-32g-draw-things-fasth3-i4x-448p-73f.yaml) **466.3s** (4.79×) 等共 12 款模型
-- **`2026-12-15` · Apple M1 Max · 64 GB**（*13 款模型 / 33 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m1-max-64g-4bit-fp16-dflash2.yaml) **101.2 tok/s** (1.98×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m1-max-64g-oq4h-fp16-ple-dflash2.yaml) **66.1 tok/s** (1.75×) · [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/profiles/m1-max-64g-4bit-tq4-64k-m1fix.yaml) **61.1 tok/s** (1.23×) · [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/profiles/m1-max-64g-draw-things-fasth3-i4x-448p-73f.yaml) **619.1s** (3.61×) 等共 13 款模型
-- **`2026-12-13` · Apple M4 Max · 36 GB**（*11 款模型 / 34 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-ctx64k.yaml) **202.8 tok/s** (2.61×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m4-max-36g-splash-ud-q4-k-xl-27800m.yaml) **135.9 tok/s** (2.19×) · [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/profiles/m4-max-36g-4bit-dflash-q4-b5-bf16kv.yaml) **127.1 tok/s** (1.66×) · [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/profiles/m4-max-36g-draw-things-i8x.yaml) **20.76s** (8.13×) 等共 11 款模型
-- **`2026-12-12` · Apple M6 · 16 GB**（*10 款模型 / 33 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-noane.yaml) **131.4 tok/s** (2.12×) · [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-nvfp4.yaml) **89.4 tok/s** (1.87×) · [**Inkling-2-Mini**](models/llm/inkling-2-mini/profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-noane.yaml) **86.7 tok/s** (3.10×) · [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/profiles/m6-16g-mflux-2stage-4bit.yaml) **28.60s** (15.0×) 等共 10 款模型
-
-> 以上动态由 `m2m leaderboard` 自动从 `models/*/*/profiles/*.yaml` 提取更新 · 查看完整历史请访问 **[全机型矩阵 MATRIX.md](MATRIX.md)** · **[全量榜单 LEADERBOARD.md](LEADERBOARD.md)** · **[永久贡献者账本 CONTRIBUTORS.md](CONTRIBUTORS.md)**。
-<!-- M2M:WHATS_NEW:END -->
 
 ---
 
@@ -260,42 +273,6 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 <!-- M2M:HEADLINES:END -->
 
 ---
-
-## 快速上手（24 GB Mac mini 与 256 GB Mac Studio 三分钟满血跑通）
-
-> 完整图文上手教程（含 `Splash` / `oMLX` / `Draw Things CLI` / `mflux` 安装、国内镜像加速与 `Cherry Studio` / `Chatbox` 连接步骤）：**[新手快速上手指南 docs/QUICKSTART.zh-CN.md](docs/QUICKSTART.zh-CN.md)** · **[English Guide](docs/QUICKSTART.md)**
-
-**获取部署配方前**，请打开 [Model2Metal 账户](https://model2metal.dev/#account)。免费注册或登录 Model2Metal 后立即自动获得 API Key，无须另外申请。将已填好密钥的 MCP 配置复制到本地 AI 客户端并重启 MCP 服务。终端用户请在本地通过密钥管理器设置环境变量 `MODEL2METAL_API_KEY`。不要把密钥发到聊天中、写进命令参数或提交到仓库。
-
-硬件检测、模型搜索和公开跑分无需密钥。`m2m_get_model_recipe`、`m2m_download_model` 和 `m2m_setup_optimized_runner` 需要个人密钥，包含命令预览。先运行 `m2m recommend` 查看适配机型的配置编号。默认获取一套推荐方案，也可在 MCP 中指定 `profile_id`，或在 `m2m show`、`m2m deploy` 后附加 `--profile <profile_id>`。如遇密钥无效，请从账户页重新复制配置并重启客户端。
-
-### 方式 A：Mac 终端一行命令交互安装*（推荐给所有用户，无需 Cursor / Claude Code）*
-```bash
-# 国内高速镜像一键向导（自动识别芯片与内存 → 展示抄作业首选 → 生成零换页启动脚本，无需 sudo）
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart --cn
-
-# 海外 / 代理直连环境
-uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
-```
-
-### 方式 B：一句话发给 AI 助手自动部署*（适合 WorkBuddy / Trae / Cursor / Claude Code）*
-直接把下面这句话发给你的 AI 助手：
-> 请阅读 `https://model2metal.dev/ai` 并为我的这台 Mac 推荐并部署最快的开源大模型（大陆网络请开启 `hf-mirror.com` 加速）。
-
-### 方式 C：`m2m` 开发者 CLI
-```bash
-git clone https://github.com/Pomavia-Lab/Model2Metal.git
-cd Model2Metal
-pip install -e .
-
-m2m detect                                  # 识别本机芯片、内存、wired_limit 与已装引擎
-m2m recommend                               # 输出本机「抄作业首选」与全量防 OOM 推荐
-m2m recommend --chip m4-pro --ram 24        # 模拟查看 M4 Pro 24 GB 零换页全套推荐
-m2m deploy qwen4-35b-a3b --cn --dry-run     # 预览本机精确匹配的量化配方与启动命令
-m2m deploy qwen4-35b-a3b --cn               # 自动按芯片+内存生成满血启动脚本
-m2m run qwen4-35b-a3b                       # 启动本地满血服务
-m2m verify qwen4-35b-a3b                    # 10 秒实测本机 tok/s 并与榜单对比
-```
 
 ### 在 Python 中直接导入可复用 MPS 补丁
 ```python
