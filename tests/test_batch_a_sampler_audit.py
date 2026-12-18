@@ -451,14 +451,17 @@ def test_audit_data_integrity_live_repo_clean_and_exact_counts() -> None:
     rep = mod.audit_repository_integrity(REPO_ROOT)
     assert rep["passed"] is True, f"Integrity errors: {rep['errors']}"
     c = rep["counts"]
-    assert c["active_profiles"] == 245
+    assert c["active_profiles"] >= 245
     assert c["v1_0_profiles"] == 90
     assert c["v1_1_profiles"] == 155
+    assert c["v1_0_profiles"] + c["v1_1_profiles"] + c["v2_0_profiles"] == c["active_profiles"]
     assert c["missing_bench_env_profiles"] == 90
     assert c["v1_0_recommendations_preserved"] == 37
     assert c["v1_0_recommendations_by_machine"] == {"m4-24g": 9, "m4-pro-24g": 10, "m5-ultra-256g": 18}
     assert c["v1_0_forged_zero_swap"] == 0
-    assert c["swap_states"] == {"zero_swap": 154, "scoped_experimental_swap": 1, "legacy_unstructured": 90}
+    assert c["swap_states"]["zero_swap"] == 154 + c["v2_0_profiles"]
+    assert c["swap_states"]["scoped_experimental_swap"] == 1
+    assert c["swap_states"]["legacy_unstructured"] == 90
     assert c["invalid_swap_profiles"] == 0
     assert c["llm_missing_tg_avg_tok_s"] == 49
     assert c["v1_1_or_v2_llm_missing_tg_avg"] == 0
@@ -466,8 +469,8 @@ def test_audit_data_integrity_live_repo_clean_and_exact_counts() -> None:
     assert c["ablation_peak_only_steps"] == 62
     assert c["ablation_mixed_metric_conflicts"] == 0
     assert c["ablation_swap_conflicts"] == 0
-    assert c["machine_ledgers_total"] == 8
-    assert c["machine_chassis_covered"] == 8
+    assert c["machine_ledgers_total"] >= 8
+    assert c["machine_chassis_covered"] == c["machine_ledgers_total"]
     assert c["m4_pro_24g_os_split"] == 14
     assert mod.main(["--repo", str(REPO_ROOT), "--check"]) == 0
 

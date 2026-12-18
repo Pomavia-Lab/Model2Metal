@@ -7,8 +7,8 @@
 - **2D Hardware × Model Matrix**: **[MATRIX.md](MATRIX.md)** — quick lookup across every Apple Silicon chip & Unified Memory tier + Three-Point Baseline Ruler
 - **Permanent Attribution Ledger**: **[CONTRIBUTORS.md](CONTRIBUTORS.md)** — every verified result and `@contributor` is permanently recorded
 - **Tracked Models**: `18` (`llm`, `image`, `video`)
-- **Verified Hardware Profiles**: `245` (100% quality-checked, real `vm_stat` wired memory)
-- **Verified Hardware Platforms**: `Apple M1 Max (24-core GPU) (64 GB)`, `Apple M2 Max (30-core GPU) (32 GB)`, `Apple M4 (10-core GPU) (16 GB)`, `Apple M4 (10-core GPU) (24 GB)`, `Apple M4 Max (32-core GPU) (36 GB)`, `Apple M4 Pro (16-core GPU) (24 GB)`, `Apple M5 Ultra (80-core GPU) (256 GB)`, `Apple M6 (12-core GPU) (16 GB)`
+- **Verified Hardware Profiles**: `246` (100% quality-checked, real `vm_stat` wired memory)
+- **Verified Hardware Platforms**: `Apple M1 Max (24-core GPU) (64 GB)`, `Apple M1 Pro (16-core GPU) (16 GB)`, `Apple M2 Max (30-core GPU) (32 GB)`, `Apple M4 (10-core GPU) (16 GB)`, `Apple M4 (10-core GPU) (24 GB)`, `Apple M4 Max (32-core GPU) (36 GB)`, `Apple M4 Pro (16-core GPU) (24 GB)`, `Apple M5 Ultra (80-core GPU) (256 GB)`, `Apple M6 (12-core GPU) (16 GB)`
 - **Submit a faster recipe or new Mac tier**: See [CONTRIBUTING.md](CONTRIBUTING.md) — submit via PR/Issue, reproduced on bare metal by **Pomavia Lab**!
 
 ## 1. Large Language Models (LLM / VLM)
@@ -138,6 +138,7 @@ Sorted by headline decode throughput (`tok/s`; `v2 (5-task avg)` / `v1.1 (avg)` 
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M6 (12-core GPU) / 16GB | `2-bit` | `pure-ram` | Splash v1.8.0 (Metal 4 MPP + DFlash2 + 13.5G Wired) · `GGUF UD-IQ2_S + DFlash2 (49K, 13.5G Wired)` | **316.9** (@4K) | **39.2** `v1.1 (avg)` | 13.7 GB | **2.72× vs Stock** · `+8% Pure Opt` | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m6-16g-splash-ud-iq2-s-noane-sudo`](models/llm/qwen3.8-27b/profiles/m6-16g-splash-ud-iq2-s-noane-sudo.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-cb224213c871d1259358d587) |
 | [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | M4 (10-core GPU) / 16GB | `2-bit` | `pure-ram` | Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto) · `GGUF UD-Q2_K_XL + DFlash2 (--weights auto --max-context 16384 --disable-ane)` | **311.6** (@4K) | **39.1** `v1.1 (avg)` | 12.1 GB | **2.31× vs Stock** · `+16% Pure Opt` | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-16g-splash-ud-q2-k-xl-ctx16k`](models/llm/inkling-2-mini/profiles/m4-16g-splash-ud-q2-k-xl-ctx16k.yaml) · [Result](https://model2metal.dev/models/inkling-2-mini/#result-0614843475a957e167bbdbaf) |
 | [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | M4 (10-core GPU) / 24GB | `4-bit` | `table-offload` | Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV) · `GGUF UD-Q4_K_M + incoai/Qwen4-35B-A3B-DFlash2 (--kv-format nvfp4, 1M ctx)` | **470.6** (@4K) | **39.1** `v1 (peak)` | 18.0 GB | **1.40× vs Stock** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-24g-splash-ud-q4-k-m-nvfp4`](models/llm/qwen4-35b-a3b/profiles/m4-24g-splash-ud-q4-k-m-nvfp4.yaml) · [Result](https://model2metal.dev/models/qwen4-35b-a3b/#result-947f4d91fcd1fbee5f2053aa) |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | M1 Pro (16-core GPU) / 16GB | `2-bit` | `table-offload` | llama.cpp b13277 + PR #20 mac-16gb-v2 (Metal QSA #34806 + attn_mix #33695 + F_NOCACHE PLE) · `GGUF Q2_ENCODE (16GB-EnCode Dynamic 2-bit, Unbound v1.4, 256/256 experts) + Custom EnCode DFlash2 Q4_0` | **256.8** (@4K) | **38.2** `v2 (5-task avg)` | 12.7 GB | **1.41× vs Stock** · `+38% Pure Opt` | [`@what-name`](https://github.com/what-name) · `Pomavia Lab` | ⭐ [`m1-pro-16g-llamacpp-encode-dflash2`](models/llm/qwen4-35b-a3b/profiles/m1-pro-16g-llamacpp-encode-dflash2.yaml) · [Result](https://model2metal.dev/models/qwen4-35b-a3b/#result-8a6f3a91fc588b91147d32f8) |
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | M6 (12-core GPU) / 16GB | `2-bit` | `pure-ram` | Splash v1.8.0 (Metal 4 MPP + 16C ANE + 13.5G Wired) · `GGUF UD-IQ2_XS + DFlash2 (57K, ANE, 13.5G Wired)` | **582.0** (@4K) | **36.4** `v1.1 (avg)` | 13.8 GB | **2.53× vs Stock** | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m6-16g-splash-ud-iq2-xs-ane-sudo`](models/llm/qwen3.8-27b/profiles/m6-16g-splash-ud-iq2-xs-ane-sudo.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-69cb92e19eeabc4fedffa74a) |
 | [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | M4 (10-core GPU) / 16GB | `2-bit` | `pure-ram` | llama.cpp b13067 (Metal FA + ngram-mod Speculative) · `GGUF UD-IQ2_XXS (Q8 KV + --spec-type ngram-mod)` | **331.0** (@4K) | **35.2** `v1.1 (avg)` | 12.0 GB | **1.07× vs Stock** · `+4% Pure Opt` | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | ⭐ [`m4-16g-llamacpp-ud-iq2-xxs-ngram`](models/llm/gemma-4-26b-a4b/profiles/m4-16g-llamacpp-ud-iq2-xxs-ngram.yaml) · [Result](https://model2metal.dev/models/gemma-4-26b-a4b/#result-abd71facb7fcc64a0b483152) |
 | [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | M4 (10-core GPU) / 16GB | `<2-bit` | `pure-ram` | llama.cpp b13067 (Metal FA) · `GGUF UD-IQ1_M (macOS 14+ / M1+ Compat)` | **284.1** (@4K) | **34.2** `v1.1 (avg)` | 12.0 GB | **1.00× vs Stock** · `+7% Pure Opt` | [`@nnzbw`](https://github.com/nnzbw) · `Pomavia Lab` | [`m4-16g-llamacpp-ud-iq1-m`](models/llm/qwen4-35b-a3b/profiles/m4-16g-llamacpp-ud-iq1-m.yaml) · [Result](https://model2metal.dev/models/qwen4-35b-a3b/#result-30c37d1cb102e8c19e256e9e) |
@@ -289,11 +290,13 @@ Sorted by model and wall-clock generation time. Reproduced on physical Apple Sil
 | Apple M4 Pro (16-core GPU) | 24 GB | 30 |
 | Apple M4 (10-core GPU) | 16 GB | 25 |
 | Apple M4 (10-core GPU) | 24 GB | 23 |
+| Apple M1 Pro (16-core GPU) | 16 GB | 1 |
 
 | Contributor | Verified Profiles | Permanent Ledger |
 | :--- | ---: | :--- |
 | [`@nnzbw`](https://github.com/nnzbw) | 217 | [View in CONTRIBUTORS.md](CONTRIBUTORS.md) |
 | [`@hiddendevj`](https://github.com/hiddendevj) | 28 | [View in CONTRIBUTORS.md](CONTRIBUTORS.md) |
+| [`@what-name`](https://github.com/what-name) | 1 | [View in CONTRIBUTORS.md](CONTRIBUTORS.md) |
 
 ---
 

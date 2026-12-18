@@ -110,6 +110,7 @@ quant_quality:
       match:
       - nvfp4
       - tq4
+      - q4_0
       logit_kld_delta: 0.008863
       needle_16k_pct: 100.0
       needle_32k_pct: 100.0
