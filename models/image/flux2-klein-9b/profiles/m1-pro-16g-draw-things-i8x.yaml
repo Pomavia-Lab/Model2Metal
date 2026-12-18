@@ -1,0 +1,61 @@
+profile_id: m1-pro-16g-draw-things-i8x
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M1 Pro (16-core GPU)
+gpu_cores: 16
+ram_gb: 16
+min_ram_gb: 16
+macos: 26.7.3
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
+engine: Draw Things CLI v1.20260430 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S)
+hf_repo: black-forest-labs/FLUX.2-klein-9B
+disk_gb: 9.6
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-18'
+bench_env:
+  timing_source: subprocess_wallclock
+  runs: 2
+  seed: 42
+  swapouts_delta: 0
+  thermal_state: nominal
+  artifact_sha256: f89b3a28a592687b056c285b270c2656a852e8e4e8f5a88e8698f5c5a93f8cc9
+  pixel_std: 76.46
+  evidence_ref: release:evidence-e011/e011_flux2_9b_dt_i8x.sanitized.jsonl
+  evidence_sha256: d454c41c9d0cb31e543e47136f2b97df1a4448f8a6d5460eb1a973896dfa17c8
+metrics:
+  gen_s: 96.179
+  cold_e2e_s: 96.179
+  warm_gen_s: 96.179
+  peak_wired_gb: 3.7
+  resolution: 1024x1024
+  steps: 4
+bottleneck_audit:
+  roofline_pct: 54.6
+  engines_compared:
+  - Draw Things CLI v1.20260430 (i8x, 96.18s, 3.70 GB Wired, zero HF gate)
+  root_cause: Cold end-to-end 9B DiT + Qwen3-8B TE staged inference on 16c Apple7 M1 Pro 16GB completes in 96.18s with only
+    3.70 GB Wired and 0 swapouts; remaining gap to peak FLOPS includes cold process/model load in cold_e2e timing.
+quality_check:
+  passed: true
+  summary: Valid PNG 1024x1024, pixel_std=76.46, swapouts_delta=0 in 3.70 GB Wired.
+notes: 'Zero-sudo daily-best for FLUX.2-klein-9B on Apple M1 Pro 16GB: Draw Things CLI i8x runs 1024x1024 4-step cold e2e
+  in 96.18s using only 3.70 GB Wired (0 swapouts, no gated HF login required).'
+recipe:
+  launch_cmd: draw-things-cli generate --model flux_2_klein_9b_i8x.ckpt --steps 4 --width 1024 --height 1024 --seed 42 --prompt
+    'A precision machined anodized aluminum laptop on a minimalist desk, dramatic studio lighting, sharp focus, 8k' -o out.png
+  flags:
+    model: flux_2_klein_9b_i8x.ckpt
+    steps: 4
+    width: 1024
+    height: 1024

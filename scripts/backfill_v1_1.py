@@ -1870,6 +1870,18 @@ def run_backfill(
             old_perf = extract_headline_perf(rec.category, p)
             old_ut = classify_usability_tier(rec.category, p)["tier"]
 
+            # Preserve native M2M-OCP v2.0 profiles verbatim; backfill_v1_1 only upgrades legacy v1.0/v1.1 profiles.
+            if str(p.get("bench_spec_version") or "") == "2.0":
+                p["_matched_raw"] = None
+                p["_mid"] = mid
+                p["_exp_id"] = "v2.0"
+                p["_old_perf_val"] = old_perf["value"]
+                p["_old_perf_key"] = old_perf["metric_key"]
+                p["_old_ut"] = old_ut
+                p["_preserve_v2"] = True
+                slug_items.append((pfile, raw_on_disk, p))
+                continue
+
             p["bench_spec_version"] = "1.1" if is_v1_1 else "1.0"
             p["evidence_tier"] = "lab-audited"
             p["status"] = str(p.get("status") or "active")
@@ -2077,6 +2089,8 @@ def run_backfill(
         for mid, m_items in sorted(by_mid.items()):
             # First check usability shifts
             for pfile, orig_p, p in m_items:
+                if p.get("_preserve_v2"):
+                    continue
                 new_ut_info = classify_usability_tier(rec.category, p)
                 new_ut = new_ut_info["tier"]
                 old_ut = p["_old_ut"]
@@ -2154,7 +2168,7 @@ def run_backfill(
             # Next check Gate 4 on active non-excluded profiles on this machine
             active_m_profs = [p for _, _, p in m_items if not p.get("_exclude_unusable") and p.get("status") != "superseded"]
             for pfile, orig_p, p in m_items:
-                if p.get("_exclude_unusable") or p.get("status") == "superseded":
+                if p.get("_preserve_v2") or p.get("_exclude_unusable") or p.get("status") == "superseded":
                     continue
                 is_daily = bool(p.get("tier_recommended") is True or p.get("role_tag") == "daily-best")
                 if not is_daily:
@@ -2265,6 +2279,7 @@ def run_backfill(
     # Pass 3: Finalize `ablation_steps` (on all primary profiles), `speedup_vs_*` ratios, and Gate 3 `bottleneck_audit`
     ablation_count = 0
     bottleneck_count = 0
+    v2_0_count = 0
     v1_1_count = 0
     v1_0_count = 0
     validation_errors: list[str] = []
@@ -2278,7 +2293,9 @@ def run_backfill(
                 continue
             mid = p["_mid"]
             spec_ver = str(p.get("bench_spec_version") or "1.0")
-            if spec_ver == "1.1":
+            if spec_ver == "2.0":
+                v2_0_count += 1
+            elif spec_ver == "1.1":
                 v1_1_count += 1
             else:
                 v1_0_count += 1
@@ -2291,78 +2308,85 @@ def run_backfill(
                 or p.get("recommended") is True
             )
 
-            # Build ablation_steps on all primary profiles (note: may also slightly refine stock baseline on edge cases)
-            if is_primary:
-                cur_key = f"{rec.slug}:{p['profile_id']}"
-                aud = AUDITED_V1_INTERMEDIATES.get(cur_key, {})
-                if spec_ver == "1.0" and "steps" in aud:
-                    p["ablation_steps"] = copy.deepcopy(aud["steps"])
-                elif spec_ver == "1.1":
-                    has_exp_rows = bool(
-                        (corpus["llm"] if rec.category in ("llm", "vlm") else corpus["media"]).get(p["_exp_id"])
-                    )
-                    if not has_exp_rows and isinstance(p.get("ablation_steps"), list) and len(p["ablation_steps"]) >= 2:
-                        p["ablation_steps"] = copy.deepcopy(p["ablation_steps"])
-                    else:
-                        p["ablation_steps"] = _build_v1_1_ablation_steps(
-                            rec.category,
-                            rec.slug,
-                            p,
-                            p.get("baselines") or {},
-                            headline_val,
-                            p.get("_matched_raw"),
-                        )
-                else:
-                    # Generic v1.0 primary fallback if any new primary was promoted
-                    b_stock = (p.get("baselines") or {}).get("stock") or {}
-                    b_val = b_stock.get("tg_tok_s") if rec.category in ("llm", "vlm") else b_stock.get("gen_s")
-                    if _is_pos_num(b_val) and abs(float(b_val) - headline_val) > 1e-3:
-                        m_key = "tg_peak_tok_s" if rec.category in ("llm", "vlm") else "gen_s"
-                        fin_l, fin_k = _infer_stage_key_and_layer(rec.category, p, is_intermediate=False)
-                        p["ablation_steps"] = [
-                            {
-                                "step": "1. Stock Out-of-Box Baseline",
-                                "layer": "stock",
-                                "public_stage_key": "stock_baseline",
-                                "summary": str(b_stock.get("source") or "Same-machine stock baseline"),
-                                m_key: float(b_val),
-                                "swapouts": _parse_swaps_from_source(str(b_stock.get("source") or "")),
-                            },
-                            {
-                                "step": f"2. Model2Metal Optimal ({p['profile_id']})",
-                                "layer": fin_l,
-                                "public_stage_key": fin_k,
-                                "summary": f"{p.get('engine')} · {p.get('quantization')}",
-                                m_key: headline_val,
-                                "swapouts": _opt_nonneg_int((p.get("bench_env") or {}).get("swapouts_delta")),
-                            },
-                        ]
+            if p.get("_preserve_v2"):
                 if p.get("ablation_steps"):
                     ablation_count += 1
+                rf = compute_profile_roofline(rec.category, rec.meta, p)
+                if p.get("bottleneck_audit"):
+                    bottleneck_count += 1
+            else:
+                # Build ablation_steps on all primary profiles (note: may also slightly refine stock baseline on edge cases)
+                if is_primary:
+                    cur_key = f"{rec.slug}:{p['profile_id']}"
+                    aud = AUDITED_V1_INTERMEDIATES.get(cur_key, {})
+                    if spec_ver == "1.0" and "steps" in aud:
+                        p["ablation_steps"] = copy.deepcopy(aud["steps"])
+                    elif spec_ver == "1.1":
+                        has_exp_rows = bool(
+                            (corpus["llm"] if rec.category in ("llm", "vlm") else corpus["media"]).get(p["_exp_id"])
+                        )
+                        if not has_exp_rows and isinstance(p.get("ablation_steps"), list) and len(p["ablation_steps"]) >= 2:
+                            p["ablation_steps"] = copy.deepcopy(p["ablation_steps"])
+                        else:
+                            p["ablation_steps"] = _build_v1_1_ablation_steps(
+                                rec.category,
+                                rec.slug,
+                                p,
+                                p.get("baselines") or {},
+                                headline_val,
+                                p.get("_matched_raw"),
+                            )
+                    else:
+                        # Generic v1.0 primary fallback if any new primary was promoted
+                        b_stock = (p.get("baselines") or {}).get("stock") or {}
+                        b_val = b_stock.get("tg_tok_s") if rec.category in ("llm", "vlm") else b_stock.get("gen_s")
+                        if _is_pos_num(b_val) and abs(float(b_val) - headline_val) > 1e-3:
+                            m_key = "tg_peak_tok_s" if rec.category in ("llm", "vlm") else "gen_s"
+                            fin_l, fin_k = _infer_stage_key_and_layer(rec.category, p, is_intermediate=False)
+                            p["ablation_steps"] = [
+                                {
+                                    "step": "1. Stock Out-of-Box Baseline",
+                                    "layer": "stock",
+                                    "public_stage_key": "stock_baseline",
+                                    "summary": str(b_stock.get("source") or "Same-machine stock baseline"),
+                                    m_key: float(b_val),
+                                    "swapouts": _parse_swaps_from_source(str(b_stock.get("source") or "")),
+                                },
+                                {
+                                    "step": f"2. Model2Metal Optimal ({p['profile_id']})",
+                                    "layer": fin_l,
+                                    "public_stage_key": fin_k,
+                                    "summary": f"{p.get('engine')} · {p.get('quantization')}",
+                                    m_key: headline_val,
+                                    "swapouts": _opt_nonneg_int((p.get("bench_env") or {}).get("swapouts_delta")),
+                                },
+                            ]
+                    if p.get("ablation_steps"):
+                        ablation_count += 1
 
-            # Recompute exact same-caliber `speedup_vs_stock` & `speedup_vs_controlled`
-            metrics = dict(p.get("metrics") or {})
-            baselines = p.get("baselines") if isinstance(p.get("baselines"), dict) else {}
-            for bkind in ("stock", "controlled"):
-                blk = baselines.get(bkind)
-                if not isinstance(blk, dict):
-                    continue
-                sp_key = f"speedup_vs_{bkind}"
-                if rec.category in ("llm", "vlm"):
-                    btg = blk.get("tg_avg_tok_s") if "tg_avg_tok_s" in blk else blk.get("tg_tok_s")
-                    if _is_pos_num(btg) and headline_val > 0.0:
-                        metrics[sp_key] = round(headline_val / float(btg), 2)
-                else:
-                    bgen = blk.get("gen_s")
-                    if _is_pos_num(bgen) and headline_val > 0.0:
-                        metrics[sp_key] = round(float(bgen) / headline_val, 2)
-            p["metrics"] = metrics
+                # Recompute exact same-caliber `speedup_vs_stock` & `speedup_vs_controlled`
+                metrics = dict(p.get("metrics") or {})
+                baselines = p.get("baselines") if isinstance(p.get("baselines"), dict) else {}
+                for bkind in ("stock", "controlled"):
+                    blk = baselines.get(bkind)
+                    if not isinstance(blk, dict):
+                        continue
+                    sp_key = f"speedup_vs_{bkind}"
+                    if rec.category in ("llm", "vlm"):
+                        btg = blk.get("tg_avg_tok_s") if "tg_avg_tok_s" in blk else blk.get("tg_tok_s")
+                        if _is_pos_num(btg) and headline_val > 0.0:
+                            metrics[sp_key] = round(headline_val / float(btg), 2)
+                    else:
+                        bgen = blk.get("gen_s")
+                        if _is_pos_num(bgen) and headline_val > 0.0:
+                            metrics[sp_key] = round(float(bgen) / headline_val, 2)
+                p["metrics"] = metrics
 
-            # Gate 3: Compute post-backfill Roofline and attach `bottleneck_audit` when `primary_pct < 60.0%`
-            rf = compute_profile_roofline(rec.category, rec.meta, p)
-            if float(rf.get("primary_pct") or 0.0) < 60.0:
-                p["bottleneck_audit"] = _build_bottleneck_audit(rec.category, mid, rf)
-                bottleneck_count += 1
+                # Gate 3: Compute post-backfill Roofline and attach `bottleneck_audit` when `primary_pct < 60.0%`
+                rf = compute_profile_roofline(rec.category, rec.meta, p)
+                if float(rf.get("primary_pct") or 0.0) < 60.0:
+                    p["bottleneck_audit"] = _build_bottleneck_audit(rec.category, mid, rf)
+                    bottleneck_count += 1
 
             clean_p = _order_profile_keys(p)
             p_errs = validate_profile(clean_p, rec.category, pfile)
@@ -2409,7 +2433,7 @@ def run_backfill(
                 }
             )
 
-            if apply_changes:
+            if apply_changes and not p.get("_preserve_v2"):
                 pfile.write_text(
                     yaml.safe_dump(clean_p, sort_keys=False, allow_unicode=True, width=120),
                     encoding="utf-8",
@@ -2454,7 +2478,8 @@ def run_backfill(
         "summary": {
             "total_models": len(records),
             "total_profiles_scanned": sum(len(r.profiles) for r in records),
-            "active_profiles_after_backfill": v1_1_count + v1_0_count,
+            "active_profiles_after_backfill": v2_0_count + v1_1_count + v1_0_count,
+            "v2_0_preserved_profiles": v2_0_count,
             "v1_1_upgraded_profiles": v1_1_count,
             "v1_0_enriched_profiles": v1_0_count,
             "primary_ablation_waterfalls_populated": ablation_count,

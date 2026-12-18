@@ -1,0 +1,66 @@
+profile_id: m1-pro-16g-draw-things-i8x-448p-49f
+bench_spec_version: '2.0'
+evidence_tier: standard
+status: active
+chip: Apple M1 Pro (16-core GPU)
+gpu_cores: 16
+ram_gb: 16
+min_ram_gb: 16
+macos: 26.7.3
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
+engine: Draw Things CLI v1.20260430 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S) + Lightning v1.1 4-step (448x832 49f)
+hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+disk_gb: 18.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: experimental
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-18'
+bench_env:
+  timing_source: subprocess_wallclock
+  runs: 1
+  seed: 42
+  swapouts_delta: 0
+  thermal_state: nominal
+  artifact_sha256: 83651048e82d202794e41fa1a2ff16b24f459b6c7161b8608bd01124929c7d27
+  motion_diff: 85.626
+  evidence_ref: release:evidence-e011/e011_wan22_dt_i8x_448p_49f.sanitized.jsonl
+  evidence_sha256: 51de74978dc72bab8d9396b73763d0ae6361485a6808e264711f94d934cf9770
+metrics:
+  gen_s: 942.405
+  cold_e2e_s: 942.405
+  warm_gen_s: 942.405
+  peak_wired_gb: 6.43
+  resolution: 832x448
+  steps: 4
+  frames: 49
+  fps: 16.01
+  duration_s: 3.06
+bottleneck_audit:
+  roofline_pct: 43.2
+  engines_compared:
+  - Draw Things CLI v1.20260430 (i8x + Lightning v1.1 4-step, 942.41s, 6.43 GB Wired, 0 swap)
+  root_cause: 14B dual-stage DiT video generation on 16c Apple7 M1 Pro 16GB completes 832x448 49-frame video with 0 swapouts
+    in 6.43 GB Wired (942.41s / 15.7 min, compute-bound on 4.42 TFLOPS FP16 Apple7, strictly isolated in experimental tier).
+quality_check:
+  passed: true
+  summary: Valid MP4 49f 832x448 (3.06s @ 16.01 fps), motion_diff=85.63, swapouts_delta=0 in 6.43 GB Wired.
+notes: 'Zero-swap 16GB Apple7 experimental profile (15.7 min, recommended: false): Draw Things CLI i8x + Lightning v1.1 4-step
+  completes 832x448 49-frame Wan2.2-T2V-A14B video in 942.41s using 6.43 GB Wired with 0 swapouts.'
+recipe:
+  launch_cmd: draw-things-cli generate --model wan_v2.2_a14b_hne_t2v_i8x.ckpt --steps 4 --cfg 1 --width 832 --height 448 --frames
+    49 --seed 42 --video-format h264 --prompt 'A golden retriever running on a sunlit beach, ocean waves sparkling, cinematic
+    slow motion' -o out.mp4
+  flags:
+    model: wan_v2.2_a14b_hne_t2v_i8x.ckpt
+    steps: 4
+    width: 832
+    height: 448
+    frames: 49

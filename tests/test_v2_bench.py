@@ -1099,3 +1099,14 @@ def test_media_benchmark_cold_e2e_and_resident_warm_modes(tmp_path: Path) -> Non
     assert rep_vid["bench_env"]["audio_non_empty"] is True
     emitted_vid = yaml.safe_load(cand_vid_yaml.read_text(encoding="utf-8"))
     assert validate_profile(emitted_vid, "video", cand_vid_yaml) == []
+
+
+def test_infer_output_path_ignores_unexpanded_placeholders() -> None:
+    from model2metal.bench.media_runner import _infer_output_path_from_cmd
+
+    assert _infer_output_path_from_cmd("mflux-generate --steps 8 --output {output}", "image") is None
+    assert _infer_output_path_from_cmd("draw-things-cli generate -o {output}", "image") is None
+    assert _infer_output_path_from_cmd("python run.py --out={output}", "video") is None
+    assert _infer_output_path_from_cmd("python run.py --out-png {output}", "image") is None
+    assert _infer_output_path_from_cmd("draw-things-cli generate -o /tmp/real_out.png", "image") == Path("/tmp/real_out.png")
+    assert _infer_output_path_from_cmd("python run.py --out-mp4=/tmp/clip.mp4", "video") == Path("/tmp/clip.mp4")

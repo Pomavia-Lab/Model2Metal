@@ -1,0 +1,97 @@
+profile_id: m1-pro-16g-mflux-2stage-8bit-fp16
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M1 Pro (16-core GPU)
+gpu_cores: 16
+ram_gb: 16
+min_ram_gb: 16
+macos: 26.7.3
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
+engine: mflux 0.24.0 + M2M 2-Stage (Apple7 FP16 Compute)
+quantization: MLX 8-bit + Native FP16 Inner Compute (2-Stage)
+hf_repo: Tongyi-MAI/Z-Image-Turbo
+hf_revision: f332072aa7
+disk_gb: 13.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: compat
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-18'
+bench_env:
+  timing_source: subprocess_wallclock
+  runs: 2
+  seed: 42
+  swapouts_delta: 0
+  thermal_state: nominal
+  artifact_sha256: d452b83b312e05f71910adbe702b80081a2728ddbf5e68b5626b62ab71e2c3bc
+  pixel_std: 67.53
+  evidence_ref: release:evidence-e011/e011_zimage_mflux_8bit_fp16.sanitized.jsonl
+  evidence_sha256: eb78815b61efbe49f1b62d2f8f4f8c8f011fa778efb778f3dd8daf4414a46acf
+metrics:
+  gen_s: 131.56
+  cold_e2e_s: 131.56
+  warm_gen_s: 131.56
+  peak_wired_gb: 7.01
+  resolution: 1024x1024
+  steps: 8
+  speedup_vs_stock: 1.43
+  speedup_vs_controlled: 1.43
+  speedup_vs_baseline: 1.43
+baselines:
+  stock:
+    gen_s: 187.61
+    timing_mode: cold_e2e
+    peak_wired_gb: 5.97
+    source: mflux 0.24.0 + M2M 2-Stage default BF16 compute on same M1 Pro 16GB (0 swap)
+  controlled:
+    gen_s: 187.61
+    timing_mode: cold_e2e
+    peak_wired_gb: 5.97
+    source: mflux 0.24.0 + M2M 2-Stage default BF16 compute on same M1 Pro 16GB (0 swap)
+baseline:
+  gen_s: 187.61
+  peak_wired_gb: 5.97
+  source: mflux 0.24.0 + M2M 2-Stage default BF16 compute on same M1 Pro 16GB (0 swap)
+ablation_steps:
+- step: 1. Stock mflux 2-Stage BF16 Emulation
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: mflux 2-Stage default BF16 compute on Apple7 M1 Pro 16GB (187.61s, 0 swap)
+  gen_s: 187.61
+  swapouts: 0
+  peak_wired_gb: 5.97
+- step: 2. Apple7 Native FP16 Inner Compute (MLX 8-bit)
+  layer: m2m_opt
+  public_stage_key: apple78_fp16_path
+  summary: mflux 2-Stage MLX 8-bit + --compute-precision float16 on Apple7 M1 Pro 16GB (131.56s, 1.43x, 0 swap)
+  gen_s: 131.56
+  swapouts: 0
+  peak_wired_gb: 7.01
+bottleneck_audit:
+  roofline_pct: 45.5
+  engines_compared:
+  - Draw Things CLI v1.20260430 (i8x, 113.45s)
+  - mflux 0.24.0 + M2M 2-Stage (MLX 8-bit + FP16 compute, 131.56s)
+  - mflux 0.24.0 + M2M 2-Stage (default BF16, 187.61s)
+  root_cause: Native FP16 inner compute cuts Apple7 MLX 2-Stage latency by -29.9% (187.61s -> 131.56s, 1.43x, usable tier)
+    with 0 swapouts; macOS 14+ compatible MLX companion to Draw Things i8x.
+quality_check:
+  passed: true
+  summary: Valid PNG 1024x1024, pixel_std=67.53, swapouts_delta=0 in 7.01 GB Wired.
+notes: 'Native MLX companion for Z-Image-Turbo on Apple M1 Pro 16GB (macOS 14+): 2-Stage TE eviction + MLX 8-bit + --compute-precision
+  float16 accelerates cold e2e 1.43x (-29.9%) over default BF16 (187.61s -> 131.56s, 0 swap).'
+recipe:
+  launch_cmd: python -m model2metal.runners.dit_2stage --arch z-image-turbo --model-dir Tongyi-MAI/Z-Image-Turbo --quantize
+    8 --compute-precision float16 --steps 8 --width 1024 --height 1024 --warm-runs 0 --out-png out.png
+  flags:
+    arch: z-image-turbo
+    quantize: 8
+    compute_precision: float16
+    steps: 8

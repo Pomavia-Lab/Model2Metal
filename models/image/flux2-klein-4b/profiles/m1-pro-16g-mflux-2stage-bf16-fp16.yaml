@@ -1,0 +1,98 @@
+profile_id: m1-pro-16g-mflux-2stage-bf16-fp16
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M1 Pro (16-core GPU)
+gpu_cores: 16
+ram_gb: 16
+min_ram_gb: 16
+macos: 26.7.3
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: lossless
+timing_mode: cold_e2e
+engine: mflux 0.24.0 + M2M 2-Stage (Apple7 FP16 Compute)
+quantization: BF16 Weights + Native FP16 Inner Compute (Lossless)
+hf_repo: black-forest-labs/FLUX.2-klein-4B
+hf_revision: e7b7dc27f9
+disk_gb: 15.8
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-18'
+bench_env:
+  timing_source: subprocess_wallclock
+  runs: 2
+  seed: 42
+  swapouts_delta: 0
+  thermal_state: nominal
+  artifact_sha256: 5b7b75fa8a45b5b2fb15dca2b878e81f923df3618e5304b1f5ac90cac9c99aa3
+  pixel_std: 81.29
+  evidence_ref: release:evidence-e011/e011_flux2_4b_mflux_bf16_fp16.sanitized.jsonl
+  evidence_sha256: 73b570b378ade0059cbc3c30a5ec59f42bd167fb28e4511c493708f1943790dd
+metrics:
+  gen_s: 43.523
+  cold_e2e_s: 43.523
+  warm_gen_s: 43.523
+  peak_wired_gb: 7.32
+  resolution: 1024x1024
+  steps: 4
+  speedup_vs_stock: 1.27
+  speedup_vs_controlled: 1.27
+  speedup_vs_baseline: 1.27
+baselines:
+  stock:
+    gen_s: 55.272
+    timing_mode: cold_e2e
+    peak_wired_gb: 6.05
+    source: mflux 0.24.0 + M2M 2-Stage BF16 default compute on same M1 Pro 16GB (0 swap)
+  controlled:
+    gen_s: 55.272
+    timing_mode: cold_e2e
+    peak_wired_gb: 6.05
+    source: mflux 0.24.0 + M2M 2-Stage BF16 default compute on same M1 Pro 16GB (0 swap)
+baseline:
+  gen_s: 55.272
+  peak_wired_gb: 6.05
+  source: mflux 0.24.0 + M2M 2-Stage BF16 default compute on same M1 Pro 16GB (0 swap)
+ablation_steps:
+- step: 1. Stock mflux 2-Stage BF16 Emulation
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: mflux 2-Stage default BF16 compute on Apple7 M1 Pro 16GB (55.27s, 0 swap)
+  gen_s: 55.272
+  swapouts: 0
+  peak_wired_gb: 6.05
+- step: 2. Apple7 Native FP16 Inner Compute
+  layer: m2m_opt
+  public_stage_key: apple78_fp16_path
+  summary: mflux 2-Stage + --compute-precision float16 on Apple7 M1 Pro 16GB (43.52s, 1.27x, 0 swap)
+  gen_s: 43.523
+  swapouts: 0
+  peak_wired_gb: 7.32
+bottleneck_audit:
+  roofline_pct: 60.2
+  engines_compared:
+  - Draw Things CLI v1.20260430 (i8x, 41.49s)
+  - mflux 0.24.0 + M2M 2-Stage (BF16->FP16, 43.52s)
+  - mflux 0.24.0 + M2M 2-Stage (default BF16, 55.27s)
+  root_cause: Switching Apple7 inner compute from emulated BF16 to native FP16 yields a 1.27x (-21.3%) lossless speedup on
+    MLX 2-Stage (55.27s -> 43.52s, smooth tier, 0 swap).
+quality_check:
+  passed: true
+  summary: Valid PNG 1024x1024, pixel_std=81.29 (vs BF16 control 81.38), swapouts_delta=0 in 7.32 GB Wired.
+notes: 'Lossless MLX companion profile for FLUX.2-klein-4B on Apple M1 Pro 16GB: --compute-precision float16 bypasses Apple7
+  BF16 emulation penalty for a 1.27x (-21.3%) speedup (55.27s -> 43.52s, smooth tier, 0 swap).'
+recipe:
+  launch_cmd: python -m model2metal.runners.dit_2stage --arch flux2-4b --model-dir black-forest-labs/FLUX.2-klein-4B --compute-precision
+    float16 --steps 4 --width 1024 --height 1024 --warm-runs 0 --out-png out.png
+  flags:
+    arch: flux2-4b
+    compute_precision: float16
+    steps: 4
+    width: 1024
+    height: 1024

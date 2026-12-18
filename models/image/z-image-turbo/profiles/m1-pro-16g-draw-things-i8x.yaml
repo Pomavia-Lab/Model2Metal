@@ -1,0 +1,104 @@
+profile_id: m1-pro-16g-draw-things-i8x
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M1 Pro (16-core GPU)
+gpu_cores: 16
+ram_gb: 16
+min_ram_gb: 16
+macos: 26.7.3
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
+engine: Draw Things CLI v1.20260430 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S)
+hf_repo: Tongyi-MAI/Z-Image-Turbo
+disk_gb: 6.4
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-18'
+bench_env:
+  timing_source: subprocess_wallclock
+  runs: 2
+  seed: 42
+  swapouts_delta: 0
+  thermal_state: nominal
+  artifact_sha256: 1501f63babeb53d981105012ecf143b4110fc6f8b83c5db9855cd8c3ebd31ea4
+  pixel_std: 79.41
+  evidence_ref: release:evidence-e011/e011_zimage_dt_i8x.sanitized.jsonl
+  evidence_sha256: f65f46776dbc829c6e9b56fc1dd31845fb9ffab17b549ad8b197a437719738a4
+metrics:
+  gen_s: 113.445
+  cold_e2e_s: 113.445
+  warm_gen_s: 113.445
+  peak_wired_gb: 3.29
+  resolution: 1024x1024
+  steps: 8
+  speedup_vs_stock: 1.65
+  speedup_vs_controlled: 1.16
+  speedup_vs_baseline: 1.65
+baselines:
+  stock:
+    gen_s: 187.61
+    timing_mode: cold_e2e
+    peak_wired_gb: 5.97
+    source: mflux 0.24.0 + M2M 2-Stage default BF16 compute on same M1 Pro 16GB (0 swap)
+  controlled:
+    gen_s: 131.56
+    timing_mode: cold_e2e
+    peak_wired_gb: 7.01
+    source: mflux 0.24.0 + M2M 2-Stage MLX 8-bit + Apple7 native FP16 compute on same M1 Pro 16GB (0 swap)
+baseline:
+  gen_s: 187.61
+  peak_wired_gb: 5.97
+  source: mflux 0.24.0 + M2M 2-Stage default BF16 compute on same M1 Pro 16GB (0 swap)
+ablation_steps:
+- step: 1. Stock mflux 2-Stage BF16 Emulation
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: mflux 2-Stage default BF16 compute on Apple7 M1 Pro 16GB (187.61s, 0 swap)
+  gen_s: 187.61
+  swapouts: 0
+  peak_wired_gb: 5.97
+- step: 2. Apple7 Native FP16 Inner Compute (mflux 8-bit)
+  layer: m2m_opt
+  public_stage_key: apple78_fp16_path
+  summary: mflux 2-Stage 8-bit + --compute-precision float16 on Apple7 M1 Pro 16GB (131.56s, -29.9%)
+  gen_s: 131.56
+  swapouts: 0
+  peak_wired_gb: 7.01
+- step: 3. Draw Things CLI i8x + Metal FlashAttention
+  layer: engine
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI i8x (8-bit S) on Apple7 M1 Pro 16GB (113.45s, 3.29 GB Wired, 0 swap)
+  gen_s: 113.445
+  swapouts: 0
+  peak_wired_gb: 3.29
+bottleneck_audit:
+  roofline_pct: 52.8
+  engines_compared:
+  - Draw Things CLI v1.20260430 (i8x, 113.45s, 3.29 GB Wired)
+  - mflux 0.24.0 + M2M 2-Stage (8-bit + FP16 compute, 131.56s, 7.01 GB Wired)
+  - mflux 0.24.0 + M2M 2-Stage (4-bit + FP16 compute, 132.18s, 5.51 GB Wired)
+  - mflux 0.24.0 + M2M 2-Stage (default BF16, 187.61s, 5.97 GB Wired)
+  root_cause: Draw Things i8x + Metal FlashAttention achieves 1.65x speedup over mflux BF16 (187.61s -> 113.45s, usable tier)
+    in only 3.29 GB Wired with 0 swapouts; cold_e2e includes subprocess startup and 2-stage model load.
+quality_check:
+  passed: true
+  summary: Valid PNG 1024x1024, pixel_std=79.41, swapouts_delta=0 in 3.29 GB Wired.
+notes: 'Fastest and lowest-memory Z-Image-Turbo profile on Apple M1 Pro 16GB: Draw Things CLI i8x completes 1024x1024 8-step
+  cold e2e in 113.45s (1.65x vs mflux BF16 187.61s) using 3.29 GB Wired with 0 swap.'
+recipe:
+  launch_cmd: draw-things-cli generate --model z_image_turbo_1.0_i8x.ckpt --steps 8 --width 1024 --height 1024 --seed 42 --prompt
+    'A precision machined anodized aluminum laptop on a minimalist desk, dramatic studio lighting, sharp focus, 8k' -o out.png
+  flags:
+    model: z_image_turbo_1.0_i8x.ckpt
+    steps: 8
+    width: 1024
+    height: 1024

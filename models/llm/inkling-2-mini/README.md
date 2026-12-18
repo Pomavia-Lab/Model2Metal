@@ -65,7 +65,7 @@ m2m verify inkling-2-mini
 <!-- M2M:MODEL_MATRIX:START -->
 ### 3.1 Cross-Silicon Verified Hardware Profiles
 
-> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`22` active verified profiles** across **`8` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`23` active verified profiles** across **`9` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
 
 | Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
@@ -84,6 +84,7 @@ m2m verify inkling-2-mini
 | M4 Pro (16-core GPU) / 24GB | `3-bit` | Splash v1.8.0 · `GGUF UD-Q3_K_XL` | **92.3** `v1 (peak)` | **498.3** (@4K) | — | 18.9 GB | **4.71× vs Stock** · `+56% Pure Opt` | `49.5%` | <a id="result-643653499a91f03fe5176b56"></a>⭐ [`m4-pro-24g-splash-ud-q3-k-xl`](profiles/m4-pro-24g-splash-ud-q3-k-xl.yaml) · [Result](https://model2metal.dev/models/inkling-2-mini/#result-643653499a91f03fe5176b56) |
 | M4 Pro (16-core GPU) / 24GB | `3-bit` | Splash v1.8.0 · `GGUF UD-IQ3_XXS` | **89.2** `v1 (peak)` | **502.5** (@4K) | — | 16.5 GB | **4.55× vs Stock** | `45.2%` | <a id="result-b32579f7d29357ea570f8c49"></a>[`m4-pro-24g-splash-ud-iq3-xxs`](profiles/m4-pro-24g-splash-ud-iq3-xxs.yaml) · [Result](https://model2metal.dev/models/inkling-2-mini/#result-b32579f7d29357ea570f8c49) |
 | M4 Pro (16-core GPU) / 24GB | `3-bit` | llama.cpp b13067 (Metal FA) · `GGUF UD-IQ3_XXS` | **16.5** `v1 (peak)` | **91.6** (@4K) | — | 14.2 GB | **1.00× vs Stock** | `47.6%` | <a id="result-3681044c2120072c98947803"></a>[`m4-pro-24g-llamacpp-ud-iq3-xxs`](profiles/m4-pro-24g-llamacpp-ud-iq3-xxs.yaml) · [Result](https://model2metal.dev/models/inkling-2-mini/#result-3681044c2120072c98947803) |
+| M1 Pro (16-core GPU) / 16GB | `2-bit` | llama.cpp b13277 · `GGUF UD-Q2_K_XL` | **8.2** `v2 (5-task avg)` | **61.1** (@4K) | `67.55s` | 11.6 GB | **1.13× vs Stock** · `+13% Pure Opt` | `17.9%` | <a id="result-ba995fc9f482f94d6fe94fea"></a>🟠 [`m1-pro-16g-llamacpp-ud-q2-k-xl`](profiles/m1-pro-16g-llamacpp-ud-q2-k-xl.yaml) · [Result](https://model2metal.dev/models/inkling-2-mini/#result-ba995fc9f482f94d6fe94fea) |
 | M4 (10-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XXS` | **47.5** `v1.1 (avg)` | **306.6** (@4K) | `16.83s` | 12.2 GB | **2.81× vs Stock** · `+22% Pure Opt` | `42.9%` | <a id="result-8876c48487361717894a41cd"></a>⭐ [`m4-16g-splash-ud-iq2-xxs-ctx32k`](profiles/m4-16g-splash-ud-iq2-xxs-ctx32k.yaml) · [Result](https://model2metal.dev/models/inkling-2-mini/#result-8876c48487361717894a41cd) |
 | M4 (10-core GPU) / 16GB | `<2-bit` | Splash v1.8.0 · `GGUF UD-IQ1_M` | **51.4** `v1.1 (avg)` | **299.9** (@4K) | `17.21s` | 11.9 GB | **3.04× vs Stock** · `+212% Pure Opt` | `40.5%` | <a id="result-86d5c654c74a6ed7d3e9d3b4"></a>[`m4-16g-splash-ud-iq1-m`](profiles/m4-16g-splash-ud-iq1-m.yaml) · [Result](https://model2metal.dev/models/inkling-2-mini/#result-86d5c654c74a6ed7d3e9d3b4) |
 | M4 (10-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-Q2_K_XL` | **39.1** `v1.1 (avg)` | **311.6** (@4K) | `16.63s` | 12.1 GB | **2.31× vs Stock** · `+16% Pure Opt` | `40.1%` | <a id="result-0614843475a957e167bbdbaf"></a>[`m4-16g-splash-ud-q2-k-xl-ctx16k`](profiles/m4-16g-splash-ud-q2-k-xl-ctx16k.yaml) · [Result](https://model2metal.dev/models/inkling-2-mini/#result-0614843475a957e167bbdbaf) |
@@ -108,6 +109,7 @@ m2m verify inkling-2-mini
 | :--- | :--- | ---: | ---: | ---: | :---: | :--- |
 | `bf16_to_fp16` | `weight_surgery` | `0.0020` | `100.0%` | `100.0%` | `PASS` | Apple7/8 BF16->FP16 cast (780 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.001956, 100%/100% 16K/32K 3-Needle. |
 | `int8_kv` | `kv_quant` | `0.0000` | `100.0%` | `100.0%` | `PASS` | 8-bit INT8 KV cache compression measured on M5 Ultra 256GB vs BF16 KV (100%/100% 16K/32K 3-Needle). |
+| `q4_0_kv` | `kv_quant` | `0.0066` | — | — | `PASS` | llama.cpp 4-bit KV cache (-ctk q4_0 -ctv q4_0) vs FP16 KV measured via llama-perplexity on Apple M1 Pro 16GB (Inkling-2-Mini-UD-Q2_K_XL, frozen Wiki/Code: Wiki PPL 3.6042->3.5808 KLD 0.011156, Code PPL 1.1830->1.1803 KLD 0.001956, mean KLD delta 0.006556). |
 <!-- M2M:MODEL_MATRIX:END -->
 
 ---
