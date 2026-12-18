@@ -11,3 +11,27 @@ summary: '320B MoE long-context monster: 168.1 tok/s peak decode and an astonish
 aa_score: 28
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    mlx-4bit:
+      precision_tier: 4bit
+      quantization: MLX 4-bit
+      ppl_wiki: 3.9352
+      ppl_code: 1.5893
+      humaneval_pass_pct: 93.8
+      gsm8k_pass_pct: 95.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Intrinsic bare-metal evaluation of GLM-5.3-Flash-MLX-4bit-MTP (320B) on M5 Ultra 256GB.
+  runtime_modifiers:
+    tq8_kv:
+      kind: kv_quant
+      match:
+      - tq8
+      - turboquant_kv
+      logit_kld_delta: 0.0
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: oMLX TurboQuant 8-bit KV cache verified on 320B GLM-5.3-Flash on M5 Ultra 256GB (100%/100% 16K/32K
+        3-Needle).

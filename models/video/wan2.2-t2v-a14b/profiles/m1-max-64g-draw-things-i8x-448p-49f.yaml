@@ -1,11 +1,17 @@
 profile_id: m1-max-64g-draw-things-i8x-448p-49f
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i8x (8-bit S) + Verified Lightning v1.1 4-step
 disk_gb: 37.1
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e009/e009_wave4_video_drawthings.sanitized.jsonl
+  evidence_sha256: c351c814b31900bb5c2923e0cb7799dabe83bfd5418e5fb10e8d0c4eda223a50
 metrics:
   resolution: 832x448
   frames: 49
@@ -26,16 +37,64 @@ metrics:
   total_s: 587.55
   peak_wired_gb: 7.94
   speedup_vs_baseline: 2.45
+  cold_e2e_s: 587.55
+  warm_gen_s: 587.55
+  speedup_vs_stock: 2.45
+  speedup_vs_controlled: 1.16
+baselines:
+  stock:
+    gen_s: 1437.81
+    timing_mode: cold_e2e
+    source: PyTorch 2.15 MPS Diffusers sequential CPU offload on same M1 Max 64GB (1656.0s total, 11.13M swaps)
+    peak_wired_gb: 31.21
+  controlled:
+    gen_s: 681.97
+    timing_mode: cold_e2e
+    source: M2M 3-Stage MLX (Level-4 M1 FP16) (MLX 8-bit (FP16 cast) + LightX2V 4-step) controlled comparison
+    peak_wired_gb: 14.63
 baseline:
   gen_s: 1437.81
   peak_wired_gb: 31.21
   source: PyTorch 2.15 MPS Diffusers sequential CPU offload on same M1 Max 64GB (1656.0s total, 11.13M swaps)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS Diffusers sequential CPU offload on same M1 Max 64GB (1656.0s total, 11.13M swaps)
+  gen_s: 1437.81
+  swapouts: 11131508
+  peak_wired_gb: 31.21
+- step: 2. Controlled Engine / Staged Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: M2M 3-Stage MLX (Level-4 M1 FP16) (MLX 8-bit (float16 path) + LightX2V 4-step) controlled comparison
+  gen_s: 681.97
+  swapouts: 0
+  peak_wired_gb: 14.63
+- step: 3. Model2Metal Optimal (m1-max-64g-draw-things-i8x-448p-49f)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i8x (8-bit S) + Verified Lightning v1.1 4-step
+    (zero-swap verified)
+  gen_s: 587.55
+  swapouts: 0
+  peak_wired_gb: 7.94
+bottleneck_audit:
+  roofline_pct: 42.9
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: 'M1 Max Video Speed Champion: Draw Things i8x + Lightning v1.1 832x448 49f (587.55s, 7.94 GB Wired, 0 swap)
+    sustains 6.7 TFLOPS (42.9% peak / 93% MLX GEMM), 2.45x MPS. (Sustained 6.7 TFLOPS vs 15.6 TFLOPS theoretical FP16/BF16
+    ALU peak; verified near bare-metal GEMM wall across applicable DiT engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: Zero NaN, 49f @ 832x448 (3.06s), std=63.04, motion_diff=9.685, strictly zero swap in 7.94 GB Wired.
-notes: M1 Max 64GB Video Speed Champion! Renders 3s 832x448 in 587.55s (9.8 min, Usable <=900s) in only 7.94 GB Wired
-  with 0 swap — 2.45x faster than PyTorch MPS gen (2.82x total, 0 vs 11.13M swaps). 832x512 49f runs 682.75s. Always keep
-  version='wan_v2.1_14b' in loras[].
+notes: M1 Max 64GB Video Speed Champion! Renders 3s 832x448 in 587.55s (9.8 min, Usable <=900s) in only 7.94 GB Wired with
+  0 swap — 2.45x faster than PyTorch MPS gen (2.82x total, 0 vs 11.13M swaps). 832x512 49f runs 682.75s. Always keep version='wan_v2.1_14b'
+  in loras[].
 recipe:
   launch_cmd: draw-things-cli generate --local --model wan_v2.2_a14b_hne_t2v_i8x.ckpt --config-json '{"sampler":17,"shift":5,"refinerModel":"wan_v2.2_a14b_lne_t2v_i8x.ckpt","refinerStart":0.125,"loras":[{"mode":"base","file":"wan_v2.2_a14b_hne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"},{"mode":"refiner","file":"wan_v2.2_a14b_lne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"}]}'
     --prompt '...' --steps 4 --cfg 1 --width 832 --height 448 --frames 49 --seed 42 --output out.mov

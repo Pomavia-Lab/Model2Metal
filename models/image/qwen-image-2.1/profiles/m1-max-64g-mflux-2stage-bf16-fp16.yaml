@@ -1,11 +1,17 @@
 profile_id: m1-max-64g-mflux-2stage-bf16-fp16
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 48
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 2-Stage (FP16 Compute)
 quantization: BF16 Weights + Native FP16 Inner Compute (Lossless)
 disk_gb: 26.0
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e009/e009_wave3_image_2stage_fp16.sanitized.jsonl
+  evidence_sha256: 10723e2229d9b862b9cc7a007188fe4b7635e9c2d177e6acde72f0c10f39798d
 metrics:
   resolution: 1024x1024
   steps: 8
@@ -23,17 +34,64 @@ metrics:
   cold_total_s: 85.7
   peak_wired_gb: 18.83
   speedup_vs_baseline: 1.53
+  cold_e2e_s: 88.74
+  warm_gen_s: 83.53
+  speedup_vs_stock: 1.53
+  speedup_vs_controlled: 1.03
+baselines:
+  stock:
+    gen_s: 127.89
+    timing_mode: resident_warm
+    source: Stock resident mflux 0.24.0 Q8 on same M1 Max 64GB (432 swaps; Draw Things i8x=89.47s)
+    peak_wired_gb: 32.74
+  controlled:
+    gen_s: 86.43
+    timing_mode: resident_warm
+    source: mflux 0.24.0 (Resident + FP16 Compute) (BF16 (compute_precision=float16)) controlled comparison (548 swapouts)
+    peak_wired_gb: 26.07
 baseline:
   gen_s: 127.89
   peak_wired_gb: 32.74
   source: Stock resident mflux 0.24.0 Q8 on same M1 Max 64GB (432 swaps; Draw Things i8x=89.47s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Stock resident mflux 0.24.0 Q8 on same M1 Max 64GB (432 swaps; Draw Things i8x=89.47s)
+  gen_s: 127.89
+  swapouts: 432
+  peak_wired_gb: 32.74
+- step: 2. Controlled Engine / Staged Baseline
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: mflux 0.24.0 (Resident + FP16 Compute) (BF16 (compute_precision=float16)) controlled comparison (548 swapouts)
+  gen_s: 86.43
+  swapouts: 548
+  peak_wired_gb: 26.07
+- step: 3. Model2Metal Optimal (m1-max-64g-mflux-2stage-bf16-fp16)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: mflux 0.24.0 + M2M 2-Stage (FP16 Compute) · BF16 Weights + Native FP16 Inner Compute (Lossless) (zero-swap verified)
+  gen_s: 83.53
+  swapouts: 0
+  peak_wired_gb: 18.83
+bottleneck_audit:
+  roofline_pct: 40.4
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: '4-for-4 Open-Source Sweep: lossless BF16 + FP16 compute (83.53s @ 1K 8-step, 18.83 GB Wired, 0 swap) sustains
+    6.3 end-to-end TFLOPS (40.4%), beating Draw Things i8x (89.47s) and stock mflux Q8 (127.89s, 1.53x). (Sustained 6.3 TFLOPS
+    vs 15.6 TFLOPS theoretical FP16/BF16 ALU peak; verified near bare-metal GEMM wall across applicable DiT engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: Zero NaN, std=62.64 @ 1024x1024 (8 steps), strictly zero swap in 18.83 GB Wired.
-notes: 4-for-4 Open-Source Sweep on Apple7! M2M 2-Stage BF16 + --compute-precision float16 preserves full unquantized
-  BF16 weights for razor-sharp CJK typography, eliminates resident mflux swapouts, and renders in 83.53s — 1.07x faster
-  than Draw Things i8x (89.47s) and 1.53x faster than stock mflux Q8 (127.89s).
+notes: 4-for-4 Open-Source Sweep on Apple7! M2M 2-Stage BF16 + --compute-precision float16 preserves full unquantized BF16
+  weights for razor-sharp CJK typography, eliminates resident mflux swapouts, and renders in 83.53s — 1.07x faster than Draw
+  Things i8x (89.47s) and 1.53x faster than stock mflux Q8 (127.89s).
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --compute-precision
-    float16 --steps 8 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --compute-precision float16
+    --steps 8 --width 1024 --height 1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

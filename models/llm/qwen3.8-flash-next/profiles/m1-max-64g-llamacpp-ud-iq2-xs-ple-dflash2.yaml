@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-llamacpp-ud-iq2-xs-ple-dflash2
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 64
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 32768
+hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
 engine: llama.cpp b13171 (PLE CPU Offload + DFlash2)
 quantization: 'GGUF UD-IQ2_XS (180B: 43.6G GPU + 27G PLE CPU) + incoai DFlash2 Q4'
-hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
 disk_gb: 70.6
 mode: table-offload
 recommended: false
@@ -17,6 +23,12 @@ role_tag: long-ctx
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave2_flash_next_hq.sanitized.jsonl
+  evidence_sha256: 20107dec2fdb306af56c4b442c5506d222a861fe69d07e24e6dd8f5c76e39d4d
 metrics:
   pp_4k_tok_s: 226.1
   tg_peak_tok_s: 32.4
@@ -26,17 +38,40 @@ metrics:
   tg_32k_tok_s: 32.4
   peak_wired_gb: 52.38
   speedup_vs_baseline: 1.44
+  tg_avg_tok_s: 23.7
+  tg_median_tok_s: 23.7
+  ttft_1k_s: 5.8
+  ttft_4k_s: 18.9
+  ttft_16k_s: 75.06
+  ttft_32k_s: 153.33
+  speedup_vs_stock: 1.05
+baselines:
+  stock:
+    tg_avg_tok_s: 22.5
+    pp_4k_tok_s: 231.8
+    peak_wired_gb: 51.22
+    source: llama.cpp b13171 single-step UD-IQ2_XS on same M1 Max 64GB
 baseline:
   tg_tok_s: 22.5
   pp_tok_s: 231.8
   pp_context: 4K
   peak_wired_gb: 51.22
   source: llama.cpp b13171 single-step UD-IQ2_XS on same M1 Max 64GB
+bottleneck_audit:
+  roofline_pct: 18.5
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: 'Compact zero-sudo 180B Smooth companion: 32.4 tok/s at 32K context (101.2 GB/s, 52.38 GB Wired, 0 swap). (4.10
+    GB active 125B MoE @ UD-IQ2_XS (PLE 27G CPU/mmap) + 0.40 GB incoai DFlash2 Q4; M=1 sparse gather / low-bit dequantization
+    ALU dispatch ceiling verified across all applicable engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K cold contexts, zero swap in 52.38 GB Wired.
-notes: 'Lower-RAM Smooth 180B companion (-3.8 GB Wired vs UD-Q2_K_XL): sustains 32.4 tok/s at 32K context (30.7 TG@4K)
-  in 52.38 GB Wired with zero sudo and zero swap.'
+notes: 'Lower-RAM Smooth 180B companion (-3.8 GB Wired vs UD-Q2_K_XL): sustains 32.4 tok/s at 32K context (30.7 TG@4K) in
+  52.38 GB Wired with zero sudo and zero swap.'
 recipe:
   launch_cmd: llama-server -m /path/to/Qwen3.8-Flash-Next-UD-IQ2_XS-00001-of-00004.gguf -md /path/to/Qwen3.8-Flash-Next-DFlash2-Q4_K_M.gguf
     --spec-type draft-dflash2 -ot 'per_layer_token_embd\.weight=CPU' -ngl 99 -fa on -c 32768 --port 18080

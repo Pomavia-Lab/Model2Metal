@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-draw-things-i8x-512p-49f
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i8x (8-bit S) + Lightning v1.1 4-step
 disk_gb: 37.1
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e008/e008_wave2_video_drawthings.sanitized.jsonl
+  evidence_sha256: 9b1e8e5005a1a25bf8aabb2425e1f240f782efd246b36f631f684249c59bb598
 metrics:
   resolution: 832x512
   frames: 49
@@ -26,19 +37,69 @@ metrics:
   total_s: 292.18
   peak_wired_gb: 11.59
   speedup_vs_baseline: 2.21
+  cold_e2e_s: 292.18
+  warm_gen_s: 292.18
+  speedup_vs_stock: 2.21
+  speedup_vs_controlled: 1.3
+baselines:
+  stock:
+    gen_s: 644.83
+    timing_mode: cold_e2e
+    source: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s = 888.0s
+      total, 13.94M swaps)
+    peak_wired_gb: 9.38
+  controlled:
+    gen_s: 380.71
+    timing_mode: cold_e2e
+    source: mlx-video 3-Stage Pre-Fused Dual-LoRA (MLX 4-bit 3-Stage Seq) controlled comparison
+    peak_wired_gb: 14.86
 baseline:
   gen_s: 644.83
   peak_wired_gb: 9.38
-  source: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s =
-    888.0s total, 13.94M swaps)
+  source: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s = 888.0s
+    total, 13.94M swaps)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS Diffusers sequential CPU offload (480p 49f, LightX2V 4-step; load=242.9s + gen=644.8s = 888.0s
+    total, 13.94M swaps)
+  gen_s: 644.83
+  swapouts: 13936959
+  peak_wired_gb: 9.38
+- step: 2. Controlled Engine / Staged Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: mlx-video 3-Stage Pre-Fused Dual-LoRA (MLX 4-bit 3-Stage Seq) controlled comparison
+  gen_s: 380.71
+  swapouts: 0
+  peak_wired_gb: 14.86
+- step: 3. Model2Metal Optimal (m4-max-36g-draw-things-i8x-512p-49f)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i8x (8-bit S) + Lightning v1.1 4-step (zero-swap
+    verified)
+  gen_s: 292.18
+  swapouts: 0
+  peak_wired_gb: 11.59
+bottleneck_audit:
+  roofline_pct: 51.2
+  engines_compared:
+  - Draw Things CLI v26.1128.0
+  - mflux 0.24.0 + M2M 2-Stage
+  - mlx-video 3-Stage
+  - PyTorch 2.15.0 MPS
+  root_cause: '36GB Video Speed Champion: Draw Things i8x + Lightning v1.1 832x512 49f (292.2s, 11.59 GB Wired, 0 swap) sustains
+    15.0 TFLOPS (51.2%), 3.04x MPS total. (Sustained 15.0 TFLOPS vs 29.3 TFLOPS theoretical FP16/BF16 ALU peak; verified near
+    bare-metal GEMM wall across applicable DiT engines on m4-max-36g).'
 quality_check:
   passed: true
-  summary: Zero NaN, 49f @ 832x512 (3.06s), std=57.36 / motion_diff=3.907 (LoRA version='wan_v2.1_14b' A/B verified),
-    zero swap in 11.59 GB Wired.
-notes: '36GB M4 Max Video Speed Champion! Draw Things CLI v26.1128.0 i8x + Lightning v1.1 4-step renders 832x512 49f
-  (+6.7% more pixels than 832x480 to satisfy 64px alignment) in 292.18s (4.9 min, 3.04x MPS total 888.0s / 2.21x MPS
-  gen and -23.3% vs MLX 4-bit 380.7s) with zero swap (Draw Things native 832x448 finishes in 244.11s = 4.1 min). Crucial:
-  loras[] MUST specify version=''wan_v2.1_14b'' or CLI silently skips Lightning LoRAs (std collapses 60 -> 12-22).'
+  summary: Zero NaN, 49f @ 832x512 (3.06s), std=57.36 / motion_diff=3.907 (LoRA version='wan_v2.1_14b' A/B verified), zero
+    swap in 11.59 GB Wired.
+notes: '36GB M4 Max Video Speed Champion! Draw Things CLI v26.1128.0 i8x + Lightning v1.1 4-step renders 832x512 49f (+6.7%
+  more pixels than 832x480 to satisfy 64px alignment) in 292.18s (4.9 min, 3.04x MPS total 888.0s / 2.21x MPS gen and -23.3%
+  vs MLX 4-bit 380.7s) with zero swap (Draw Things native 832x448 finishes in 244.11s = 4.1 min). Crucial: loras[] MUST specify
+  version=''wan_v2.1_14b'' or CLI silently skips Lightning LoRAs (std collapses 60 -> 12-22).'
 recipe:
   launch_cmd: draw-things-cli generate --local --model wan_v2.2_a14b_hne_t2v_i8x.ckpt --config-json '{"sampler":17,"shift":5,"refinerModel":"wan_v2.2_a14b_lne_t2v_i8x.ckpt","refinerStart":0.125,"loras":[{"mode":"base","file":"wan_v2.2_a14b_hne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"},{"mode":"refiner","file":"wan_v2.2_a14b_lne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"}]}'
     --prompt '...' --steps 4 --cfg 1 --width 832 --height 512 --frames 49 --seed 42 --output out.mov

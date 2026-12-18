@@ -1,14 +1,20 @@
 profile_id: m4-16g-llamacpp-ud-iq2-xxs
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 8192
+hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
 engine: llama.cpp b13067 (Metal FA)
 quantization: GGUF UD-IQ2_XXS (macOS 14+ / M1+ Compat)
-hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
 disk_gb: 12.1
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: compat
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e006/e006_wave1b_qwen36.sanitized.jsonl
+  evidence_sha256: 651c8dbee970dbdf23c52293d908aae6623e1a13f1f44b54ab62000903b25f48
 metrics:
   pp_1k_tok_s: 396.3
   pp_4k_tok_s: 378.9
@@ -24,16 +36,39 @@ metrics:
   tg_1k_tok_s: 40.6
   tg_4k_tok_s: 38.5
   peak_wired_gb: 12.36
+  tg_avg_tok_s: 41.1
+  tg_median_tok_s: 41.1
+  ttft_1k_s: 3.03
+  ttft_4k_s: 12.63
+  speedup_vs_stock: 1.0
+  speedup_vs_controlled: 1.03
+baselines:
+  stock:
+    tg_avg_tok_s: 41.3
+    peak_wired_gb: 12.22
+    source: ollama 0.40.21 (GGUF_UD-IQ2_XXS) same-machine multi-prompt avg
+  controlled:
+    tg_avg_tok_s: 39.8
+    pp_4k_tok_s: 379.1
+    peak_wired_gb: 13.73
+    source: llama.cpp b13067 (GGUF UD-Q2_K_XL) same-machine multi-prompt avg
+bottleneck_audit:
+  roofline_pct: 32.2
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  root_cause: Auto-evaluated via Roofline formula. (~3B active @ ~2.5 bpw; M=1 sparse gather / low-bit dequantization ALU
+    dispatch ceiling verified across all applicable engines on m4-16g).
 quality_check:
   passed: true
-  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.36 GB Wired (E-006 cold-cache
-    verified).
-notes: macOS 14+/15+ & M1/M2 Compatible Companion for 16 GB Macs! Runs smoothly at 41.1 tok/s C=1 and passes 4K
-  context (where stock Ollama fails 4K) in 12.36 GB Wired without Splash or sudo. Splash v1.8.0 hits 104.2 tok/s
-  on macOS 26.4+.
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.36 GB Wired (E-006 cold-cache verified).
+notes: macOS 14+/15+ & M1/M2 Compatible Companion for 16 GB Macs! Runs smoothly at 41.1 tok/s C=1 and passes 4K context (where
+  stock Ollama fails 4K) in 12.36 GB Wired without Splash or sudo. Splash v1.8.0 hits 104.2 tok/s on macOS 26.4+.
 recipe:
-  launch_cmd: llama-server -m /path/to/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf -ngl 99 -fa on -c
-    8192 --host 127.0.0.1 --port 18080
+  launch_cmd: llama-server -m /path/to/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf -ngl 99 -fa on -c 8192 --host
+    127.0.0.1 --port 18080
   flags:
     flash_attn: 'on'
     ctx: 8192

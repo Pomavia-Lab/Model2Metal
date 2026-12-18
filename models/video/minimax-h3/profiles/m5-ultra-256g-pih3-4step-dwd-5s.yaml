@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-pih3-4step-dwd-5s
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 192
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: lossless
+timing_mode: resident_warm
 engine: diffusers 0.43.0 + LakonLab + Model2Metal MPS patches
 quantization: BF16 + Online Rank-8 AdaLN Fold + pi-H3 1.5 4-step DWD
 disk_gb: 142.0
@@ -26,23 +32,58 @@ metrics:
   audio_sr_hz: 32000
   audio_rms: 0.1368
   speedup_vs_baseline: 13.76
+  cold_e2e_s: 192.3
+  warm_gen_s: 162.2
+  speedup_vs_stock: 13.76
+  speedup_vs_controlled: 1.21
+baselines:
+  stock:
+    gen_s: 2232.0
+    timing_mode: resident_warm
+    peak_wired_gb: 166.2
+    source: Official MiniMax-H3 50-step CFG PyTorch MPS baseline on M5 Ultra 256GB
+  controlled:
+    gen_s: 197.0
+    timing_mode: resident_warm
+    peak_wired_gb: 136.8
+    source: PyTorch 2.15 MPS + pi-H3 4-step before 16K SLC SwiGLU chunk & DWD optimization
 baseline:
   gen_s: 2232.0
   peak_wired_gb: 166.2
   source: Official MiniMax-H3 50-step CFG pipeline + native 3D VAE @ 1344x768 124f (37.2 min)
+ablation_steps:
+- step: 1. Official 50-Step CFG Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Official MiniMax-H3 50-step CFG PyTorch MPS pipeline
+  gen_s: 2232.0
+  peak_wired_gb: 166.2
+  swapouts: 0
+- step: 2. +pi-H3 4-Step Distillation
+  layer: engine
+  public_stage_key: engine_switch
+  summary: PyTorch 2.15 MPS + pi-H3 1.5 4-step distilled schedule
+  gen_s: 197.0
+  peak_wired_gb: 136.8
+  swapouts: 0
+- step: 3. +16K SLC SwiGLU Chunk & DWD Patch
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: M2M 16K SLC-optimal SwiGLU chunking + DWD audio-video decode (13.8x)
+  gen_s: 162.2
+  peak_wired_gb: 147.5
+  swapouts: 0
 quality_check:
   passed: true
-  summary: Cinema-grade f0/fmid verified; exact CJK plaque, kettle steam & 32kHz stereo audio (RMS 0.1368 / Peak
-    0.7769)
-notes: 'Sweet spot for quality & speed: 13.8x faster than 50-step baseline (2,232s) and 21.5% faster than 4-step
-  native 3D VAE (197.0s). Requires model2metal.patches.minimax_h3_mps.'
+  summary: Cinema-grade f0/fmid verified; exact CJK plaque, kettle steam & 32kHz stereo audio (RMS 0.1368 / Peak 0.7769)
+notes: 'Sweet spot for quality & speed: 13.8x faster than 50-step baseline (2,232s) and 21.5% faster than 4-step native 3D
+  VAE (197.0s). Requires model2metal.patches.minimax_h3_mps.'
 recipe:
   script: models/video/minimax-h3/run.py
-  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir /path/to/pi-H3 --adapter
-    pi_h3_1_5_4step_dwd_adapter --steps 4 --dwd --frames 124
+  launch_cmd: python models/video/minimax-h3/run.py --model /path/to/MiniMax-H3 --adapter-dir /path/to/pi-H3 --adapter pi_h3_1_5_4step_dwd_adapter
+    --steps 4 --dwd --frames 124
   patches:
   - path: model2metal/patches/minimax_h3_mps.py
     kind: python-hook
     target_pkg: lakonlab + diffusers>=0.43
-    description: 16K-token SolH3SwiGLU chunking (< MPSGraph INT_MAX) + 95KB online rank-8 AdaLN folding + arm64
-      mmcv shim
+    description: 16K-token SolH3SwiGLU chunking (< MPSGraph INT_MAX) + 95KB online rank-8 AdaLN folding + arm64 mmcv shim

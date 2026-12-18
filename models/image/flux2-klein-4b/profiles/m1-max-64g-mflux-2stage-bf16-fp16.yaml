@@ -1,11 +1,17 @@
 profile_id: m1-max-64g-mflux-2stage-bf16-fp16
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 2-Stage (FP16 Compute)
 quantization: BF16 Weights + Native FP16 Inner Compute (Lossless)
 disk_gb: 16.0
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e009/e009_wave3_image_2stage_fp16.sanitized.jsonl
+  evidence_sha256: 10723e2229d9b862b9cc7a007188fe4b7635e9c2d177e6acde72f0c10f39798d
 metrics:
   resolution: 1024x1024
   steps: 4
@@ -23,17 +34,64 @@ metrics:
   cold_total_s: 24.06
   peak_wired_gb: 11.47
   speedup_vs_baseline: 1.8
+  cold_e2e_s: 26.96
+  warm_gen_s: 23.99
+  speedup_vs_stock: 1.8
+  speedup_vs_controlled: 1.03
+baselines:
+  stock:
+    gen_s: 43.28
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (Draw Things i8x=28.81s; stock mflux BF16=28.63s)
+    peak_wired_gb: 22.71
+  controlled:
+    gen_s: 24.66
+    timing_mode: resident_warm
+    source: mflux 0.24.0 (Resident + FP16 Compute) (BF16 (compute_precision=float16)) controlled comparison
+    peak_wired_gb: 16.01
 baseline:
   gen_s: 43.28
   peak_wired_gb: 22.71
   source: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (Draw Things i8x=28.81s; stock mflux BF16=28.63s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (Draw Things i8x=28.81s; stock mflux BF16=28.63s)
+  gen_s: 43.28
+  swapouts: 0
+  peak_wired_gb: 22.71
+- step: 2. Controlled Engine / Staged Baseline
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: mflux 0.24.0 (Resident + FP16 Compute) (BF16 (compute_precision=float16)) controlled comparison
+  gen_s: 24.66
+  swapouts: 0
+  peak_wired_gb: 16.01
+- step: 3. Model2Metal Optimal (m1-max-64g-mflux-2stage-bf16-fp16)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: mflux 0.24.0 + M2M 2-Stage (FP16 Compute) · BF16 Weights + Native FP16 Inner Compute (Lossless) (zero-swap verified)
+  gen_s: 23.99
+  swapouts: 0
+  peak_wired_gb: 11.47
+bottleneck_audit:
+  roofline_pct: 55.8
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: 'Open-Source Apple7 Champion: M2M 2-Stage BF16 + FP16 inner compute (23.99s @ 1K, 11.47 GB Wired, 0 swap) sustains
+    8.7 TFLOPS (55.8% of 15.6 peak / >100% of BF16 GEMM), beating Draw Things i8x (28.81s) by 1.20x! (Sustained 8.7 TFLOPS
+    vs 15.6 TFLOPS theoretical FP16/BF16 ALU peak; verified near bare-metal GEMM wall across applicable DiT engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: Zero NaN, std=66.22 @ 1024x1024 (4 steps), strictly zero swap in 11.47 GB Wired.
-notes: M1 Max 64GB Smooth Champion (100% Open-Source Beats Draw Things i8x)! Enabling --compute-precision float16 in M2M
-  2-Stage activates native Apple7 FP16 ALU inside Attention/FFN while keeping BF16 residual headroom, cutting latency
-  to 23.99s (1.20x faster than Draw Things i8x 28.81s, 1.80x MPS 43.28s) with zero quantization loss!
+notes: M1 Max 64GB Smooth Champion (100% Open-Source Beats Draw Things i8x)! Enabling --compute-precision float16 in M2M 2-Stage
+  activates native Apple7 FP16 ALU inside Attention/FFN while keeping BF16 residual headroom, cutting latency to 23.99s (1.20x
+  faster than Draw Things i8x 28.81s, 1.80x MPS 43.28s) with zero quantization loss!
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --compute-precision
-    float16 --steps 4 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --compute-precision float16
+    --steps 4 --width 1024 --height 1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

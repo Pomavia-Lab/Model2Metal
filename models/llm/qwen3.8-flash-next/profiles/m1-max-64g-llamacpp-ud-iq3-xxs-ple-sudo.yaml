@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-llamacpp-ud-iq3-xxs-ple-sudo
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 64
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: 3bit
+max_zero_swap_ctx: 32768
+hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
 engine: llama.cpp b13171 (PLE CPU + sudo 58G Wired)
 quantization: GGUF UD-IQ3_XXS (180B 3.1-bpw + 27G PLE CPU, FP16 KV)
-hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
 disk_gb: 78.0
 mode: table-offload
 recommended: false
@@ -17,6 +23,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave2_flash_next_sudo58g.sanitized.jsonl
+  evidence_sha256: 9115b6dd9befac85764b3f9bbc8d03c717154cbd3e88d7d55a2b3e23faaacc10
 metrics:
   pp_4k_tok_s: 228.0
   tg_peak_tok_s: 22.6
@@ -26,18 +38,41 @@ metrics:
   tg_32k_tok_s: 21.6
   peak_wired_gb: 58.95
   speedup_vs_baseline: 1.0
+  tg_avg_tok_s: 22.5
+  tg_median_tok_s: 22.5
+  ttft_1k_s: 6.02
+  ttft_4k_s: 18.27
+  ttft_16k_s: 72.4
+  ttft_32k_s: 155.07
+  speedup_vs_stock: 1.0
+baselines:
+  stock:
+    tg_avg_tok_s: 22.5
+    source: llama.cpp b13171 zero-sudo UD-IQ2_XS (zero-sudo UD-IQ3_XXS fails Metal command buffer at 51.84 GiB cap)
+    peak_wired_gb: 51.22
 baseline:
   tg_tok_s: 22.5
   pp_tok_s: 231.8
   pp_context: 4K
   peak_wired_gb: 51.22
   source: llama.cpp b13171 zero-sudo UD-IQ2_XS (zero-sudo UD-IQ3_XXS fails Metal command buffer at 51.84 GiB cap)
+bottleneck_audit:
+  roofline_pct: 30.1
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: 'Dual-State Cliff Proof: sudo wired_limit_mb=59392 unlocks 3.1-bpw 180B zero-swap at 22.6 C=1 / 21.6 TG@32K
+    (120.9 GB/s, 58.95 GB Wired; zero-sudo crashes at 51.84 GiB). (5.35 GB active 125B MoE @ 3.1-bpw UD-IQ3_XXS (PLE 27G CPU/mmap,
+    sudo 58 GiB cap); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines
+    on m1-max-64g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass up to 32K cold context, strictly zero swap in 58.95 GB Wired under sudo 58 GiB cap.
 notes: 'Optional sudo 58 GiB Dual-State Cliff Unlock! Raising iogpu.wired_limit_mb=59392 (+6.16 GiB) unlocks 3.1-bpw 180B
-  UD-IQ3_XXS strictly zero-swap (22.5 C1, 21.6 TG@32K, W=58.95G). Note: adding DFlash2 pushes to 60.01 GB and triggers
-  51K swapouts — keep single-step for zero-swap integrity.'
+  UD-IQ3_XXS strictly zero-swap (22.5 C1, 21.6 TG@32K, W=58.95G). Note: adding DFlash2 pushes to 60.01 GB and triggers 51K
+  swapouts — keep single-step for zero-swap integrity.'
 recipe:
   launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=59392 && llama-server -m /path/to/Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf
     -ot 'per_layer_token_embd\.weight=CPU' -ngl 99 -fa on -c 32768 --port 18080

@@ -1,11 +1,17 @@
 profile_id: m6-16g-splash-ud-iq1-m
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: sub2bit
+max_zero_swap_ctx: 32768
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-IQ1_M + DFlash2 (32K, 1.75-bit)
 disk_gb: 7.5
@@ -16,6 +22,12 @@ role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 1219.7
   pp_4k_tok_s: 1173.7
@@ -27,21 +39,47 @@ metrics:
   tg_batch4_tok_s: 93.2
   peak_wired_gb: 12.12
   speedup_vs_baseline: 4.4
+  tg_avg_tok_s: 88.4
+  tg_median_tok_s: 88.4
+  speedup_vs_stock: 3.16
+  speedup_vs_controlled: 1.77
+baselines:
+  stock:
+    tg_avg_tok_s: 28.0
+    peak_wired_gb: 12.48
+    source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB
+  controlled:
+    tg_avg_tok_s: 49.9
+    pp_4k_tok_s: 1031.2
+    peak_wired_gb: 12.47
+    source: splash (splash_q2kxl_auto) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 28.1
   pp_tok_s: 273.3
   pp_context: 1K
   peak_wired_gb: 12.48
   source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB
+bottleneck_audit:
+  roofline_pct: 39.7
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  - uzu 0.7.13
+  root_cause: 'Extreme-Speed 1.75-bit M6 16GB Tier: 123.8 tok/s TG@4K (4.40x Ollama; 85.2 GB/s, 55.7% DRAM Roofline), 1,174
+    PP@4K, and 93.2 C=4 in 12.12 GB Wired zero-swap. (Loop Transformer @ UD-IQ1_M (~1.75 bpw) + Splash v1.8.0 NAX GPU (6.0
+    tok/cycle); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on
+    m6-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.12 GB Wired.
-notes: 'Extreme-Speed 1.75-bit 16GB Tier: hits 123.8 tok/s TG@4K (4.40x Ollama, 1.97x M4 16GB) and 93.2 C=4 in
-  only 12.12 GB Wired with zero swap. Adding --disable-ane lifts C=1 peak to 93.1 and TG@16K to 116.4 tok/s. Trade-off:
-  1.75 bpw has lower nuance on complex reasoning.'
+notes: 'Extreme-Speed 1.75-bit 16GB Tier: hits 123.8 tok/s TG@4K (4.40x Ollama, 1.97x M4 16GB) and 93.2 C=4 in only 12.12
+  GB Wired with zero swap. Adding --disable-ane lifts C=1 peak to 93.1 and TG@16K to 116.4 tok/s. Trade-off: 1.75 bpw has
+  lower nuance on complex reasoning.'
 recipe:
-  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ1_M --weights auto --max-context 32768 --max-memory
-    11000M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-IQ1_M --weights auto --max-context 32768 --max-memory 11000M
+    --host 127.0.0.1 --port 8000
   flags:
     weights: auto
     max_context: 32768

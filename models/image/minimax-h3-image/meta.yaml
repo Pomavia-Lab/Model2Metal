@@ -5,8 +5,29 @@ family: MiniMax
 params: 68.7 GB DiT + 66.7 GB Qwen3-VL Text Encoder (6-step no-CFG)
 source_repo: MiniMaxAI/MiniMax-H3-Image
 license: MiniMax Community
-min_ram_gb: 36
-summary: '#1 open-weights image arena flagship: runs zero-swap on 36 GB Macs (2K 84.16s / 1K 58.47s / 4K 16MP 398.9s @ 13.2 GB Wired via Draw Things i4x) and scales to 256 GB M5 Ultra (1K 3.38s / 2K 13.18s / 4K 70.8s).'
+min_ram_gb: 32
+summary: '#1 open-weights image arena flagship: runs zero-swap on 32 GB Macs (1K 64.9s / 2K 165.0s @ 10.9 GB Wired
+  via Draw Things i4x), 36 GB Macs (2K 84.16s / 1K 58.47s / 4K 16MP 398.9s), and scales to 256 GB M5 Ultra (1K 3.38s
+  / 2K 13.18s / 4K 70.8s).'
 aa_score: 1065
 aa_metric: AA Image Elo
 aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+quant_quality:
+  variants:
+    bf16:
+      precision_tier: lossless
+      hf_repo: MiniMaxAI/MiniMax-H3-Image
+      quantization: BF16
+      ssim: 1.0
+      lpips: 0.0
+      passed: true
+      summary: Lossless BF16 reference across 3 fixed seed=42 prompts at 1024x1024 (MiniMaxAI/MiniMax-H3-Image).
+    draw-things-i8x:
+      precision_tier: 8bit
+      hf_repo: MiniMaxAI/MiniMax-H3-Image
+      quantization: Draw Things i8x
+      ssim: 0.8619
+      lpips: 0.0855
+      passed: true
+      summary: 8-bit block-32 (i8x) DiT + 8-bit Qwen3-VL TE measured on M5 Ultra 256GB vs MiniMaxAI/MiniMax-H3-Image
+        BF16 reference at 1024x1024.

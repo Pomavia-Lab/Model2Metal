@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-fbcache-480p
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 128
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: lossless
+timing_mode: resident_warm
 engine: diffusers 0.43.0 + torch 2.15.0 (MPS)
 quantization: BF16 DiT + FP32 VAE (Zero-Training FirstBlockCache)
 disk_gb: 126.2
@@ -24,6 +30,14 @@ metrics:
   gen_s: 819.4
   peak_wired_gb: 105.0
   speedup_vs_baseline: 2.15
+  warm_gen_s: 819.4
+  speedup_vs_stock: 2.15
+baselines:
+  stock:
+    gen_s: 1765.3
+    timing_mode: resident_warm
+    source: Official Diffusers 40-step CFG=4.0/3.0 + FP32 VAE @ 832x480 81f (29.4 min)
+    peak_wired_gb: 99.5
 baseline:
   gen_s: 1765.3
   peak_wired_gb: 99.5
@@ -34,11 +48,10 @@ quality_check:
 notes: 'Best zero-LoRA option: works out of the box on WanTransformer3DModel (cached steps run in ~1.0s vs 42s).'
 recipe:
   script: models/video/wan2.2-t2v-a14b/run.py
-  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --mode fbcache
-    --steps 40
+  launch_cmd: python models/video/wan2.2-t2v-a14b/run.py --model /path/to/Wan2.2-T2V-A14B-Diffusers --mode fbcache --steps
+    40
   patches:
   - path: model2metal/patches/wan22_mps.py
     kind: python-hook
     target_pkg: diffusers>=0.43
-    description: Dual-LoRA weight-delta fusion guard + TaylorSeer blocks.\d+/proj_out regex fix + FirstBlockCache
-      helper
+    description: Dual-LoRA weight-delta fusion guard + TaylorSeer blocks.\d+/proj_out regex fix + FirstBlockCache helper

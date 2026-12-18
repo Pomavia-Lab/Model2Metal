@@ -6,7 +6,64 @@ params: 180B Hybrid (125B MoE + 51B N-gram + 4B MTP, 6B active)
 source_repo: mlx-community/Qwen3.8-Flash-Next-oQ8e-mtp
 license: Apache-2.0
 min_ram_gb: 64
-summary: '180B Hybrid MoE+N-gram unlocked on 64 GB Macs zero-sudo at Smooth 32.6 tok/s (TG@32K=30.0) via llama.cpp PLE CPU offload + DFlash2, scaling to 6,181.7 PP / 157.1 Batch-4 / 133.0 C=1 on 256 GB M5 Ultra.'
+summary: 180B Hybrid MoE+N-gram unlocked on 64 GB Macs zero-sudo at Smooth 32.6 tok/s (TG@32K=30.0) via llama.cpp
+  PLE CPU offload + DFlash2, scaling to 6,181.7 PP / 157.1 Batch-4 / 133.0 C=1 on 256 GB M5 Ultra.
 aa_score: 28
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    oq8e-mtp:
+      precision_tier: 8bit
+      quantization: oQ8e-MTP
+      ppl_wiki: 3.787
+      ppl_code: 1.5892
+      kld_wiki: 0.0
+      kld_code: 0.0
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 100.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 8-bit oQ8e-MTP reference checkpoint (180B) measured on M5 Ultra 256GB.
+    q3:
+      precision_tier: 3bit
+      quantization: UD-IQ3_XXS
+      ppl_wiki: 4.9395
+      ppl_code: 1.7304
+      kld_wiki: 0.308195
+      kld_code: 0.116644
+      humaneval_pass_pct: 87.5
+      humaneval_retention_pct: 87.5
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: In-RAM 3-bit (gs=64) trunk quantization measured on M5 Ultra 256GB vs Qwen3.8-Flash-Next-oQ8e-mtp
+        8-bit reference (preserving BF16 PLE/embed/head/router; >80 GiB 3-bit GGUF exceeds live free-disk safety
+        budget).
+    q2:
+      precision_tier: 2bit
+      quantization: 2-bit
+      ppl_wiki: 5.0389
+      ppl_code: 1.742
+      kld_wiki: 0.305747
+      kld_code: 0.101947
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 93.8
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: In-RAM 2-bit (gs=64) expert trunk quantization measured on M5 Ultra 256GB vs Qwen3.8-Flash-Next-oQ8e-mtp
+        8-bit reference (preserving BF16 PLE/embed/head/router; >63 GiB 2-bit GGUF exceeds live free-disk safety
+        budget).
+  runtime_modifiers:
+    tq8_kv:
+      kind: kv_quant
+      match:
+      - tq8
+      - turboquant_kv
+      logit_kld_delta: 0.003852
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: oMLX TurboQuant 8-bit KV cache verified on 180B Qwen3.8-Flash-Next on M5 Ultra 256GB (KLD delta 0.0039
+        + 100%/100% 16K/32K 3-Needle).

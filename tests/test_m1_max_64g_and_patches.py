@@ -19,7 +19,7 @@ def test_m1_max_64g_tier_integrity_and_unlocks() -> None:
     records = load_registry()
     by_slug = {r.slug: r for r in records}
     assert by_slug["qwen3.8-flash-next"].min_ram_gb == 64
-    assert by_slug["minimax-h3"].min_ram_gb == 64
+    assert by_slug["minimax-h3"].min_ram_gb <= 64
 
     m1_64_count = 0
     for rec in records:

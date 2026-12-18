@@ -1,11 +1,17 @@
 profile_id: m6-16g-mflux-2stage-bf16
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 16GB 2-Stage TE-Evict
 quantization: Lossless BF16 (Zero-Swap 2-Stage TE-Evict)
 disk_gb: 15.6
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   resolution: 1024x1024
   steps: 4
@@ -24,19 +35,54 @@ metrics:
   peak_mlx_gb: 8.73
   peak_wired_gb: 8.37
   speedup_vs_baseline: 8.08
+  cold_e2e_s: 17.51
+  warm_gen_s: 13.96
+  speedup_vs_stock: 8.08
+  speedup_vs_controlled: 1.1
+baselines:
+  stock:
+    gen_s: 112.76
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M6 16GB (swap=2,367,479; stock mflux --low-ram Q8 = 25.00s)
+    peak_wired_gb: 12.05
+  controlled:
+    gen_s: 15.4
+    timing_mode: resident_warm
+    source: m2m_2stage_q4_1024 (m2m_2stage_q4_1024) controlled comparison
+    peak_wired_gb: 4.97
 baseline:
   gen_s: 112.76
   peak_wired_gb: 12.05
-  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M6 16GB (swap=2,367,479; stock mflux --low-ram Q8
-    = 25.00s)
+  source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M6 16GB (swap=2,367,479; stock mflux --low-ram Q8 = 25.00s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M6 16GB (swap=2,367,479; stock mflux --low-ram Q8 = 25.00s)
+  gen_s: 112.76
+  swapouts: 2367479
+  peak_wired_gb: 12.05
+- step: 2. Controlled Engine / Staged Baseline
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: m2m_2stage_q4_1024 (m2m_2stage_q4_1024) controlled comparison
+  gen_s: 15.4
+  swapouts: 0
+  peak_wired_gb: 4.97
+- step: 3. Model2Metal Optimal (m6-16g-mflux-2stage-bf16)
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: mflux 0.24.0 + M2M 16GB 2-Stage TE-Evict · Lossless BF16 (Zero-Swap 2-Stage TE-Evict) (zero-swap verified)
+  gen_s: 13.96
+  swapouts: 0
+  peak_wired_gb: 8.37
 quality_check:
   passed: true
   summary: Zero NaN, std=67.19 @ 1024x1024 (4 steps), lossless BF16, zero swap (swapouts_delta=0) in 8.37 GB Wired.
-notes: Zero-Trade-off Lossless BF16 Champion! M6's 12-core NAX GPU drives open-source mflux 2-stage BF16 to 13.96s
-  warm (14.34s cold; 8.08x MPS, 3.34x M4 16GB, and 1.44x faster than 16-core M4 Pro 24GB Draw Things i8x 20.12s!)
-  with strictly zero swap (8.37 GB Wired). Even faster than 8-bit (15.50s) and 4-bit (15.40s) due to zero dequant
-  tax.
+notes: Zero-Trade-off Lossless BF16 Champion! M6's 12-core NAX GPU drives open-source mflux 2-stage BF16 to 13.96s warm (14.34s
+  cold; 8.08x MPS, 3.34x M4 16GB, and 1.44x faster than 16-core M4 Pro 24GB Draw Things i8x 20.12s!) with strictly zero swap
+  (8.37 GB Wired). Even faster than 8-bit (15.50s) and 4-bit (15.40s) due to zero dequant tax.
 recipe:
   script: scripts/m2m_dit_16gb.py
-  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --steps 4 --width
-    1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --steps 4 --width 1024 --height
+    1024 --prompt '...'

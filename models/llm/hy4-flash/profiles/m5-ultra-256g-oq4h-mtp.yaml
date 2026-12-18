@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-oq4h-mtp
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 192
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 131072
 engine: oMLX 0.8.6rc1 (MTP5 + kv_roll Fix)
 quantization: oQ4h-MTP (4-bit)
 disk_gb: 132.0
@@ -26,19 +32,68 @@ metrics:
   peak_wired_gb: 143.5
   speedup_vs_baseline: 1.69
   pp_64k_tok_s: 2733.4
+  speedup_vs_stock: 1.69
+  speedup_vs_controlled: 1.01
+baselines:
+  stock:
+    tg_tok_s: 46.2
+    source: oMLX 0.8.3 stock oQ4h load (ced=off, a8=off, mtp=off)
+    pp_4k_tok_s: 1498.0
+    peak_wired_gb: 148.2
+  controlled:
+    tg_tok_s: 77.2
+    pp_4k_tok_s: 2480.0
+    peak_wired_gb: 149.8
+    source: oMLX 0.8.3 oQ4h-mtp before 0.8.6rc1 + kv_roll O(1) long-context fix
 baseline:
   tg_tok_s: 46.2
   pp_tok_s: 1498.0
   pp_context: 4K
   peak_wired_gb: 148.2
   source: oMLX 0.8.3 stock oQ4h load (ced=off, a8=off, mtp=off)
+ablation_steps:
+- step: 1. Stock Out-of-Box Load
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.3 stock oQ4h load (CED off, A8 off, MTP off)
+  tg_peak_tok_s: 46.2
+  pp_4k_tok_s: 1498.0
+  peak_wired_gb: 148.2
+  swapouts: 0
+- step: 2. +CED Prefill & MTP Speculative Decode
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: oMLX 0.8.3 + CED elastic prefill + built-in MTP
+  tg_peak_tok_s: 77.2
+  pp_4k_tok_s: 2480.0
+  peak_wired_gb: 149.8
+  swapouts: 0
+- step: 3. +oMLX 0.8.6rc1 & kv_roll O(1) Fix
+  layer: m2m_opt
+  public_stage_key: longctx_kv_stabilization
+  summary: oMLX 0.8.6rc1 + omlx_kv_roll_fix.py (-6.3 GB Wired, +15.8% Batch-4)
+  tg_peak_tok_s: 78.2
+  pp_4k_tok_s: 2503.0
+  peak_wired_gb: 143.5
+  swapouts: 0
+bottleneck_audit:
+  roofline_pct: 39.8
+  engines_compared:
+  - oMLX 0.8.6rc1
+  - oMLX 0.8.5
+  - oMLX 0.8.3
+  - llama.cpp b13056
+  - mlx-lm 0.32.3
+  root_cause: 'Kernel Bottleneck: oMLX 0.8.6rc1 + kv_roll fix lifts PP@64K +10.0% (2,733 tok/s) and Batch-4 +15.8% (66.0 Admin
+    / 88.7 real C=4) while saving 6.3 GB Wired (488.2 GB/s, 39.8%). (7.91 GB dense/attn + 2.61 GB routed (16/512 of 83.5 GB)
+    + 39.7 GB Engram lookup (0.8.6rc1); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all
+    applicable engines on m5-ultra-256g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed
-notes: Upgrading to oMLX 0.8.6rc1 + omlx_kv_roll_fix.py with Pure RAM + MTP5 + lossless BF16 KV lifts PP@16K-64K
-  +8.3% to +10.0% (2,790.8 / 2,765.4 / 2,733.4 tok/s), Admin Batch-4 +15.8% (57.0 -> 66.0; real coding C=4 88.7
-  tok/s), and C=1 77.2 -> 78.2 while saving 6.3 GB Wired (149.8 -> 143.5 GB). Keep MTP5 (MTP7 drops slightly to
-  74.7 tok/s).
+notes: Upgrading to oMLX 0.8.6rc1 + omlx_kv_roll_fix.py with Pure RAM + MTP5 + lossless BF16 KV lifts PP@16K-64K +8.3% to
+  +10.0% (2,790.8 / 2,765.4 / 2,733.4 tok/s), Admin Batch-4 +15.8% (57.0 -> 66.0; real coding C=4 88.7 tok/s), and C=1 77.2
+  -> 78.2 while saving 6.3 GB Wired (149.8 -> 143.5 GB). Keep MTP5 (MTP7 drops slightly to 74.7 tok/s).
 recipe:
   omlx_recipe: omlx-recipe:1:eNp9UttuwjAM_Zc8TwhYQVt_xnIbh0bNjcTtQNP-faZcBirsrTq3-tj5VvgBKZOxzgEFbBxpVRt0hd7uKW8DcOwpFFVvK6FatiOyjQFMWm1nVk2UClEPY7UScpfRQykaojEu4p3OOCwd6IyGwUdNTtVK3fBZ7BkeKVtznPQiR41JpiGxmZhbgoI-ORt2N1t3rP4bwsWYWj372QUuvU3AnQ39faSPBHRIlPkaN_M_kWQqVlNgMPm0wRhUvVysN6LlBNce4PEAmhJ3qr5Qt2jOgyTvvyi8bwADvbzdSVJBcvS0cUnUvnIyeZkZeciy3NViKcilPDSD3hHPHTFBr-r18vyZTqU-ZXKJaOJ-QOnbj9BYlsdTTYEPxCzugS1tR_505j9YPWim-8iz4Ot2RufhYWlT7s8vuv0R9g
   flags:

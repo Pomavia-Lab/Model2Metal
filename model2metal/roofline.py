@@ -22,6 +22,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .hardware import normalize_chip_family
+from .schema import extract_headline_perf, extract_headline_speedup
+
 # Theoretical Unified Memory Bandwidth (GB/s) and Peak BF16/FP16 GPU Compute (TFLOPS)
 CHIP_HARDWARE_CEILINGS: list[tuple[str, float, float]] = [
     ("m5 ultra", 1228.0, 138.0),
@@ -905,6 +908,119 @@ LLM_PROFILE_PHYSICS: dict[str, dict[str, Any]] = {
         "diagnosis_en": "Dual-State Cliff Proof: sudo wired_limit_mb=59392 unlocks 3.1-bpw 180B zero-swap at 22.6 C=1 / 21.6 TG@32K (120.9 GB/s, 58.95 GB Wired; zero-sudo crashes at 51.84 GiB).",
         "diagnosis_zh": "双态悬崖实证：sudo 58 GiB 上限零换页解锁 3.1-bpw 180B（22.6 C=1 / 32K 21.6，占 58.95 GB；零 sudo 在 51.84 GiB 崩溃）。",
     },
+    # --- E-010: Mac Studio M2 Max 32GB (30-core Apple8 GPU, 400.0 GB/s, 21.5 TFLOPS FP16, macOS 26.6.2) ---
+    "gemma-4-26b-a4b:m2-max-32g-4bit-fp16-tq4-64k": {
+        "active_gb_per_tok": 2.15,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "1.35 GB dense + 0.80 GB routed (8/128 of 4-bit, zero-disk-copy FP16 recast) + TQ4 M1/M2 Fix",
+        "diagnosis_en": "M2 Max 32GB Daily Best: extending omlx_m1_tq_fix to Apple8 (g14) + activation_fp16_enabled lifts PP@4K +39.9% (919.1) and hits 88.3 C=1 / 68.9 TG@32K / 60.3 TG@64K (189.8 GB/s, 47.5%) zero-swap.",
+        "diagnosis_zh": "M2 Max 32GB 每日主力：omlx_m1_tq_fix 扩展至 Apple8(g14) 叠加零磁盘副本 FP16，PP@4K 暴涨 +39.9%（919.1），单流 88.3 / 64K 稳居 60.3 tok/s（189.8 GB/s，47.5%），零换页。",
+    },
+    "gemma-4-26b-a4b:m2-max-32g-llamacpp-ud-q4-k-xl-c4": {
+        "active_gb_per_tok": 2.35,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "2.35 GB active GGUF UD-Q4_K_XL (FP16 KV, -np 4) on llama.cpp b13304",
+        "diagnosis_en": "Gemma-4 32GB Max-Concurrency Champion: FP16 KV beats Q8 KV by +28–49% and pushes 4 concurrent streams to 123.2 tok/s aggregate (289.5 GB/s aggregate, 2.03x Ollama C=1) in 21.91 GB Wired.",
+        "diagnosis_zh": "Gemma-4 32GB 最高并发冠军：FP16 KV 领先 Q8 KV +28–49%，4 并发飙升至 123.2 tok/s（较 Ollama 单流 2.03×），仅占 21.91 GB 零换页。",
+    },
+    "gemma-4-26b-a4b:m2-max-32g-llamacpp-ud-q6-k-xl-sudo": {
+        "active_gb_per_tok": 3.25,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "3.25 GB active GGUF UD-Q6_K_XL (FP16 KV, sudo wired_limit_mb=28672)",
+        "diagnosis_en": "Dual-State 6-bit Unlock: sudo 28 GiB clears zero-sudo's 10.8K swaps, delivering 57.3 C=1 / 748.2 PP@4K / 42.0 TG@32K (186.2 GB/s, 46.6%) in 27.53 GB Wired zero-swap.",
+        "diagnosis_zh": "双态 6-bit 零换页解锁：sudo 28 GiB 彻底清零零-sudo 的 10.8K 换页，跑出 57.3 C=1 / 748.2 PP@4K / 32K 42.0（27.53 GB 零换页）。",
+    },
+    "inkling-2-mini:m2-max-32g-oq4e-fp16-dflash2-q8": {
+        "active_gb_per_tok": 6.22,
+        "mtp_mult": 1.39,
+        "arch_breakdown": "Loop Transformer (layers 6-17 x3 passes @ oQ4e FP16 recast) + incoai DFlash2 Q8 (b=8)",
+        "diagnosis_en": "Roofline Optimal M2 Max Champion! Zero-disk-copy FP16 + Q8 DFlash2 hits 77.3 tok/s peak (5.90x llama.cpp, 345.9 GB/s = 86.5% DRAM Roofline!, 58.5 TG@4K, 48.6 TG@32K) in 26.83 GB Wired.",
+        "diagnosis_zh": "硅片极限 M2 Max 冠军！零磁盘副本 FP16 叠加 Q8 DFlash2 冲至 77.3 tok/s（较 llama.cpp 5.90×，有效带宽 345.9 GB/s 达理论极限 86.5%！），26.83 GB 零换页。",
+    },
+    "inkling-2-mini:m2-max-32g-oq4e-fp16-singlestep-c4": {
+        "active_gb_per_tok": 6.22,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "Loop Transformer (layers 6-17 x3 passes @ oQ4e FP16 recast, single-step)",
+        "diagnosis_en": "Roofline Optimal Concurrency King: drafter-free oQ4e FP16 hits 55.5 C=1 (345.2 GB/s = 86.3% DRAM Roofline!) and C=4 = 81.5 tok/s (+12.3% vs DFlash2) in 26.51 GB Wired zero-swap.",
+        "diagnosis_zh": "硅片极限并发冠军：零草稿 oQ4e FP16 单流达 55.5（345.2 GB/s，86.3% 极限）、4 并发冲至 81.5 tok/s（反超 DFlash2 +12.3%），26.51 GB 零换页。",
+    },
+    "inkling-2-mini:m2-max-32g-oq3e-fp16-dflash2": {
+        "active_gb_per_tok": 5.10,
+        "mtp_mult": 1.35,
+        "arch_breakdown": "Loop Transformer @ oQ3e-mtp (FP16 recast, 24.30 GB Wired) + incoai DFlash2 Q4 (b=8)",
+        "diagnosis_en": "Compact 32GB multitasking tier: saves 2.5 GB Wired (24.30 GB) with fastest Inkling prefill (598.8 PP@4K) and 57.0 C=1 / 68.9 C=4 (215.3 GB/s, 53.8%) zero-swap.",
+        "diagnosis_zh": "32GB 省内存伴随档：直省 2.5 GB 显存（24.30 GB 零换页），创 Inkling 最快预填充（598.8 PP@4K）与 57.0 C=1 / 68.9 C=4。",
+    },
+    "qwen3.8-27b:m2-max-32g-4bit-fp16-dflash2-fixed": {
+        "active_gb_per_tok": 15.38,
+        "mtp_mult": 1.49,
+        "arch_breakdown": "14.42 GB dense 4-bit (zero-disk-copy FP16 recast) + 0.96 GB incoai DFlash2 Q4 (fixed b=8)",
+        "diagnosis_en": "Roofline Optimal 27B Smooth Breakthrough! Apple8 FP16 recast surges PP@4K +48.9% (106.9 -> 159.2 >=150) while fixed b=8 hits 31.7 C=1 / 40.9 TG@1K / 30.6 TG@32K (327.2 GB/s = 81.8% DRAM Roofline!) zero-swap.",
+        "diagnosis_zh": "硅片极限 27B 丝滑突破！Apple8 零副本 FP16 将 PP@4K 推涨 +48.9%（159.2 跨入丝滑），固定 b=8 达 31.7 C=1 / 40.9 TG@1K / 30.6 TG@32K（327.2 GB/s，81.8% 极限！），零换页。",
+    },
+    "qwen3.8-27b:m2-max-32g-4bit-fp16-dflash2-64k": {
+        "active_gb_per_tok": 15.38,
+        "mtp_mult": 1.38,
+        "arch_breakdown": "14.42 GB dense 4-bit (FP16 recast) + 0.96 GB incoai DFlash2 Q4 (adaptive b=8, 64K verified)",
+        "diagnosis_en": "Roofline Optimal 64K Long-Context Companion: verified zero-swap through 64K on 32GB (TG@64K=27.1, PP@4K=159.2, C=1=29.4, 327.7 GB/s = 81.9% DRAM Roofline!) in 27.05 GB Wired.",
+        "diagnosis_zh": "硅片极限 64K 长文档档：32GB 零换页实测贯通 64K（TG@64K 27.1、PP@4K 159.2、有效带宽 327.7 GB/s 达 81.9% 极限！），27.05 GB 零换页。",
+    },
+    "qwen3.8-27b:m2-max-32g-oq6-fp16-ss-sudo": {
+        "active_gb_per_tok": 20.60,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "20.60 GB dense oQ6 6-bit (FP16 recast, single-step, sudo wired_limit_mb=28672)",
+        "diagnosis_en": "Roofline Optimal Experimental 6-bit Tier: sudo 28 GiB eliminates 22.3K swaps, hitting 306.9 GB/s (76.7% DRAM Roofline!, 14.9 C=1, 159.6 PP@4K, 34.5 C=4) in 31.59 GB; marked Experimental per <15 tok/s.",
+        "diagnosis_zh": "硅片极限 6-bit 实验档：sudo 28 GiB 清零 22.3K 换页，跑出 306.9 GB/s（76.7% 极限，14.9 C=1 / C=4 34.5）；因单流 <15 诚实归实验档。",
+    },
+    "qwen3.6-35b-a3b:m2-max-32g-4bit-fp16-dflash2-q8": {
+        "active_gb_per_tok": 2.17,
+        "mtp_mult": 1.25,
+        "arch_breakdown": "1.67 GB active 4-bit (zero-disk-copy FP16 recast) + 0.50 GB incoai DFlash2 Q8 (b=8)",
+        "diagnosis_en": "Near-Roofline 35B MoE Speed King: FP16 recast lifts PP@4K +44.7% (1084.2) while Q8 DFlash2 hits 147.9 peak / 160.5 TG@1K / 111.9 TG@32K / 77.1 TG@64K (256.8 GB/s, 64.2%; non-think 118.1 Q=3/3) zero-swap.",
+        "diagnosis_zh": "准极限 35B MoE 极速王：零副本 FP16 令 PP@4K 暴涨 +44.7%（1084.2），Q8 DFlash2 峰值冲至 147.9（1K 160.5 / 32K 111.9 / 64K 77.1，256.8 GB/s，64.2%），零换页。",
+    },
+    "qwen3.6-35b-a3b:m2-max-32g-4bit-fp16-singlestep-c4": {
+        "active_gb_per_tok": 1.67,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "1.67 GB active 4-bit (zero-disk-copy FP16 recast, single-step)",
+        "diagnosis_en": "Qwen3.6 32GB Concurrency King: drafter-free FP16 reaches C=4 = 168.0 tok/s (2.86x Ollama C=1, +45.4% vs llama.cpp C=4) and steady 118.2 C=1 / 111.0 TG@4K (197.4 GB/s, 49.3%) in 27.00 GB Wired.",
+        "diagnosis_zh": "Qwen3.6 32GB 最高并发王：无草稿单步 FP16 跑出 C=4 168.0 tok/s（较 Ollama 单流 2.86×、超 llama.cpp 并发 +45.4%）与稳态 118.2 单流，27.00 GB 零换页。",
+    },
+    "qwen3.6-35b-a3b:m2-max-32g-llamacpp-ud-q5-k-xl-sudo": {
+        "active_gb_per_tok": 2.05,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "2.05 GB active GGUF UD-Q5_K_XL (FP16 KV, sudo wired_limit_mb=28672)",
+        "diagnosis_en": "Zero-Swap 5-bit Precision Unlock: sudo 28 GiB unlocks llama.cpp UD-Q5_K_XL at 65.5 C=1 / 923.6 PP@4K / 49.0 TG@32K (134.3 GB/s, 33.6%, 29.87 GB, 0 swap; MLX 5-bit swaps 118K+ and is rejected).",
+        "diagnosis_zh": "5-bit 高精零换页解锁：sudo 28 GiB 解锁 llama.cpp UD-Q5_K_XL 达 65.5 C=1 / 923.6 PP@4K / 32K 49.0（29.87 GB 零换页，规避 MLX 5-bit 118K 换页）。",
+    },
+    "qwen4-35b-a3b:m2-max-32g-oq4h-bf16-ple-ss": {
+        "active_gb_per_tok": 2.90,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "2.90 GB active oQ4h Trellis v2 (BF16, PLE SSD offload, single-step, zero-sudo)",
+        "diagnosis_en": "Zero-Sudo Full 4-bit Qwen4 Champion: PLE SSD offload keeps 4-bit Trellis v2 strictly zero-swap under macOS's 24.96 GiB cap at 63.3 C=1 / 52.7 TG@32K / 96.5 C=4 (183.6 GB/s, 45.9%, 28.30 GB Wired).",
+        "diagnosis_zh": "零-sudo 满血 4-bit Qwen4 主力：PLE 闪存卸载令 4-bit 在 24.96 GiB 默认上限下严格零换页，单流 63.3 / 32K 52.7 / 4 并发 96.5（28.30 GB）。",
+    },
+    "qwen4-35b-a3b:m2-max-32g-3bit-fp16-ple-dflash2": {
+        "active_gb_per_tok": 2.45,
+        "mtp_mult": 1.25,
+        "arch_breakdown": "2.05 GB active MLX 3-bit (FP16 recast, PLE SSD offload) + 0.40 GB incoai DFlash2 Q4 (b=8)",
+        "diagnosis_en": "Zero-Sudo 64K Low-RAM Qwen4: saves 3.7 GB Wired (24.58 GB, 0 swap), lifts PP@4K to 794.8, and sustains 64.0 C=1 / 81.4 TG@32K / 52.7 TG@64K (125.4 GB/s, 31.4%) without sudo.",
+        "diagnosis_zh": "零-sudo 64K 省内存 Qwen4：直省 3.7 GB 显存（24.58 GB 零换页），PP@4K 跃升 794.8，零 sudo 贯通 64K（52.7 tok/s）。",
+    },
+    "qwen4-35b-a3b:m2-max-32g-oq4h-fp16-ple-mtp5-sudo": {
+        "active_gb_per_tok": 3.15,
+        "mtp_mult": 1.22,
+        "arch_breakdown": "2.90 GB active oQ4h Trellis v2 (FP16 recast, PLE SSD offload) + 0.25 GB built-in MTP5 (zero extra drafter RAM)",
+        "diagnosis_en": "32GB Sudo 28G Cliff Flip (+33.0%): zero-extra-RAM built-in MTP5 beats external DFlash2 (0 vs 8.6K-15.2K swaps!), hitting 84.2 C=1 / 75.9 TG@4K / 56.4 TG@64K / 771.2 PP@4K (217.4 GB/s, 54.4%) in 31.37 GB.",
+        "diagnosis_zh": "32GB sudo 28G 悬崖翻转（+33.0%）：零额外显存内置 MTP5 完胜换页的外挂 DFlash2，全 64K 零换页飙至 84.2 C=1 / 75.9 TG@4K / 56.4 TG@64K（31.37 GB）。",
+    },
+    "qwen4-35b-a3b:m2-max-32g-oq4h-fp16-ple-ss-sudo": {
+        "active_gb_per_tok": 2.90,
+        "mtp_mult": 1.00,
+        "arch_breakdown": "2.90 GB active oQ4h Trellis v2 (FP16 recast, PLE SSD offload, single-step, sudo 28G)",
+        "diagnosis_en": "32GB Qwen4 Max-Concurrency Winner: sudo 28 GiB clears FP16 swaps, delivering C=4 = 106.0 tok/s (2.05x llama.cpp C=1), 795.4 PP@4K, and 54.3 TG@64K (200.1 GB/s, 50.0%) in 29.82 GB Wired.",
+        "diagnosis_zh": "32GB Qwen4 并发冠军：sudo 28 GiB 清零 FP16 换页，4 并发冲至 106.0 tok/s（较 llama.cpp 单流 2.05×）、PP@4K 795.4、64K 54.3（29.82 GB 零换页）。",
+    },
 
 }
 
@@ -1193,23 +1309,189 @@ MEDIA_PROFILE_TFLOPS: dict[str, tuple[float, str, str]] = {
         "Experimental 5.17s (124f @ 832x512) FastH3-Omni zero-swap (1520.58s, 9.71 GB Wired) sustains 6.8 TFLOPS (43.6% peak).",
         "实验性 5.17 秒（124 帧 832×512）FastH3-Omni 零换页（1520.58s，9.71 GB）持续算力 6.8 TFLOPS（43.6%）。",
     ),
+    # --- E-010: Mac Studio M2 Max 32GB (30-core Apple8 GPU, 21.5 TFLOPS FP16 / 9.79 TFLOPS MLX FP16 GEMM) ---
+    "flux2-klein-4b:m2-max-32g-mflux-2stage-bf16-fp16": (
+        11.6,
+        "Open-Source Apple8 Smooth Champion: M2M 2-Stage lossless BF16 + FP16 compute (18.06s @ 1K, 11.75 GB Wired, 0 swap) sustains 11.6 TFLOPS (53.8% of 21.5 peak), beating Draw Things i8x (22.85s) by 1.27x and MPS by 1.80x!",
+        "Apple8 开源丝滑冠军：M2M 2-Stage 无损 BF16 + FP16 内核（18.06s，11.75 GB 零换页）等效 11.6 TFLOPS（53.8%），反超闭源 Draw Things i8x 1.27×、超 MPS 1.80×！",
+    ),
+    "flux2-klein-4b:m2-max-32g-draw-things-i8x": (
+        9.2,
+        "Low-RAM Smooth companion (22.85s @ 1K in only 6.05 GB Wired, 0 swap) sustains 9.2 TFLOPS (42.8%); Apple8 i8x ≈ q8p (22.94s) due to no hardware INT8 matrix units.",
+        "低显存丝滑档（22.85s，仅占 6.05 GB 零换页）达 9.2 TFLOPS（42.8%）；实证 Apple8 上 i8x 与 q8p（22.94s）持平。",
+    ),
+    "flux2-klein-9b:m2-max-32g-mflux-2stage-bf16-fp16": (
+        10.8,
+        "Open-Source Smooth Breakthrough: M2M 2-Stage lossless BF16 + FP16 compute (36.74s <=45s Smooth!, 10.02 GB Wired, 0 swap) sustains 10.8 TFLOPS (50.2%), beating Draw Things i8x (43.95s) by 1.20x and MPS (3.11M swaps) by 4.45x.",
+        "开源丝滑突破：M2M 2-Stage 无损 BF16 + FP16 仅 36.74s（跨入丝滑！10.02 GB 零换页）等效 10.8 TFLOPS（50.2%），反超 Draw Things 1.20×、超 MPS 4.45×。",
+    ),
+    "z-image-turbo:m2-max-32g-mflux-2stage-bf16-fp16": (
+        11.2,
+        "Open-Source Unquantized Champion: M2M 2-Stage BF16 + FP16 compute (53.14s @ 1K 8-step, 7.93 GB Wired, 0 swap) sustains 11.2 TFLOPS (52.0%), beating Draw Things i8x (58.35s) by 1.10x and MPS (219.29s) by 4.13x.",
+        "开源无量化冠军：M2M 2-Stage 无损 BF16 + FP16（53.14s，7.93 GB 零换页）等效 11.2 TFLOPS（52.0%），反超 Draw Things 1.10×、超 MPS 4.13×。",
+    ),
+    "qwen-image-2.1:m2-max-32g-mflux-2stage-bf16-fp16": (
+        8.1,
+        "4-for-4 Open-Source Sweep: lossless BF16 + FP16 compute (64.74s @ 1K 8-step, 19.59 GB Wired, 0 swap) sustains 8.1 TFLOPS (37.8%), beating Draw Things i8x (67.38s) and stock mflux Q8 BF16 (95.75s, 1.48x).",
+        "开源四连冠：无损 BF16 + FP16（64.74s，19.59 GB 零换页）等效 8.1 TFLOPS（37.8%），反超 Draw Things i8x 与原版 mflux Q8（1.48×）。",
+    ),
+    "qwen-image-2.1:m2-max-32g-draw-things-i8x": (
+        7.8,
+        "Low-RAM 32GB companion: Draw Things i8x finishes in 67.38s (only +2.6s slower than lossless MLX) while slashing Peak Wired by -9.3 GB (10.31 GB, 0 swap; 7.8 TFLOPS).",
+        "32GB 省内存伴随档：Draw Things i8x 耗时 67.38s（仅慢 2.6 秒）但直省 9.3 GB 显存（10.31 GB 零换页，7.8 TFLOPS）。",
+    ),
+    "minimax-h3-image:m2-max-32g-draw-things-i4x-1k": (
+        5.9,
+        "World-First 36G->32G Unlock: Draw Things i4x 1K finishes in 64.91s (10.94 GB Wired, 0 swap, 5.9 TFLOPS, Usable <=180s; slight +8s vs 64GB M1 Max reflects 32GB page-cache miss on 44.3 GiB weights).",
+        "全球首发 36G→32G 解锁：Draw Things i4x 1K 仅 64.91s（10.94 GB 零换页，5.9 TFLOPS，稳居可用档）。",
+    ),
+    "minimax-h3-image:m2-max-32g-draw-things-i4x-2k": (
+        9.0,
+        "Usable <=180s 2K on 32GB! Draw Things i4x 2048x2048 finishes in 165.00s (10.32 GB Wired, 0 swap, 9.0 TFLOPS = 92% MLX FP16 GEMM), beating 64GB M1 Max 24c (195.41s) by -15.6%!",
+        "32GB 2K 跨入可用档！2048×2048 i4x 仅 165.00s（10.32 GB 零换页，9.0 TFLOPS 达实测墙 92%），反超 64GB M1 Max（195.41s）达 15.6%！",
+    ),
+    "wan2.2-t2v-a14b:m2-max-32g-draw-things-i8x-448p-49f": (
+        9.1,
+        "M2 Max 32GB Video Speed Champion: Draw Things i8x + Lightning v1.1 832x448 49f (433.61s, 9.00 GB Wired, 0 swap) sustains 9.1 TFLOPS (42.2% peak / 93% MLX GEMM), 3.17x MPS total.",
+        "M2 Max 32GB 视频速度冠军：Draw Things i8x 832×448 49 帧 433.61s（9.00 GB 零换页）等效 9.1 TFLOPS（实测算力墙 93%），较 MPS 总耗时快 3.17×。",
+    ),
+    "wan2.2-t2v-a14b:m2-max-32g-mlx8-fp16-480p-49f": (
+        7.9,
+        "Level-4 Apple8 FP16 Open-Source Champion: 8-bit 480p 49f drops -23.6% (691.4s -> 528.42s, 14.28 GB Wired, 0 swap, within +0.5% of 4-bit!), sustaining 7.9 TFLOPS (81% MLX GEMM) and beating MPS 2.55x.",
+        "Level-4 Apple8 FP16 纯开源冠军：近无损 8-bit 480p 49 帧提速 23.6% 至 528.42s（14.28 GB 零换页，与 4-bit 仅差 0.5%），总耗时超 MPS 2.55×。",
+    ),
+    "wan2.2-t2v-a14b:m2-max-32g-draw-things-i8x-448p-81f": (
+        8.1,
+        "Experimental 5s 81f Draw Things i8x (913.42s, 9.39 GB Wired, 0 swap) sustains 8.1 TFLOPS (37.5% peak).",
+        "实验性 5 秒 81 帧 Draw Things i8x（913.42s，9.39 GB 零换页）等效 8.1 TFLOPS（37.5%）。",
+    ),
+    "wan2.2-t2v-a14b:m2-max-32g-mlx8-fp16-480p-81f": (
+        8.1,
+        "Experimental 5s 81f Open-Source 8-bit FP16 (1036.34s gen / 1045.83s tot, 14.28 GB Wired, 0 swap) sustains 8.1 TFLOPS (83% MLX GEMM), matching 4-bit (1034.96s) within +0.13%.",
+        "实验性 5 秒纯开源 8-bit FP16（1036.34s，14.28 GB 零换页）达 8.1 TFLOPS（实测墙 83%），与 4-bit 速度持平。",
+    ),
+    "minimax-h3:m2-max-32g-draw-things-fasth3-i4x-448p-73f": (
+        9.3,
+        "World-First 64G->32G (4x down from 128G!) Video+Audio Unlock: FastH3-Omni 8-step 448p 73f (3.05s + 32 kHz stereo AAC) finishes in 466.30s (-24.7% vs 64GB M1 Max!, 11.28 GB Wired, 0 swap) at 9.3 TFLOPS (95% MLX GEMM)!",
+        "全球首发 64G→32G（较原版 128G 下探 4×！）音视频解锁：FastH3-Omni 8 步 448p 73 帧（含 32 kHz 立体声）仅 466.30s（比 64GB M1 Max 快 24.7%！11.28 GB 零换页），达实测算力墙 95%！",
+    ),
+    "minimax-h3:m2-max-32g-draw-things-fasth3-i4x-512p-124f": (
+        9.8,
+        "Experimental 5.18s (124f @ 832x512 + 32 kHz stereo AAC) FastH3-Omni zero-swap (1060.43s, -30.3% vs M1 Max, 9.43 GB Wired) sustains 9.8 TFLOPS (99.6% of bare-metal MLX FP16 GEMM!).",
+        "实验性 5.18 秒（124 帧 832×512 + 32 kHz 立体声）FastH3-Omni 零换页（1060.43s，比 M1 Max 快 30.3%，9.43 GB）达 9.8 TFLOPS（实测算力墙 99.6%！）。",
+    ),
 
 }
 
 
-def resolve_chip_ceilings(chip_name: str, ram_gb: int | None = None) -> tuple[float, float]:
-    low = chip_name.lower()
+# SKU-level (chip_family, gpu_cores) physical ceilings: (DRAM_BW_GB_s, Peak_FP16_BF16_TFLOPS).
+# Distinguishes binned vs full Apple Silicon dies (e.g. M2 Max 30C vs 38C, M3 Max 30C 300GB/s vs 40C 400GB/s,
+# M4 Max 32C 410GB/s vs 40C 546GB/s, M1 Pro 14C vs 16C).
+CHIP_SKU_CEILINGS: dict[tuple[str, int], tuple[float, float]] = {
+    ("m5-ultra", 64): (1228.0, 110.4),
+    ("m5-ultra", 80): (1228.0, 138.0),
+    ("m3-ultra", 60): (819.0, 40.7),
+    ("m3-ultra", 80): (819.0, 54.2),
+    ("m2-ultra", 60): (800.0, 42.9),
+    ("m2-ultra", 76): (800.0, 54.4),
+    ("m1-ultra", 48): (800.0, 31.2),
+    ("m1-ultra", 64): (800.0, 41.6),
+    ("m5-max", 32): (460.0, 55.2),
+    ("m5-max", 40): (614.0, 69.0),
+    ("m4-max", 32): (410.0, 29.3),
+    ("m4-max", 40): (546.0, 36.6),
+    ("m3-max", 30): (300.0, 21.3),
+    ("m3-max", 40): (400.0, 28.4),
+    ("m2-max", 30): (400.0, 21.5),
+    ("m2-max", 38): (400.0, 27.2),
+    ("m1-max", 24): (400.0, 15.6),
+    ("m1-max", 32): (400.0, 20.8),
+    ("m5-pro", 16): (307.0, 27.6),
+    ("m5-pro", 20): (307.0, 34.5),
+    ("m4-pro", 16): (273.0, 18.3),
+    ("m4-pro", 20): (273.0, 22.9),
+    ("m3-pro", 14): (150.0, 10.0),
+    ("m3-pro", 18): (150.0, 12.8),
+    ("m2-pro", 16): (200.0, 11.5),
+    ("m2-pro", 19): (200.0, 13.6),
+    ("m1-pro", 14): (200.0, 9.1),
+    ("m1-pro", 16): (200.0, 10.4),
+    ("m6", 10): (153.0, 17.1),
+    ("m6", 12): (170.0, 20.5),
+    ("m5", 8): (153.0, 13.8),
+    ("m5", 10): (153.0, 17.2),
+    ("m4", 8): (120.0, 7.4),
+    ("m4", 10): (120.0, 9.2),
+    ("m3", 8): (100.0, 5.7),
+    ("m3", 10): (100.0, 7.1),
+    ("m2", 8): (100.0, 5.7),
+    ("m2", 10): (100.0, 7.1),
+    ("m1", 7): (68.25, 4.55),
+    ("m1", 8): (68.25, 5.2),
+}
+
+CHIP_DEFAULT_GPU_CORES: dict[str, int] = {
+    "m5-ultra": 80,
+    "m3-ultra": 80,
+    "m2-ultra": 76,
+    "m1-ultra": 64,
+    "m5-max": 40,
+    "m4-max": 40,
+    "m3-max": 40,
+    "m2-max": 38,
+    "m1-max": 32,
+    "m5-pro": 20,
+    "m4-pro": 16,
+    "m3-pro": 18,
+    "m2-pro": 19,
+    "m1-pro": 16,
+    "m6": 12,
+    "m5": 10,
+    "m4": 10,
+    "m3": 10,
+    "m2": 10,
+    "m1": 8,
+}
+
+_CHIP_CORES_RE = re.compile(r"\b(\d+)\s*(?:-\s*core(?:\s*gpu)?|c(?:\s*gpu)?)\b", re.I)
+
+
+def _extract_gpu_cores(chip_name: str, gpu_cores: int | None = None) -> int | None:
+    if isinstance(gpu_cores, int) and not isinstance(gpu_cores, bool) and gpu_cores > 0:
+        return int(gpu_cores)
+    m = _CHIP_CORES_RE.search(chip_name or "")
+    if m:
+        return int(m.group(1))
+    return None
+
+
+def resolve_chip_ceilings(
+    chip_name: str,
+    ram_gb: int | None = None,
+    gpu_cores: int | None = None,
+) -> tuple[float, float]:
+    """Resolve `(dram_bw_gbs, peak_tflops)` for an Apple Silicon chip family and optional `gpu_cores` SKU."""
+    low = (chip_name or "").lower()
+    fam = normalize_chip_family(chip_name or "")
+    eff_cores = _extract_gpu_cores(chip_name or "", gpu_cores)
+
     for key, bw, tflops in CHIP_HARDWARE_CEILINGS:
-        if key in low:
+        key_fam = key.replace(" ", "-")
+        if key in low or (fam and fam == key_fam):
+            resolved_bw, resolved_tf = bw, tflops
+            if eff_cores is not None:
+                sku = CHIP_SKU_CEILINGS.get((key_fam, eff_cores))
+                if sku is not None:
+                    resolved_bw, resolved_tf = sku
+                elif key_fam in CHIP_DEFAULT_GPU_CORES:
+                    base_cores = CHIP_DEFAULT_GPU_CORES[key_fam]
+                    resolved_tf = round(tflops * (eff_cores / base_cores), 1)
+            elif key == "m4 max" and ram_gb is not None and int(ram_gb) <= 36:
+                resolved_bw, resolved_tf = 410.0, 29.3
+
             if key == "m6" and ram_gb is not None and int(ram_gb) <= 16:
-                return 153.0, tflops
-            if key == "m4 max" and (
-                "32-core" in low or "32c" in low or (ram_gb is not None and int(ram_gb) <= 36)
-            ):
-                return 410.0, 29.3
-            if key == "m1 max" and ("24-core" in low or "24c" in low):
-                return 400.0, 15.6
-            return bw, tflops
+                resolved_bw = 153.0
+            return resolved_bw, resolved_tf
     return 1228.0, 138.0
 
 
@@ -1237,7 +1519,13 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
     slug = str(meta.get("slug", ""))
     pid = str(profile.get("profile_id", ""))
     metrics = profile.get("metrics", {}) or {}
-    bw_gbs, peak_tflops = resolve_chip_ceilings(str(profile.get("chip", "")), ram_gb=profile.get("ram_gb"))
+    perf = extract_headline_perf(category, profile)
+    sp = extract_headline_speedup(category, profile)
+    bw_gbs, peak_tflops = resolve_chip_ceilings(
+        str(profile.get("chip", "")),
+        ram_gb=profile.get("ram_gb"),
+        gpu_cores=profile.get("gpu_cores"),
+    )
 
     if category in ("llm", "vlm"):
         spec = (
@@ -1245,7 +1533,7 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
             or LLM_PROFILE_PHYSICS.get(pid)
             or _fallback_llm_physics(meta, profile)
         )
-        tg = float(metrics.get("tg_peak_tok_s") or metrics.get("tg_128_tok_s") or metrics.get("tg_16k_tok_s") or 0.0)
+        tg = float(perf["value"] or 0.0)
         act_gb = float(spec["active_gb_per_tok"])
         mtp_mult = float(spec["mtp_mult"])
         eff_bw_gbs = round((tg * act_gb) / max(0.01, mtp_mult), 1)
@@ -1298,12 +1586,22 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
             "short_tag_zh": short_tag_zh,
             "diagnosis_en": spec["diagnosis_en"],
             "diagnosis_zh": spec["diagnosis_zh"],
+            "spec_version": perf["spec_version"],
+            "spec_badge": perf["spec_badge"],
+            "vs_stock": sp["vs_stock"],
+            "vs_controlled": sp["vs_controlled"],
+            "pure_opt_pct": sp["pure_opt_pct"],
+            "requires_bottleneck_audit": bool(primary_pct < 60.0),
         }
 
     # Image / Video Diffusion Transformer — Compute FLOPs Roofline
     m_entry = MEDIA_PROFILE_TFLOPS.get(f"{slug}:{pid}")
     if m_entry:
         tflops, diag_en, diag_zh = m_entry
+    elif isinstance(metrics.get("sustained_tflops"), (int, float)) and not isinstance(metrics.get("sustained_tflops"), bool) and float(metrics["sustained_tflops"]) > 0:
+        tflops = float(metrics["sustained_tflops"])
+        diag_en = "Compute-bound DiT evaluated against calibrated SKU Metal tensor ceiling."
+        diag_zh = "计算密集型 DiT，按校准后的 SKU Metal 矩阵算力天花板评估。"
     else:
         tflops = round(peak_tflops * 0.72, 1)
         diag_en = "Compute-bound DiT evaluated against Metal BF16 tensor core ceiling."
@@ -1327,6 +1625,12 @@ def compute_profile_roofline(category: str, meta: dict[str, Any], profile: dict[
         "short_tag_zh": tag_zh,
         "diagnosis_en": diag_en,
         "diagnosis_zh": diag_zh,
+        "spec_version": perf["spec_version"],
+        "spec_badge": perf["spec_badge"],
+        "vs_stock": sp["vs_stock"],
+        "vs_controlled": sp["vs_controlled"],
+        "pure_opt_pct": sp["pure_opt_pct"],
+        "requires_bottleneck_audit": bool(eta_comp < 60.0),
     }
 
 
@@ -1375,17 +1679,17 @@ def compute_three_point_ruler(
 ) -> dict[str, Any]:
     """Compute the Three-Point Ruler: Out-of-Box Baseline -> Model2Metal Tuned -> Apple Silicon Roofline Ceiling."""
     rf = roofline if isinstance(roofline, dict) else compute_profile_roofline(category, meta or {}, profile)
-    metrics = profile.get("metrics") or {}
+    perf = extract_headline_perf(category, profile)
+    sp = extract_headline_speedup(category, profile)
+    metrics = profile.get("metrics") if isinstance(profile.get("metrics"), dict) else {}
+    baselines = profile.get("baselines") if isinstance(profile.get("baselines"), dict) else {}
+    stock_blk = baselines.get("stock") if isinstance(baselines.get("stock"), dict) else None
     base = profile.get("baseline") if isinstance(profile.get("baseline"), dict) else {}
     primary_pct = float(rf.get("primary_pct") or 0.0)
+    req_ba = bool(rf.get("requires_bottleneck_audit", primary_pct < 60.0))
 
     if category in ("llm", "vlm"):
-        tuned_val = float(
-            metrics.get("tg_peak_tok_s")
-            or metrics.get("tg_128_tok_s")
-            or metrics.get("tg_16k_tok_s")
-            or 0.0
-        )
+        tuned_val = float(perf["value"] or 0.0)
         if rf.get("regime") == "nvme" and primary_pct > 0.0:
             ceiling_val = round(tuned_val / (primary_pct / 100.0), 1)
             ceiling_label = f"Apple NVMe Physical Ceiling ({rf.get('nvme_ceiling_gbs', APPLE_NVME_CEILING_GBS):.2f} GB/s)"
@@ -1396,15 +1700,22 @@ def compute_three_point_ruler(
             ceiling_val = round((chip_bw * mtp) / max(0.01, act_gb), 1)
             ceiling_label = f"Silicon DRAM Ceiling ({chip_bw:.0f} GB/s)"
 
-        raw_base_tg = base.get("tg_tok_s")
+        if stock_blk is not None:
+            raw_base_tg = stock_blk.get("tg_avg_tok_s") if "tg_avg_tok_s" in stock_blk else stock_blk.get("tg_tok_s")
+            base_source = str(stock_blk.get("source") or "")
+            pm = "tg"
+        else:
+            raw_base_tg = base.get("tg_tok_s")
+            base_source = str(base.get("source") or "")
+            pm = str(base.get("primary_metric") or "tg")
+
         base_tg = float(raw_base_tg) if isinstance(raw_base_tg, (int, float)) and not isinstance(raw_base_tg, bool) else None
         base_pct = round(min(100.0, (base_tg / ceiling_val) * 100.0), 1) if (base_tg is not None and ceiling_val > 0.0) else None
 
-        pm = str(base.get("primary_metric") or "tg")
         headline_base = base_tg
         headline_tuned = round(tuned_val, 1)
         headline_unit = "tok/s"
-        if pm == "pp" and isinstance(base.get("pp_tok_s"), (int, float)):
+        if stock_blk is None and pm == "pp" and isinstance(base.get("pp_tok_s"), (int, float)):
             ctx = str(base.get("pp_context") or "2K")
             ctx_key = f"pp_{ctx.lower()}_tok_s"
             pp_t = metrics.get(ctx_key) or metrics.get("pp_2k_tok_s") or metrics.get("pp_4k_tok_s") or metrics.get("pp_16k_tok_s") or metrics.get("pp_32k_tok_s")
@@ -1412,18 +1723,14 @@ def compute_three_point_ruler(
                 headline_base = round(float(base["pp_tok_s"]), 1)
                 headline_tuned = round(float(pp_t), 1)
                 headline_unit = f"tok/s PP@{ctx}"
-        elif pm == "tg_64k" and isinstance(base.get("tg_64k_tok_s"), (int, float)) and metrics.get("tg_64k_tok_s") is not None:
+        elif stock_blk is None and pm == "tg_64k" and isinstance(base.get("tg_64k_tok_s"), (int, float)) and metrics.get("tg_64k_tok_s") is not None:
             headline_base = round(float(base["tg_64k_tok_s"]), 1)
             headline_tuned = round(float(metrics["tg_64k_tok_s"]), 1)
             headline_unit = "tok/s TG@64K"
 
-        sp_raw = metrics.get("speedup_vs_baseline")
-        if sp_raw is not None:
-            speedup = round(float(sp_raw), 2)
-        elif headline_base and headline_base > 0.0 and headline_tuned > 0.0:
+        speedup = sp["vs_stock"] if sp["vs_stock"] is not None else sp["primary"]
+        if speedup is None and headline_base and headline_base > 0.0 and headline_tuned > 0.0:
             speedup = round(headline_tuned / headline_base, 2)
-        else:
-            speedup = None
 
         return {
             "has_baseline": base_tg is not None,
@@ -1435,31 +1742,41 @@ def compute_three_point_ruler(
             "baseline_pct": base_pct,
             "tuned_pct": round(primary_pct, 1),
             "speedup": speedup,
-            "baseline_source": str(base.get("source") or ""),
-            "baseline_short_label": extract_baseline_short_label(str(base.get("source") or "")),
+            "baseline_source": base_source,
+            "baseline_short_label": extract_baseline_short_label(base_source),
             "ceiling_label": ceiling_label,
             "primary_metric": pm,
             "headline_base": headline_base,
             "headline_tuned": headline_tuned,
             "headline_unit": headline_unit,
+            "spec_version": perf["spec_version"],
+            "spec_badge": perf["spec_badge"],
+            "vs_stock": sp["vs_stock"],
+            "vs_controlled": sp["vs_controlled"],
+            "pure_opt_pct": sp["pure_opt_pct"],
+            "requires_bottleneck_audit": req_ba,
         }
 
-    tuned_val = float(metrics.get("gen_s") if "gen_s" in metrics else (metrics.get("total_s") or 0.0))
+    tuned_val = float(perf["value"] or 0.0)
     chip_tflops = float(rf.get("chip_peak_tflops") or 138.0)
     ceiling_val = round(tuned_val * (primary_pct / 100.0), 2) if (tuned_val > 0.0 and primary_pct > 0.0) else 0.0
     ceiling_label = f"Silicon Compute Floor ({chip_tflops:.0f} TFLOPS)"
 
-    raw_base_s = base.get("gen_s")
+    if stock_blk is not None:
+        raw_base_s = stock_blk.get("gen_s")
+        base_source = str(stock_blk.get("source") or "")
+        pm = "gen_s"
+    else:
+        raw_base_s = base.get("gen_s")
+        base_source = str(base.get("source") or "")
+        pm = str(base.get("primary_metric") or "gen_s")
+
     base_s = float(raw_base_s) if isinstance(raw_base_s, (int, float)) and not isinstance(raw_base_s, bool) else None
     base_pct = round(min(100.0, (ceiling_val / base_s) * 100.0), 1) if (base_s is not None and base_s > 0.0 and ceiling_val > 0.0) else None
 
-    sp_raw = metrics.get("speedup_vs_baseline")
-    if sp_raw is not None:
-        speedup = round(float(sp_raw), 2)
-    elif base_s is not None and base_s > 0.0 and tuned_val > 0.0:
+    speedup = sp["vs_stock"] if sp["vs_stock"] is not None else sp["primary"]
+    if speedup is None and base_s is not None and base_s > 0.0 and tuned_val > 0.0:
         speedup = round(base_s / tuned_val, 2)
-    else:
-        speedup = None
 
     return {
         "has_baseline": base_s is not None,
@@ -1471,11 +1788,17 @@ def compute_three_point_ruler(
         "baseline_pct": base_pct,
         "tuned_pct": round(primary_pct, 1),
         "speedup": speedup,
-        "baseline_source": str(base.get("source") or ""),
-        "baseline_short_label": extract_baseline_short_label(str(base.get("source") or "")),
+        "baseline_source": base_source,
+        "baseline_short_label": extract_baseline_short_label(base_source),
         "ceiling_label": ceiling_label,
-        "primary_metric": str(base.get("primary_metric") or "gen_s"),
+        "primary_metric": pm,
         "headline_base": round(base_s, 2) if base_s is not None else None,
         "headline_tuned": round(tuned_val, 2),
         "headline_unit": "s",
+        "spec_version": perf["spec_version"],
+        "spec_badge": perf["spec_badge"],
+        "vs_stock": sp["vs_stock"],
+        "vs_controlled": sp["vs_controlled"],
+        "pure_opt_pct": sp["pure_opt_pct"],
+        "requires_bottleneck_audit": req_ba,
     }

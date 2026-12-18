@@ -1,11 +1,17 @@
 profile_id: m6-16g-splash-ud-iq2-xxs-ctx16k-int8
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + INT8 KV)
 quantization: GGUF UD-IQ2_XXS + incoai DFlash2 (16K, INT8 KV)
 disk_gb: 24.2
@@ -16,6 +22,12 @@ role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 887.1
   pp_4k_tok_s: 1672.8
@@ -25,22 +37,46 @@ metrics:
   tg_batch4_tok_s: 126.1
   peak_wired_gb: 12.48
   speedup_vs_baseline: 2.01
+  tg_avg_tok_s: 87.3
+  tg_median_tok_s: 87.3
+  speedup_vs_stock: 1.82
+  speedup_vs_controlled: 1.52
+baselines:
+  stock:
+    tg_avg_tok_s: 47.9
+    pp_4k_tok_s: 690.6
+    peak_wired_gb: 13.72
+    source: llama.cpp b13170 GGUF UD-IQ2_XXS on same M6 16GB (swap=22,260)
+  controlled:
+    tg_avg_tok_s: 57.6
+    pp_4k_tok_s: 1635.3
+    peak_wired_gb: 11.34
+    source: splash (splash_ud_iq2_xxs_auto_int8) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 47.9
   pp_tok_s: 690.6
   pp_context: 4K
   peak_wired_gb: 13.72
   source: llama.cpp b13170 GGUF UD-IQ2_XXS on same M6 16GB (swap=22,260)
+bottleneck_audit:
+  roofline_pct: 48.8
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  - uzu 0.7.13
+  root_cause: 'Zero-Sudo High-Concurrency Flagship Tier: 16K INT8 KV surges C=4 +64.6% to 126.1 tok/s and C=1 peak to 96.4
+    (82.3 GB/s, 53.8% DRAM Roofline) zero-swap. (35B MoE (QSA + PLE) @ UD-IQ2_XXS + Splash v1.8.0 + incoai DFlash2 (16K INT8
+    KV); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on m6-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.48 GB Wired.
-notes: 'Zero-Sudo High-Concurrency Flagship Tier: switching to 16K INT8 KV eliminates NVFP4 dequant overhead during
-  multi-stream serving, boosting C=4 throughput +64.6% (76.6 -> 126.1 tok/s) and C=1 peak to 96.4 tok/s (2.01x
-  llama.cpp) zero-swap.'
+notes: 'Zero-Sudo High-Concurrency Flagship Tier: switching to 16K INT8 KV eliminates NVFP4 dequant overhead during multi-stream
+  serving, boosting C=4 throughput +64.6% (76.6 -> 126.1 tok/s) and C=1 peak to 96.4 tok/s (2.01x llama.cpp) zero-swap.'
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --draft-model incoai/Qwen4-35B-A3B-DFlash2
-    --language-only --weights auto --kv-format int8 --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port
-    8000
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
+    --weights auto --kv-format int8 --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true

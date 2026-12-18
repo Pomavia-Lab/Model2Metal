@@ -1,11 +1,17 @@
 profile_id: m6-16g-mflux-2stage-8bit
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 16GB 2-Stage Component-Evict
 quantization: MLX 8-bit (Zero-Swap 2-Stage TE-Evict)
 disk_gb: 13.8
@@ -16,6 +22,11 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   resolution: 1024x1024
   steps: 8
@@ -24,18 +35,25 @@ metrics:
   peak_mlx_gb: 7.56
   peak_wired_gb: 6.14
   speedup_vs_baseline: 12.33
+  cold_e2e_s: 44.53
+  warm_gen_s: 38.94
+  speedup_vs_stock: 12.33
+baselines:
+  stock:
+    gen_s: 480.0
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 seq offload on same M6 16GB (redline timeout >480s)
+    peak_wired_gb: 3.28
 baseline:
   gen_s: 480.0
   peak_wired_gb: 3.28
   source: PyTorch 2.15 MPS Diffusers BF16 seq offload on same M6 16GB (redline timeout >480s)
 quality_check:
   passed: true
-  summary: Zero NaN, std=64.91 @ 1024x1024 (8 steps), near-lossless 8-bit, zero swap (swapouts_delta=0) in 6.14
-    GB Wired.
-notes: 'Near-Lossless 8-bit Zero-Swap Companion: only 0.65s slower than 4-bit (38.94s vs 38.29s; 6-bit = 38.54s
-  / 5.05 GB Wired, all strictly 0 swap!) while preserving full 8-bit detail on M6 16GB. BF16 still exceeds 16GB
-  (>660s / 7.53M swaps).'
+  summary: Zero NaN, std=64.91 @ 1024x1024 (8 steps), near-lossless 8-bit, zero swap (swapouts_delta=0) in 6.14 GB Wired.
+notes: 'Near-Lossless 8-bit Zero-Swap Companion: only 0.65s slower than 4-bit (38.94s vs 38.29s; 6-bit = 38.54s / 5.05 GB
+  Wired, all strictly 0 swap!) while preserving full 8-bit detail on M6 16GB. BF16 still exceeds 16GB (>660s / 7.53M swaps).'
 recipe:
   script: scripts/m2m_dit_16gb.py
-  launch_cmd: python scripts/m2m_dit_16gb.py --arch z-image-turbo --model-dir /path/to/Z-Image-Turbo --quantize
-    8 --steps 8 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_16gb.py --arch z-image-turbo --model-dir /path/to/Z-Image-Turbo --quantize 8 --steps
+    8 --width 1024 --height 1024 --prompt '...'

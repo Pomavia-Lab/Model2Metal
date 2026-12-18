@@ -1,11 +1,17 @@
 profile_id: m4-24g-mflux-2stage-turbo-4bit
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 24
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 2-Stage TE-Evict
 quantization: MLX 4-bit Turbo 8-step (TE-evicted warm prompt-cached)
 disk_gb: 28.0
@@ -24,6 +30,14 @@ metrics:
   peak_mlx_gb: 18.58
   peak_wired_gb: 16.2
   speedup_vs_baseline: 1.09
+  warm_gen_s: 174.37
+  speedup_vs_stock: 1.09
+baselines:
+  stock:
+    gen_s: 190.77
+    timing_mode: resident_warm
+    source: Stock mflux CLI --low-ram 4-bit single-shot on same M4 24GB (7.78 GB Wired, 16GB-compatible)
+    peak_wired_gb: 7.78
 baseline:
   gen_s: 190.77
   peak_wired_gb: 7.78
@@ -34,5 +48,5 @@ quality_check:
 notes: 4-bit Turbo companion (174.37s warm; single-shot stock CLI --low-ram uses only 7.78 GB Wired for 16GB Macs).
 recipe:
   script: scripts/m2m_dit_24gb.py
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize
-    4 --steps 8 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize 4 --steps
+    8 --width 1024 --height 1024 --prompt '...'

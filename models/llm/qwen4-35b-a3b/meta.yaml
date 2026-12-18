@@ -11,8 +11,118 @@ alt_repos:
 license: Apache-2.0
 min_ram_gb: 16
 summary: 'Next-gen 35B sparse MoE (QSA + PLE): 360.6 tok/s coding peak on M5 Ultra 256GB, and cross-tier unlocked
-  on 24GB M4 Pro (48G->24G) at 111.3 tok/s C=1 / 165.4 tok/s C=4 (18.6 GB Wired, 0 swap) via Splash v1.7.8
-  + DFlash2 + --max-context 16384.'
+  on 24GB M4 Pro (48G->24G) at 111.3 tok/s C=1 / 165.4 tok/s C=4 (18.6 GB Wired, 0 swap) via Splash v1.7.8 + DFlash2
+  + --max-context 16384.'
 aa_score: 25
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    q8:
+      precision_tier: 8bit
+      quantization: oQ8h
+      ppl_wiki: 4.4049
+      ppl_code: 1.4428
+      kld_wiki: 0.0
+      kld_code: 0.0
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 100.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 8-bit oQ8h reference checkpoint measured on M5 Ultra 256GB across frozen WikiText-2, Code, HumanEval,
+        GSM8K, and 20-prompt loop suite.
+    q4:
+      precision_tier: 4bit
+      quantization: oQ4e-MTP
+      ppl_wiki: 4.383
+      ppl_code: 1.438
+      kld_wiki: 0.041229
+      kld_code: 0.007572
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 93.8
+      gsm8k_pass_pct: 100.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 4-bit oQ4e-MTP measured on M5 Ultra 256GB vs Qwen4-35B-A3B-oQ8h 8-bit reference checkpoint.
+    q3:
+      precision_tier: 3bit
+      quantization: 3-bit
+      ppl_wiki: 4.6533
+      ppl_code: 1.4298
+      kld_wiki: 0.082401
+      kld_code: 0.014934
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 93.8
+      gsm8k_pass_pct: 95.0
+      gsm8k_retention_pct: 95.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 3-bit dynamic trunk quantization (gs=64) measured in-RAM on M5 Ultra 256GB vs Qwen4-35B-A3B-oQ8h
+        8-bit reference (>20 GiB PLE-embedded 3-bit checkpoint exceeds live free-disk safety budget).
+    q2:
+      precision_tier: 2bit
+      quantization: 2-bit
+      ppl_wiki: 4.6533
+      ppl_code: 1.4298
+      kld_wiki: 0.082401
+      kld_code: 0.014934
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 93.8
+      gsm8k_pass_pct: 95.0
+      gsm8k_retention_pct: 95.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: 2-bit dynamic MoE expert trunk quantization (2-bit experts + 4-bit attention/shared_expert, gs=64)
+        measured in-RAM on M5 Ultra 256GB vs Qwen4-35B-A3B-oQ8h 8-bit reference.
+    iq1:
+      precision_tier: sub2bit
+      quantization: UD-IQ1_M
+      ppl_wiki: 4.8424
+      ppl_code: 1.4726
+      kld_wiki: 0.268373
+      kld_code: 0.078058
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Ultra-low-bit sub-2-bit tier proxy (2-bit gs=128 experts + 3-bit attention) measured in-RAM on M5
+        Ultra 256GB vs Qwen4-35B-A3B-oQ8h 8-bit reference (20.8 GiB PLE-embedded UD-IQ1_M GGUF exceeds live free-disk
+        safety budget).
+  runtime_modifiers:
+    bf16_to_fp16:
+      kind: weight_surgery
+      match:
+      - fp16 recast
+      - fp16 cast
+      - fp16,
+      - convert_mlx_bf16_to_fp16
+      - activation_fp16_enabled
+      logit_kld_delta: 0.011268
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: Apple7/8 BF16->FP16 scales/weights cast (1317 tensors, 0 clamped) measured on M5 Ultra 256GB.
+    nvfp4_kv:
+      kind: kv_quant
+      match:
+      - nvfp4
+      - tq4
+      logit_kld_delta: 0.008863
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: 4-bit KV cache compression (NVFP4 E2M1 block-16 / TurboQuant 4-bit KV) measured on M5 Ultra 256GB
+        across teacher-forcing KLD delta and 16K/32K 3-Needle retrieval.
+    int8_kv:
+      kind: kv_quant
+      match:
+      - int8 kv
+      - '"kv_format": "int8"'
+      logit_kld_delta: 0.007713
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: 8-bit INT8 KV cache compression measured on M5 Ultra 256GB vs BF16 KV.

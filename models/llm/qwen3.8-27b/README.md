@@ -1,11 +1,32 @@
-# Qwen3.8-27B — Apple Silicon Optimization Guide
+# Qwen3.8-27B — Apple Silicon Battle-Report Datasheet
 
-## 🚀 30-Second Quickstart (24 GB Mac mini & 256 GB Mac Studio)
+> **Slug**: `qwen3.8-27b` · **Modality**: LLM / VLM · **Architecture**: `27B Dense (Native Multimodal)` · **Upstream**: `mlx-community/Qwen3.8-27B-4bit` · **License**: `Apache-2.0` · **Min Unified Memory**: **`16 GB`**
+> **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/qwen3.8-27b/)
 
-- **One-Command Auto-Deploy** *(auto-matches your Mac chip & RAM, zero-swap)*:
-  ```bash
-  m2m deploy qwen3.8-27b --cn && m2m run qwen3.8-27b
-  ```
+---
+
+## 1. 30-Second Quickstart
+
+- **Hardware Minimum & Coverage**: **`16 GB` Unified Memory** minimum · `27` verified profiles across `8` Mac tiers (`M4 (10-core GPU) / 16GB`, `M6 (12-core GPU) / 16GB`, `M4 (10-core GPU) / 24GB`, `M4 Pro (16-core GPU) / 24GB`, `M2 Max (30-core GPU) / 32GB`, `M4 Max (32-core GPU) / 36GB`, `M1 Max (24-core GPU) / 64GB`, `M5 Ultra / 256GB`)
+- **Compatibility & Safety Baseline**: `macOS 14.0+ (engine-specific up to 26.4+)` · Apple `M1/M3+` · Zero-`sudo` out-of-box tier defaults with audited `vm_stat` zero-swap (`swapouts_delta == 0`)
+- **Verified Performance Span**: M6 (12-core GPU) / 16GB [**41.0 tok/s**](profiles/m6-16g-splash-ud-iq2-xxs-noane-16k.yaml) → M5 Ultra / 256GB [**154.5 tok/s**](profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml)
+
+```bash
+# Option A: Interactive terminal wizard (auto-detects your Mac chip & Unified Memory)
+uvx --from git+https://github.com/Pomavia-Lab/Model2Metal.git m2m quickstart
+
+# Option B: Preview, deploy & run the hardware-matched zero-swap recipe (append --cn in Mainland China)
+m2m deploy qwen3.8-27b --dry-run
+m2m deploy qwen3.8-27b
+m2m run qwen3.8-27b
+m2m verify qwen3.8-27b
+```
+
+> Step-by-step engine setup & Mainland China high-speed mirror guide: **[docs/QUICKSTART.md](../../../docs/QUICKSTART.md)** · **[中文新手指南 (`docs/QUICKSTART.zh-CN.md`)](../../../docs/QUICKSTART.zh-CN.md)**
+
+<details>
+<summary><b>Direct Engine / Runner CLI Reference</b></summary>
+
 - **24 GB Mac mini (`M4 Pro` `40.0 tok/s` · `M4` `25.4 tok/s`, zero `sudo`, `4.00×` vs Ollama)**:
   ```bash
   brew install incoai/tap/splash
@@ -14,34 +35,118 @@
     --language-only --disable-ane --state-format bf16 --max-memory 18G --host 127.0.0.1 --port 8000
   m2m verify qwen3.8-27b
   ```
-- **256 GB Mac Studio (`M5 Ultra` `154.5 tok/s`)**: See [`m5-ultra-256g-4bit-q4a8-dflash2.yaml`](profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml) · Full setup guide: [docs/QUICKSTART.md](../../../docs/QUICKSTART.md).
+
+</details>
 
 ---
 
+## 2. Apple Silicon Lab Telemetry Datasheets
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../docs/charts/qwen3.8-27b/attribution-waterfall-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../docs/charts/qwen3.8-27b/attribution-waterfall-light.svg" />
+    <img alt="Qwen3.8-27B Stepwise Optimization Attribution Waterfall & Silicon Roofline" src="../../../docs/charts/qwen3.8-27b/attribution-waterfall-light.svg" width="100%" />
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../docs/charts/qwen3.8-27b/pareto-and-context-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../docs/charts/qwen3.8-27b/pareto-and-context-light.svg" />
+    <img alt="Qwen3.8-27B Quality-Speed Pareto Frontier & Long-Context / Concurrency Telemetry" src="../../../docs/charts/qwen3.8-27b/pareto-and-context-light.svg" width="100%" />
+  </picture>
+</p>
+
+---
+
+## 3. Cross-Silicon Unified Benchmark & Fidelity Matrix
+
+<!-- M2M:MODEL_MATRIX:START -->
+### 3.1 Cross-Silicon Verified Hardware Profiles
+
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`27` active verified profiles** across **`8` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+
+| Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
+| :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
+| M5 Ultra / 256GB | `4-bit` | oMLX 0.8.6rc1 · `MLX 4-bit` | **154.5** `v1 (peak)` | **2,788.3** (@4K) | — | 31.7 GB | **3.04× vs Stock** · `+197% Pure Opt` | `60.8%` | <a id="result-bb7ebb08ee08a094758049a2"></a>⭐ [`m5-ultra-256g-4bit-q4a8-dflash2`](profiles/m5-ultra-256g-4bit-q4a8-dflash2.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-bb7ebb08ee08a094758049a2) |
+| M5 Ultra / 256GB | `4-bit` | oMLX 0.8.3 · `MLX 4-bit` | **52.1** `v1 (peak)` | **2,557.0** (@4K) | — | 43.8 GB | **1.03× vs Stock** | `61.2%` | <a id="result-a7034f9ea39f322f1049066b"></a>[`m5-ultra-256g-4bit-q4a8`](profiles/m5-ultra-256g-4bit-q4a8.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-a7034f9ea39f322f1049066b) |
+| M1 Max (24-core GPU) / 64GB | `4-bit` | oMLX 0.8.6rc2 · `MLX 4-bit` | **24.7** `v1.1 (avg)` | **124.8** (@4K) | `34.54s` | 26.7 GB | **2.35× vs Stock** · `+31% Pure Opt` | `53.6%` | <a id="result-94e6f35780f6333cb2daa982"></a>⭐ [`m1-max-64g-4bit-fp16-dflash2`](profiles/m1-max-64g-4bit-fp16-dflash2.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-94e6f35780f6333cb2daa982) |
+| M1 Max (24-core GPU) / 64GB | `8-bit` | oMLX 0.8.6rc2 · `MLX 8-bit` | **23.3** `v1.1 (avg)` | **120.2** (@4K) | `34.54s` | 40.4 GB | **2.10× vs Stock** · `+24% Pure Opt` | `78.2%` | <a id="result-39d252231f7f4fcee337409f"></a>[`m1-max-64g-8bit-fp16-dflash2`](profiles/m1-max-64g-8bit-fp16-dflash2.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-39d252231f7f4fcee337409f) |
+| M4 Max (32-core GPU) / 36GB | `4-bit` | Splash v1.8.0 · `GGUF UD-Q4_K_XL` | **53.6** `v1.1 (avg)` | **469.2** (@4K) | `8.83s` | 27.8 GB | **2.87× vs Stock** · `+29% Pure Opt` | `60.6%` | <a id="result-31ca04cbae4be1f05d444080"></a>⭐ [`m4-max-36g-splash-ud-q4-k-xl-ane`](profiles/m4-max-36g-splash-ud-q4-k-xl-ane.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-31ca04cbae4be1f05d444080) |
+| M4 Max (32-core GPU) / 36GB | `4-bit` | oMLX 0.8.6rc1 · `MLX 4-bit` | **53.7** `v1.1 (avg)` | **219.9** (@4K) | `18.68s` | 26.3 GB | **2.87× vs Stock** · `+137% Pure Opt` | `58.9%` | <a id="result-ba06fb329c1c3969b591fe1c"></a>[`m4-max-36g-omlx-4bit-dflash2-q4-fixed`](profiles/m4-max-36g-omlx-4bit-dflash2-q4-fixed.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-ba06fb329c1c3969b591fe1c) |
+| M4 Max (32-core GPU) / 36GB | `5-bit` | Splash v1.8.0 · `GGUF UD-Q5_K_XL` | **51.6** `v1.1 (avg)` | **468.5** (@4K) | `8.82s` | 30.0 GB | **2.76× vs Stock** · `+24% Pure Opt` | `61.4%` | <a id="result-8cdbcaa3eba74d650d54f940"></a>[`m4-max-36g-splash-ud-q5-k-xl-ane`](profiles/m4-max-36g-splash-ud-q5-k-xl-ane.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-8cdbcaa3eba74d650d54f940) |
+| M4 Max (32-core GPU) / 36GB `sudo` | `8-bit` | Splash v1.8.0 · `GGUF Q8_0` | **44.0** `v1.1 (avg)` | **225.3** (@4K) | `18.39s` | 35.1 GB | **3.10× vs Stock** · `+5% Pure Opt` | `70.6%` | <a id="result-fbfe185c68b7718c4537bf6d"></a>[`m4-max-36g-splash-q8-0-sudo`](profiles/m4-max-36g-splash-q8-0-sudo.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-fbfe185c68b7718c4537bf6d) |
+| M4 Max (32-core GPU) / 36GB | `6-bit` | Splash v1.8.0 · `GGUF UD-Q6_K_XL` | **42.0** `v1.1 (avg)` | **223.8** (@4K) | `18.67s` | 31.5 GB | **2.25× vs Stock** · `+1% Pure Opt` | `51.9%` | <a id="result-638a8d54685f7790a7af4f71"></a>[`m4-max-36g-splash-ud-q6-k-xl-27800m`](profiles/m4-max-36g-splash-ud-q6-k-xl-27800m.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-638a8d54685f7790a7af4f71) |
+| M4 Max (32-core GPU) / 36GB `sudo` | `6-bit` | Splash v1.8.0 · `GGUF UD-Q6_K_XL` | **41.6** `v1.1 (avg)` | **470.9** (@4K) | `8.81s` | 33.1 GB | **2.22× vs Stock** | `56.1%` | <a id="result-588554d16d7330866a0ce58c"></a>[`m4-max-36g-splash-ud-q6-k-xl-ane-sudo`](profiles/m4-max-36g-splash-ud-q6-k-xl-ane-sudo.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-588554d16d7330866a0ce58c) |
+| M2 Max (30-core GPU) / 32GB | `4-bit` | oMLX 0.8.6rc2 · `MLX 4-bit` | **31.6** `v1.1 (avg)` | **159.2** (@4K) | `26.08s` | 26.8 GB | **2.27× vs Stock** · `+52% Pure Opt` | `81.5%` | <a id="result-899bcf383bffe8aaed5692a7"></a>⭐ [`m2-max-32g-4bit-fp16-dflash2-fixed`](profiles/m2-max-32g-4bit-fp16-dflash2-fixed.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-899bcf383bffe8aaed5692a7) |
+| M2 Max (30-core GPU) / 32GB | `4-bit` | oMLX 0.8.6rc2 · `MLX 4-bit` | **29.3** `v1.1 (avg)` | **159.2** (@4K) | `26.07s` | 27.1 GB | **2.11× vs Stock** · `+41% Pure Opt` | `81.6%` | <a id="result-f792c9e571f49628bd1c0643"></a>[`m2-max-32g-4bit-fp16-dflash2-64k`](profiles/m2-max-32g-4bit-fp16-dflash2-64k.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-f792c9e571f49628bd1c0643) |
+| M2 Max (30-core GPU) / 32GB `sudo` | `6-bit` | oMLX 0.8.6rc2 · `MLX oQ6 6-bit` | **14.9** `v1.1 (avg)` | **159.6** (@4K) | `26.01s` | 31.6 GB | **1.07× vs Stock** · `+0% Pure Opt` | `76.7%` | <a id="result-341243203cbdc16ce661c526"></a>🟠 [`m2-max-32g-oq6-fp16-ss-sudo`](profiles/m2-max-32g-oq6-fp16-ss-sudo.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-341243203cbdc16ce661c526) |
+| M4 (10-core GPU) / 24GB | `3-bit` | Splash v1.8.0 · `GGUF UD-Q3_K_XL` | **25.4** `v1 (peak)` | **168.1** (@4K) | — | 19.1 GB | **4.03× vs Stock** · `+30% Pure Opt` | `90.1%` | <a id="result-4627d8dd75b78fabd5381f27"></a>⭐ [`m4-24g-splash-ud-q3-k-xl-ane-bf16state`](profiles/m4-24g-splash-ud-q3-k-xl-ane-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-4627d8dd75b78fabd5381f27) |
+| M4 (10-core GPU) / 24GB | `3-bit` | Splash v1.8.0 · `GGUF UD-IQ3_XXS` | **22.7** `v1 (peak)` | **166.8** (@4K) | — | 18.8 GB | **3.60× vs Stock** | `71.8%` | <a id="result-c1ecb2294632b84931009f70"></a>[`m4-24g-splash-ud-iq3-xxs-ane-bf16state`](profiles/m4-24g-splash-ud-iq3-xxs-ane-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-c1ecb2294632b84931009f70) |
+| M4 Pro (16-core GPU) / 24GB | `3-bit` | Splash v1.8.0 · `GGUF UD-Q3_K_XL` | **40.0** `v1 (peak)` | **114.7** (@4K) | — | 19.0 GB | **3.60× vs Stock** | `62.3%` | <a id="result-08b63c2772af05e9e52f4ac7"></a>⭐ [`m4-pro-24g-splash-ud-q3-k-xl-no-ane`](profiles/m4-pro-24g-splash-ud-q3-k-xl-no-ane.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-08b63c2772af05e9e52f4ac7) |
+| M4 Pro (16-core GPU) / 24GB | `3-bit` | Splash v1.8.0 · `GGUF UD-IQ3_XXS` | **39.7** `v1 (peak)` | **278.1** (@4K) | — | 19.2 GB | **3.58× vs Stock** · `+9% Pure Opt` | `55.2%` | <a id="result-9679dee3414579ba9a5893e4"></a>[`m4-pro-24g-splash-ud-iq3-xxs-ane`](profiles/m4-pro-24g-splash-ud-iq3-xxs-ane.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-9679dee3414579ba9a5893e4) |
+| M4 Pro (16-core GPU) / 24GB | `3-bit` | Splash v1.8.0 · `GGUF UD-Q3_K_XL` | **33.0** `v1 (peak)` | **274.0** (@4K) | — | 19.2 GB | **2.97× vs Stock** | `51.4%` | <a id="result-c13eb1d7dc5e16aefb7f8d5c"></a>[`m4-pro-24g-splash-ud-q3-k-xl-ane-bf16state`](profiles/m4-pro-24g-splash-ud-q3-k-xl-ane-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-c13eb1d7dc5e16aefb7f8d5c) |
+| M4 (10-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XXS` | **17.1** `v1.1 (avg)` | **67.7** (@4K) | `71.28s` | 12.1 GB | **2.09× vs Stock** | `46.0%` | <a id="result-b1ffc343728544e8ebb9dcac"></a>⭐ [`m4-16g-splash-ud-iq2-xxs-noane-16k`](profiles/m4-16g-splash-ud-iq2-xxs-noane-16k.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-b1ffc343728544e8ebb9dcac) |
+| M4 (10-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XS` | **17.1** `v1.1 (avg)` | **68.6** (@4K) | `70.38s` | 12.2 GB | **2.09× vs Stock** | `54.4%` | <a id="result-f0730e6bc0f7fc46c0a061d8"></a>[`m4-16g-splash-ud-iq2-xs-noane`](profiles/m4-16g-splash-ud-iq2-xs-noane.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-f0730e6bc0f7fc46c0a061d8) |
+| M4 (10-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XXS` | **17.1** `v1.1 (avg)` | **171.8** (@4K) | `28.09s` | 12.4 GB | **2.09× vs Stock** | `46.0%` | <a id="result-ac4afbcd6a2b786e25a5f35c"></a>[`m4-16g-splash-ud-iq2-xxs-ane-bf16state`](profiles/m4-16g-splash-ud-iq2-xxs-ane-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-ac4afbcd6a2b786e25a5f35c) |
+| M6 (12-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XXS` | **41.0** `v1.1 (avg)` | **311.0** (@4K) | — | 12.6 GB | **2.85× vs Stock** · `+13% Pure Opt` | `51.4%` | <a id="result-38766e99a9a2613b9ddede54"></a>⭐ [`m6-16g-splash-ud-iq2-xxs-noane-16k`](profiles/m6-16g-splash-ud-iq2-xxs-noane-16k.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-38766e99a9a2613b9ddede54) |
+| M6 (12-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XXS` | **42.1** `v1.1 (avg)` | **566.9** (@4K) | — | 13.1 GB | **2.92× vs Stock** · `+16% Pure Opt` | `52.7%` | <a id="result-fe24e04b3340933692a06ca9"></a>[`m6-16g-splash-ud-iq2-xxs-ane`](profiles/m6-16g-splash-ud-iq2-xxs-ane.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-fe24e04b3340933692a06ca9) |
+| M6 (12-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XS` | **40.0** `v1.1 (avg)` | **304.5** (@4K) | — | 12.7 GB | **2.78× vs Stock** · `+10% Pure Opt` | `57.5%` | <a id="result-669f1457d8b5446edfdef12d"></a>[`m6-16g-splash-ud-iq2-xs-noane`](profiles/m6-16g-splash-ud-iq2-xs-noane.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-669f1457d8b5446edfdef12d) |
+| M6 (12-core GPU) / 16GB `sudo` | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_S` | **39.2** `v1.1 (avg)` | **316.9** (@4K) | — | 13.7 GB | **2.72× vs Stock** · `+8% Pure Opt` | `55.8%` | <a id="result-cb224213c871d1259358d587"></a>[`m6-16g-splash-ud-iq2-s-noane-sudo`](profiles/m6-16g-splash-ud-iq2-s-noane-sudo.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-cb224213c871d1259358d587) |
+| M6 (12-core GPU) / 16GB `sudo` | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XS` | **36.4** `v1.1 (avg)` | **582.0** (@4K) | — | 13.8 GB | **2.53× vs Stock** | `52.4%` | <a id="result-69cb92e19eeabc4fedffa74a"></a>[`m6-16g-splash-ud-iq2-xs-ane-sudo`](profiles/m6-16g-splash-ud-iq2-xs-ane-sudo.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-69cb92e19eeabc4fedffa74a) |
+| M6 (12-core GPU) / 16GB | `2-bit` | llama.cpp b13170 (Metal FA) · `GGUF UD-IQ2_XXS` | **15.7** `v1.1 (avg)` | **226.3** (@4K) | — | 10.1 GB | **1.09× vs Stock** · `+9% Pure Opt` | `86.6%` | <a id="result-03c56fbc6a0b84f7e2766e77"></a>[`m6-16g-llamacpp-ud-iq2-xxs`](profiles/m6-16g-llamacpp-ud-iq2-xxs.yaml) · [Result](https://model2metal.dev/models/qwen3.8-27b/#result-03c56fbc6a0b84f7e2766e77) |
+
+### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
+
+| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |
+| :--- | :---: | :--- | ---: | ---: | ---: | ---: | ---: | :---: |
+| `mlx-4bit` | `4-bit` | `MLX 4-bit` | `3.810` (`KLD 0.000`) | `1.482` (`KLD 0.000`) | `100.0%` | `100.0%` | `0.0%` | `PASS` |
+| `ud-iq4-xs` | `4-bit` | `UD-Q4` | `3.277` (`KLD 0.000`) | `1.536` (`KLD 0.000`) | `100.0%` | `90.0%` | `0.0%` | `PASS` |
+| `ud-q3-k-xl` | `3-bit` | `UD-Q3_K_XL` | `3.397` (`KLD 0.025`) | `1.555` (`KLD 0.006`) | `93.8%` | `80.0%` | `0.0%` | `PASS` |
+| `ud-iq3-xxs` | `3-bit` | `UD-IQ3_XXS` | `3.400` (`KLD 0.080`) | `1.535` (`KLD 0.016`) | `100.0%` | `80.0%` | `0.0%` | `PASS` |
+| `ud-iq2-s` | `2-bit` | `UD-IQ2_S` | `3.795` (`KLD 0.154`) | `1.586` (`KLD 0.033`) | `100.0%` | `85.0%` | `0.0%` | `PASS` |
+| `ud-iq2-xs` | `2-bit` | `UD-IQ2_XS` | `4.064` (`KLD 0.202`) | `1.584` (`KLD 0.043`) | `93.8%` | `90.0%` | `0.0%` | `PASS` |
+| `ud-iq2-xxs` | `2-bit` | `UD-IQ2_XXS` | `3.831` (`KLD 0.224`) | `1.597` (`KLD 0.046`) | `93.8%` | `90.0%` | `0.0%` | `PASS` |
+
+| Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Gate | Mechanism & Scope |
+| :--- | :--- | ---: | ---: | ---: | :---: | :--- |
+| `bf16_to_fp16` | `weight_surgery` | `0.0003` | `100.0%` | `100.0%` | `PASS` | Apple7/8 BF16->FP16 cast (1349 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.000303 (<0.001 near-lossless), 100%/100% 16K/32K 3-Needle. |
+<!-- M2M:MODEL_MATRIX:END -->
+
+---
+
+## 4. Micro-Architecture Mechanisms, Patches & Negative-Result Ablation Archive
+
 Headline proof of M5 Law 02: pure GPU M5 `Q4A8(m64)` hits **`2,768.6 tok/s`** PP@2K (**+57.1%** faster than 10-round calibrated Dual-ANE `1,762.5 tok/s`), **`52.1 tok/s`** TG, and **`156.5 tok/s`** Batch-4.
-## E-002 Engineering Traceability & Ablations (2026-12-08)
+
+### E-002 Engineering Traceability & Ablations (2026-12-08)
 
 - **Drafter Quantization Law on Large 3.85 GB 5120-dim Drafter**: Attaching `incoai/Qwen3.8-27B-DFlash2` (`block=8`) + `omlx_kv_roll_fix.py` on `oMLX 0.8.6rc1` shows dramatic bandwidth liberation as the drafter is quantized (target 27B Dense output remains 100% rejection-sampled lossless, `3/3` passed):
   - Single-step `0.8.6rc1` coding: `44.8 tok/s` (`0.8.3` synth `52.1`)
   - `DFlash2 BF16` (`3.85 GB`): `119.7 tok/s`
   - `DFlash2 Q8 (gs=64)` (`~1.9 GB`): `137.2 tok/s`
   - **`DFlash2 Q4 (gs=64)` (`~0.96 GB`): `154.5 tok/s` (2.96x vs 0.8.3, `C=4 300.2` +91.8%, `TG@64K 124.1` 2.98x, Wired `25.3-31.7 GB` down from `43.8 GB`)**.
-## E-003 Engineering Traceability & 24 GB M4 Pro Bare-Metal Unlock (2026-12-09)
+
+### E-003 Engineering Traceability & 24 GB M4 Pro Bare-Metal Unlock (2026-12-09)
 
 - **M4 vs M5 Law 02 Inversion (`ANE FFN` = `+136.4%` PP@4K)**: Unlike M5 Ultra (GPU NAX beats ANE), on non-NAX Apple M4 Pro (16c GPU, `273 GB/s`), enabling `Splash v1.7.8` ANE FFN on `UD-IQ3_XXS + DFlash2` jumps `PP@4K` **`+136.4%`** (`113.2 -> 267.7 tok/s`, `PP@16K 248.8`) and reaches **`36.5 tok/s` `TG@4K`** (`32.3 C=1`, `46.5 C=4`, **`3.27x`** vs Ollama `11.1 tok/s`, `50.8%` DRAM Roofline) in **`19.29 GB` Wired / `swapouts=0`** (`3/3` passed).
 - **Higher-Precision 3.6-bit Trade-off (`--disable-ane`)**: `UD-Q3_K_XL` with ANE enabled fails startup (`130 MiB` KV left); passing `--disable-ane` frees ANE scratch to fit `UD-Q3_K_XL + DFlash2` in `19.14 GB` Wired (`swapouts=0`), sustaining **`38.3 tok/s` `TG@16K`** (`162.9 GB/s`, `59.7%` DRAM Roofline) at lower prefill (`113.2 PP@4K`).
-## E-004 Engineering Traceability & 24 GB Base M4 (120 GB/s) Benchmark (2026-12-09)
+
+### E-004 Engineering Traceability & 24 GB Base M4 (120 GB/s) Benchmark (2026-12-09)
 
 - **Roofline Breakthrough (`89.9%` DRAM Ceiling, `m4-24g-splash-ud-q3-k-xl-ane-bf16state.yaml`)**: `Splash v1.8.0` automatic smaller-ANE-split retry + **`--state-format bf16`** (halving Gated DeltaNet recurrent state from FP32) simultaneously unlocks **`UD-Q3_K_XL` + full 16-core ANE FFN + `16K` context** zero-swap on base M4: **`TG@1K 25.37 tok/s`** (**`4.00x`** Ollama `6.34`, **`107.9 GB/s` = `89.9%` DRAM Roofline**), **`PP@4K 168.13`** (**`+146.7%`** vs `--disable-ane` `68.16`, beating M4 Pro's `+136.4%` relative ANE gain), **`TG@16K 22.51`**, and **`C=4 27.09` (`+29.4%` vs `fp32` state `20.94`, which OOMed at 16K)** at `19.10 GB` Wired (`3/3` pass).
 - **Concurrency Companion (`m4-24g-splash-ud-iq3-xxs-ane-bf16state.yaml`)**: `--state-format bf16` lifts `TG@16K +14.8%` (`18.87 -> 21.67`) and `C=4` to **`29.20 tok/s`** (`71.8%` Roofline, `18.79 GB` Wired).
 - **Negative Ablation**: `oMLX 0.8.6rc1` Dual-ANE trace confirmed `operations = 0` on `Qwen3.8-27B 4-bit` (`PP@4K 65.6`, `16K` OOM at `19.37 GB`).
-## E-005 Engineering Traceability & 24 GB M4 Pro SOTA Upgrade (2026-12-10)
+
+### E-005 Engineering Traceability & 24 GB M4 Pro SOTA Upgrade (2026-12-10)
 
 - **`--state-format bf16` Memory Mechanism & 3.6-bit + ANE Unlock (`Splash v1.8.0`)**: Startup diagnostics confirm `UD-Q3_K_XL` + ANE On requires `339.62 MiB` per lane in `fp32` state (failing `memory_audit` against the `842.62 MiB` dynamic budget). Switching to **`--state-format bf16`** cuts lane state **`-42.5%`** to `195 MiB`, unlocking zero-swap `3.6-bit + 16C ANE` on M4 Pro 24 GB:
   - **`m4-pro-24g-splash-ud-q3-k-xl-no-ane.yaml` (`--disable-ane --state-format bf16`, Near-Roofline)**: Lifts `TG@4K` **`+13.9%`** (`35.1 -> 39.97 tok/s`), crosses **`50.14 tok/s` `C=4` (`+7.8%`)**, `TG@16K 37.25` (`170.2 GB/s` = **`62.3%` DRAM Roofline**, `19.02 GB` Wired, `3/3` pass).
   - **`m4-pro-24g-splash-ud-iq3-xxs-ane.yaml` (`ANE On`)**: Lifts `TG@4K` **`+8.9%`** (`36.45 -> 39.70 tok/s`), `PP@4K 278.09`, `PP@16K 254.65`, `TG@16K 37.05`, `C=4 46.42` (`47.56` w/ `bf16` state; `150.7 GB/s`, `55.2%` Roofline, `19.16 GB` Wired, `3/3` pass).
   - **`m4-pro-24g-splash-ud-q3-k-xl-ane-bf16state.yaml` (New Unlock)**: Unlocks `3.6-bit + 16C ANE` at **`PP@4K 274.03` (`+138.8%` vs no-ANE)**, `TG@4K 33.00`, `C=4 42.97` (`19.19 GB` Wired, `3/3` pass; max single-request context `16,369` tokens).
-### Mac mini M4 16GB (E-006 · 120 GB/s · Zero-Sudo `11.84 GiB` Metal Cap)
+
+#### Mac mini M4 16GB (E-006 · 120 GB/s · Zero-Sudo `11.84 GiB` Metal Cap)
 
 Unlocked 27B Dense from `24 GB -> 16 GB` with **zero swap** (`3/3` pass) on `macOS 27.2.1` zero-sudo:
 
@@ -53,16 +158,18 @@ Unlocked 27B Dense from `24 GB -> 16 GB` with **zero swap** (`3/3` pass) on `mac
 | [`m4-16g-splash-ud-iq2-xs-noane.yaml`](profiles/m4-16g-splash-ud-iq2-xs-noane.yaml) | Splash 1.8.0 `UD-IQ2_XS` (`10.5 GB`) + `--disable-ane --weights auto` | `68.6` | `23.1 / 18.9 / —` | `22.5` | `12.20 GB` | `88.2 GB/s` (`73.5%` Near-Peak) |
 
 - **Exact 16GB Boundary**: `UD-IQ3_XXS` (`14.47 GB`), `UD-Q2_K_XL` (`13.33 GB`), and `UD-IQ2_S` (`11.94 GB`, just `288 MiB` over Splash's `10.84 GiB` cap) cleanly fail memory planning. Disabling ANE trades `PP@4K` (`171.8 -> 67.7`) to unlock full `16K` context + `+29.5%` C=4 on `UD-IQ2_XXS`, and unlocks higher-precision `UD-IQ2_XS`.
-## Apple M6 16GB Bare-Metal Verification (E-007)
+
+### Apple M6 16GB Bare-Metal Verification (E-007)
 
 - **Hardware Baseline**: `Apple M6 (12-core NAX GPU Family 11, 18.85 TFLOPS BF16, 153.0 GB/s, macOS 27.2.1)` — leaps 27B Dense from M4 16GB `Usable` (`27.0 tok/s`) straight into **`Smooth`** (`62.3-64.1 tok/s`)!
 - **Why M6 Jumps 2.3x on 27B Dense**: M6's per-core NAX cuts 16-row speculative verification cost to `102.3 ms` (vs `82.0 ms` for 2 rows), driving DFlash2 acceptance to **`7.1 tok/cycle`**. Zero-`sudo` `UD-IQ2_XXS --disable-ane` unlocks full `16K` (`TG@4K 62.3`, `TG@16K 56.9`, `PP@4K 311.0` = `4.59x` M4 GPU, `78.1%` Roofline Optimal; `ctx16K` hits `64.1 TG@1K / 54.0 C=4`), while enabling 16C ANE boosts `PP@4K` **`+82.3%` (`566.9 tok/s`)** for `<=4K` prompts; `UD-IQ2_XS no-ANE` hits `54.9 TG@4K` (`78.9%` Roofline).
 - **Dual-Mode & Boundary Audit**: Raising `iogpu.wired_limit_mb=13824` (`12800M`) zero-swap unlocks both **`UD-IQ2_S`** (`49K` context, `58.3 TG@1K / 57.1 TG@4K / 54.9 TG@16K`, **`83.0%` DRAM Roofline**) and **`UD-IQ2_XS + 16C ANE`** (`57K` context, **`582.0 PP@4K`**), and surges `UD-IQ2_XXS` `C=4` `+50.1%` (`44.8 -> 67.2`). `UD-Q2_K_XL` (`12,176 MiB` static weights) cleanly fails memory planning even at `12800M`; `uzu 0.7.13` failed to load local mirrors (`can not get encoding config`); `--kv-format nvfp4` is rejected (`takes int8 or bf16`).
 
-## Cross-macOS & M1/M2 Compatibility Companion Profile (`macOS 14+` / `M1+`)
+### Cross-macOS & M1/M2 Compatibility Companion Profile (`macOS 14+` / `M1+`)
 
 - `16GB M6`: [`m6-16g-llamacpp-ud-iq2-xxs.yaml`](profiles/m6-16g-llamacpp-ud-iq2-xxs.yaml) (`min_macos: "14.0"`, `min_chip: "m1"`, `role_tag: compat`) — bare-metal verified zero-swap `llama.cpp` companion at `15.7 tok/s` TG / `226.3` PP@4K (`10.08 GB` Wired, `Usable`, `3/3` quality) for Macs that cannot run Splash (`macOS 26.4+ · M3+`).
-## Apple M4 Max 36GB Bare-Metal Verification (E-008 · `410.0 GB/s`, 32-core GPU)
+
+### Apple M4 Max 36GB Bare-Metal Verification (E-008 · `410.0 GB/s`, 32-core GPU)
 
 - **Zero-Sudo Dual-Engine Champions**:
   - **`Splash v1.8.0` `UD-Q4_K_XL + 16C ANE + BF16 State (64K)`**: **`PP@4K 469.2–473.5`** (`+110%` vs GPU-only, `2.50x` Ollama `189.5`), **`TG@4K 65.6`** (`no-ANE 64K 70.3`), **`C=4 77.7–79.6`** (`304.0 GB/s = 74.1%` Roofline), zero-swap. `UD-Q5_K_XL + ANE` holds `468.5 PP@4K / 66.0 TG@4K / 77.4 C=4`; raising `--max-memory` to `27800M` (still zero-sudo) unlocks **`UD-Q6_K_XL`** at `65.3 TG@16K / 60.4 C=4` (`80.7%` Roofline).
@@ -71,7 +178,13 @@ Unlocked 27B Dense from `24 GB -> 16 GB` with **zero swap** (`3/3` pass) on `mac
   - **`Q8_0` 8-bit 27B Dense Smooth Unlock (`m4-max-36g-splash-q8-0-sudo.yaml`)**: **`50.1 TG@1K / 49.5 TG@4K / 55.3 TG@16K`** (`4.35x` llama.cpp Q8_0 `12.7`), saturating **`363.6 GB/s` (`88.7%` of `410 GB/s` — matching bare-metal `363.05 GB/s` physical DRAM ceiling!)**, zero-swap.
   - **`UD-Q6_K_XL + 16C ANE + 32K`**: Lifts `PP@4K` `+110.4%` (`223.8 -> 470.9`), `PP@16K 434.2`, `TG@1K 56.1`, `C=4 62.8` zero-swap.
 - **Negative Ablation**: Enabling `oMLX` `qwen35_ane_prefill_enabled=True` triggered **`690,799` swapouts** (`W=33.68G`, `PP@4K` only `280.9`) and must remain disabled.
-## Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
+
+### Apple M1 Max 64GB Bare-Metal Verification (E-009 · 24-core Apple7 GPU, Zero-Sudo)
 
 - **Level-4 Apple7 `BF16 -> FP16` Surgery (`m1-max-64g-4bit-fp16-dflash2.yaml`)**: Because Apple7 lacks hardware BF16 ALU (`4-bit QMM FP16 +39.4%` vs BF16), casting ONLY the base 27B checkpoint to FP16 (keeping `incoai/Qwen3.8-27B-DFlash2` in BF16 since drafter residuals reach `1.6e5`) boosts **`PP@4K 80.0 -> 124.8 (+56.0%)`**, **`TG@4K = 33.1`**, **`TG@16K = 33.3`**, **`TG@32K 22.0 -> 29.1 (+32.3%`, fixed `b=8` `31.4`)**, and **`C4 = 28.2 (+14.6%)`** (`3.17x` Ollama `10.5`, `W=26.68 GB`, `sw=0`, Usable per `PP@4K < 150`).
 - **Zero-Sudo Near-Lossless 8-Bit (`m1-max-64g-8bit-fp16-dflash2.yaml`)**: FP16 base cast lifts 8-bit `PP@4K +41.2%` (`85.1 -> 120.2`), `TG@4K +18.9%` (`19.6 -> 23.3`), and **`C4 +22.5%` (`24.4 -> 29.9`, beating 4-bit C=4!)** in `40.37 GB` Wired (`sw=0`).
+
+### Apple M2 Max 32GB Bare-Metal Verification (E-010 · 30-core Apple8 GPU, Zero-Sudo & Sudo-28G)
+
+- **First Non-Splash Mac to Enter Smooth on 27B Dense (`m2-max-32g-4bit-fp16-dflash2-fixed.yaml`)**: Built-in zero-disk-copy `activation_fp16_enabled` rockets `PP@4K +48.9%` (`106.9 -> 159.2 >= 150` Smooth floor!) while `DFlash2 Q4 (fixed b=8)` delivers **`C1=31.7 / TG@1K=40.9 / TG@4K=31.4 / TG@32K=30.6 / C4=40.1`** (`327.2 GB/s = 81.8%` DRAM Roofline!, `2.28x–2.94x` Ollama `13.9`, `26.78 GB` Wired zero-swap).
+- **64K Verified & Sudo 28G 6-Bit**: Adaptive `b=8` verifies full **64K zero-swap** (`TG@64K=27.1`, `27.05 GB`). Under `sudo iogpu.wired_limit_mb=28672`, `oQ6` single-step clears zero-sudo's `22.3K` swaps to `0` (`14.9 C1 / 34.5 C4`, `76.7%` Roofline, `31.59 GB`, Experimental `<15 tok/s`); `oQ6 + DFlash2` (`353K` swaps) and `llama.cpp Q6/Q8` (`0/3`) are excluded.

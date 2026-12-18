@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-4bit-fp16-dflash2
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 32
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Qwen3.6-35B-A3B-4bit
 engine: oMLX 0.8.6rc2 (M1 FP16 Cast + incoai DFlash2)
 quantization: MLX 4-bit (FP16 cast) + incoai DFlash2 Q4 (b=8)
-hf_repo: mlx-community/Qwen3.6-35B-A3B-4bit
 disk_gb: 20.4
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1d_qwen36.sanitized.jsonl
+  evidence_sha256: 46e24857d094fa67ad26c511c4a03816cfbd161358fc78fd02a2f613979e55a4
 metrics:
   pp_4k_tok_s: 874.0
   tg_peak_tok_s: 119.0
@@ -27,23 +39,78 @@ metrics:
   tg_batch4_tok_s: 94.8
   peak_wired_gb: 29.26
   speedup_vs_baseline: 2.33
+  tg_avg_tok_s: 101.2
+  tg_median_tok_s: 101.2
+  ttft_1k_s: 1.64
+  ttft_4k_s: 4.76
+  ttft_16k_s: 22.26
+  ttft_32k_s: 49.77
+  speedup_vs_stock: 1.98
+  speedup_vs_controlled: 1.09
+baselines:
+  stock:
+    tg_avg_tok_s: 51.0
+    pp_4k_tok_s: 721.4
+    peak_wired_gb: 25.08
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (stock BF16 oMLX PP@4K=602.3, TG@4K=76.9)
+  controlled:
+    tg_avg_tok_s: 92.5
+    pp_4k_tok_s: 603.0
+    peak_wired_gb: 28.76
+    source: oMLX 0.8.6rc2 + kv_roll_fix (MLX 4-bit (single-step)) same-machine multi-prompt avg (26428 swapouts)
 baseline:
   tg_tok_s: 51.0
   pp_tok_s: 721.4
   pp_context: 4K
   peak_wired_gb: 25.08
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (stock BF16 oMLX PP@4K=602.3, TG@4K=76.9)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (stock BF16 oMLX PP@4K=602.3, TG@4K=76.9)
+  tg_avg_tok_s: 51.0
+  swapouts: 0
+  pp_4k_tok_s: 721.4
+  peak_wired_gb: 25.08
+- step: 2. Controlled Engine / Memory Baseline
+  layer: m2m_opt
+  public_stage_key: apple78_fp16_path
+  summary: oMLX 0.8.6rc2 + kv_roll_fix (MLX 4-bit (single-step)) same-machine multi-prompt avg (26428 swapouts)
+  tg_avg_tok_s: 92.5
+  swapouts: 26428
+  pp_4k_tok_s: 603.0
+  peak_wired_gb: 28.76
+- step: 3. Model2Metal Optimal (m1-max-64g-4bit-fp16-dflash2)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: oMLX 0.8.6rc2 (M1 FP16 Cast + incoai DFlash2) · MLX 4-bit (FP16 cast) + incoai DFlash2 Q4 (b=8) (zero-swap verified)
+  tg_avg_tok_s: 101.2
+  swapouts: 0
+  pp_4k_tok_s: 874.0
+  peak_wired_gb: 29.26
+  max_zero_swap_ctx: 32768
+bottleneck_audit:
+  roofline_pct: 55.9
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: 'Near-Roofline 35B MoE: FP16 cast lifts PP@4K +45.1% (874.0), TG@4K +45.0% (111.5), and C=1 to 119.0 tok/s (263.0
+    GB/s, 65.8% DRAM Roofline, 2.33x Ollama) in 29.26 GB Wired. (2.29 GB active 4-bit (FP16 cast) + 0.76 GB incoai DFlash2
+    Q4 (b=8); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K cold contexts, zero swap in 29.26 GB Wired.
-notes: M1 Max 64GB Speed Champion (119.0 tok/s peak / 111.5 TG@4K, 2.33x Ollama)! Casting BF16 scales to native Apple7
-  FP16 lifts PP@4K +45.1% (602.3 -> 874.0), TG@4K +45.0% (76.9 -> 111.5), and TG@32K +38.9% (43.4 -> 60.3) while trimming
-  Wired RAM.
+notes: M1 Max 64GB Speed Champion (119.0 tok/s peak / 111.5 TG@4K, 2.33x Ollama)! Casting BF16 scales to native Apple7 FP16
+  lifts PP@4K +45.1% (602.3 -> 874.0), TG@4K +45.0% (76.9 -> 111.5), and TG@32K +38.9% (43.4 -> 60.3) while trimming Wired
+  RAM.
 recipe:
   launch_cmd: python scripts/convert_mlx_bf16_to_fp16.py --src /path/to/Qwen3.6-35B-A3B-4bit --dst /path/to/Qwen3.6-35B-A3B-4bit-fp16
     && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
-    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen3.6-35B-A3B-4bit-fp16 --hot-cache-max-size 256MB
-    --paged-ssd-cache-max-size 256MB
+    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen3.6-35B-A3B-4bit-fp16 --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
   script: scripts/convert_mlx_bf16_to_fp16.py
   flags:
     dflash_enabled: true

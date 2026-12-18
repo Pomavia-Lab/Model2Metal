@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-omlx-4bit-dflash2-q4-fixed
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
 engine: oMLX 0.8.6rc1 (DFlash2 Q4 Fixed b=8)
 quantization: MLX 4-bit + incoai DFlash2 Q4 (gs=64, fixed b=8)
 disk_gb: 16.5
@@ -16,6 +22,12 @@ role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e008/e008_wave1c_qwen38.sanitized.jsonl
+  evidence_sha256: 3c744224a8fc72e5d903191af6c345766d710fea85e51a4d9673c26131e722b9
 metrics:
   pp_1k_tok_s: 207.0
   pp_4k_tok_s: 219.9
@@ -29,23 +41,51 @@ metrics:
   tg_batch4_tok_s: 46.9
   peak_wired_gb: 26.31
   speedup_vs_baseline: 4.15
+  tg_avg_tok_s: 53.7
+  tg_median_tok_s: 53.7
+  ttft_1k_s: 5.27
+  ttft_4k_s: 18.68
+  ttft_16k_s: 78.72
+  ttft_32k_s: 168.22
+  speedup_vs_stock: 2.87
+  speedup_vs_controlled: 2.37
+baselines:
+  stock:
+    tg_avg_tok_s: 18.7
+    pp_4k_tok_s: 189.5
+    peak_wired_gb: 20.93
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=18.5, Q6=14.2)
+  controlled:
+    tg_avg_tok_s: 22.7
+    pp_4k_tok_s: 218.1
+    peak_wired_gb: 23.8
+    source: oMLX 0.8.6rc1 + kv_roll_fix (MLX 4-bit (single-step)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 18.8
   pp_tok_s: 189.5
   pp_context: 4K
   peak_wired_gb: 20.93
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M4 Max 36GB (llama.cpp Q4=18.5, Q6=14.2)
+bottleneck_audit:
+  roofline_pct: 58.9
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  root_cause: 'Roofline Optimal Single-Stream King: fixed b=8 DFlash2 hits 78.0 TG@4K (4.15x Ollama; 350.8 GB/s, 85.6% of
+    410 GB/s!) and 66.6 TG@32K zero-swap. (14.42 GB dense 4-bit + 0.96 GB Q4 DFlash2 (fixed b=8, macOS 15+); M=1 sparse gather
+    / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on m4-max-36g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K, zero swap in 26.31 GB Wired (ANE off to avoid 691K swaps).
-notes: 36GB Single-Stream Speed King & macOS 15+ Compatible Tier! Fixed DFlash2 b=8 with Q4 (gs=64) drafter hits 78.0
-  tok/s TG@4K (4.15x Ollama, 85.6% DRAM Roofline) and 66.6 TG@32K with zero swap. Keep qwen35_ane_prefill_enabled=false
-  (enabling oMLX experimental ANE triggered 690,799 swapouts); use Splash ANE profile above for 473.5 PP@4K / 79.6
-  C=4.
+notes: 36GB Single-Stream Speed King & macOS 15+ Compatible Tier! Fixed DFlash2 b=8 with Q4 (gs=64) drafter hits 78.0 tok/s
+  TG@4K (4.15x Ollama, 85.6% DRAM Roofline) and 66.6 TG@32K with zero swap. Keep qwen35_ane_prefill_enabled=false (enabling
+  oMLX experimental ANE triggered 690,799 swapouts); use Splash ANE profile above for 473.5 PP@4K / 79.6 C=4.
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
-    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen3.8-27B-MLX-4bit --hot-cache-max-size 256MB
-    --paged-ssd-cache-max-size 256MB
+    from omlx.cli import main; main()" serve --model-dir /path/to/Qwen3.8-27B-MLX-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size
+    256MB
   flags:
     dflash_enabled: true
     dflash_draft_model: incoai/Qwen3.8-27B-DFlash2

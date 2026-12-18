@@ -1,11 +1,17 @@
 profile_id: m4-16g-splash-ud-q2-k-xl-ctx16k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-Q2_K_XL + DFlash2 (--weights auto --max-context 16384 --disable-ane)
 disk_gb: 10.7
@@ -16,6 +22,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e006/e006_wave1a_inkling.sanitized.jsonl
+  evidence_sha256: 1e48eab5f848e2aa179b166d971bac31dedf96de00f1ccc426b9fad14d73aafa
 metrics:
   pp_1k_tok_s: 306.7
   pp_4k_tok_s: 311.6
@@ -25,18 +37,45 @@ metrics:
   tg_batch4_tok_s: 64.9
   peak_wired_gb: 12.05
   speedup_vs_baseline: 2.99
+  tg_avg_tok_s: 39.1
+  tg_median_tok_s: 39.1
+  ttft_1k_s: 4.41
+  ttft_4k_s: 16.63
+  speedup_vs_stock: 2.31
+  speedup_vs_controlled: 1.16
+baselines:
+  stock:
+    tg_avg_tok_s: 16.9
+    peak_wired_gb: 11.76
+    source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (4K context fails)
+  controlled:
+    tg_avg_tok_s: 33.7
+    pp_4k_tok_s: 294.1
+    peak_wired_gb: 11.81
+    source: Splash v1.8.0 (Metal 4 MPP + DFlash2) (GGUF UD-Q2_K_XL + DFlash2 (auto)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 16.9
   pp_tok_s: 129.9
   pp_context: 1K
   peak_wired_gb: 11.76
   source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M4 16GB (4K context fails)
+bottleneck_audit:
+  roofline_pct: 40.1
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  root_cause: 'Higher-precision 16GB companion: --weights auto + ctx16K + no-ANE lifts TG@4K +29.0% (50.5 tok/s, 62.1 GB/s,
+    51.7% DRAM Roofline) and C=4 +46.5% (64.9) zero-swap. (Loop Transformer @ UD-Q2_K_XL (~2.8 bpw) + Splash v1.8.0 + DFlash2
+    + --weights auto --max-context 16384 --disable-ane; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified
+    across all applicable engines on m4-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.05 GB Wired.
-notes: 'Higher-precision 2.8-bit companion on 16GB: --weights auto + --max-context 16384 + --disable-ane boosts
-  TG@4K +29.0% over default Splash auto (39.2 -> 50.5 tok/s, 2.99x Ollama) and C=4 +46.5% (44.3 -> 64.9 tok/s)
-  with zero swap. Avoid --kv-format bf16 on 16GB (crashes C=4 -65.2% to 18.8 tok/s).'
+notes: 'Higher-precision 2.8-bit companion on 16GB: --weights auto + --max-context 16384 + --disable-ane boosts TG@4K +29.0%
+  over default Splash auto (39.2 -> 50.5 tok/s, 2.99x Ollama) and C=4 +46.5% (44.3 -> 64.9 tok/s) with zero swap. Avoid --kv-format
+  bf16 on 16GB (crashes C=4 -65.2% to 18.8 tok/s).'
 recipe:
   launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL --weights auto --max-context 16384 --disable-ane
     --max-memory 11000M --host 127.0.0.1 --port 8000

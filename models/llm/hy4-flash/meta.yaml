@@ -10,3 +10,16 @@ summary: 'Pure-RAM 132 GB MoE+Engram flagship: 2,558 tok/s PP@16K, 77.2 tok/s pe
 aa_score: 24
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    oq4h-mtp:
+      precision_tier: 4bit
+      quantization: oQ4h-MTP
+      ppl_wiki: 25.3532
+      ppl_code: 1.6339
+      humaneval_pass_pct: 100.0
+      gsm8k_pass_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Intrinsic bare-metal evaluation of Hy4-flash-oQ4h-mtp (288B) on M5 Ultra 256GB (higher-bit checkpoints
+        exceed 256 GB RAM).

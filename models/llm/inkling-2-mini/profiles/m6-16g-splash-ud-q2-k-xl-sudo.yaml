@@ -1,11 +1,17 @@
 profile_id: m6-16g-splash-ud-q2-k-xl-sudo
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: true
+precision_tier: 2bit
+max_zero_swap_ctx: 32768
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + 13.5G Wired)
 quantization: GGUF UD-Q2_K_XL + DFlash2 (32K, 13.5G Wired)
 disk_gb: 10.7
@@ -16,6 +22,12 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 1172.8
   pp_4k_tok_s: 1134.8
@@ -27,22 +39,48 @@ metrics:
   tg_batch4_tok_s: 78.6
   peak_wired_gb: 13.27
   speedup_vs_baseline: 3.94
+  tg_avg_tok_s: 84.0
+  tg_median_tok_s: 84.0
+  speedup_vs_stock: 3.0
+  speedup_vs_controlled: 1.76
+baselines:
+  stock:
+    tg_avg_tok_s: 28.0
+    peak_wired_gb: 12.48
+    source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (zero-sudo Splash = 61.8 tok/s)
+  controlled:
+    tg_avg_tok_s: 47.6
+    pp_4k_tok_s: 994.6
+    peak_wired_gb: 11.78
+    source: splash (splash_q2kxl_wauto_ctx16k_noane_11000m) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 28.1
   pp_tok_s: 273.3
   pp_context: 1K
   peak_wired_gb: 12.48
   source: Ollama 0.40.21 GGUF UD-Q2_K_XL on same M6 16GB (zero-sudo Splash = 61.8 tok/s)
+bottleneck_audit:
+  roofline_pct: 52.8
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  - uzu 0.7.13
+  root_cause: 'Near-Roofline Residency Cliff Flip (+74.8%): 13.5G wired limit loads all 7,746 MiB experts in RAM, surging
+    TG@1K to 110.7 and TG@4K to 108.0 tok/s (106.4 GB/s, 69.6% DRAM Roofline) zero-swap. (Loop Transformer @ UD-Q2_K_XL (7,746
+    MiB 100% resident @ 12800M) + Splash v1.8.0 (6.1 tok/cycle); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling
+    verified across all applicable engines on m6-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.27 GB Wired.
-notes: 'Optional Elevated Wired-Limit Companion (requires one-time per-boot sudo sysctl iogpu.wired_limit_mb=13824):
-  lifts Metal cap from 11.84 to 13.50 GiB so all 7,746 MiB of routed experts cross the 100% resident cliff, rocketing
-  2.8-bit UD-Q2_K_XL TG@4K +74.8% (61.8 -> 108.0 tok/s), TG@1K +94.8% (56.8 -> 110.7), and cutting TTFT 5x (1.0s
-  -> 0.2s) with zero swap. Reset to 0 when running heavy desktop multitasking.'
+notes: 'Optional Elevated Wired-Limit Companion (requires one-time per-boot sudo sysctl iogpu.wired_limit_mb=13824): lifts
+  Metal cap from 11.84 to 13.50 GiB so all 7,746 MiB of routed experts cross the 100% resident cliff, rocketing 2.8-bit UD-Q2_K_XL
+  TG@4K +74.8% (61.8 -> 108.0 tok/s), TG@1K +94.8% (56.8 -> 110.7), and cutting TTFT 5x (1.0s -> 0.2s) with zero swap. Reset
+  to 0 when running heavy desktop multitasking.'
 recipe:
-  launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL
-    --weights auto --max-context 32768 --disable-ane --max-memory 12800M --host 127.0.0.1 --port 8000
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q2_K_XL --weights
+    auto --max-context 32768 --disable-ane --max-memory 12800M --host 127.0.0.1 --port 8000
   flags:
     wired_limit_mb: 13824
     weights: auto

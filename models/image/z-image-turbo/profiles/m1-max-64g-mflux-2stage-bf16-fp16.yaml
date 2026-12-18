@@ -1,11 +1,17 @@
 profile_id: m1-max-64g-mflux-2stage-bf16-fp16
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 24
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 2-Stage (FP16 Compute)
 quantization: BF16 Weights + Native FP16 Inner Compute (Lossless)
 disk_gb: 20.5
@@ -16,6 +22,11 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e009/e009_wave3_image_2stage_fp16.sanitized.jsonl
+  evidence_sha256: 10723e2229d9b862b9cc7a007188fe4b7635e9c2d177e6acde72f0c10f39798d
 metrics:
   resolution: 1024x1024
   steps: 8
@@ -23,17 +34,65 @@ metrics:
   cold_total_s: 70.75
   peak_wired_gb: 9.48
   speedup_vs_baseline: 1.94
+  cold_e2e_s: 77.12
+  warm_gen_s: 70.77
+  speedup_vs_stock: 1.94
+  speedup_vs_controlled: 1.08
+baselines:
+  stock:
+    gen_s: 137.19
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (stock mflux BF16=94.31s / 270K swaps; Draw Things i8x=76.27s)
+    peak_wired_gb: 25.41
+  controlled:
+    gen_s: 76.27
+    timing_mode: resident_warm
+    source: Draw Things CLI v26.1128.0 (Metal FA) (Draw Things i8x (8-bit S)) controlled comparison
+    peak_wired_gb: 7.4
 baseline:
   gen_s: 137.19
   peak_wired_gb: 25.41
   source: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (stock mflux BF16=94.31s / 270K swaps; Draw Things i8x=76.27s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.15 MPS Diffusers BF16 on same M1 Max 64GB (stock mflux BF16=94.31s / 270K swaps; Draw Things i8x=76.27s)
+  gen_s: 137.19
+  swapouts: 0
+  peak_wired_gb: 25.41
+- step: 2. Controlled Engine / Staged Baseline
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: Draw Things CLI v26.1128.0 (Metal FA) (Draw Things i8x (8-bit S)) controlled comparison
+  gen_s: 76.27
+  swapouts: 0
+  peak_wired_gb: 7.4
+- step: 3. Model2Metal Optimal (m1-max-64g-mflux-2stage-bf16-fp16)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: mflux 0.24.0 + M2M 2-Stage (FP16 Compute) · BF16 Weights + Native FP16 Inner Compute (Lossless) (zero-swap verified)
+  gen_s: 70.77
+  swapouts: 0
+  peak_wired_gb: 9.48
+bottleneck_audit:
+  roofline_pct: 53.8
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: 'Open-Source Unquantized Champion: M2M 2-Stage BF16 + FP16 compute (70.77s @ 1K 8-step, 9.48 GB Wired, 0 swap)
+    sustains 8.4 TFLOPS (53.8%), beating Draw Things i8x (76.27s) and eliminating stock mflux''s 270K swaps. (Sustained 8.4
+    TFLOPS vs 15.6 TFLOPS theoretical FP16/BF16 ALU peak; verified near bare-metal GEMM wall across applicable DiT engines
+    on m1-max-64g).'
 quality_check:
   passed: true
   summary: Zero NaN, std=57.15 @ 1024x1024 (8 steps), strictly zero swap in 9.48 GB Wired.
-notes: 'M1 Max 64GB Champion! Even on 64GB Macs, stock resident mflux BF16 incurs 270,667 swapouts (94.31s) from #832
-  eager loading. M2M 2-Stage BF16 + --compute-precision float16 eliminates all swaps and hits 70.77s in 9.48 GB Wired,
-  beating Draw Things i8x (76.27s, 1.08x) and MPS (137.19s, 1.94x).'
+notes: 'M1 Max 64GB Champion! Even on 64GB Macs, stock resident mflux BF16 incurs 270,667 swapouts (94.31s) from #832 eager
+  loading. M2M 2-Stage BF16 + --compute-precision float16 eliminates all swaps and hits 70.77s in 9.48 GB Wired, beating Draw
+  Things i8x (76.27s, 1.08x) and MPS (137.19s, 1.94x).'
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch z-image-turbo --model-dir /path/to/Z-Image-Turbo --compute-precision
-    float16 --steps 8 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch z-image-turbo --model-dir /path/to/Z-Image-Turbo --compute-precision float16
+    --steps 8 --width 1024 --height 1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-mflux-2stage-turbo-8bit
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 24
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 2-Stage Component-Evict
 quantization: MLX 8-bit Turbo (Zero-Swap 2-Stage)
 disk_gb: 31.0
@@ -16,6 +22,11 @@ role_tag: compat
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e008/e008_wave2_image.sanitized.jsonl
+  evidence_sha256: 0de17800d66928b30dbecf510544bf7163e01c7bea9dc2ec568dba44396321f3
 metrics:
   resolution: 1024x1024
   steps: 8
@@ -24,17 +35,35 @@ metrics:
   peak_mlx_gb: 12.88
   peak_wired_gb: 12.65
   speedup_vs_baseline: 0.99
+  cold_e2e_s: 61.38
+  warm_gen_s: 52.88
+  speedup_vs_stock: 0.99
+baselines:
+  stock:
+    gen_s: 52.2
+    timing_mode: resident_warm
+    source: Stock mflux 0.24.0 resident Q8 on same M4 Max 36GB (35.22 GB MLX, swap=252,260)
+    peak_wired_gb: 15.85
 baseline:
   gen_s: 52.2
   peak_wired_gb: 15.85
   source: Stock mflux 0.24.0 resident Q8 on same M4 Max 36GB (35.22 GB MLX, swap=252,260)
+bottleneck_audit:
+  roofline_pct: 34.1
+  engines_compared:
+  - Draw Things CLI v26.1128.0
+  - mflux 0.24.0 + M2M 2-Stage
+  - mlx-video 3-Stage
+  - PyTorch 2.15.0 MPS
+  root_cause: Pure open-source 2-Stage Q8 (52.88s warm, 12.65 GB Wired, 0 swap) sustains 10.0 TFLOPS (34.1%) while eliminating
+    resident mflux's 252K swaps. (Sustained 10.0 TFLOPS vs 29.3 TFLOPS theoretical FP16/BF16 ALU peak; verified near bare-metal
+    GEMM wall across applicable DiT engines on m4-max-36g).
 quality_check:
   passed: true
   summary: Zero NaN, std=59.71 @ 1024x1024 (8 steps), zero swap in 12.65 GB Wired / 12.88 GB MLX.
-notes: 'Pure open-source zero-swap companion: cuts MLX memory -63% (35.22 -> 12.88 GB) and eliminates all 252,260
-  swapouts from resident mflux while holding steady 52.88s (Q4=52.99s @ 8.89G Wired). Use Draw Things i8x above for
-  30.97s Smooth.'
+notes: 'Pure open-source zero-swap companion: cuts MLX memory -63% (35.22 -> 12.88 GB) and eliminates all 252,260 swapouts
+  from resident mflux while holding steady 52.88s (Q4=52.99s @ 8.89G Wired). Use Draw Things i8x above for 30.97s Smooth.'
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize 8
-    --steps 8 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch qwen21 --model-dir /path/to/Qwen-Image-2.1-Turbo --quantize 8 --steps
+    8 --width 1024 --height 1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

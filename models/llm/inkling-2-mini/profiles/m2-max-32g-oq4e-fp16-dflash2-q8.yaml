@@ -1,0 +1,117 @@
+profile_id: m2-max-32g-oq4e-fp16-dflash2-q8
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
+chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
+ram_gb: 32
+min_ram_gb: 32
+macos: 26.6.2
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
+engine: oMLX 0.8.6rc2 (Zero-Copy FP16 + DFlash2 Q8)
+quantization: oQ4e-mtp (FP16 recast) + incoai DFlash2 Q8 (b=8)
+disk_gb: 22.8
+mode: pure-ram
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1b_inkling.sanitized.jsonl
+  evidence_sha256: aae5d984c146c91e0037159ae5be55ecc970506db47ddd369adebd5ac0ce34ff
+metrics:
+  pp_1k_tok_s: 478.2
+  pp_4k_tok_s: 562.5
+  pp_16k_tok_s: 565.4
+  pp_32k_tok_s: 529.7
+  tg_peak_tok_s: 77.3
+  tg_1k_tok_s: 53.2
+  tg_4k_tok_s: 58.5
+  tg_16k_tok_s: 55.9
+  tg_32k_tok_s: 48.6
+  tg_batch4_tok_s: 72.6
+  peak_wired_gb: 26.83
+  speedup_vs_baseline: 5.9
+  tg_avg_tok_s: 74.3
+  tg_median_tok_s: 74.3
+  ttft_1k_s: 2.16
+  ttft_4k_s: 7.3
+  ttft_16k_s: 28.99
+  ttft_32k_s: 61.88
+  speedup_vs_stock: 5.94
+  speedup_vs_controlled: 1.39
+baselines:
+  stock:
+    tg_avg_tok_s: 12.5
+    pp_4k_tok_s: 199.9
+    peak_wired_gb: 26.48
+    source: llama.cpp b13304 UD-Q4_K_XL on same M2 Max 32GB (TG@4K=13.9; Ollama 0.40.10 unsupported Q=0/3)
+  controlled:
+    tg_avg_tok_s: 53.6
+    pp_4k_tok_s: 487.1
+    peak_wired_gb: 26.76
+    source: oMLX 0.8.6rc2 + kv_roll_fix (oQ4e-mtp (BF16, single-step)) same-machine multi-prompt avg
+baseline:
+  tg_tok_s: 13.1
+  pp_tok_s: 203.8
+  pp_context: 4K
+  peak_wired_gb: 21.7
+  source: llama.cpp b13304 UD-Q4_K_XL on same M2 Max 32GB (TG@4K=13.9; Ollama 0.40.10 unsupported Q=0/3)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13304 UD-Q4_K_XL on same M2 Max 32GB (TG@4K=13.9; Ollama 0.40.10 unsupported Q=0/3)
+  tg_avg_tok_s: 12.5
+  swapouts: 0
+  pp_4k_tok_s: 199.9
+  peak_wired_gb: 26.48
+- step: 2. Controlled Engine / Memory Baseline
+  layer: m2m_opt
+  public_stage_key: apple78_fp16_path
+  summary: oMLX 0.8.6rc2 + kv_roll_fix (oQ4e-mtp (BF16, single-step)) same-machine multi-prompt avg
+  tg_avg_tok_s: 53.6
+  swapouts: 0
+  pp_4k_tok_s: 487.1
+  peak_wired_gb: 26.76
+- step: 3. Model2Metal Optimal (m2-max-32g-oq4e-fp16-dflash2-q8)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: oMLX 0.8.6rc2 (Zero-Copy FP16 + DFlash2 Q8) · oQ4e-mtp (FP16 recast) + incoai DFlash2 Q8 (b=8) (zero-swap verified)
+  tg_avg_tok_s: 74.3
+  swapouts: 0
+  pp_4k_tok_s: 562.5
+  peak_wired_gb: 26.83
+  max_zero_swap_ctx: 32768
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-32K cold contexts (cached_tokens=0), strictly zero swap in 26.83 GB Wired.
+notes: Roofline Optimal M2 Max 32GB Champion (5.90x llama.cpp, 86.5% DRAM Roofline)! Zero-disk-copy activation_fp16_enabled
+  plus Q8 DFlash2 (b=8) hits 77.3 tok/s peak / 58.5 TG@4K / 48.6 TG@32K / 72.6 C=4 in 26.83 GB Wired zero-swap (DFlash2 Q8
+  beats Q4 at 4K 58.5 vs 33.5 and uses less Wired RAM; DFlash2 Q4 also verified to 64K at 43.4 tok/s).
+recipe:
+  launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
+    from omlx.cli import main; main()" serve --model-dir /path/to/Inkling-2-Mini-oQ4e-mtp --memory-guard aggressive --hot-cache-max-size
+    256MB --paged-ssd-cache-max-size 256MB
+  flags:
+    activation_fp16_enabled: true
+    dflash_enabled: true
+    dflash_draft_model: incoai/Inkling-2-Mini-DFlash2
+    dflash_block_size: 8
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_bits: 8
+  patches:
+  - path: model2metal/patches/omlx_kv_roll_fix.py
+    kind: python-hook
+    target_pkg: omlx>=0.8.6rc1
+    description: O(1) capacity guard fixing kv_roll.reserve_append_room

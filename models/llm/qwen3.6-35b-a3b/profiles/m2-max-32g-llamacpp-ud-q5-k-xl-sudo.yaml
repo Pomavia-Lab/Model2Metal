@@ -1,0 +1,89 @@
+profile_id: m2-max-32g-llamacpp-ud-q5-k-xl-sudo
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
+chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
+ram_gb: 32
+min_ram_gb: 32
+macos: 26.6.2
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: true
+precision_tier: 5bit
+max_zero_swap_ctx: 36864
+hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+engine: llama.cpp b13304 (FP16 KV + sudo 28G Wired)
+quantization: GGUF UD-Q5_K_XL (5-bit, FP16 KV)
+disk_gb: 26.2
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e010/e010_wave1d_qwen36_sudo28g.sanitized.jsonl
+  evidence_sha256: d49cee81fde6a706520f8e8d6092a0c8954861822461d8b23179431ac1f72f82
+metrics:
+  pp_1k_tok_s: 872.3
+  pp_4k_tok_s: 923.6
+  pp_16k_tok_s: 780.7
+  pp_32k_tok_s: 630.4
+  tg_peak_tok_s: 65.5
+  tg_1k_tok_s: 65.0
+  tg_4k_tok_s: 62.7
+  tg_16k_tok_s: 55.9
+  tg_32k_tok_s: 49.0
+  peak_wired_gb: 29.87
+  speedup_vs_baseline: 1.12
+  tg_avg_tok_s: 65.5
+  tg_median_tok_s: 65.5
+  ttft_1k_s: 1.2
+  ttft_4k_s: 4.46
+  ttft_16k_s: 21.02
+  ttft_32k_s: 52.06
+  speedup_vs_stock: 1.12
+  speedup_vs_controlled: 1.04
+baselines:
+  stock:
+    tg_avg_tok_s: 58.6
+    pp_4k_tok_s: 932.5
+    peak_wired_gb: 24.81
+    source: Ollama 0.40.10 stock UD-Q4_K_XL on same M2 Max 32GB (MLX 5-bit swaps 118K+ even under sudo 28G)
+  controlled:
+    tg_avg_tok_s: 63.0
+    pp_4k_tok_s: 890.7
+    peak_wired_gb: 24.99
+    source: llama.cpp b13304 (GGUF MXFP4_MOE (FP16 KV)) same-machine multi-prompt avg
+baseline:
+  tg_tok_s: 58.6
+  pp_tok_s: 932.5
+  pp_context: 4K
+  peak_wired_gb: 24.81
+  source: Ollama 0.40.10 stock UD-Q4_K_XL on same M2 Max 32GB (MLX 5-bit swaps 118K+ even under sudo 28G)
+bottleneck_audit:
+  roofline_pct: 33.6
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple8 Zero-Copy FP16)
+  - llama.cpp b13304
+  - Ollama 0.40.10
+  - 'Splash v1.8.2 (probed: Apple9+ required)'
+  root_cause: 'Zero-Swap 5-bit Precision Unlock: sudo 28 GiB unlocks llama.cpp UD-Q5_K_XL at 65.5 C=1 / 923.6 PP@4K / 49.0
+    TG@32K (134.3 GB/s, 33.6%, 29.87 GB, 0 swap; MLX 5-bit swaps 118K+ and is rejected). (2.05 GB active GGUF UD-Q5_K_XL (FP16
+    KV, sudo wired_limit_mb=28672); M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m2-max-32g).'
+quality_check:
+  passed: true
+  summary: 3/3 deterministic pass across 1K-32K cold contexts (even in thinking mode), strictly zero swap in 29.87 GB Wired.
+notes: Optional sudo 28 GiB Zero-Swap 5-Bit Unlock! While MLX 5-bit triggers 118K-195K swapouts on 32GB even under sudo 28G,
+  llama.cpp b13304 UD-Q5_K_XL runs strictly zero-swap (65.5 C=1, 923.6 PP@4K, 49.0 TG@32K, Q=3/3).
+recipe:
+  launch_cmd: sudo sysctl -w iogpu.wired_limit_mb=28672 && llama-server -m /path/to/Qwen3.6-35B-A3B-UD-Q5_K_XL.gguf -ngl 99
+    -fa on -ctk f16 -ctv f16 -c 36864 --port 18080
+  flags:
+    wired_limit_mb: 28672

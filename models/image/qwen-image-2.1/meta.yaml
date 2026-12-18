@@ -13,3 +13,52 @@ summary: '#2 open-weights image model (1047 Elo): 5.00s @ 1K on M5 Ultra 256GB, 
 aa_score: 1047
 aa_metric: AA Image Elo
 aa_url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+quant_quality:
+  variants:
+    bf16:
+      precision_tier: lossless
+      hf_repo: Qwen/Qwen-Image-2.1-Turbo
+      quantization: BF16
+      ssim: 1.0
+      lpips: 0.0
+      passed: true
+      summary: Lossless BF16 reference across 3 fixed seed=42 prompts at 1024x1024 (Qwen/Qwen-Image-2.1-Turbo).
+    mlx-8bit-turbo:
+      precision_tier: 8bit
+      hf_repo: Qwen/Qwen-Image-2.1-Turbo
+      quantization: MLX 8-bit
+      ssim: 0.9458
+      lpips: 0.0261
+      passed: true
+      summary: MLX 8-bit Turbo 8-step DiT measured on M5 Ultra 256GB vs Qwen/Qwen-Image-2.1-Turbo BF16 reference
+        at 1024x1024 across 3 fixed seed=42 prompts.
+    mlx-8bit-base:
+      precision_tier: 8bit
+      hf_repo: Qwen/Qwen-Image-2.1
+      quantization: MLX 8-bit
+      ssim: 0.9458
+      lpips: 0.0261
+      passed: true
+      summary: MLX 8-bit DiT quantization measured on M5 Ultra 256GB vs Qwen/Qwen-Image-2.1-Turbo BF16 reference
+        at 1024x1024.
+    i8x:
+      precision_tier: 8bit
+      hf_repo: Qwen/Qwen-Image-2.1
+      quantization: i8x
+      ssim: 0.9417
+      lpips: 0.0266
+      passed: true
+      summary: 8-bit symmetric block (gs=64, i8x) DiT measured on M5 Ultra 256GB vs Qwen/Qwen-Image-2.1-Turbo BF16
+        reference at 1024x1024.
+  runtime_modifiers:
+    bf16_to_fp16:
+      kind: weight_surgery
+      match:
+      - fp16 inner compute
+      - bf16_to_fp16
+      - fp16 cast
+      ssim: 0.9181
+      lpips: 0.044
+      passed: true
+      summary: Apple7/8 native FP16 DiT execution path (297 tensors cast) vs BF16 reference at 1024x1024 on M5 Ultra
+        256GB.

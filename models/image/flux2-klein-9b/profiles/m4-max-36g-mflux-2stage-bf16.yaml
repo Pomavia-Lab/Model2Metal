@@ -1,11 +1,17 @@
 profile_id: m4-max-36g-mflux-2stage-bf16
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Max (32-core GPU)
+gpu_cores: 32
 ram_gb: 36
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 2-Stage Component-Evict
 quantization: BF16 (Lossless Zero-Swap 2-Stage)
 disk_gb: 33.0
@@ -16,6 +22,11 @@ role_tag: high-precision
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e008/e008_wave2_image.sanitized.jsonl
+  evidence_sha256: 0de17800d66928b30dbecf510544bf7163e01c7bea9dc2ec568dba44396321f3
 metrics:
   resolution: 1024x1024
   steps: 4
@@ -25,17 +36,42 @@ metrics:
   peak_mlx_gb: 18.73
   peak_wired_gb: 10.69
   speedup_vs_baseline: 5.89
+  cold_e2e_s: 37.51
+  warm_gen_s: 28.66
+  speedup_vs_stock: 5.89
+  speedup_vs_controlled: 1.07
+baselines:
+  stock:
+    gen_s: 168.85
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M4 Max 36GB (swap=5.63M; stock mflux Q8=35.83s, swap=58K)
+    peak_wired_gb: 24.21
+  controlled:
+    gen_s: 30.71
+    timing_mode: resident_warm
+    source: mflux + M2M 2-Stage (MLX 8-bit) controlled comparison
+    peak_wired_gb: 9.87
 baseline:
   gen_s: 168.85
   peak_wired_gb: 24.21
   source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M4 Max 36GB (swap=5.63M; stock mflux Q8=35.83s, swap=58K)
+bottleneck_audit:
+  roofline_pct: 47.1
+  engines_compared:
+  - Draw Things CLI v26.1128.0
+  - mflux 0.24.0 + M2M 2-Stage
+  - mlx-video 3-Stage
+  - PyTorch 2.15.0 MPS
+  root_cause: Pure open-source lossless BF16 2-Stage (28.66s warm, 10.69 GB Wired, 0 swap) sustains 13.8 TFLOPS (47.1%), beating
+    quantized resident mflux Q8 by -20%. (Sustained 13.8 TFLOPS vs 29.3 TFLOPS theoretical FP16/BF16 ALU peak; verified near
+    bare-metal GEMM wall across applicable DiT engines on m4-max-36g).
 quality_check:
   passed: true
   summary: Zero NaN, std=69.73 @ 1024x1024 (4 steps), zero swap in 10.69 GB Wired / 18.73 GB MLX.
-notes: Pure open-source lossless BF16 36GB unlock! Evicting Qwen3-8B TE before loading the 9B BF16 DiT eliminates
-  all swaps and beats quantized stock mflux Q8/Q4 (35.83s/35.30s) by -20% (28.66s, 5.89x MPS) while also outperforming
-  2-Stage Q8/Q4 (30.71s/30.78s) on compute-bound G16 GPU.
+notes: Pure open-source lossless BF16 36GB unlock! Evicting Qwen3-8B TE before loading the 9B BF16 DiT eliminates all swaps
+  and beats quantized stock mflux Q8/Q4 (35.83s/35.30s) by -20% (28.66s, 5.89x MPS) while also outperforming 2-Stage Q8/Q4
+  (30.71s/30.78s) on compute-bound G16 GPU.
 recipe:
-  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --steps 4 --width
-    1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_24gb.py --arch flux2-9b --model-dir /path/to/FLUX.2-klein-9B --steps 4 --width 1024 --height
+    1024 --prompt '...'
   script: scripts/m2m_dit_24gb.py

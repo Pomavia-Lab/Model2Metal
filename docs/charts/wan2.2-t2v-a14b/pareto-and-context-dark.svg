@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" role="img" aria-label="Wan2.2-T2V-A14B — Fidelity Pareto &amp; Latency">
+<style>
+  .s { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif; }
+  .m { font-family: 'SF Mono', ui-monospace, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+</style>
+<rect x="0" y="0" width="1120" height="620" fill="#0B0B0D"/>
+<path d="M 12 16 h 4 M 12 16 v 4" stroke="#2C2C2E" stroke-width="1" fill="none"/>
+<path d="M 1108 16 h -4 M 1108 16 v 4" stroke="#2C2C2E" stroke-width="1" fill="none"/>
+<path d="M 12 604 h 4 M 12 604 v -4" stroke="#2C2C2E" stroke-width="1" fill="none"/>
+<path d="M 1108 604 h -4 M 1108 604 v -4" stroke="#2C2C2E" stroke-width="1" fill="none"/>
+<rect x="20.5" y="16.5" width="1079" height="587" rx="8" fill="#161618" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="20" y1="104.5" x2="1100" y2="104.5" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="84.5" y1="100" x2="84.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="148.5" y1="100" x2="148.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="212.5" y1="100" x2="212.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="276.5" y1="100" x2="276.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="340.5" y1="100" x2="340.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="404.5" y1="100" x2="404.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="468.5" y1="100" x2="468.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="532.5" y1="100" x2="532.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="596.5" y1="100" x2="596.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="660.5" y1="100" x2="660.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="724.5" y1="100" x2="724.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="788.5" y1="100" x2="788.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="852.5" y1="100" x2="852.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="916.5" y1="100" x2="916.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="980.5" y1="100" x2="980.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="1044.5" y1="100" x2="1044.5" y2="104" stroke="#2C2C2E" stroke-width="1"/>
+<rect x="894.5" y="30.5" width="186" height="24" rx="12" fill="#157F3B" fill-opacity="0.11" stroke="#157F3B" stroke-width="1"/>
+<circle cx="906.0" cy="42.0" r="3.2" fill="#157F3B"/>
+<text class="m" x="914.0" y="45.8" font-size="10.5" font-weight="700" fill="#157F3B">ZERO SWAP · COLD CACHE</text>
+<rect x="813.5" y="62.5" width="267" height="22" rx="4" fill="#0066CC" fill-opacity="0.10" stroke="#0066CC" stroke-width="1"/>
+<text class="m" x="946.5" y="76.8" text-anchor="middle" font-size="10.8" font-weight="600" fill="#0066CC">Top 587.5s · Fidelity up to 92.1%</text>
+<circle cx="46.0" cy="36.0" r="3.2" fill="#0066CC"/>
+<text class="m" x="55.0" y="39.7" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#8E8E93">MODEL2METAL · FIDELITY PARETO &amp; SUSTAINABILITY TELEMETRY</text>
+<text class="s" x="42" y="63.0" font-size="17.0" font-weight="700" fill="#F5F5F7">Wan2.2-T2V-A14B — Fidelity Pareto &amp; Latency</text>
+<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#AEAEB2">Pareto Tier: M1 Max · 64 GB · 25 Configs · 8 Mac Tier(s) · 6 Quality Card(s)</text>
+<line x1="560.5" y1="114" x2="560.5" y2="530" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="42.0" y="128.0" font-size="11.5" font-weight="700" fill="#F5F5F7">A · FIDELITY vs SPEED PARETO FRONTIER (M1 MAX · 64 GB)</text>
+<line x1="82" y1="496.0" x2="534" y2="496.0" stroke="#252529" stroke-width="1"/>
+<line x1="78" y1="496.0" x2="82" y2="496.0" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="75" y="499.2" text-anchor="end" font-size="9.5" fill="#8E8E93">75%</text>
+<line x1="82" y1="391.5" x2="534" y2="391.5" stroke="#252529" stroke-width="1"/>
+<line x1="78" y1="391.5" x2="82" y2="391.5" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="75" y="394.8" text-anchor="end" font-size="9.5" fill="#8E8E93">83%</text>
+<line x1="82" y1="287.1" x2="534" y2="287.1" stroke="#252529" stroke-width="1"/>
+<line x1="78" y1="287.1" x2="82" y2="287.1" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="75" y="290.3" text-anchor="end" font-size="9.5" fill="#8E8E93">92%</text>
+<line x1="82" y1="182.6" x2="534" y2="182.6" stroke="#252529" stroke-width="1"/>
+<line x1="78" y1="182.6" x2="82" y2="182.6" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="75" y="185.8" text-anchor="end" font-size="9.5" fill="#8E8E93">100%</text>
+<line x1="82.0" y1="150" x2="82.0" y2="496" stroke="#252529" stroke-width="1"/>
+<line x1="82.0" y1="496" x2="82.0" y2="500" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="82.0" y="512.0" text-anchor="middle" font-size="9.5" fill="#8E8E93">2.0</text>
+<line x1="232.7" y1="150" x2="232.7" y2="496" stroke="#252529" stroke-width="1"/>
+<line x1="232.7" y1="496" x2="232.7" y2="500" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="232.7" y="512.0" text-anchor="middle" font-size="9.5" fill="#8E8E93">3.7</text>
+<line x1="383.3" y1="150" x2="383.3" y2="496" stroke="#252529" stroke-width="1"/>
+<line x1="383.3" y1="496" x2="383.3" y2="500" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="383.3" y="512.0" text-anchor="middle" font-size="9.5" fill="#8E8E93">5.5</text>
+<line x1="534.0" y1="150" x2="534.0" y2="496" stroke="#252529" stroke-width="1"/>
+<line x1="534.0" y1="496" x2="534.0" y2="500" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="534.0" y="512.0" text-anchor="middle" font-size="9.5" fill="#8E8E93">7.2</text>
+<rect x="82.5" y="150.5" width="452" height="346" fill="none" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="308.0" y="528.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#8E8E93">EQUIVALENT THROUGHPUT (clips/hr = 3600/s · Faster →)</text>
+<text class="m" x="38.0" y="323.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#8E8E93" transform="rotate(-90 38.0 323.0)">FIDELITY vs BF16 (%)</text>
+<circle cx="129.1" cy="281.4" r="4.8" fill="#86868B" stroke="#161618" stroke-width="1.5"/>
+<circle cx="146.2" cy="427.2" r="4.8" fill="#60A5FA" stroke="#161618" stroke-width="1.5"/>
+<circle cx="366.9" cy="304.8" r="4.8" fill="#60A5FA" stroke="#161618" stroke-width="1.5"/>
+<circle cx="439.6" cy="281.4" r="9.5" fill="#0066CC" fill-opacity="0.16"/>
+<circle cx="439.6" cy="281.4" r="6.0" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
+<line x1="431.8" y1="279.6" x2="424.6" y2="278.0" stroke="#0066CC" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="2 2"/>
+<line x1="360.3" y1="303.3" x2="351.9" y2="301.4" stroke="#60A5FA" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="2 2"/>
+<line x1="152.8" y1="425.7" x2="161.2" y2="423.8" stroke="#60A5FA" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="2 2"/>
+<line x1="132.2" y1="275.3" x2="138.1" y2="264.0" stroke="#86868B" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="2 2"/>
+<text class="m" x="424.6" y="275.4" text-anchor="end" font-size="9.2" font-weight="600" fill="#F5F5F7">i8x (587.5s · 7.9G)</text>
+<text class="m" x="351.9" y="298.8" text-anchor="end" font-size="9.2" font-weight="600" fill="#F5F5F7">MLX 8-bit (682.0s · 14.6G)</text>
+<text class="m" x="161.2" y="421.2" text-anchor="start" font-size="9.2" font-weight="600" fill="#F5F5F7">MLX 4-bit (1335.0s · 14.6G)</text>
+<text class="m" x="138.1" y="261.4" text-anchor="start" font-size="9.2" font-weight="600" fill="#F5F5F7">PyTorch MPS Stock (1437.8s)</text>
+<text class="m" x="580.0" y="128.0" font-size="11.5" font-weight="700" fill="#F5F5F7">B · VERIFIED MAC TIER LATENCY &amp; RESOLUTION TELEMETRY</text>
+<text class="m" x="678.0" y="164.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M6 16G</text>
+<text class="m" x="678.0" y="176.0" text-anchor="end" font-size="8.5" fill="#8E8E93">MLX 3-bit</text>
+<rect x="686.0" y="156.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
+<rect x="686.0" y="156.0" width="85.8" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="778.8" y="168.0" font-size="9.5" font-weight="700" fill="#F5F5F7">378.6s · 1.0x · 6.6G</text>
+<text class="m" x="678.0" y="226.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M4 16G</text>
+<text class="m" x="678.0" y="238.0" text-anchor="end" font-size="8.5" fill="#8E8E93">MLX 3-bit</text>
+<rect x="686.0" y="218.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
+<rect x="686.0" y="218.0" width="283.7" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="976.7" y="230.0" font-size="9.5" font-weight="700" fill="#F5F5F7">1252.2s · 1.0x</text>
+<text class="m" x="678.0" y="288.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M4 24G</text>
+<text class="m" x="678.0" y="300.0" text-anchor="end" font-size="8.5" fill="#8E8E93">MLX 4-bit</text>
+<rect x="686.0" y="280.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
+<rect x="686.0" y="280.0" width="287.4" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="980.4" y="292.0" font-size="9.5" font-weight="700" fill="#F5F5F7">1268.5s · 1.9x</text>
+<text class="m" x="678.0" y="350.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M2 Max 32G</text>
+<text class="m" x="678.0" y="362.0" text-anchor="end" font-size="8.5" fill="#8E8E93">i8x</text>
+<rect x="686.0" y="342.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
+<rect x="686.0" y="342.0" width="98.2" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="791.2" y="354.0" font-size="9.5" font-weight="700" fill="#F5F5F7">433.6s · 3.2x · 9.0G</text>
+<text class="m" x="678.0" y="412.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M1 Max 64G</text>
+<text class="m" x="678.0" y="424.0" text-anchor="end" font-size="8.5" fill="#8E8E93">i8x</text>
+<rect x="686.0" y="404.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
+<rect x="686.0" y="404.0" width="133.1" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="826.1" y="416.0" font-size="9.5" font-weight="700" fill="#F5F5F7">587.5s · 2.5x · 7.9G</text>
+<text class="m" x="678.0" y="474.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M5 Ultra 256G</text>
+<text class="m" x="678.0" y="486.0" text-anchor="end" font-size="8.5" fill="#8E8E93">BF16</text>
+<rect x="686.0" y="466.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
+<rect x="686.0" y="466.0" width="18.7" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="711.7" y="478.0" font-size="9.5" font-weight="700" fill="#F5F5F7">82.50s · 21.4x · 90.0G</text>
+<rect x="21" y="541" width="1078" height="62" rx="7" fill="#1D1D20"/>
+<line x1="20" y1="540.5" x2="1100" y2="540.5" stroke="#2C2C2E" stroke-width="1"/>
+<text class="m" x="32.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#8E8E93">PARETO TIER</text>
+<text class="m" x="32.0" y="584.0" font-size="11.8" font-weight="700" fill="#F5F5F7">M1 Max · 64 GB</text>
+<line x1="200.5" y1="548" x2="200.5" y2="596" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="198" y1="540.5" x2="202" y2="540.5" stroke="#8E8E93" stroke-width="1"/>
+<text class="m" x="212.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#8E8E93">FASTEST GEN</text>
+<text class="m" x="212.0" y="584.0" font-size="11.8" font-weight="700" fill="#0066CC">587.5s</text>
+<line x1="380.5" y1="548" x2="380.5" y2="596" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="378" y1="540.5" x2="382" y2="540.5" stroke="#8E8E93" stroke-width="1"/>
+<text class="m" x="392.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#8E8E93">PEAK SSIM</text>
+<text class="m" x="392.0" y="584.0" font-size="11.8" font-weight="700" fill="#157F3B">92.1% vs BF16</text>
+<line x1="560.5" y1="548" x2="560.5" y2="596" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="558" y1="540.5" x2="562" y2="540.5" stroke="#8E8E93" stroke-width="1"/>
+<text class="m" x="572.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#8E8E93">MIN VERIFIED MAC</text>
+<text class="m" x="572.0" y="584.0" font-size="11.8" font-weight="700" fill="#F5F5F7">16 GB Unified</text>
+<line x1="740.5" y1="548" x2="740.5" y2="596" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="738" y1="540.5" x2="742" y2="540.5" stroke="#8E8E93" stroke-width="1"/>
+<text class="m" x="752.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#8E8E93">RESOLUTION</text>
+<text class="m" x="752.0" y="584.0" font-size="11.8" font-weight="700" fill="#F5F5F7">832x448</text>
+<line x1="920.5" y1="548" x2="920.5" y2="596" stroke="#2C2C2E" stroke-width="1"/>
+<line x1="918" y1="540.5" x2="922" y2="540.5" stroke="#8E8E93" stroke-width="1"/>
+<text class="m" x="932.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#8E8E93">SWAPOUTS</text>
+<text class="m" x="932.0" y="584.0" font-size="11.8" font-weight="700" fill="#157F3B">0 (ZERO SWAP)</text>
+</svg>

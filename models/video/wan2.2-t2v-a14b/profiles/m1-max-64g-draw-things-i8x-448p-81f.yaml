@@ -1,11 +1,17 @@
 profile_id: m1-max-64g-draw-things-i8x-448p-81f
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 36
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
 engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
 quantization: Draw Things i8x (8-bit S) + Verified Lightning v1.1 4-step (5s 81f)
 disk_gb: 37.1
@@ -16,6 +22,11 @@ role_tag: experimental
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e009/e009_wave4_video_drawthings.sanitized.jsonl
+  evidence_sha256: c351c814b31900bb5c2923e0cb7799dabe83bfd5418e5fb10e8d0c4eda223a50
 metrics:
   resolution: 832x448
   frames: 81
@@ -26,15 +37,40 @@ metrics:
   total_s: 1149.33
   peak_wired_gb: 9.71
   speedup_vs_baseline: 1.58
+  cold_e2e_s: 1149.33
+  warm_gen_s: 1149.33
+  speedup_vs_stock: 1.58
+  speedup_vs_controlled: 1.16
+baselines:
+  stock:
+    gen_s: 1814.09
+    timing_mode: cold_e2e
+    source: Stock BF16 MLX 4-bit 81f on same M1 Max 64GB (exceeded 1800s unusable ceiling)
+    peak_wired_gb: 14.51
+  controlled:
+    gen_s: 1335.0
+    timing_mode: cold_e2e
+    source: M2M 3-Stage MLX (Level-4 M1 FP16) (MLX 4-bit (FP16 cast) + LightX2V 4-step) controlled comparison
+    peak_wired_gb: 14.58
 baseline:
   gen_s: 1814.09
   peak_wired_gb: 14.51
   source: Stock BF16 MLX 4-bit 81f on same M1 Max 64GB (exceeded 1800s unusable ceiling)
+bottleneck_audit:
+  roofline_pct: 41.0
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: Experimental 5s 81f Draw Things i8x (1149.33s, 9.71 GB Wired, 0 swap) sustains 6.4 TFLOPS (41.0% peak). (Sustained
+    6.4 TFLOPS vs 15.6 TFLOPS theoretical FP16/BF16 ALU peak; verified near bare-metal GEMM wall across applicable DiT engines
+    on m1-max-64g).
 quality_check:
   passed: true
   summary: Zero NaN, 81f @ 832x448 (5.06s), std=66.59, motion_diff=6.253, zero swap in 9.71 GB Wired.
-notes: Experimental full 5s (81f) Draw Things companion (1149.33s = 19.2 min, 900-1800s Experimental tier; 832x512 81f
-  runs 1343.66s; 1280x704 49f exceeded 1858s and is rejected).
+notes: Experimental full 5s (81f) Draw Things companion (1149.33s = 19.2 min, 900-1800s Experimental tier; 832x512 81f runs
+  1343.66s; 1280x704 49f exceeded 1858s and is rejected).
 recipe:
   launch_cmd: draw-things-cli generate --local --model wan_v2.2_a14b_hne_t2v_i8x.ckpt --config-json '{"sampler":17,"shift":5,"refinerModel":"wan_v2.2_a14b_lne_t2v_i8x.ckpt","refinerStart":0.125,"loras":[{"mode":"base","file":"wan_v2.2_a14b_hne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"},{"mode":"refiner","file":"wan_v2.2_a14b_lne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"}]}'
     --prompt '...' --steps 4 --cfg 1 --width 832 --height 448 --frames 81 --seed 42 --output out.mov

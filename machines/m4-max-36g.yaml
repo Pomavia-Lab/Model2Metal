@@ -1,0 +1,124 @@
+machine_id: m4-max-36g
+chassis: Mac Studio
+mac_slug: mac-studio-m4-max-36gb
+hw_model: Mac16,9
+chip: Apple M4 Max (32-core GPU)
+ram_gb: 36
+gpu_cores: 32
+macos_version: 27.2.1
+calibrated_date: '2026-12-12'
+certified_date: '2026-12-13'
+experiment_ids:
+- E-008
+calibration:
+  dram_bw_gbs: 410.0
+  measured_dram_bw_gbs: 363.05
+  fp16_tflops: 12.02
+  bf16_tflops: 12.02
+  peak_tflops: 29.3
+  nvme_seq_read_gbs: 5.2
+  zero_sudo_wired_limit_mb: 28754
+  sudo_wired_limit_mb: 32768
+  gpu_family: Apple9 (applegpu_g16s, binned 14C CPU / 32C GPU, 384-bit LPDDR5X)
+  engine_probes:
+    splash: v1.8.0 zero-sudo 27800M 100% expert residency + sudo 31800M Q8_0/Q6_K/Q5_K_XL cliff
+    omlx: 0.8.6rc1 + omlx_kv_roll_fix + small-block b=5 Q4 DFlash (Gemma-4 & Qwen4)
+    llamacpp: b13170 Metal FA
+    draw_things_cli: v26.1128.0 Metal FA + i8x/i4x (unlocked MiniMax-H3-Image 128G->36G zero-swap)
+    mflux: 0.24.0 + M2M 2-Stage lossless BF16 zero-swap
+    mlx_video: M2M 3-Stage pre-fused Dual-LoRA 4-bit/8-bit zero-swap
+    uzu: mirai 0.7.14 probed (blocked by direct huggingface.co network path on test node)
+models:
+  admitted:
+    flux2-klein-4b:
+      profiles:
+      - m4-max-36g-draw-things-i8x
+      - m4-max-36g-mflux-2stage-bf16
+    flux2-klein-9b:
+      profiles:
+      - m4-max-36g-draw-things-i8x
+      - m4-max-36g-mflux-2stage-bf16
+    gemma-4-26b-a4b:
+      profiles:
+      - m4-max-36g-4bit-dflash-q4-b5-bf16kv
+      - m4-max-36g-4bit-dflash-q4-b6-tq4-64k
+      - m4-max-36g-6bit-dflash-q4-b5-bf16kv
+    inkling-2-mini:
+      profiles:
+      - m4-max-36g-splash-ud-q3-k-xl
+      - m4-max-36g-splash-ud-q4-k-xl-ctx64k
+      - m4-max-36g-splash-ud-q8-k-xl
+    minimax-h3-image:
+      profiles:
+      - m4-max-36g-draw-things-i4x-2k
+    qwen-image-2.1:
+      profiles:
+      - m4-max-36g-draw-things-i8x
+      - m4-max-36g-mflux-2stage-turbo-8bit
+    qwen3.6-35b-a3b:
+      profiles:
+      - m4-max-36g-splash-mxfp4-ane
+      - m4-max-36g-splash-ud-iq3-xxs
+      - m4-max-36g-splash-ud-q4-k-xl-ctx64k
+      - m4-max-36g-splash-ud-q5-k-xl-sudo
+      - m4-max-36g-splash-ud-q6-k-sudo
+    qwen3.8-27b:
+      profiles:
+      - m4-max-36g-omlx-4bit-dflash2-q4-fixed
+      - m4-max-36g-splash-q8-0-sudo
+      - m4-max-36g-splash-ud-q4-k-xl-ane
+      - m4-max-36g-splash-ud-q5-k-xl-ane
+      - m4-max-36g-splash-ud-q6-k-xl-27800m
+      - m4-max-36g-splash-ud-q6-k-xl-ane-sudo
+    qwen4-35b-a3b:
+      profiles:
+      - m4-max-36g-splash-ud-iq3-xxs
+      - m4-max-36g-splash-ud-q4-k-xl-27800m
+      - m4-max-36g-splash-ud-q5-k-xl-sudo
+    wan2.2-t2v-a14b:
+      profiles:
+      - m4-max-36g-draw-things-i8x-512p-49f
+      - m4-max-36g-draw-things-i8x-512p-81f
+      - m4-max-36g-mlx8-seq-480p-49f
+      - m4-max-36g-mlx8-seq-480p-81f
+      - m4-max-36g-mlx8-seq-720p-49f
+    z-image-turbo:
+      profiles:
+      - m4-max-36g-draw-things-i8x
+      - m4-max-36g-mflux-2stage-bf16
+  measured_rejected:
+    minimax-h3:
+      reason: 'Evaluated in E-008 (2026-12-13): official PyTorch MPS + pi-H3 1.5 BF16 2-stage offload requires 88.4 GB Wired
+        (2.5x 36 GB RAM, severe swap/OOM), while Draw Things CLI v26.1128.0 minimax_h3_fl2va_i4x.ckpt only offered the 50-step
+        CFG base at E-008 test time (>40,000 TFLOPs -> >3,300s on 12.02 TFLOPS 32C M4 Max, breaching the 1,800s D-20261211-02
+        unusable hard floor). Queued for Phase II Batch 6 targeted retest with FastH3-Omni 8-Step.'
+  physically_infeasible:
+    deepseek-v4.1-flash:
+      min_required_gb: 168.0
+      byte_floor_formula: 552B MLA+Engram MoE @ oQ2.5e/2-bit + tiered Engram offload
+      reason: 552B MLA+Engram MoE requires >=168.00 GiB minimum working set (223.0 GB Wired @ oQ2.5e), exceeding 36 GB physical
+        RAM by 4.7x.
+    glm-5.3:
+      min_required_gb: 204.0
+      byte_floor_formula: 753B MoE (40B active) @ ~2.1 bpw UD-IQ2_M + 78-layer MLA/NextN runtime
+      reason: 753B MoE (40B active) requires >=204.00 GiB minimum working set (252.8 GB Wired @ UD-IQ2_M), exceeding 36 GB
+        physical RAM by 5.7x.
+    glm-5.3-flash:
+      min_required_gb: 104.0
+      byte_floor_formula: 320B KDA MoE trunk @ ~2.3 bpw extreme quant + KDA/MTP runtime
+      reason: 320B KDA MoE trunk (18B active) requires >=104.00 GiB minimum working set, exceeding 36 GB physical RAM by 2.9x.
+    hy4-flash:
+      min_required_gb: 82.0
+      byte_floor_formula: 224B MoE trunk (64B Engram NVMe offloaded) @ ~2.6 bpw min layout + MLA runtime
+      reason: 224B MoE trunk (64B Engram offloaded) requires >=82.00 GiB minimum working set (132 GB oQ4h-MTP), exceeding
+        36 GB physical RAM by >2.2x.
+    muse-spark-open-816b:
+      min_required_gb: 218.0
+      byte_floor_formula: 820B MoE (42B active) @ 2.06 bpw UD-IQ2_XXS + Metal gather buffers
+      reason: 820B MoE (42B active) requires >=218.00 GiB minimum working set (226.0 GB Wired @ UD-IQ2_XXS), exceeding 36
+        GB physical RAM by 6.1x.
+    qwen3.8-flash-next:
+      min_required_gb: 35.5
+      byte_floor_formula: 125B MoE trunk (51B N-gram NVMe offloaded) @ ~2.05 bpw (32.0 GiB) + 3.5 GiB runtime
+      reason: 180B Hybrid (125B MoE trunk after 51.2B N-gram offload) requires >=35.50 GiB theoretical / 44.56 GB E-009 verified
+        Wired @ 1.75-2.05 bpw, exceeding both zero-sudo (28.08 GiB) and sudo (32.00 GiB) Metal ceilings.

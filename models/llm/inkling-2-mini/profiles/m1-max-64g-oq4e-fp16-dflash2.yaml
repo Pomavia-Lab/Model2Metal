@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-oq4e-fp16-dflash2
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 32
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
 engine: oMLX 0.8.6rc2 (M1 FP16 Cast + incoai DFlash2)
 quantization: oQ4e-mtp (FP16 cast) + incoai DFlash2 Q4 (b=8)
-hf_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
 disk_gb: 15.8
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1b_inkling_dflash2.sanitized.jsonl
+  evidence_sha256: fe4fbe8ed038f303823c9b814d411741ac38386540fe0ebf1429f64cbedd2a5b
 metrics:
   pp_4k_tok_s: 447.9
   tg_peak_tok_s: 51.6
@@ -26,18 +38,73 @@ metrics:
   tg_batch4_tok_s: 47.4
   peak_wired_gb: 26.9
   speedup_vs_baseline: 4.82
+  tg_avg_tok_s: 45.6
+  tg_median_tok_s: 45.6
+  ttft_1k_s: 2.86
+  ttft_4k_s: 9.35
+  ttft_16k_s: 40.88
+  ttft_32k_s: 79.79
+  speedup_vs_stock: 4.26
+  speedup_vs_controlled: 1.13
+baselines:
+  stock:
+    tg_avg_tok_s: 10.7
+    pp_4k_tok_s: 159.3
+    peak_wired_gb: 21.08
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (TG@4K=8.4; llama.cpp=10.7)
+  controlled:
+    tg_avg_tok_s: 40.5
+    pp_4k_tok_s: 405.1
+    peak_wired_gb: 26.26
+    source: oMLX 0.8.6rc2 + kv_roll_fix (oQ4e-mtp (single-step)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 10.7
   pp_tok_s: 159.3
   pp_context: 4K
   peak_wired_gb: 21.08
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (TG@4K=8.4; llama.cpp=10.7)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB (TG@4K=8.4; llama.cpp=10.7)
+  tg_avg_tok_s: 10.7
+  swapouts: 0
+  pp_4k_tok_s: 159.3
+  peak_wired_gb: 21.08
+- step: 2. Controlled Engine / Memory Baseline
+  layer: m2m_opt
+  public_stage_key: apple78_fp16_path
+  summary: oMLX 0.8.6rc2 + kv_roll_fix (oQ4e-mtp (single-step)) same-machine multi-prompt avg
+  tg_avg_tok_s: 40.5
+  swapouts: 0
+  pp_4k_tok_s: 405.1
+  peak_wired_gb: 26.26
+- step: 3. Model2Metal Optimal (m1-max-64g-oq4e-fp16-dflash2)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: oMLX 0.8.6rc2 (M1 FP16 Cast + incoai DFlash2) · oQ4e-mtp (FP16 cast) + incoai DFlash2 Q4 (b=8) (zero-swap verified)
+  tg_avg_tok_s: 45.6
+  swapouts: 0
+  pp_4k_tok_s: 447.9
+  peak_wired_gb: 26.9
+  max_zero_swap_ctx: 32768
+bottleneck_audit:
+  roofline_pct: 26.5
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: Apple7 FP16 cast + incoai DFlash2 lifts C=1 to 51.6 tok/s (4.82x Ollama), TG@4K to 44.4 (5.29x), and PP@4K to
+    447.9 (+11.0% vs BF16) in 26.90 GB Wired. (2.95 GB active oQ4e (FP16 cast) + incoai DFlash2 Q4 (b=8); M=1 sparse gather
+    / low-bit dequantization ALU dispatch ceiling verified across all applicable engines on m1-max-64g).
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K cold contexts, zero swap in 26.90 GB Wired.
 notes: 'M1 Max 64GB Daily Best: Casting MLX bfloat16 scales/norms to native Apple7 float16 via scripts/convert_mlx_bf16_to_fp16.py
-  + incoai/Inkling-2-Mini-DFlash2 reaches 51.6 tok/s C=1 (4.82x Ollama), 44.4 tok/s TG@4K (5.29x Ollama 8.4), and 447.9
-  tok/s PP@4K (+11.0% vs BF16, 2.81x Ollama).'
+  + incoai/Inkling-2-Mini-DFlash2 reaches 51.6 tok/s C=1 (4.82x Ollama), 44.4 tok/s TG@4K (5.29x Ollama 8.4), and 447.9 tok/s
+  PP@4K (+11.0% vs BF16, 2.81x Ollama).'
 recipe:
   launch_cmd: python scripts/convert_mlx_bf16_to_fp16.py --src /path/to/Inkling-2-Mini-oQ4e-mtp --dst /path/to/Inkling-2-Mini-oQ4e-mtp-fp16
     && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();

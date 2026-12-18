@@ -420,7 +420,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--warm-runs", type=int, default=3)
     ap.add_argument("--small-decoder", action="store_true")
     ap.add_argument("--step-cache-ratio", type=float, default=None)
-    ap.add_argument("--compute-precision", choices=["float16"], default=None, help="Inner attention/FFN compute precision (use 'float16' on Apple M1/Apple7 for +20-35% speedup)")
+    ap.add_argument("--compute-precision", choices=["float16"], default=None, help="Inner attention/FFN compute precision (use 'float16' on Apple M1/M2 [Apple7/Apple8] for +15-35% speedup)")
     ap.add_argument("--out-png", default=None)
     return ap
 

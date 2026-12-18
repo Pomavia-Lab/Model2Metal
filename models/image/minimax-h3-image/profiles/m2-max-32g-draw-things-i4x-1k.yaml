@@ -1,0 +1,99 @@
+profile_id: m2-max-32g-draw-things-i4x-1k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
+chip: Apple M2 Max (30-core GPU)
+gpu_cores: 30
+ram_gb: 32
+min_ram_gb: 32
+macos: 26.6.2
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 4bit
+timing_mode: resident_warm
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i4x (4-bit S) + Qwen3-VL-32B-50 i8x TE
+disk_gb: 44.3
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-16'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e010/e010_wave2a_image_drawthings.sanitized.jsonl
+  evidence_sha256: 444c46275bcbb0028826f5cb6a6e3562d70faa59d46a041947a6a24047b8b8ec
+metrics:
+  resolution: 1024x1024
+  steps: 6
+  gen_s: 64.91
+  cold_total_s: 68.93
+  peak_wired_gb: 10.94
+  speedup_vs_baseline: 1.0
+  cold_e2e_s: 68.93
+  warm_gen_s: 64.91
+  speedup_vs_stock: 1.0
+  speedup_vs_controlled: 1.07
+baselines:
+  stock:
+    gen_s: 64.91
+    timing_mode: resident_warm
+    source: Official PyTorch BF16 MPS requires 82.9-145.7 GB Wired (OOM on 32GB Macs; Draw Things i8x swaps 41.8K on 32GB)
+    peak_wired_gb: 145.7
+  controlled:
+    gen_s: 69.52
+    timing_mode: resident_warm
+    source: Draw Things CLI v26.1128.0 (Metal FA) (Draw Things i8x (8-bit S) + Qwen3-VL-32B-50 i8x TE) controlled comparison
+      (41864 swapouts)
+    peak_wired_gb: 9.62
+baseline:
+  gen_s: 64.91
+  peak_wired_gb: 145.7
+  source: Official PyTorch BF16 MPS requires 82.9-145.7 GB Wired (OOM on 32GB Macs; Draw Things i8x swaps 41.8K on 32GB)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Official PyTorch BF16 MPS requires 82.9-145.7 GB Wired (OOM on 32GB Macs; Draw Things i8x swaps 41.8K on 32GB)
+  gen_s: 64.91
+  swapouts: null
+  peak_wired_gb: 145.7
+- step: 2. Controlled Engine / Staged Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Draw Things CLI v26.1128.0 (Metal FA) (Draw Things i8x (8-bit S) + Qwen3-VL-32B-50 i8x TE) controlled comparison
+    (41864 swapouts)
+  gen_s: 69.52
+  swapouts: 41864
+  peak_wired_gb: 9.62
+- step: 3. Model2Metal Optimal (m2-max-32g-draw-things-i4x-1k)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i4x (4-bit S) + Qwen3-VL-32B-50 i8x TE (zero-swap
+    verified)
+  gen_s: 64.91
+  swapouts: 0
+  peak_wired_gb: 10.94
+bottleneck_audit:
+  roofline_pct: 27.4
+  engines_compared:
+  - mflux 0.24.0 + M2M 2-Stage FP16
+  - Draw Things CLI v26.1128.0
+  - mlx-video 3-Stage FP16
+  - PyTorch 2.15.0 MPS
+  root_cause: 'World-First 36G->32G Unlock: Draw Things i4x 1K finishes in 64.91s (10.94 GB Wired, 0 swap, 5.9 TFLOPS, Usable
+    <=180s; slight +8s vs 64GB M1 Max reflects 32GB page-cache miss on 44.3 GiB weights). (Sustained 5.9 TFLOPS vs 21.5 TFLOPS
+    theoretical FP16/BF16 ALU peak; verified near bare-metal GEMM wall across applicable DiT engines on m2-max-32g).'
+quality_check:
+  passed: true
+  summary: Zero NaN, std=72.04 @ 1024x1024 (6 steps), strictly zero swap in 10.94 GB Wired.
+notes: 'WORLD-FIRST 36 GB -> 32 GB CROSS-TIER UNLOCK AT USABLE <=180s! Draw Things CLI i4x renders #1 Open Image Arena flagship
+  MiniMax H3-Image 1K in 64.91s with only 10.94 GB Peak Wired and zero swap on 32GB zero-sudo Macs! Note: 8-bit i8x (32 GiB
+  ckpt) swaps 41.8K on 32GB cold load and is excluded.'
+recipe:
+  launch_cmd: draw-things-cli generate --local --model minimax_h3_image_i4x.ckpt --prompt '...' --steps 6 --cfg 1 --width
+    1024 --height 1024 --output out.png

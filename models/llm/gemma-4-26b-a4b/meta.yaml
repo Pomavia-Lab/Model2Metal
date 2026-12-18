@@ -14,3 +14,122 @@ summary: '16.3 GB sparse MoE + DFlash adaptive drafter on oMLX 0.8.5: 6,482.8 to
 aa_score: 4
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
+quant_quality:
+  variants:
+    mlx-4bit:
+      precision_tier: 4bit
+      quantization: MLX 4-bit
+      ppl_code: 8.2506
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 100.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: MLX 4-bit reference checkpoint (mlx-community/gemma-4-26b-a4b-it-4bit) measured on M5 Ultra 256GB.
+    ud-iq4-nl:
+      precision_tier: 4bit
+      hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      quantization: UD-Q4
+      ppl_code: 4.8896
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 100.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ4_NL reference (Code PPL 4.8896,
+        HumanEval retention 100.0%, GSM8K retention 100.0%, 0.0% loop; raw unformatted llama-perplexity n_seq=10
+        shared-KV artifact preserved in raw JSON).
+    ud-iq3-s:
+      precision_tier: 3bit
+      hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      quantization: UD-IQ3_S
+      ppl_code: 5.445
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 100.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ4_NL reference (Code PPL 5.4450,
+        HumanEval retention 100.0%, GSM8K retention 100.0%, 0.0% loop; raw unformatted llama-perplexity n_seq=10
+        shared-KV artifact preserved in raw JSON).
+    ud-q2-k-xl:
+      precision_tier: 2bit
+      hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      quantization: UD-Q2_K_XL
+      ppl_code: 5.1647
+      humaneval_pass_pct: 100.0
+      humaneval_retention_pct: 100.0
+      gsm8k_pass_pct: 100.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ4_NL reference (Code PPL 5.1647,
+        HumanEval retention 100.0%, GSM8K retention 100.0%, 0.0% loop; raw unformatted llama-perplexity n_seq=10
+        shared-KV artifact preserved in raw JSON).
+    ud-iq2-xxs:
+      precision_tier: 2bit
+      hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      quantization: UD-IQ2_XXS
+      ppl_code: 4.9401
+      humaneval_pass_pct: 93.8
+      humaneval_retention_pct: 93.8
+      gsm8k_pass_pct: 100.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Measured on M5 Ultra 256GB vs unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ4_NL reference (Code PPL 4.9401,
+        HumanEval retention 93.8%, GSM8K retention 100.0%, 0.0% loop; raw unformatted llama-perplexity n_seq=10
+        shared-KV artifact preserved in raw JSON).
+  runtime_modifiers:
+    tq4_kv:
+      kind: kv_quant
+      match:
+      - tq4
+      - omlx_m1_tq_fix
+      - '"turboquant_kv_bits": 4'
+      logit_kld_delta: 0.098846
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: oMLX TurboQuant 4-bit Hadamard-rotated global KV + patch_omlx_m1_turboquant 2-pass decode kernel
+        verified on M5 Ultra 256GB (KLD delta 0.0988 + 100%/100% 16K/32K 3-Needle).
+    tq8_kv:
+      kind: kv_quant
+      match:
+      - tq8
+      - '"turboquant_kv_bits": 8'
+      logit_kld_delta: 0.092468
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: oMLX TurboQuant 8-bit global KV verified on M5 Ultra 256GB (KLD delta 0.0925 + 100%/100% 16K/32K
+        3-Needle).
+    q8_0_kv:
+      kind: kv_quant
+      match:
+      - (q8 kv
+      - -ctk q8_0
+      - q8_0
+      - q8kv
+      logit_kld_delta: 0.036961
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: llama.cpp 8-bit KV cache (-ctk q8_0 -ctv q8_0) vs FP16 KV on M5 Ultra 256GB (n_seq=1 chat-formatted
+        mean KLD delta 0.0370; 100%/100% 16K/32K 3-Needle).
+    q4_0_kv:
+      kind: kv_quant
+      match:
+      - (q4 kv
+      - -ctk q4_0
+      - q4_0
+      - q4kv
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      passed: true
+      summary: llama.cpp 4-bit KV cache (-ctk q4_0 -ctv q4_0) verified on M5 Ultra 256GB with 100%/100% 16K/32K
+        3-Needle retrieval (used only on C=4 concurrency profiles; unrotated q4_0 softcapped code KLD 0.317 vs Hadamard
+        tq4 0.099 & q8_0 0.037).

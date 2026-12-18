@@ -217,12 +217,21 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
     assert [c["slug"] for c in m1max_64_picks] == ["qwen4-35b-a3b", "qwen3.6-35b-a3b", "flux2-klein-4b", "wan2.2-t2v-a14b"]
     assert all(c["ram_gb"] == 64 and c["zero_sudo"] is True and c["profile_id"].startswith("m1-max-64g-") for c in m1max_64_picks)
 
+    # 2f. Apple M2 Max 32GB (30-core GPU): 21.5 TFLOPS 30C ceiling (vs 38C 27.2), 4 Best Picks + H3-Image & MiniMax H3 32G unlocks
+    assert resolve_chip_ceilings("Apple M2 Max (30-core GPU)", ram_gb=32) == (400.0, 21.5)
+    assert resolve_chip_ceilings("Apple M2 Max (38-core GPU)", ram_gb=32) == (400.0, 27.2)
+    m2max_32_picks = recommend_top_picks_for_host(records, ram_gb=32, chip_family="m2-max")
+    assert [c["slug"] for c in m2max_32_picks] == ["qwen4-35b-a3b", "qwen3.6-35b-a3b", "flux2-klein-4b", "wan2.2-t2v-a14b"]
+    assert all(c["ram_gb"] == 32 and c["zero_sudo"] is True and c["profile_id"].startswith("m2-max-32g-") for c in m2max_32_picks)
+
     # 3. Generic --ram 24 (no chip): prefers M4 Pro 24G over alphabetical M4 24G, zero OOM
     by_slug = {r.slug: r for r in records}
     assert by_slug["qwen4-35b-a3b"].recommended_profiles(ram_gb=24)[0]["profile_id"].startswith("m4-pro-24g-")
     assert by_slug["gemma-4-26b-a4b"].recommended_profiles(ram_gb=24)[0]["profile_id"] == "m4-pro-24g-4bit-dflash-q4-tq4"
+    assert by_slug["minimax-h3-image"].recommended_profiles(ram_gb=32, chip_family="m2-max")[0]["profile_id"] == "m2-max-32g-draw-things-i4x-1k"
     assert by_slug["minimax-h3-image"].recommended_profiles(ram_gb=36, chip_family="m4-max")[0]["profile_id"] == "m4-max-36g-draw-things-i4x-2k"
     assert by_slug["qwen3.8-flash-next"].recommended_profiles(ram_gb=64, chip_family="m1-max")[0]["profile_id"] == "m1-max-64g-llamacpp-ud-q2-k-xl-ple-dflash2"
+    assert by_slug["minimax-h3"].recommended_profiles(ram_gb=32, chip_family="m2-max")[0]["profile_id"] == "m2-max-32g-draw-things-fasth3-i4x-448p-73f"
     assert by_slug["minimax-h3"].recommended_profiles(ram_gb=64, chip_family="m1-max")[0]["profile_id"] == "m1-max-64g-draw-things-fasth3-i4x-448p-73f"
 
     # 4. Simulated unverified chip M6 24GB falls back cleanly to 24GB safe profiles

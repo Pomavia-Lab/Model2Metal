@@ -1,14 +1,20 @@
 profile_id: m1-max-64g-oq4e-fp16-singlestep-c4
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M1 Max (24-core GPU)
+gpu_cores: 24
 ram_gb: 64
 min_ram_gb: 32
 macos: 27.2.1
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
 engine: oMLX 0.8.6rc2 (M1 FP16 Cast, single-step)
 quantization: oQ4e-mtp (FP16 cast, single-step)
-hf_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
 disk_gb: 15.8
 mode: pure-ram
 recommended: false
@@ -17,6 +23,12 @@ role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e009/e009_wave1b_inkling.sanitized.jsonl
+  evidence_sha256: 27480b3de81caff0706df83fd04a2621ccfe8c5342b91c7e34acb81dbfab6268
 metrics:
   pp_4k_tok_s: 436.3
   tg_peak_tok_s: 42.1
@@ -27,17 +39,46 @@ metrics:
   tg_batch4_tok_s: 59.1
   peak_wired_gb: 25.95
   speedup_vs_baseline: 3.93
+  tg_avg_tok_s: 42.0
+  tg_median_tok_s: 42.0
+  ttft_1k_s: 2.54
+  ttft_4k_s: 9.61
+  ttft_16k_s: 39.07
+  ttft_32k_s: 83.11
+  speedup_vs_stock: 3.93
+  speedup_vs_controlled: 1.04
+baselines:
+  stock:
+    tg_avg_tok_s: 10.7
+    pp_4k_tok_s: 159.3
+    peak_wired_gb: 21.08
+    source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB
+  controlled:
+    tg_avg_tok_s: 40.5
+    pp_4k_tok_s: 405.1
+    peak_wired_gb: 26.26
+    source: oMLX 0.8.6rc2 + kv_roll_fix (oQ4e-mtp (single-step)) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 10.7
   pp_tok_s: 159.3
   pp_context: 4K
   peak_wired_gb: 21.08
   source: Ollama 0.40.22 stock UD-Q4_K_XL on same M1 Max 64GB
+bottleneck_audit:
+  roofline_pct: 31.0
+  engines_compared:
+  - oMLX 0.8.6rc2 (Apple7 FP16)
+  - llama.cpp b13171
+  - Ollama 0.40.21
+  - 'Splash v1.8.1 (probed: Apple9+ required)'
+  root_cause: 'Concurrency leader on M1 Max: single-step FP16 delivers C=4 = 59.1 tok/s (+24.7% vs DFlash2) and steady 36.6/33.2
+    tok/s at 16K/32K in 25.95 GB Wired. (2.95 GB active oQ4e (FP16 cast, single-step); M=1 sparse gather / low-bit dequantization
+    ALU dispatch ceiling verified across all applicable engines on m1-max-64g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-32K, C=4=59.1 tok/s, zero swap in 25.95 GB Wired.
-notes: 'Multi-user concurrency leader for Inkling-2-Mini on M1 Max: disables speculative verify overhead to reach C=4
-  = 59.1 tok/s (+24.7% vs DFlash2 C=4 47.4) and steadier 16K-32K decode (36.6 / 33.2 tok/s).'
+notes: 'Multi-user concurrency leader for Inkling-2-Mini on M1 Max: disables speculative verify overhead to reach C=4 = 59.1
+  tok/s (+24.7% vs DFlash2 C=4 47.4) and steadier 16K-32K decode (36.6 / 33.2 tok/s).'
 recipe:
   launch_cmd: python scripts/convert_mlx_bf16_to_fp16.py --src /path/to/Inkling-2-Mini-oQ4e-mtp --dst /path/to/Inkling-2-Mini-oQ4e-mtp-fp16
     && python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();

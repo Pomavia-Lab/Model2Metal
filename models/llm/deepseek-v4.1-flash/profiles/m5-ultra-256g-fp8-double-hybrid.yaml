@@ -1,11 +1,17 @@
 profile_id: m5-ultra-256g-fp8-double-hybrid
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
 ram_gb: 256
 min_ram_gb: 256
 macos: '27.2'
 min_macos: '15.0'
 min_chip: m1
 requires_sudo: true
+precision_tier: 8bit
+max_zero_swap_ctx: 32768
 engine: oMLX 0.8.3
 quantization: Official Unquantized FP8 (510.3 GB)
 disk_gb: 510.3
@@ -24,15 +30,19 @@ metrics:
   peak_wired_gb: 220.8
   ssd_peak_gb_s: 8.56
   speedup_vs_baseline: 3.95
+  speedup_vs_stock: 3.95
+baselines:
+  stock:
+    tg_tok_s: 7.9
+    source: oMLX 0.8.3 default 510 GB FP8 MoE offload without Engram SSD table split or MTP5
 baseline:
   tg_tok_s: 7.9
   source: oMLX 0.8.3 default 510 GB FP8 MoE offload without Engram SSD table split or MTP5
 quality_check:
   passed: true
   summary: 3/3 deterministic checks passed (12.8s / 17.3s / 6.0s)
-notes: 'CRITICAL: Enable Engram SSD offload FIRST (-212.86 GB), lifting MoE resident_fraction ceiling from 5%
-  to 75%. Optimal safe setting: resident_fraction=0.70 + A8(m64) + CED + MTP5 + lossless BF16 KV (0.72+TQ4 hits
-  1,031.1 PP@32K).'
+notes: 'CRITICAL: Enable Engram SSD offload FIRST (-212.86 GB), lifting MoE resident_fraction ceiling from 5% to 75%. Optimal
+  safe setting: resident_fraction=0.70 + A8(m64) + CED + MTP5 + lossless BF16 KV (0.72+TQ4 hits 1,031.1 PP@32K).'
 recipe:
   flags:
     deepseek_v41_engram_ssd_offload: true

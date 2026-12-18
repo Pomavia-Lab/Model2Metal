@@ -5,12 +5,22 @@ import argparse
 import getpass
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
 
 from . import __version__
+from . import bench as _bench_mod
+from .certify import cmd_certify, register_certify_subparser
+from .charts import (
+    generate_repo_charts,
+    render_attribution_waterfall_svg,
+    render_pareto_and_context_svg,
+    render_silicon_scaling_svg,
+    render_svg_to_png_bytes,
+)
 from .engines import (
     detect_installed_engines,
     post_start_usage,
@@ -25,8 +35,14 @@ from .registry import (
     recommend_top_picks_for_host,
     validate_repository,
 )
-from .roofline import compute_profile_roofline, compute_three_point_ruler
-from .schema import classify_usability_tier
+from .roofline import compute_profile_roofline, compute_three_point_ruler, extract_baseline_short_label
+from .schema import (
+    PRECISION_TIER_BADGES,
+    classify_usability_tier,
+    extract_headline_perf,
+    extract_headline_speedup,
+    infer_precision_tier,
+)
 from .verify import chat_local, verify_local_endpoint
 
 ROLE_LABELS_ZH: dict[str, str] = {
@@ -40,24 +56,46 @@ ROLE_LABELS_ZH: dict[str, str] = {
 }
 
 
+def _pp_label_from_key(pp_key: Optional[str]) -> str:
+    if not pp_key:
+        return "PP@4K"
+    m = re.match(r"^pp_([0-9]+k?)_tok_s$", pp_key.lower())
+    if m:
+        return f"PP@{m.group(1).upper()}"
+    return "PP"
+
+
+def _precision_short_label(profile: dict) -> str:
+    pt = infer_precision_tier(profile)
+    info = PRECISION_TIER_BADGES.get(pt) if isinstance(PRECISION_TIER_BADGES, dict) else None
+    if isinstance(info, dict) and info.get("short"):
+        return str(info["short"])
+    return pt
+
+
 def _fmt_metric_summary(category: str, p: dict) -> str:
-    m = p.get("metrics", {})
+    m = p.get("metrics") or {}
     wired = m.get("peak_wired_gb") or m.get("peak_mlx_gb")
     w_str = f"{wired} GB" if wired is not None else "—"
+    hp = extract_headline_perf(category, p)
+    hs = extract_headline_speedup(category, p)
     if category in ("llm", "vlm"):
-        pp = m.get("pp_32k_tok_s") or m.get("pp_16k_tok_s") or m.get("pp_4k_tok_s") or m.get("pp_2k_tok_s")
-        pp_lbl = (
-            "PP@32K" if "pp_32k_tok_s" in m else
-            "PP@16K" if "pp_16k_tok_s" in m else
-            "PP@4K" if "pp_4k_tok_s" in m else
-            "PP@2K"
-        )
-        tg = m.get("tg_peak_tok_s") or m.get("tg_128_tok_s") or m.get("tg_16k_tok_s")
-        return f"{pp_lbl} {pp} tok/s | TG {tg} tok/s | Peak {w_str}"
-    t = m.get("gen_s") if "gen_s" in m else m.get("total_s")
+        if hp.get("pp_4k_tok_s") is not None:
+            pp = hp["pp_4k_tok_s"]
+            pp_lbl = "PP@4K"
+        else:
+            pp = hp.get("pp_fallback_val")
+            pp_lbl = _pp_label_from_key(hp.get("pp_fallback_key"))
+        tg = hp.get("value")
+        spec_ver = hp.get("spec_version", "1.0")
+        tg_tag = f" ({hp['spec_badge']})" if spec_ver in ("1.1", "2.0") and hp.get("spec_badge") else ""
+        return f"{pp_lbl} {pp} tok/s | TG {tg} tok/s{tg_tag} | Peak {w_str}"
+    t = hp.get("value")
     res = m.get("resolution", "")
-    sp = f" ({m['speedup_vs_baseline']}x)" if m.get("speedup_vs_baseline") else ""
-    return f"{res} in {t}s{sp} | Peak {w_str}"
+    sp_val = hs.get("vs_stock") if hs.get("vs_stock") is not None else hs.get("primary")
+    sp = f" ({round(float(sp_val), 2):g}x)" if isinstance(sp_val, (int, float)) else ""
+    mode_tag = f" [{hp['spec_badge']}]" if p.get("timing_mode") and hp.get("spec_badge") not in (None, "", "v1") else ""
+    return f"{res} in {t}s{mode_tag}{sp} | Peak {w_str}"
 
 
 def _resolve_cli_hw(args: argparse.Namespace) -> tuple[object, int, Optional[str]]:
@@ -78,6 +116,10 @@ def cmd_detect(args: argparse.Namespace) -> int:
     hw = detect_hardware()
     engines = detect_installed_engines()
     print(f"OS / Arch        : {hw.os_name} / {hw.arch}")
+    if hw.hw_model or hw.chassis:
+        model_parts = [p for p in (hw.hw_model, hw.chassis) if p]
+        slug_suffix = f" [{hw.mac_slug}]" if hw.mac_slug else ""
+        print(f"Model / Chassis  : {' · '.join(model_parts)}{slug_suffix}")
     print(f"Chip             : {hw.chip}" + (f" [family: {hw.chip_family}]" if hw.chip_family else ""))
     if hw.gpu_cores:
         print(f"GPU Cores        : {hw.gpu_cores}-core")
@@ -118,20 +160,55 @@ def cmd_sys_tune(args: argparse.Namespace) -> int:
 
 
 def cmd_list(args: argparse.Namespace) -> int:
-    records = load_registry()
+    records = load_registry(include_superseded=bool(getattr(args, "include_superseded", False)))
     if args.category:
         records = [r for r in records if r.category == args.category]
+
+    def _summarize_record(r) -> dict:
+        tiers: list[str] = []
+        seen_t: set[str] = set()
+        best_hp: Optional[dict] = None
+        best_score: Optional[float] = None
+        for p in r.profiles:
+            pt = infer_precision_tier(p)
+            if pt not in seen_t:
+                seen_t.add(pt)
+                tiers.append(pt)
+            hp = extract_headline_perf(r.category, p)
+            val = hp.get("value")
+            if val is not None:
+                sc = float(val) if hp.get("higher_is_better", r.category in ("llm", "vlm")) else -float(val)
+                if best_score is None or sc > best_score:
+                    best_score = sc
+                    best_hp = hp
+        return {
+            "slug": r.slug,
+            "name": r.name,
+            "category": r.category,
+            "min_ram_gb": r.min_ram_gb,
+            "profiles": len(r.profiles),
+            "top_perf": best_hp["value"] if best_hp else None,
+            "top_perf_unit": best_hp["unit"] if best_hp else None,
+            "top_spec_badge": best_hp["spec_badge"] if best_hp else None,
+            "precision_tiers": tiers,
+        }
+
+    summaries = [_summarize_record(r) for r in records]
     if args.json:
-        out = [
-            {"slug": r.slug, "name": r.name, "category": r.category, "min_ram_gb": r.min_ram_gb, "profiles": len(r.profiles)}
-            for r in records
-        ]
-        print(json.dumps(out, indent=2, ensure_ascii=False))
+        print(json.dumps(summaries, indent=2, ensure_ascii=False))
         return 0
-    print(f"{'CATEGORY':<8} {'SLUG':<26} {'MIN RAM':>8} {'PROFILES':>8}  NAME")
-    print("-" * 82)
-    for r in records:
-        print(f"{r.category:<8} {r.slug:<26} {r.min_ram_gb:>6}GB {len(r.profiles):>8}  {r.name}")
+    print(f"{'CATEGORY':<8} {'SLUG':<26} {'MIN RAM':>8} {'PROFILES':>8} {'TOP PERF':>14}  NAME")
+    print("-" * 98)
+    for s in summaries:
+        if s["top_perf"] is not None:
+            perf_col = (
+                f"{float(s['top_perf']):.1f} tok/s"
+                if s["top_perf_unit"] == "tok/s"
+                else f"{float(s['top_perf']):.2f}s"
+            )
+        else:
+            perf_col = "—"
+        print(f"{s['category']:<8} {s['slug']:<26} {s['min_ram_gb']:>6}GB {s['profiles']:>8} {perf_col:>14}  {s['name']}")
     print(f"\nTotal: {len(records)} models, {sum(len(r.profiles) for r in records)} verified profiles.")
     return 0
 
@@ -183,6 +260,9 @@ def cmd_recommend(args: argparse.Namespace) -> int:
         macos_version=eff_macos,
         free_disk_gb=free_disk,
         priority=priority,
+        gpu_cores=None if simulating else getattr(hw, "gpu_cores", None),
+        chassis=None if simulating else getattr(hw, "chassis", None),
+        mac_slug=None if simulating else getattr(hw, "mac_slug", None),
     )
     if picks and not args.category:
         print("👑 Best Picks for This Mac:")
@@ -191,23 +271,37 @@ def cmd_recommend(args: argparse.Namespace) -> int:
             if pk.get("speedup"):
                 vs_lbl = f" vs {pk['baseline_short_label']}" if pk.get("baseline_short_label") else " vs stock"
                 sp_txt = f" | {pk['speedup']:.2f}x{vs_lbl}"
+                if isinstance(pk.get("pure_opt_pct"), (int, float)):
+                    sp_txt += f" ({pk['pure_opt_pct']:+.0f}% pure opt)"
+            pt = pk.get("precision_tier") or ""
+            pt_info = PRECISION_TIER_BADGES.get(pt) if isinstance(PRECISION_TIER_BADGES, dict) else None
+            pt_short = str(pt_info["short"]) if isinstance(pt_info, dict) and pt_info.get("short") else pt
+            pt_txt = f" | {pt_short}" if pt_short else ""
             aa_txt = f" | AA {pk['aa_score']}" if pk.get("aa_score") and pk["category"] in ("llm", "vlm") else ""
             os_tag = f" | macOS {pk['min_macos']}+" + (f" ({pk['min_chip'].upper()}+)" if pk.get("min_chip", "m1") != "m1" else "")
             print(f"  {idx}. [{pk['badge_en']} / {pk['badge_zh']}] {pk['name']} ({pk['slug']})")
-            print(f"     {pk['headline_metric']}{sp_txt}{aa_txt}{os_tag} | Profile: {pk['profile_id']}")
+            print(f"     {pk['headline_metric']}{sp_txt}{pt_txt}{aa_txt}{os_tag} | Profile: {pk['profile_id']}")
         print()
 
     for r, p in runnable_items:
         rf = compute_profile_roofline(r.category, r.meta, p)
         tp = compute_three_point_ruler(r.category, p, rf, r.meta)
+        hs = extract_headline_speedup(r.category, p)
         reqs = get_profile_requirements(p)
         role = p.get("role_tag") or ("daily-best" if (p.get("tier_recommended") or p.get("recommended")) else "")
         role_badge = f" [{role}]" if role else ""
+        prec_badge = f" [{_precision_short_label(p)}]"
         os_badge = f" [macOS {reqs['min_macos']}+" + (f" · {reqs['min_chip'].upper()}+" if reqs["min_chip"] != "m1" else "") + "]"
         vs_txt = ""
-        if tp.get("speedup") and tp.get("baseline_short_label"):
-            vs_txt = f" | {tp['speedup']:.2f}x vs {tp['baseline_short_label']}"
-        print(f"[{r.category.upper():<5}] {r.slug:<24}{role_badge}{os_badge} | {r.name}")
+        sp_val = hs.get("vs_stock") if hs.get("vs_stock") is not None else (
+            hs.get("primary") if hs.get("primary") is not None else tp.get("speedup")
+        )
+        b_lbl = extract_baseline_short_label(str(hs.get("stock_source") or "")) or tp.get("baseline_short_label")
+        if sp_val and b_lbl:
+            vs_txt = f" | {float(sp_val):.2f}x vs {b_lbl}"
+            if isinstance(hs.get("pure_opt_pct"), (int, float)):
+                vs_txt += f" ({hs['pure_opt_pct']:+.0f}% pure opt)"
+        print(f"[{r.category.upper():<5}] {r.slug:<24}{role_badge}{prec_badge}{os_badge} | {r.name}")
         disk = p.get("install_disk_gb", p.get("disk_gb", "—"))
         print(f"        Profile: {p['profile_id']} ({p['chip']} / {p['ram_gb']}GB) | Disk ~{disk} GB")
         print(f"        {_fmt_metric_summary(r.category, p)}{vs_txt}")
@@ -236,13 +330,20 @@ def cmd_show(args: argparse.Namespace) -> int:
     print(f"Summary : {match.meta['summary']}\n")
     for p in result["profiles"]:
         ut = classify_usability_tier(match.category, p)
+        hp = extract_headline_perf(match.category, p)
+        hs = extract_headline_speedup(match.category, p)
         star = " [RECOMMENDED]" if p.get("recommended") else (" [TIER RECOMMENDED]" if p.get("tier_recommended") else "")
         rtag = f" [{p['role_tag']}]" if p.get("role_tag") else ""
+        ptag = f" [{_precision_short_label(p)}]"
+        stag = f" [{hp['spec_badge']}]" if hp.get("spec_badge") else ""
         utag = f" [{ut['emoji']} {ut['label_en']}]"
-        print(f"## Profile: {p['profile_id']}{star}{rtag}{utag}")
+        print(f"## Profile: {p['profile_id']}{star}{rtag}{ptag}{stag}{utag}")
         print(f"   Hardware : {p['chip']} ({p['ram_gb']} GB) | Engine: {p['engine']} | Quant: {p['quantization']} | Mode: {p.get('mode', '—')}")
         print(f"   Verified : {p.get('verified_by', 'Pomavia Lab')} ({p.get('verified_date', '—')}) | Contributor: {p.get('contributor', '@hiddendevj')}")
         print(f"   Perf     : {_fmt_metric_summary(match.category, p)}")
+        if hs.get("vs_controlled") is not None and hs.get("pure_opt_pct") is not None:
+            stk_part = f"{hs['vs_stock']:.2f}x vs Stock | " if hs.get("vs_stock") is not None else ""
+            print(f"   Speedup  : {stk_part}{hs['vs_controlled']:.2f}x vs Controlled ({hs['pure_opt_pct']:+.1f}% Pure Opt)")
         rf = compute_profile_roofline(match.category, match.meta, p)
         tp = compute_three_point_ruler(match.category, p, rf, match.meta)
         if tp["has_baseline"]:
@@ -274,7 +375,9 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    records, errs = validate_repository()
+    root_arg = getattr(args, "root", None)
+    root_path = Path(root_arg).resolve() if root_arg else None
+    records, errs = validate_repository(root_path)
     if errs:
         print(f"VALIDATION FAILED ({len(errs)} errors):", file=sys.stderr)
         for e in errs:
@@ -285,11 +388,103 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
 
 def cmd_leaderboard(args: argparse.Namespace) -> int:
-    repo = find_repo_root()
-    sys.path.insert(0, str(repo / "scripts"))
+    root_arg = getattr(args, "root", None)
+    repo = Path(root_arg).resolve() if root_arg else find_repo_root()
+    scripts_dir = str(repo / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
     import build_leaderboard  # type: ignore
 
-    return build_leaderboard.main(["--check"] if args.check else [])
+    lb_argv: list[str] = []
+    if root_arg:
+        lb_argv.extend(["--repo", str(repo)])
+    if args.check:
+        lb_argv.append("--check")
+    return build_leaderboard.main(lb_argv)
+
+
+def cmd_charts(args: argparse.Namespace) -> int:
+    root_arg = getattr(args, "root", "")
+    repo = Path(root_arg).resolve() if root_arg else find_repo_root()
+    out_dir = Path(args.out_dir).resolve() if getattr(args, "out_dir", "") else (repo / "docs" / "charts")
+    audience = str(args.audience)
+    kind = str(args.kind)
+    theme_arg = str(args.theme)
+    social = bool(getattr(args, "social", False))
+    slug_arg = str(getattr(args, "slug", "") or "").strip()
+    prof_arg = str(getattr(args, "profile", "") or "").strip() or None
+
+    if not slug_arg and prof_arg is None and kind == "all" and theme_arg == "both" and not social:
+        written = generate_repo_charts(repo, out_dir=out_dir, audience=audience)
+    else:
+        records = load_registry(repo)
+        by_slug = {r.slug: r for r in records}
+        if slug_arg:
+            if slug_arg not in by_slug:
+                raise ValueError(f"Unknown model slug '{slug_arg}'. Run `m2m list` to see available slugs.")
+            slugs = [slug_arg]
+        elif prof_arg:
+            matched_slug = next(
+                (r.slug for r in records if any(p.get("profile_id") == prof_arg for p in r.profiles)),
+                None,
+            )
+            if not matched_slug:
+                raise ValueError(f"Profile '{prof_arg}' not found in any active model.")
+            slugs = [matched_slug]
+        else:
+            slugs = sorted(by_slug)
+
+        if prof_arg and kind not in ("all", "waterfall"):
+            raise ValueError("--profile only applies when --kind is 'waterfall' or 'all'.")
+
+        kinds = ("waterfall", "pareto", "scaling") if kind == "all" else (kind,)
+        themes = ("light", "dark") if theme_arg == "both" else (theme_arg,)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        written = []
+        soc_suffix = "-social" if social else ""
+
+        for sl in slugs:
+            for kd in kinds:
+                for th in themes:
+                    if kd == "waterfall":
+                        svg = render_attribution_waterfall_svg(
+                            repo, sl, prof_arg, audience=audience, theme=th, social=social
+                        )
+                        stem = f"attribution-waterfall{f'-{prof_arg}' if (prof_arg and audience == 'oss') else ''}{soc_suffix}-{th}.svg"
+                        rel = Path(sl) / stem if (audience == "oss" and not social) else Path(f"{sl}-waterfall{soc_suffix}-{th}.svg")
+                    elif kd == "pareto":
+                        svg = render_pareto_and_context_svg(
+                            repo, sl, audience=audience, theme=th, social=social
+                        )
+                        rel = (
+                            Path(sl) / f"pareto-and-context-{th}.svg"
+                            if (audience == "oss" and not social)
+                            else Path(f"{sl}-pareto{soc_suffix}-{th}.svg")
+                        )
+                    else:
+                        svg = render_silicon_scaling_svg(
+                            repo, sl, audience=audience, theme=th, social=social
+                        )
+                        rel = (
+                            Path(sl) / f"silicon-scaling-{th}.svg"
+                            if (audience == "oss" and not social)
+                            else Path(f"{sl}-scaling{soc_suffix}-{th}.svg")
+                        )
+                    dest = out_dir / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(svg if svg.endswith("\n") else svg + "\n", encoding="utf-8", newline="\n")
+                    written.append(dest)
+
+    if getattr(args, "png", False):
+        png_paths: list[Path] = []
+        for svg_p in written:
+            png_p = svg_p.with_suffix(".png")
+            png_p.write_bytes(render_svg_to_png_bytes(svg_p.read_text(encoding="utf-8")))
+            png_paths.append(png_p)
+        print(f"Generated {len(written)} SVG datasheet(s) and {len(png_paths)} PNG(s) in {out_dir}")
+    else:
+        print(f"Generated {len(written)} SVG datasheet(s) in {out_dir}")
+    return 0
 
 
 def cmd_deploy(args: argparse.Namespace) -> int:
@@ -385,6 +580,10 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         "chip": args.chip,
         "macos_version": getattr(args, "macos", ""),
     }, detect_hardware())
+    if getattr(args, "start", False) and not args.dry_run and (
+        ctx["simulating_other_host"] or args.macos or ctx["hw"].os_name != "Darwin"
+    ):
+        raise ValueError("Run on the actual Mac without system overrides to start.")
     if not ctx["ram_gb"]:
         raise ValueError("Cannot detect unified memory. Pass --ram <GB> (e.g. --chip m4 --ram 16).")
     hw, ram, chip_fam = ctx["hw"], int(ctx["ram_gb"]), ctx["chip_family"]
@@ -411,7 +610,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         print("  ⚡ Model2Metal 一键交互部署向导（Pomavia Lab 真机实测认证）")
         print("=" * 68)
         print(f"  本机芯片   : {chip_display}" + (f" [{chip_fam}]" if chip_fam else ""))
-        print(f"  统一内存   : {ram} GB" + ("（零 sudo 零换页方案就绪）" if ram <= 24 else ""))
+        print(f"  统一内存   : {ram} GB")
         print(f"  macOS / 盘 : macOS {eff_macos or hw.macos_version} | 可用磁盘 {free_disk or hw.free_disk_gb} GB")
         inst_list = [k for k, v in engines.items() if v]
         print(f"  已装引擎   : {', '.join(inst_list) if inst_list else '暂未检测到（下一步会给出 1 行安装命令）'}")
@@ -421,7 +620,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         print("  ⚡ Model2Metal Interactive Quickstart (Pomavia Lab Verified)")
         print("=" * 68)
         print(f"  Chip       : {chip_display}" + (f" [{chip_fam}]" if chip_fam else ""))
-        print(f"  Memory     : {ram} GB" + (" (zero-sudo swap-free recipes ready)" if ram <= 24 else ""))
+        print(f"  Memory     : {ram} GB")
         print(f"  macOS/Disk : macOS {eff_macos or hw.macos_version} | {free_disk or hw.free_disk_gb} GB free")
         inst_list = [k for k, v in engines.items() if v]
         print(f"  Engines    : {', '.join(inst_list) if inst_list else '(none detected yet)'}")
@@ -542,6 +741,10 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
                 print(f"  License  : Accept the upstream license on Hugging Face first ({preview.get('huggingface_url')})")
             print(f"  Weights  : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
 
+        if preview.get("disk_check"):
+            check = preview["disk_check"]
+            print("  磁盘需求" if is_zh else "  Disk required", check.get("required_gb"), "GB",
+                  check.get("status", ""), check.get("warning") or "")
         if args.dry_run:
             print()
             print(
@@ -603,7 +806,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
 
     print()
     if is_zh:
-        print("🎉 已就绪！3 步立即体验满速本地 AI：")
+        print("已生成启动脚本，尚未验证输出。")
         print(f"  1. 启动模型 : bash {setup_res['run_script']}")
         if usage.get("api_base_url"):
             print(f"  2. 客户端连接: {usage['clients_zh']}")
@@ -611,13 +814,20 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         else:
             print(f"  2. 查看产物 : {usage['clients_zh']}")
     else:
-        print("🎉 Ready! Start & verify in 3 steps:")
+        print("Runner prepared. Output has not been verified yet.")
         print(f"  1. Launch   : bash {setup_res['run_script']}")
         if usage.get("api_base_url"):
             print(f"  2. Connect  : {usage['clients_en']}")
             print(f"  3. Chat/Test: m2m chat --url {usage['api_base_url']}  or  {usage['verify_cmd']}")
         else:
             print(f"  2. Preview  : {usage['clients_en']}")
+    if getattr(args, "start", False):
+        from .first_run import first_run
+
+        question = ("现在启动并验证首次输出？首次启动可能下载权重。[y/N] " if is_zh else
+                    "Start and check first output? First launch may download weights. [y/N] ")
+        if _prompt_input(question, default="n").lower() in ("y", "yes"):
+            first_run(Path(setup_res["run_script"]), setup_res.get("post_start_usage") or usage, slug, is_zh)
     return 0
 
 
@@ -685,30 +895,51 @@ def cmd_challenge(args: argparse.Namespace) -> int:
     handle = args.by if str(args.by).startswith("@") else f"@{args.by}"
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    peers = [p for p in rec.profiles if int(p.get("ram_gb", 0)) == ram]
+    cand_prec = infer_precision_tier({"quantization": args.quant})
+    cand_sudo = bool(getattr(args, "sudo", False))
+    norm_cand_chip = normalize_chip_family(chip)
     is_llm = rec.category in ("llm", "vlm")
+
+    def _peer_perf_val(prof: dict) -> float:
+        val = extract_headline_perf(rec.category, prof).get("value")
+        if val is not None:
+            return float(val)
+        return 0.0 if is_llm else 99999.0
+
+    # Match reigning champion within the 4D track: (chip_family, ram_gb, precision_tier, requires_sudo)
+    peers = [
+        p for p in rec.profiles
+        if int(p.get("ram_gb", 0)) == ram
+        and (not norm_cand_chip or normalize_chip_family(str(p.get("chip", ""))) == norm_cand_chip)
+        and infer_precision_tier(p) == cand_prec
+        and bool(get_profile_requirements(p)["requires_sudo"]) == cand_sudo
+    ]
+    ram_peers = [p for p in rec.profiles if int(p.get("ram_gb", 0)) == ram]
     if peers:
-        reigning = (
-            max(peers, key=lambda p: float(p["metrics"].get("tg_peak_tok_s") or 0.0))
-            if is_llm
-            else min(peers, key=lambda p: float(p["metrics"].get("gen_s") or p["metrics"].get("total_s") or 99999.0))
-        )
-        prev_val = float(reigning["metrics"].get("tg_peak_tok_s") or 0.0) if is_llm else float(reigning["metrics"].get("gen_s") or reigning["metrics"].get("total_s") or 0.0)
+        reigning = max(peers, key=_peer_perf_val) if is_llm else min(peers, key=_peer_perf_val)
+        prev_val = _peer_perf_val(reigning)
         prev_by = reigning.get("contributor", "@hiddendevj")
+        prev_badge = extract_headline_perf(rec.category, reigning).get("spec_badge") or ""
+        hint_val = prev_val
     else:
-        reigning, prev_val, prev_by = None, 0.0, None
+        reigning, prev_val, prev_by, prev_badge = None, 0.0, None, ""
+        hint_val = _peer_perf_val(max(ram_peers, key=_peer_perf_val) if is_llm else min(ram_peers, key=_peer_perf_val)) if ram_peers else 0.0
 
     chip_slug = re.sub(r"[^a-z0-9]+", "-", chip.lower().replace("apple ", "").split("(")[0].strip()).strip("-")
     by_slug = re.sub(r"[^a-z0-9]+", "-", handle.lower().lstrip("@")).strip("-") or "comm"
     pid = f"{chip_slug}-{ram}g-{by_slug}"
 
+    spec_ver = str(getattr(args, "spec_version", "1.0") or "1.0")
     if is_llm:
-        tg = args.tg if args.tg > 0 else round(prev_val * 1.12, 1) if prev_val > 0 else 60.0
+        tg = args.tg if args.tg > 0 else round(hint_val * 1.12, 1) if hint_val > 0 else 60.0
         pp = args.pp if args.pp > 0 else 2500.0
-        metrics = {"pp_4k_tok_s": pp, "tg_peak_tok_s": tg}
+        if spec_ver in ("1.1", "2.0"):
+            metrics = {"pp_4k_tok_s": pp, "tg_avg_tok_s": tg}
+        else:
+            metrics = {"pp_4k_tok_s": pp, "tg_peak_tok_s": tg}
         beats = (reigning is None) or (tg > prev_val)
     else:
-        gs = args.gen_s if args.gen_s > 0 else round(prev_val * 0.88, 2) if prev_val > 0 else 5.0
+        gs = args.gen_s if args.gen_s > 0 else round(hint_val * 0.88, 2) if hint_val > 0 else 5.0
         metrics = {"resolution": "1024x1024", "steps": 4, "gen_s": gs}
         beats = (reigning is None) or (gs < prev_val)
     if args.wired > 0:
@@ -722,6 +953,8 @@ def cmd_challenge(args: argparse.Namespace) -> int:
         "macos": hw.macos_version if hw.macos_version != "n/a" else "27.2",
         "engine": args.engine,
         "quantization": args.quant,
+        "precision_tier": cand_prec,
+        "requires_sudo": cand_sudo,
         "mode": "pure-ram",
         "recommended": bool(beats),
         "contributor": handle,
@@ -736,15 +969,20 @@ def cmd_challenge(args: argparse.Namespace) -> int:
             "launch_cmd": args.cmd_str or f"# Paste exact reproducible {args.engine} launch command here",
         },
     }
+    if spec_ver != "1.0":
+        profile_doc["bench_spec_version"] = spec_ver
     rf = compute_profile_roofline(rec.category, rec.meta, profile_doc)
     yaml_txt = yaml.safe_dump(profile_doc, sort_keys=False, allow_unicode=True)
 
-    print(f"=== ⚡ Beat This Speed Challenge: {rec.name} ({ram} GB Tier) ===")
+    pt_short = _precision_short_label(profile_doc)
+    track_label = f"{norm_cand_chip or chip} · {ram} GB · {pt_short} · {'sudo' if cand_sudo else 'zero-sudo'}"
+    print(f"=== ⚡ Beat This Speed Challenge: {rec.name} ({track_label}) ===")
     if reigning:
         unit = "tok/s" if is_llm else "s"
-        print(f"Current Record : {prev_val} {unit} (by {prev_by})")
+        b_txt = f" [{prev_badge}]" if prev_badge else ""
+        print(f"Current Record : {prev_val} {unit}{b_txt} (by {prev_by})")
     else:
-        print(f"Current Record : Unclaimed {ram} GB hardware tier! First verified submission takes the crown.")
+        print(f"Current Record : Unclaimed track ({track_label})! First verified submission takes the crown.")
     print(f"Your Roofline  : {rf['primary_pct']}% ({rf['gate']})")
     print(f"Status         : {'🏆 ELIGIBLE TO CLAIM RECORD' if beats else 'ℹ️ Below reigning speed (adjust --tg / --gen-s)'}")
     print("Verification   : Pomavia Lab reproduces accepted PRs on bare-metal Apple Silicon -> permanent record in CONTRIBUTORS.md\n")
@@ -772,6 +1010,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ls = sub.add_parser("list", help="List all models in the registry.")
     ls.add_argument("--category", choices=["llm", "vlm", "image", "video"])
     ls.add_argument("--json", action="store_true")
+    ls.add_argument("--include-superseded", action="store_true", help="Include superseded historical profiles in counts.")
 
     rc = sub.add_parser("recommend", help="List matching models, benchmarks and profile IDs for a Mac chip, RAM & macOS version.")
     rc.add_argument("--ram", type=int, default=0, help="Target Unified Memory in GB.")
@@ -789,10 +1028,23 @@ def main(argv: Optional[list[str]] = None) -> int:
     sh.add_argument("--chip", default="", help="Target Apple Silicon chip family.")
     sh.add_argument("slug", help="Model slug (e.g. qwen4-35b-a3b, deepseek-v4.1-flash, minimax-h3).")
 
-    sub.add_parser("validate", help="Validate all model meta.yaml and profile YAML files.")
+    vp = sub.add_parser("validate", help="Validate all model meta.yaml and profile YAML files.")
+    vp.add_argument("--root", default="", help="Optional repository root override.")
 
     lb = sub.add_parser("leaderboard", help="Regenerate or check LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md & READMEs from profiles.")
     lb.add_argument("--check", action="store_true", help="Exit non-zero if LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md, or README.zh-CN.md is out of date.")
+    lb.add_argument("--root", default="", help="Optional repository root override.")
+
+    ct = sub.add_parser("charts", help="Generate Apple Silicon Lab Telemetry Datasheet vector SVG charts.")
+    ct.add_argument("--slug", default="", help="Target model slug (defaults to all models when omitted).")
+    ct.add_argument("--profile", default="", help="Optional specific profile_id for waterfall attribution.")
+    ct.add_argument("--kind", choices=["all", "waterfall", "pareto", "scaling"], default="all", help="Datasheet chart kind.")
+    ct.add_argument("--audience", choices=["oss", "site"], default="oss", help="Output boundary mode ('oss' full details vs 'site' 13-stage desensitized).")
+    ct.add_argument("--theme", choices=["light", "dark", "both"], default="both", help="Color theme ('light', 'dark', or 'both').")
+    ct.add_argument("--social", action="store_true", help="Render 1600x900 social share card viewBox.")
+    ct.add_argument("--out-dir", default="", help="Output directory (defaults to <repo>/docs/charts).")
+    ct.add_argument("--root", default="", help="Optional repository root override.")
+    ct.add_argument("--png", action="store_true", help="Also rasterize PNG files via optional model2metal[charts] (resvg-py).")
 
     sub.add_parser("mcp", help="Start the Model2Metal MCP stdio server for local AI agents (WorkBuddy, Claude, Cursor, Trae, etc.).")
 
@@ -817,6 +1069,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     qs.add_argument("--macos", default="", help="Override target macOS version.")
     qs.add_argument("--lang", choices=["auto", "zh", "en"], default="auto", help="Wizard language (auto/zh/en).")
     qs.add_argument("--dest-root", default="~/Models", help="Base directory for generated model runners (default: ~/Models).")
+    qs.add_argument("--start", action="store_true", help="Offer to start the prepared runner and verify a first reply or sample.")
     qs.add_argument("--dry-run", action="store_true", help="Preview recommended setup without installing or writing scripts.")
 
     chat = sub.add_parser("chat", help="Chat with a running local OpenAI-compatible server (/exit quits).")
@@ -852,11 +1105,21 @@ def main(argv: Optional[list[str]] = None) -> int:
     ch.add_argument("--wired", type=float, default=0.0, help="Measured peak wired memory in GB.")
     ch.add_argument("--engine", default="oMLX 0.8.3", help="Inference engine & version.")
     ch.add_argument("--quant", default="MLX 4-bit", help="Quantization / precision label.")
+    ch.add_argument("--sudo", action="store_true", help="Mark candidate as requiring sudo sysctl Metal limit tuning.")
+    ch.add_argument("--spec-version", choices=["1.0", "1.1", "2.0"], default="1.0", help="Benchmark spec generation.")
     ch.add_argument("--cmd-str", default="", help="Exact reproducible launch command or omlx-recipe.")
     ch.add_argument("--write", action="store_true", help="Write the generated profile YAML into models/<cat>/<slug>/profiles/.")
 
+    if hasattr(_bench_mod, "register_bench_subparser"):
+        _bench_mod.register_bench_subparser(sub)
+    register_certify_subparser(sub)
+
+    for _sub_name, _sub_parser in sub.choices.items():
+        _sub_parser.set_defaults(_m2m_top_cmd=_sub_name)
+
     a = ap.parse_args(argv)
-    if a.cmd == "mcp":
+    top_cmd = getattr(a, "_m2m_top_cmd", None) or a.cmd
+    if top_cmd == "mcp":
         from .mcp_server import main as mcp_main
         return mcp_main()
     dispatch = {
@@ -867,15 +1130,21 @@ def main(argv: Optional[list[str]] = None) -> int:
         "show": cmd_show,
         "validate": cmd_validate,
         "leaderboard": cmd_leaderboard,
+        "charts": cmd_charts,
         "deploy": cmd_deploy,
         "quickstart": cmd_quickstart,
         "verify": cmd_verify,
         "chat": cmd_chat,
         "run": cmd_run,
         "challenge": cmd_challenge,
+        "certify": cmd_certify,
     }
+    if hasattr(_bench_mod, "cmd_bench"):
+        dispatch["bench"] = _bench_mod.cmd_bench
+    elif top_cmd == "bench" and callable(getattr(a, "func", None)):
+        dispatch["bench"] = a.func
     try:
-        return dispatch[a.cmd](a)
+        return dispatch[top_cmd](a)
     except (RecipeError, ValueError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

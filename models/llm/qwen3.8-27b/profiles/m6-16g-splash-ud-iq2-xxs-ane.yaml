@@ -1,11 +1,17 @@
 profile_id: m6-16g-splash-ud-iq2-xxs-ane
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 4096
 engine: Splash v1.8.0 (Metal 4 MPP + 16C ANE + BF16 State)
 quantization: GGUF UD-IQ2_XXS + DFlash2 (4K, ANE)
 disk_gb: 9.4
@@ -16,6 +22,12 @@ role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   pp_1k_tok_s: 557.3
   pp_4k_tok_s: 566.9
@@ -25,18 +37,44 @@ metrics:
   tg_batch4_tok_s: 45.2
   peak_wired_gb: 13.06
   speedup_vs_baseline: 4.02
+  tg_avg_tok_s: 42.1
+  tg_median_tok_s: 42.1
+  speedup_vs_stock: 2.92
+  speedup_vs_controlled: 1.16
+baselines:
+  stock:
+    tg_avg_tok_s: 14.4
+    peak_wired_gb: 10.87
+    source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (llama.cpp PP@4K = 226.3 tok/s)
+  controlled:
+    tg_avg_tok_s: 36.4
+    pp_4k_tok_s: 582.0
+    peak_wired_gb: 13.8
+    source: sudo (sudo_splash_iq2xs_wauto_bf16_ane_12800m) same-machine multi-prompt avg
 baseline:
   tg_tok_s: 14.4
   pp_tok_s: 223.5
   pp_context: 1K
   peak_wired_gb: 10.87
   source: Ollama 0.40.21 GGUF UD-IQ2_S on same M6 16GB (llama.cpp PP@4K = 226.3 tok/s)
+bottleneck_audit:
+  roofline_pct: 52.7
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13170
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  - uzu 0.7.13
+  root_cause: 'Near-Roofline Fast-Prefill ANE Tier: 16C ANE boosts PP@4K +82.3% to 566.9 tok/s (3.30x M4 ANE) while decoding
+    58.0 tok/s TG@4K (111.2 GB/s, 72.7% DRAM Roofline) zero-swap. (27B Dense @ UD-IQ2_XXS + Splash v1.8.0 + 16C ANE FFN (+82.3%
+    PP@4K) + BF16 state; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable engines
+    on m6-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.06 GB Wired.
-notes: 'Fast-Prefill 16C ANE Companion: keeping ANE enabled boosts 27B Dense PP@4K +82.3% (311.0 -> 566.9 tok/s,
-  3.30x M4 ANE) at 58.0 tok/s TG@4K with zero swap. Trade-off under zero-sudo 11000M: 16K prompts exceed ANE working-set
-  runway; use the no-ANE daily-best profile (or optional 13.5G wired profile) for 16K context.'
+notes: 'Fast-Prefill 16C ANE Companion: keeping ANE enabled boosts 27B Dense PP@4K +82.3% (311.0 -> 566.9 tok/s, 3.30x M4
+  ANE) at 58.0 tok/s TG@4K with zero swap. Trade-off under zero-sudo 11000M: 16K prompts exceed ANE working-set runway; use
+  the no-ANE daily-best profile (or optional 13.5G wired profile) for 16K context.'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --weights auto --state-format bf16 --max-cache-disk
     0 --max-memory 11000M --host 127.0.0.1 --port 8000

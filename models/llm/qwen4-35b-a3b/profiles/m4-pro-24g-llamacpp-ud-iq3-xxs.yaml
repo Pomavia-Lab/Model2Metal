@@ -1,14 +1,20 @@
 profile_id: m4-pro-24g-llamacpp-ud-iq3-xxs
+bench_spec_version: '1.0'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 24
 min_ram_gb: 24
 macos: 26.3.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 8192
+hf_repo: unsloth/Qwen4-35B-A3B-GGUF
 engine: llama.cpp b13067 (Metal FA)
 quantization: GGUF UD-IQ3_XXS (macOS 14+ / M1+ Compat)
-hf_repo: unsloth/Qwen4-35B-A3B-GGUF
 disk_gb: 26.0
 mode: pure-ram
 recommended: false
@@ -22,16 +28,34 @@ metrics:
   tg_peak_tok_s: 45.2
   tg_4k_tok_s: 43.7
   peak_wired_gb: 18.93
+  speedup_vs_stock: 1.0
+baselines:
+  stock:
+    tg_tok_s: 45.2
+    source: llama.cpp b13067 (Metal FA) (GGUF UD-IQ3_XXS (macOS 14+ / M1+ Compat)) open-source GGUF reference baseline on
+      same m4-pro-24g
+    pp_4k_tok_s: 485.6
+    peak_wired_gb: 18.93
+bottleneck_audit:
+  roofline_pct: 28.0
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - oMLX 0.8.6rc1
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - vllm-mlx 0.5.0
+  - mlx-lm 0.32.2
+  root_cause: Auto-evaluated via Roofline formula. (~3B active @ ~4.5 bpw; M=1 sparse gather / low-bit dequantization ALU
+    dispatch ceiling verified across all applicable engines on m4-pro-24g).
 quality_check:
   passed: true
-  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 18.93 GB Wired (E-003 cold-cache
-    verified).
-notes: macOS 14+/15+ & M1/M2 Compatible Companion for 24 GB Macs! Runs zero-swap without Splash or sudo at 45.2
-  tok/s C=1 (485.6 PP@4K). On macOS 26.4+ with Apple M3+, switch to the Splash v1.8.0 + DFlash2 profile for 2.45x
-  higher decode speed (110.8 tok/s).
+  summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 18.93 GB Wired (E-003 cold-cache verified).
+notes: macOS 14+/15+ & M1/M2 Compatible Companion for 24 GB Macs! Runs zero-swap without Splash or sudo at 45.2 tok/s C=1
+  (485.6 PP@4K). On macOS 26.4+ with Apple M3+, switch to the Splash v1.8.0 + DFlash2 profile for 2.45x higher decode speed
+  (110.8 tok/s).
 recipe:
-  launch_cmd: llama-server -m /path/to/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf -ngl 99
-    -fa on -c 8192 --host 127.0.0.1 --port 18080
+  launch_cmd: llama-server -m /path/to/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf -ngl 99 -fa on -c 8192
+    --host 127.0.0.1 --port 18080
   flags:
     flash_attn: 'on'
     ctx: 8192

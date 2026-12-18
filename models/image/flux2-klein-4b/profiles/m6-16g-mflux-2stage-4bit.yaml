@@ -1,11 +1,17 @@
 profile_id: m6-16g-mflux-2stage-4bit
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M6 (12-core GPU)
+gpu_cores: 12
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
+precision_tier: 4bit
+timing_mode: resident_warm
 engine: mflux 0.24.0 + M2M 16GB 2-Stage TE-Evict
 quantization: MLX 4-bit (Zero-Swap 2-Stage TE-Evict)
 disk_gb: 5.5
@@ -16,6 +22,11 @@ role_tag: low-ram
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-12'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
+  evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
   resolution: 1024x1024
   steps: 4
@@ -24,6 +35,21 @@ metrics:
   peak_mlx_gb: 3.54
   peak_wired_gb: 4.97
   speedup_vs_baseline: 7.32
+  cold_e2e_s: 18.7
+  warm_gen_s: 15.4
+  speedup_vs_stock: 7.32
+  speedup_vs_controlled: 1.62
+baselines:
+  stock:
+    gen_s: 112.76
+    timing_mode: resident_warm
+    source: PyTorch 2.15 MPS Diffusers BF16 CPU offload on same M6 16GB (swap=2,367,479)
+    peak_wired_gb: 12.05
+  controlled:
+    gen_s: 25.0
+    timing_mode: resident_warm
+    source: mflux_cli_q8_lowram (mflux_cli_q8_lowram) controlled comparison (2087 swapouts)
+    peak_wired_gb: 8.5
 baseline:
   gen_s: 112.76
   peak_wired_gb: 12.05
@@ -31,10 +57,9 @@ baseline:
 quality_check:
   passed: true
   summary: Zero NaN, std=66.62 @ 1024x1024 (4 steps), zero swap (swapouts_delta=0) in 4.97 GB Wired.
-notes: 'Ultra-Light 4.97 GB Wired Companion: cuts Peak MLX -59.5% (8.73 -> 3.54 GB) and Wired -40.6% (8.37 ->
-  4.97 GB) while holding 15.40s warm (8-bit = 15.50s / 6.21 GB Wired, both 0 swap). Ideal when keeping an LLM
-  open alongside image gen.'
+notes: 'Ultra-Light 4.97 GB Wired Companion: cuts Peak MLX -59.5% (8.73 -> 3.54 GB) and Wired -40.6% (8.37 -> 4.97 GB) while
+  holding 15.40s warm (8-bit = 15.50s / 6.21 GB Wired, both 0 swap). Ideal when keeping an LLM open alongside image gen.'
 recipe:
   script: scripts/m2m_dit_16gb.py
-  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --quantize 4
-    --steps 4 --width 1024 --height 1024 --prompt '...'
+  launch_cmd: python scripts/m2m_dit_16gb.py --arch flux2-4b --model-dir /path/to/FLUX.2-klein-4B --quantize 4 --steps 4 --width
+    1024 --height 1024 --prompt '...'

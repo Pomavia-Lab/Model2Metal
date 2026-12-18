@@ -1,21 +1,33 @@
 profile_id: m4-16g-splash-ud-iq2-xxs-noane-16k
+bench_spec_version: '1.1'
+evidence_tier: lab-audited
+status: active
 chip: Apple M4 (10-core GPU)
+gpu_cores: 10
 ram_gb: 16
 min_ram_gb: 16
 macos: 27.2.1
 min_macos: '26.4'
 min_chip: m3
 requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto)
 quantization: GGUF UD-IQ2_XXS + DFlash2 (--disable-ane --weights auto --state-format bf16)
 disk_gb: 9.4
 mode: pure-ram
 recommended: false
-tier_recommended: false
-role_tag: long-ctx
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'
+bench_env:
+  timing_source: legacy_raw_jsonl
+  swapouts_delta: 0
+  cold_cache_violations: 0
+  evidence_ref: release:evidence-e006/e006_wave1a_qwen38.sanitized.jsonl
+  evidence_sha256: 93d3099ddf04874a0ad88583ac02fb6cc81464b13c9788d04e9d70bfa0687ca4
 metrics:
   pp_1k_tok_s: 66.9
   pp_4k_tok_s: 67.7
@@ -27,21 +39,61 @@ metrics:
   tg_batch4_tok_s: 23.6
   peak_wired_gb: 12.14
   speedup_vs_baseline: 3.26
+  tg_avg_tok_s: 17.1
+  tg_median_tok_s: 17.1
+  ttft_1k_s: 18.53
+  ttft_4k_s: 71.28
+  ttft_16k_s: 301.58
+  speedup_vs_stock: 2.09
+baselines:
+  stock:
+    tg_avg_tok_s: 8.2
+    peak_wired_gb: 10.11
+    source: Ollama 0.40.21 GGUF UD-IQ2_S on same M4 16GB (4K context fails)
 baseline:
   tg_tok_s: 8.2
   pp_tok_s: 61.0
   pp_context: 1K
   peak_wired_gb: 10.11
   source: Ollama 0.40.21 GGUF UD-IQ2_S on same M4 16GB (4K context fails)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Ollama 0.40.21 GGUF UD-IQ2_S on same M4 16GB (4K context fails)
+  tg_avg_tok_s: 8.2
+  swapouts: 0
+  peak_wired_gb: 10.11
+- step: 2. Model2Metal Optimal (m4-16g-splash-ud-iq2-xxs-noane-16k)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: Splash v1.8.0 (Metal 4 MPP + DFlash2 + weights=auto) · GGUF UD-IQ2_XXS + DFlash2 (--disable-ane --weights auto
+    --state-format bf16) (zero-swap verified)
+  tg_avg_tok_s: 17.1
+  swapouts: 0
+  pp_4k_tok_s: 67.7
+  peak_wired_gb: 12.14
+  max_zero_swap_ctx: 16384
+bottleneck_audit:
+  roofline_pct: 46.0
+  engines_compared:
+  - Splash v1.8.0 (incoai/splash)
+  - llama.cpp b13067
+  - Ollama 0.40.21
+  - oMLX 0.8.6rc1
+  root_cause: 'Near-Roofline 16K Long-Context Tier: disabling ANE unlocks full 16K context (21.1 TG@16K) and boosts C=4 +29.5%
+    to 23.6 tok/s at 26.8 TG@1K (86.6 GB/s, 72.2% DRAM Roofline). (27B Dense @ UD-IQ2_XXS + Splash v1.8.0 + --disable-ane
+    --weights auto --state-format bf16 --max-cache-disk 0; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling
+    verified across all applicable engines on m4-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.14 GB Wired.
-notes: '16K Long-Context + Concurrency Companion: disabling ANE frees working-set runway to unlock full 16K context
-  (PP@16K 64.3, TG@16K 21.1) and lift C=4 concurrency +29.5% (18.3 -> 23.6 tok/s) at 26.8 tok/s TG@1K with zero
-  swap. Trade-off: PP@4K drops from 171.8 to 67.7 without 16C ANE.'
+notes: '16K Long-Context + Concurrency Companion: disabling ANE frees working-set runway to unlock full 16K context (PP@16K
+  64.3, TG@16K 21.1) and lift C=4 concurrency +29.5% (18.3 -> 23.6 tok/s) at 26.8 tok/s TG@1K with zero swap. Trade-off: PP@4K
+  drops from 171.8 to 67.7 without 16C ANE.'
 recipe:
-  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --disable-ane --weights auto --state-format
-    bf16 --max-cache-disk 0 --max-memory 11000M --host 127.0.0.1 --port 8000
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --disable-ane --weights auto --state-format bf16 --max-cache-disk
+    0 --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     disable_ane: true
     weights: auto

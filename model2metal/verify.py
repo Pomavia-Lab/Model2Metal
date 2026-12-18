@@ -11,7 +11,8 @@ from typing import Any, Optional
 
 from .hardware import normalize_chip_family
 from .registry import ModelRecord, hardware_match, load_registry
-from .roofline import compute_profile_roofline, compute_three_point_ruler
+from .roofline import compute_profile_roofline, compute_three_point_ruler, extract_baseline_short_label
+from .schema import extract_headline_perf, extract_headline_speedup, infer_precision_tier
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -124,7 +125,7 @@ def chat_local(url: str, model: str = "", message: str = "", timeout: int = 120)
                             print(text, end="", flush=True)
                             parts.append(text)
             print()
-            if not parts:
+            if not "".join(parts).strip():
                 raise ValueError("No reply. Check server logs and streaming support.")
             if message:
                 return 0
@@ -307,11 +308,26 @@ def verify_local_endpoint(
         ) or match.recommended_profiles(ram_gb=ram_gb, chip_family=norm_chip) or match.recommended_profiles()
         ref_p = profs[0]
 
+    hp = extract_headline_perf(match.category, ref_p)
+    hs = extract_headline_speedup(match.category, ref_p)
     rf = compute_profile_roofline(match.category, match.meta, ref_p)
     tp = compute_three_point_ruler(match.category, ref_p, rf, match.meta)
 
+    hp_val = hp.get("value")
+    tuned_val = (
+        float(hp_val)
+        if (hp_val is not None and float(hp_val) > 0)
+        else (float(tp["tuned_val"]) if tp.get("tuned_val") else None)
+    )
     baseline_val = float(tp["baseline_val"]) if (tp.get("has_baseline") and tp.get("baseline_val")) else None
-    tuned_val = float(tp["tuned_val"]) if tp.get("tuned_val") else None
+    if baseline_val is None:
+        stock_base = (ref_p.get("baselines") or {}).get("stock") if isinstance(ref_p.get("baselines"), dict) else None
+        if isinstance(stock_base, dict):
+            raw_b = stock_base.get("tg_avg_tok_s") or stock_base.get("tg_tok_s")
+            if isinstance(raw_b, (int, float)) and not isinstance(raw_b, bool) and float(raw_b) > 0:
+                baseline_val = float(raw_b)
+        elif tuned_val and hs.get("vs_stock") and float(hs["vs_stock"]) > 0:
+            baseline_val = round(tuned_val / float(hs["vs_stock"]), 1)
     live_vs_base = round(live_tps / baseline_val, 2) if baseline_val else None
     match_pct = round((live_tps / tuned_val) * 100.0, 1) if tuned_val else None
 
@@ -355,8 +371,14 @@ def verify_local_endpoint(
         "reference_profile_id": ref_p["profile_id"],
         "reference_chip": ref_p["chip"],
         "reference_ram_gb": int(ref_p["ram_gb"]),
+        "reference_spec_version": hp["spec_version"],
+        "reference_spec_badge": hp["spec_badge"],
+        "reference_metric_key": hp["metric_key"],
+        "reference_precision_tier": infer_precision_tier(ref_p),
         "baseline_tok_s": round(baseline_val, 1) if baseline_val is not None else None,
-        "baseline_label": tp.get("baseline_short_label") or ("Stock" if baseline_val is not None else None),
+        "baseline_label": tp.get("baseline_short_label")
+        or extract_baseline_short_label(str(hs.get("stock_source") or ""))
+        or ("Stock" if baseline_val is not None else None),
         "live_vs_baseline_x": live_vs_base,
         "lab_target_tok_s": round(tuned_val, 1) if tuned_val is not None else None,
         "pct_of_lab_target": match_pct,
