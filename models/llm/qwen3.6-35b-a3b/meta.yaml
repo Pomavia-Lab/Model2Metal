@@ -138,3 +138,15 @@ quant_quality:
       passed: true
       summary: 'Apple7/8 BF16->FP16 cast (1245 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.003032,
         100%/100% 16K/32K 3-Needle.'
+    q4_0_kv:
+      kind: kv_quant
+      match:
+      - (q4 kv
+      - -ctk q4_0
+      - q4_0
+      - q4kv
+      logit_kld_delta: 0.003862
+      passed: true
+      summary: 'llama.cpp 4-bit KV cache (-ctk q4_0 -ctv q4_0) vs FP16 KV measured via llama-perplexity on Apple M1 Pro
+        16GB (Qwen3.6-35B-A3B-UD-IQ2_XXS, frozen Wiki/Code: Wiki PPL 3.8450->3.8691 KLD 0.005480, Code PPL 1.6837->1.6883
+        KLD 0.002243, mean KLD delta 0.003862).'

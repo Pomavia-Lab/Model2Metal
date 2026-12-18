@@ -627,18 +627,23 @@ def _infer_output_path_from_cmd(cmd: str, category: str) -> Path | None:
     except ValueError:
         tokens = cmd.split()
 
+    def _is_placeholder(val: str) -> bool:
+        return "{output}" in val or "{out}" in val
+
     for idx, tok in enumerate(tokens):
-        if tok in ("--output", "--out", "-o", "--output-image", "--output-video") and idx + 1 < len(tokens):
+        if tok in ("--output", "--out", "-o", "--output-image", "--output-video", "--out-png", "--out-mp4") and idx + 1 < len(tokens):
             cand = tokens[idx + 1]
-            if not cand.startswith("-"):
+            if not cand.startswith("-") and not _is_placeholder(cand):
                 return Path(os.path.expanduser(cand))
-        for prefix in ("--output=", "--out="):
+        for prefix in ("--output=", "--out=", "--out-png=", "--out-mp4="):
             if tok.startswith(prefix):
-                return Path(os.path.expanduser(tok[len(prefix) :]))
+                val = tok[len(prefix) :]
+                if val and not _is_placeholder(val):
+                    return Path(os.path.expanduser(val))
 
     exts = (".png", ".bmp", ".ppm", ".jpg", ".jpeg", ".webp") if category == "image" else (".mp4", ".mov")
     for tok in reversed(tokens):
-        if tok.lower().endswith(exts) and "{output}" not in tok:
+        if tok.lower().endswith(exts) and not _is_placeholder(tok):
             return Path(os.path.expanduser(tok))
     return None
 

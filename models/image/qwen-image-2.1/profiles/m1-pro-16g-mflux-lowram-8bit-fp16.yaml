@@ -1,0 +1,101 @@
+profile_id: m1-pro-16g-mflux-lowram-8bit-fp16
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M1 Pro (16-core GPU)
+gpu_cores: 16
+ram_gb: 16
+min_ram_gb: 16
+macos: 26.7.3
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
+engine: mflux 0.24.0 (--low-ram + Apple7 FP16 Compute)
+quantization: MLX 8-bit Turbo 8-step (--low-ram + Native FP16 Inner Compute)
+hf_repo: Qwen/Qwen-Image-2.1-Turbo
+hf_revision: fc13ba1986
+disk_gb: 22.8
+mode: table-offload
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-18'
+bench_env:
+  timing_source: subprocess_wallclock
+  runs: 2
+  seed: 42
+  swapouts_delta: 0
+  thermal_state: nominal
+  artifact_sha256: 9fb4b23e30e34c321f2dd2d1a1534fdd46698699b4ef5afa407c04cd68ecab8c
+  pixel_std: 52.65
+  evidence_ref: release:evidence-e011/e011_qwen21_mflux_lowram_8bit_fp16.sanitized.jsonl
+  evidence_sha256: e90eb839abf1f1081c56c36524d92ed989b741c2c72814ac4589ce6bca7a4293
+metrics:
+  gen_s: 166.722
+  cold_e2e_s: 166.722
+  warm_gen_s: 166.722
+  peak_wired_gb: 9.4
+  resolution: 1024x1024
+  steps: 8
+  speedup_vs_stock: 1.33
+  speedup_vs_controlled: 1.33
+  speedup_vs_baseline: 1.33
+baselines:
+  stock:
+    gen_s: 221.396
+    timing_mode: cold_e2e
+    peak_wired_gb: 9.09
+    source: mflux-generate-qwen-2.1 --low-ram 8-bit default BF16 compute on same M1 Pro 16GB (0 swap, experimental tier)
+  controlled:
+    gen_s: 221.396
+    timing_mode: cold_e2e
+    peak_wired_gb: 9.09
+    source: mflux-generate-qwen-2.1 --low-ram 8-bit default BF16 compute on same M1 Pro 16GB (0 swap)
+baseline:
+  gen_s: 221.396
+  peak_wired_gb: 9.09
+  source: mflux-generate-qwen-2.1 --low-ram 8-bit default BF16 compute on same M1 Pro 16GB (0 swap)
+ablation_steps:
+- step: 1. Stock mflux --low-ram BF16 Emulation (Experimental 221.4s)
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: mflux-generate-qwen-2.1 --low-ram 8-bit default BF16 on Apple7 M1 Pro 16GB (221.40s, 0 swap)
+  gen_s: 221.396
+  swapouts: 0
+  peak_wired_gb: 9.09
+- step: 2. Apple7 Native FP16 Inner Compute (Upgrades Experimental -> Usable)
+  layer: m2m_opt
+  public_stage_key: apple78_fp16_path
+  summary: mflux-generate-qwen-2.1 --low-ram 8-bit + --compute-precision float16 (166.72s, 1.33x, 0 swap)
+  gen_s: 166.722
+  swapouts: 0
+  peak_wired_gb: 9.4
+bottleneck_audit:
+  roofline_pct: 51.2
+  engines_compared:
+  - mflux-generate-qwen-2.1 --low-ram 8-bit + FP16 (166.72s, 0 swap, usable)
+  - mflux-generate-qwen-2.1 --low-ram 4-bit + FP16 (168.44s, 0 swap, usable)
+  - mflux-generate-qwen-2.1 --low-ram 8-bit default BF16 (221.40s, 0 swap, experimental)
+  - mflux-generate-qwen-2.1 without --low-ram (397K-602K swapouts, rejected)
+  root_cause: Native Apple7 FP16 inner compute delivers a 1.33x (-24.7%) speedup over emulated BF16 (221.40s -> 166.72s),
+    directly promoting Qwen-Image-2.1 20B DiT + 7B VL from experimental (>180s) into usable tier with 0 swapouts on 16GB M1
+    Pro.
+quality_check:
+  passed: true
+  summary: Valid PNG 1024x1024, pixel_std=52.65 (vs BF16 control 52.63), swapouts_delta=0 in 9.40 GB Wired.
+notes: 'Zero-sudo 16GB unlock for Qwen-Image-2.1 (20B DiT + 7B VL) on Apple M1 Pro: --low-ram eliminates 397K-602K swapouts,
+  and --compute-precision float16 cuts latency 1.33x (-24.7%) from 221.40s (experimental) to 166.72s (usable) at 8-bit precision
+  with 0 swap.'
+recipe:
+  launch_cmd: mflux-generate-qwen-2.1 --model Qwen/Qwen-Image-2.1-Turbo --quantize 8 --low-ram --compute-precision float16
+    --steps 8 --width 1024 --height 1024 --seed 42 --prompt 'A precision machined anodized aluminum laptop on a minimalist
+    desk, dramatic studio lighting, sharp focus, 8k' --output out.png
+  flags:
+    quantize: 8
+    low_ram: true
+    compute_precision: float16
+    steps: 8

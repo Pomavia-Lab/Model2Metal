@@ -32,6 +32,7 @@ EXPECTED_MACHINES = (
     "m4-max-36g",
     "m1-max-64g",
     "m2-max-32g",
+    "m1-pro-16g",
 )
 
 
@@ -88,7 +89,7 @@ def test_all_8_machine_ledgers_calibrated_and_grand_slam_certified() -> None:
     fleet = certify_all_machines(repo_root=REPO_ROOT)
     assert fleet["passed"] is True
     assert fleet["grand_slam_complete"] is True
-    assert len(fleet["machines"]) == 8
+    assert len(fleet["machines"]) == len(EXPECTED_MACHINES)
 
 
 def test_dry_run_is_strictly_non_destructive_on_repo(tmp_path: Path) -> None:

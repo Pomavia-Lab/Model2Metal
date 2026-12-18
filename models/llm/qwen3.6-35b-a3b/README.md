@@ -66,7 +66,7 @@ m2m verify qwen3.6-35b-a3b
 <!-- M2M:MODEL_MATRIX:START -->
 ### 3.1 Cross-Silicon Verified Hardware Profiles
 
-> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`27` active verified profiles** across **`8` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`28` active verified profiles** across **`9` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
 
 | Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
@@ -89,6 +89,7 @@ m2m verify qwen3.6-35b-a3b
 | M4 Pro (16-core GPU) / 24GB | `2-bit` | Splash v1.7.8 · `GGUF UD-Q2_K_XL` | **203.1** `v1 (peak)` | **922.0** (@4K) | — | 16.6 GB | **3.47× vs Stock** · `+4% Pure Opt` | `37.9%` | <a id="result-c5fbb1efa09ec24ef8d411da"></a>[`m4-pro-24g-splash-ud-q2-k-xl`](profiles/m4-pro-24g-splash-ud-q2-k-xl.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/#result-c5fbb1efa09ec24ef8d411da) |
 | M4 Pro (16-core GPU) / 24GB | `3-bit` | Splash v1.7.8 · `MLX 3-bit` | **194.5** `v1 (peak)` | **903.0** (@4K) | — | 18.8 GB | **3.32× vs Stock** | `44.2%` | <a id="result-cc06cc7432600f73de2c87e0"></a>[`m4-pro-24g-splash-mlx-3bit`](profiles/m4-pro-24g-splash-mlx-3bit.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/#result-cc06cc7432600f73de2c87e0) |
 | M4 Pro (16-core GPU) / 24GB | `2-bit` | llama.cpp b13067 (Metal FA) · `GGUF UD-Q2_K_XL` | **61.0** `v1 (peak)` | **637.0** (@4K) | — | 14.3 GB | **1.04× vs Stock** | `21.0%` | <a id="result-32b1c7db31ebafee63f03240"></a>[`m4-pro-24g-llamacpp-ud-q2-k-xl`](profiles/m4-pro-24g-llamacpp-ud-q2-k-xl.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/#result-32b1c7db31ebafee63f03240) |
+| M1 Pro (16-core GPU) / 16GB | `2-bit` | llama.cpp b13277 · `GGUF UD-IQ2_XXS` | **39.6** `v2 (5-task avg)` | **399.1** (@4K) | `10.30s` | 12.8 GB | — | `18.6%` | <a id="result-1408e20a78063d49f253d957"></a>[`m1-pro-16g-llamacpp-ud-iq2-xxs`](profiles/m1-pro-16g-llamacpp-ud-iq2-xxs.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/#result-1408e20a78063d49f253d957) |
 | M4 (10-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XXS` | **87.2** `v1.1 (avg)` | **539.4** (@4K) | `8.87s` | 11.9 GB | **2.11× vs Stock** · `+13% Pure Opt` | `34.8%` | <a id="result-4c5eb0ce0f9b001543040f34"></a>⭐ [`m4-16g-splash-ud-iq2-xxs-bf16state`](profiles/m4-16g-splash-ud-iq2-xxs-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/#result-4c5eb0ce0f9b001543040f34) |
 | M4 (10-core GPU) / 16GB | `<2-bit` | Splash v1.8.0 · `GGUF UD-IQ1_M` | **95.3** `v1.1 (avg)` | **536.3** (@4K) | `8.92s` | 12.0 GB | **2.31× vs Stock** · `+26% Pure Opt` | `32.4%` | <a id="result-6fd0614041a24662f2dc7e13"></a>[`m4-16g-splash-ud-iq1-m-bf16state`](profiles/m4-16g-splash-ud-iq1-m-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/#result-6fd0614041a24662f2dc7e13) |
 | M4 (10-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_M` | **87.5** `v1.1 (avg)` | **548.4** (@4K) | `8.73s` | 11.9 GB | **2.11× vs Stock** · `+5% Pure Opt` | `40.3%` | <a id="result-950bc549565dd47b52d60197"></a>[`m4-16g-splash-ud-iq2-m-bf16state`](profiles/m4-16g-splash-ud-iq2-m-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/#result-950bc549565dd47b52d60197) |
@@ -113,6 +114,7 @@ m2m verify qwen3.6-35b-a3b
 | Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Gate | Mechanism & Scope |
 | :--- | :--- | ---: | ---: | ---: | :---: | :--- |
 | `bf16_to_fp16` | `weight_surgery` | `0.0030` | `100.0%` | `100.0%` | `PASS` | Apple7/8 BF16->FP16 cast (1245 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.003032, 100%/100% 16K/32K 3-Needle. |
+| `q4_0_kv` | `kv_quant` | `0.0039` | — | — | `PASS` | llama.cpp 4-bit KV cache (-ctk q4_0 -ctv q4_0) vs FP16 KV measured via llama-perplexity on Apple M1 Pro 16GB (Qwen3.6-35B-A3B-UD-IQ2_XXS, frozen Wiki/Code: Wiki PPL 3.8450->3.8691 KLD 0.005480, Code PPL 1.6837->1.6883 KLD 0.002243, mean KLD delta 0.003862). |
 <!-- M2M:MODEL_MATRIX:END -->
 
 ---

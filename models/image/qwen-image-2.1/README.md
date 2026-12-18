@@ -62,7 +62,7 @@ m2m run qwen-image-2.1
 <!-- M2M:MODEL_MATRIX:START -->
 ### 3.1 Cross-Silicon Verified Hardware Profiles
 
-> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`13` active verified profiles** across **`8` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`14` active verified profiles** across **`9` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
 
 | Hardware | Precision Tier | Engine & Quant | Target Spec | Latency | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | :--- | ---: | ---: | :--- | ---: | :--- |
@@ -77,6 +77,7 @@ m2m run qwen-image-2.1
 | M4 (10-core GPU) / 24GB | `4-bit` | mflux 0.24.0 + … · `MLX 4-bit` | `1024x1024` · 8 steps | **174.37s** `warm · v1.0` | 16.2 GB | **1.09× vs Stock** | `71.7%` | <a id="result-29eccad6641198e9d6ee23ae"></a>[`m4-24g-mflux-2stage-turbo-4bit`](profiles/m4-24g-mflux-2stage-turbo-4bit.yaml) · [Result](https://model2metal.dev/models/qwen-image-2.1/#result-29eccad6641198e9d6ee23ae) |
 | M4 Pro (16-core GPU) / 24GB | `4-bit` | mflux 0.24.0 + … · `MLX 4-bit` | `1024x1024` · 8 steps | **102.27s** `warm · v1.0` | 16.2 GB | **1.11× vs Stock** · `+1% Pure Opt` | `72.1%` | <a id="result-f5527ea2361663477deb1895"></a>⭐ [`m4-pro-24g-mflux-2stage-turbo-4bit`](profiles/m4-pro-24g-mflux-2stage-turbo-4bit.yaml) · [Result](https://model2metal.dev/models/qwen-image-2.1/#result-f5527ea2361663477deb1895) |
 | M4 Pro (16-core GPU) / 24GB | `8-bit` | mflux 0.24.0 + … · `MLX 8-bit` | `1024x1024` · 8 steps | **103.28s** `warm · v1.0` | 12.3 GB | **1.10× vs Stock** | `72.1%` | <a id="result-a8cc7cfcb04b06f410616a5c"></a>[`m4-pro-24g-mflux-2stage-turbo-8bit`](profiles/m4-pro-24g-mflux-2stage-turbo-8bit.yaml) · [Result](https://model2metal.dev/models/qwen-image-2.1/#result-a8cc7cfcb04b06f410616a5c) |
+| M1 Pro (16-core GPU) / 16GB | `8-bit` | mflux 0.24.0 · `MLX 8-bit` | `1024x1024` · 8 steps | **166.72s** `2-stage e2e · v2.0` | 9.4 GB | **1.33× vs Stock** · `+33% Pure Opt` | `72.1%` | <a id="result-c5db89bd65f8d057125cf791"></a>⭐ [`m1-pro-16g-mflux-lowram-8bit-fp16`](profiles/m1-pro-16g-mflux-lowram-8bit-fp16.yaml) · [Result](https://model2metal.dev/models/qwen-image-2.1/#result-c5db89bd65f8d057125cf791) |
 | M4 (10-core GPU) / 16GB | `4-bit` | mflux 0.24.0 CLI --low-ram · `MLX 4-bit` | `1024x1024` · 8 steps | **194.29s** `2-stage e2e · v1.1` | 7.3 GB | **1.00× vs Stock** · `+0% Pure Opt` | `71.7%` | <a id="result-f288b9f8f486c9c95bdfb5da"></a>🟠 [`m4-16g-mflux-lowram-turbo-4bit`](profiles/m4-16g-mflux-lowram-turbo-4bit.yaml) · [Result](https://model2metal.dev/models/qwen-image-2.1/#result-f288b9f8f486c9c95bdfb5da) |
 | M6 (12-core GPU) / 16GB | `8-bit` | mflux 0.24.0 CLI --low-ram · `MLX 8-bit` | `1024x1024` · 8 steps | **56.71s** `2-stage e2e · v1.1` | 7.7 GB | **1.03× vs Stock** | `45.4%` | <a id="result-528b722e85f66fd011e3478f"></a>⭐ [`m6-16g-mflux-lowram-turbo-8bit`](profiles/m6-16g-mflux-lowram-turbo-8bit.yaml) · [Result](https://model2metal.dev/models/qwen-image-2.1/#result-528b722e85f66fd011e3478f) |
 

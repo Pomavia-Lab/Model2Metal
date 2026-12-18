@@ -1,0 +1,130 @@
+machine_id: m1-pro-16g
+chassis: MacBook Pro
+mac_slug: macbook-pro-m1-pro-16gb
+hw_model: MacBookPro18,1
+chip: Apple M1 Pro (16-core GPU)
+ram_gb: 16
+gpu_cores: 16
+macos_version: 26.7.3
+calibrated_date: '2026-12-17'
+certified_date: '2026-12-18'
+experiment_ids:
+- E-011
+calibration:
+  dram_bw_gbs: 200.0
+  measured_dram_bw_gbs: 156.67
+  fp16_tflops: 4.416
+  bf16_tflops: 3.754
+  peak_tflops: 5.2
+  nvme_seq_read_gbs: 3.7
+  zero_sudo_wired_limit_mb: 12124
+  sudo_wired_limit_mb: 13824
+  gpu_family: Apple7 (applegpu_g13, 10C CPU / 16C GPU, no native BF16 ALU; native FP16 +17.6% faster)
+  engine_probes:
+    llamacpp: 'b13277 + PR #20 mac-16gb-v2 (Metal QSA #34806 + attn_mix DFlash2 #33695 + F_NOCACHE PLE) & -fit off pure-GPU'
+    splash: probed unsupported on Apple7 (requires Apple9+ / M3+)
+    omlx: 0.8.6rc2 probed on Inkling 2-bit -> 14.1-14.5 GB Wired swap thrashing + 40% repetition loop (rejected)
+    draw_things_cli: v1.20260430 Metal FA i8x (3.27-6.43 GB Wired zero-swap across FLUX.2-4B/9B, Z-Image-Turbo, Wan2.2)
+    mflux: 0.24.0 + M2M 2-Stage & --low-ram with Apple7 native --compute-precision float16 (-21.3% to -29.9% vs BF16)
+models:
+  admitted:
+    flux2-klein-4b:
+      profiles:
+      - m1-pro-16g-draw-things-i8x
+      - m1-pro-16g-mflux-2stage-bf16-fp16
+    flux2-klein-9b:
+      profiles:
+      - m1-pro-16g-draw-things-i8x
+    gemma-4-26b-a4b:
+      profiles:
+      - m1-pro-16g-llamacpp-ud-iq2-xxs-ngram
+    inkling-2-mini:
+      profiles:
+      - m1-pro-16g-llamacpp-ud-q2-k-xl
+    qwen-image-2.1:
+      profiles:
+      - m1-pro-16g-mflux-lowram-8bit-fp16
+    qwen3.6-35b-a3b:
+      profiles:
+      - m1-pro-16g-llamacpp-ud-iq2-xxs
+    qwen4-35b-a3b:
+      profiles:
+      - m1-pro-16g-llamacpp-encode-dflash2
+    wan2.2-t2v-a14b:
+      profiles:
+      - m1-pro-16g-draw-things-i8x-448p-49f
+    z-image-turbo:
+      profiles:
+      - m1-pro-16g-draw-things-i8x
+      - m1-pro-16g-mflux-2stage-8bit-fp16
+  measured_rejected:
+    qwen3.8-27b:
+      reason: '27B dense model tested across 4 configurations on M1 Pro 16GB: plain AR UD-IQ2_XXS fell below the 8.0 tok/s
+        unusable redline (7.16 tok/s, 82,912 swapouts); UD-IQ2_S/XXS + DFlash2 lifted decode to 11.58-12.28 tok/s but forced
+        642,912-851,676 swapouts across zero-sudo and sudo ceilings, failing M2M-OCP Gate 1 zero-swap admission.'
+      tested_engines:
+      - llama.cpp b13277 (UD-IQ2_XXS plain AR)
+      - llama.cpp b13277 (UD-IQ2_XXS + DFlash2)
+      - llama.cpp b13277 (UD-IQ2_S + DFlash2)
+      best_tg_tok_s: 12.28
+      min_swapouts: 82912
+      evidence_ref: release:evidence-e011/e011_qwen38_iq2s_df2_full.sanitized.jsonl
+  physically_infeasible:
+    deepseek-v4.1-flash:
+      min_required_gb: 168.0
+      byte_floor_formula: Minimum physical working set 168.00 GiB (172032 MiB via 2-bit 552B MoE + cold Engram SSD t
+      reason: Minimum physical working set 168.00 GiB (172032 MiB via 2-bit 552B MoE + cold Engram SSD table-offload) exceeds
+        calibrated Metal ceiling 13.50 GiB (13824 MiB) on Apple M1 Pro (16-core GPU) 16GB by +154.50 GiB (12.44x limit). 552B
+        MoE oQ2.5e-mtp requires 223.0 GiB Wired; even extreme 2-bit with Engram SSD offload requires >=145.0 GiB Metal working
+        set.
+    glm-5.3:
+      min_required_gb: 204.0
+      byte_floor_formula: Minimum physical working set 204.00 GiB (208896 MiB via GGUF UD-IQ2_M / MLX 4-bit hybrid M
+      reason: Minimum physical working set 204.00 GiB (208896 MiB via GGUF UD-IQ2_M / MLX 4-bit hybrid MoE-offload (753B MoE,
+        40B active)) exceeds calibrated Metal ceiling 13.50 GiB (13824 MiB) on Apple M1 Pro (16-core GPU) 16GB by +190.50
+        GiB (15.11x limit). 753B MoE (40B active) requires >=200.0 GiB Metal working set (252.8 GB Wired pure-RAM UD-IQ2_M);
+        below 256 GB RAM, streaming 40B active params over SSD drops below 1 tok/s (<8.0 tok/s unusable floor).
+    glm-5.3-flash:
+      min_required_gb: 104.0
+      byte_floor_formula: Minimum physical working set 104.00 GiB (106496 MiB via 2-bit / GGUF UD-IQ2_M 320B MoE (18
+      reason: Minimum physical working set 104.00 GiB (106496 MiB via 2-bit / GGUF UD-IQ2_M 320B MoE (18B active)) exceeds
+        calibrated Metal ceiling 13.50 GiB (13824 MiB) on Apple M1 Pro (16-core GPU) 16GB by +90.50 GiB (7.70x limit). 320B
+        MoE (18B active) requires 195.9 GiB Wired at 4-bit and >=88.5 GiB Metal working set at extreme 2-bit; streaming 18B
+        active weights over NVMe caps decode at ~1-2 tok/s (<8.0 tok/s unusable floor).
+    hy4-flash:
+      min_required_gb: 82.0
+      byte_floor_formula: Minimum physical working set 82.00 GiB (83968 MiB via 2-bit 224B MoE + 64B Engram SSD tabl
+      reason: Minimum physical working set 82.00 GiB (83968 MiB via 2-bit 224B MoE + 64B Engram SSD table-offload) exceeds
+        calibrated Metal ceiling 13.50 GiB (13824 MiB) on Apple M1 Pro (16-core GPU) 16GB by +68.50 GiB (6.07x limit). Smallest
+        public oQ4h-mtp requires 143.5 GiB Wired; even theoretical 2-bit 224B MoE with 64B Engram offloaded requires >=60.0
+        GiB Metal working set, and NVMe expert streaming breaches 8.0 tok/s unusable floor.
+    minimax-h3:
+      min_required_gb: 23.5
+      byte_floor_formula: Minimum physical working set 23.50 GiB (24064 MiB via Draw Things FastH3-Omni 8-Step i4x (
+      reason: Minimum physical working set 23.50 GiB (24064 MiB via Draw Things FastH3-Omni 8-Step i4x (fasth3_omni_i4x 25.21
+        GiB + qwen3_vl_32b_i8x 24.72 GiB + VAE)) exceeds calibrated Metal ceiling 13.50 GiB (13824 MiB) on Apple M1 Pro (16-core
+        GPU) 16GB by +10.00 GiB (1.74x limit). E-009/E-010 verified 33B Audio-Video FastH3-Omni i4x (25.21 GiB) + 32B VLM
+        TE (24.72 GiB) + 3D VAE (5.51 GiB) requires >=32 GB Unified Memory & >=23.5 GiB working-set envelope to stay zero-swap
+        under 1800s unusable redline.
+    minimax-h3-image:
+      min_required_gb: 22.5
+      byte_floor_formula: Minimum physical working set 22.50 GiB (23040 MiB via Draw Things i4x (minimax_h3_image_i4
+      reason: Minimum physical working set 22.50 GiB (23040 MiB via Draw Things i4x (minimax_h3_image_i4x 25.95 GiB + qwen_3_vl_32b_i8x
+        24.72 GiB staged)) exceeds calibrated Metal ceiling 13.50 GiB (13824 MiB) on Apple M1 Pro (16-core GPU) 16GB by +9.00
+        GiB (1.67x limit). E-008/E-010 verified 34B DiT (25.95 GiB i4x) + 32B Qwen3-VL TE (24.72 GiB i8x) staged pipeline
+        requires >=32 GB Unified Memory & >=22.5 GiB working-set envelope to avoid swap thrashing beyond 300s unusable ceiling.
+    muse-spark-open-816b:
+      min_required_gb: 218.0
+      byte_floor_formula: Minimum physical working set 218.00 GiB (223232 MiB via GGUF UD-IQ2_XXS (2.06 bpw, 820B Mo
+      reason: Minimum physical working set 218.00 GiB (223232 MiB via GGUF UD-IQ2_XXS (2.06 bpw, 820B MoE / 42B active)) exceeds
+        calibrated Metal ceiling 13.50 GiB (13824 MiB) on Apple M1 Pro (16-core GPU) 16GB by +204.50 GiB (16.15x limit). 820B
+        MoE (42B active) at extreme 2.06-bpw UD-IQ2_XXS requires >=215.0 GiB Metal working set (226.0 GB Wired on M5 Ultra
+        256GB under sudo wired_limit_mb=249036).
+    qwen3.8-flash-next:
+      min_required_gb: 44.56
+      byte_floor_formula: Minimum physical working set 44.56 GiB (45629 MiB via 1.75-bpw UD-IQ1_M + 27 GiB 51.2B N-g
+      reason: Minimum physical working set 44.56 GiB (45629 MiB via 1.75-bpw UD-IQ1_M + 27 GiB 51.2B N-gram CPU offload (-ot
+        per_layer_token_embd.weight=CPU)) exceeds calibrated Metal ceiling 13.50 GiB (13824 MiB) on Apple M1 Pro (16-core
+        GPU) 16GB by +31.06 GiB (3.30x limit). E-009 verified resident 125B MoE after offloading 27 GiB N-gram static table
+        requires >=44.56 GiB Metal working set; partial SSD expert streaming caps decode below 2 tok/s (<8.0 tok/s D-20261211-02
+        unusable floor).

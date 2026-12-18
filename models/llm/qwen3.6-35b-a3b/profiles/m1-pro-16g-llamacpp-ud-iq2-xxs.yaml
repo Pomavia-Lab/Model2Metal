@@ -1,0 +1,84 @@
+profile_id: m1-pro-16g-llamacpp-ud-iq2-xxs
+bench_spec_version: '2.0'
+evidence_tier: standard
+status: active
+chip: Apple M1 Pro (16-core GPU)
+gpu_cores: 16
+ram_gb: 16
+min_ram_gb: 16
+macos: 26.7.3
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 4096
+engine: llama.cpp b13277 (Metal FA, -fit off pure GPU)
+quantization: GGUF UD-IQ2_XXS (Q4 KV, -fit off pure GPU, plain AR)
+hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+hf_revision: a483e9e6cbd5
+disk_gb: 11.4
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: compat
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-18'
+bench_env:
+  timing_source: client_sse_usage
+  sampling: temp=0.0 (greedy)
+  tasks:
+  - code_py
+  - code_rust
+  - math_reason
+  - structured_json
+  - prose_en
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 0.39
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e011/e011_qwen36_iq2xxs_ar.sanitized.jsonl
+  evidence_sha256: 4d40e24a25f9c6e4838b5c4a79fc96ceaafa588b8ad04e4f9729e9eecb49be11
+metrics:
+  tg_avg_tok_s: 39.62
+  tg_median_tok_s: 39.61
+  tg_peak_tok_s: 39.79
+  tg_peak_task: code_py
+  tg_by_task:
+    code_py: 39.79
+    code_rust: 39.55
+    math_reason: 39.61
+    structured_json: 39.52
+    prose_en: 39.62
+  pp_4k_tok_s: 399.14
+  tg_4k_tok_s: 35.11
+  ttft_4k_s: 10.302
+  peak_wired_gb: 12.78
+bottleneck_audit:
+  roofline_pct: 21.8
+  engines_compared:
+  - llama.cpp b13277 (-fit off pure GPU, plain AR)
+  - llama.cpp b13277 (UD-IQ1_M / UD-IQ2_XXS ngram-mod 16K - triggered swap)
+  - Splash (probed unsupported on Apple7, requires Apple9+)
+  root_cause: 'Pure-GPU -fit off avoids default CPU layer offload on 16GB M1 Pro (39.62 tok/s avg, PP@4K 399.14, 0 swap at
+    4K). Pushing context to 16K breaches the 12.8 GB zero-swap envelope on 16GB Apple7; hence scoped as standard 4K compat
+    profile while Qwen4 PR #20 holds daily-best.'
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 5-task ngram loop rate 0.0%, swapouts_delta=0 in 12.78 GB Wired.
+notes: 'Zero-sudo 4K standard compat profile for Qwen3.6-35B-A3B on Apple M1 Pro 16GB (Apple7): -fit off -ngl 99 keeps all
+  MoE layers resident on Metal at 39.62 tok/s avg / 399.14 PP@4K with 0 swapouts. Long-context 16K sweeps exceeded 12.8 GB
+  and triggered swapouts (77K-140K), so this profile is scoped to 4K zero-swap usage.'
+recipe:
+  launch_cmd: llama-server -m Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf -fit off -ngl 99 -np 1 -c 20480 -b 512 -ub 256 -fa on -ctk q4_0
+    -ctv q4_0 -cram 0 --jinja --host 127.0.0.1 --port 8080
+  flags:
+    fit: 'off'
+    ngl: 99
+    ctx: 20480
+    flash_attn: 'on'
+    ctk: q4_0
+    ctv: q4_0

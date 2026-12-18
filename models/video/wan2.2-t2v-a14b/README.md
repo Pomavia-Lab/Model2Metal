@@ -57,7 +57,7 @@ m2m run wan2.2-t2v-a14b
 <!-- M2M:MODEL_MATRIX:START -->
 ### 3.1 Cross-Silicon Verified Hardware Profiles
 
-> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`25` active verified profiles** across **`8` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`26` active verified profiles** across **`9` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
 
 | Hardware | Precision Tier | Engine & Quant | Target Spec | Latency | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | :--- | ---: | ---: | :--- | ---: | :--- |
@@ -84,6 +84,7 @@ m2m run wan2.2-t2v-a14b
 | M4 Pro (16-core GPU) / 24GB | `4-bit` | Native MLX 0.32.5 · `MLX 4-bit` | `832x480` · 49f (3.06s) · 4 steps | **730.2s** `2-stage e2e · v1.0` | 13.4 GB | **2.60× vs Stock** · `+99% Pure Opt` | `72.1%` | <a id="result-17a4e621286153a3c1048caf"></a>⭐ [`m4-pro-24g-mlx4-seq-480p-49f`](profiles/m4-pro-24g-mlx4-seq-480p-49f.yaml) · [Result](https://model2metal.dev/models/wan2.2-t2v-a14b/#result-17a4e621286153a3c1048caf) |
 | M4 Pro (16-core GPU) / 24GB | `4-bit` | Native MLX 0.32.5 · `MLX 4-bit` | `832x480` · 81f (5.06s) · 4 steps | **1453.9s** `2-stage e2e · v1.0` | 13.3 GB | **1.31× vs Stock** | `72.1%` | <a id="result-eea80373d73a101b365171cd"></a>🟠 [`m4-pro-24g-mlx4-seq-480p`](profiles/m4-pro-24g-mlx4-seq-480p.yaml) · [Result](https://model2metal.dev/models/wan2.2-t2v-a14b/#result-eea80373d73a101b365171cd) |
 | M4 Pro (16-core GPU) / 24GB | `6-bit` | Native MLX 0.32.5 · `MLX 6-bit` | `832x480` · 81f (5.06s) · 4 steps | **1469.9s** `2-stage e2e · v1.0` | 13.3 GB | **1.29× vs Stock** | `72.1%` | <a id="result-c8579b6e256ac3fa11935a74"></a>🟠 [`m4-pro-24g-mlx6-seq-480p`](profiles/m4-pro-24g-mlx6-seq-480p.yaml) · [Result](https://model2metal.dev/models/wan2.2-t2v-a14b/#result-c8579b6e256ac3fa11935a74) |
+| M1 Pro (16-core GPU) / 16GB | `8-bit` | Draw Things CLI v1.20260430 · `i8x` | `832x448` · 49f (3.06s) · 4 steps | **942.4s** `2-stage e2e · v2.0` | 6.4 GB | — | `72.1%` | <a id="result-40abc849451ef78e45baa628"></a>🟠 [`m1-pro-16g-draw-things-i8x-448p-49f`](profiles/m1-pro-16g-draw-things-i8x-448p-49f.yaml) · [Result](https://model2metal.dev/models/wan2.2-t2v-a14b/#result-40abc849451ef78e45baa628) |
 | M4 (10-core GPU) / 16GB | `3-bit` | mlx-video + … · `MLX 3-bit` | `832x480x49f` · —f · 4 steps | **1252.2s** `2-stage e2e · v1.1` | 6.1 GB | **1.03× vs Stock** | `71.7%` | <a id="result-cbc09d8caf2e9f4b3d896f46"></a>🟠 [`m4-16g-mlx3-4stage-480p-49f`](profiles/m4-16g-mlx3-4stage-480p-49f.yaml) · [Result](https://model2metal.dev/models/wan2.2-t2v-a14b/#result-cbc09d8caf2e9f4b3d896f46) |
 | M6 (12-core GPU) / 16GB | `3-bit` | mlx-video + … · `MLX 3-bit` | `832x480x49f` · —f · 4 steps | **378.6s** `2-stage e2e · v1.1` | 6.6 GB | **1.04× vs Stock** | `52.7%` | <a id="result-4a7b13b31a5608a1ca43d96e"></a>⭐ [`m6-16g-mlx3-4stage-480p-49f`](profiles/m6-16g-mlx3-4stage-480p-49f.yaml) · [Result](https://model2metal.dev/models/wan2.2-t2v-a14b/#result-4a7b13b31a5608a1ca43d96e) |
 
