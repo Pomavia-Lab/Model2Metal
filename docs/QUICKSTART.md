@@ -1,8 +1,8 @@
-# Apply tested settings on your Mac
+# Apply tuned settings on your Mac
 
-1. [Find a model](https://model2metal.dev/models/) for your Mac, open an everyday result and select **Apply tested settings**.
-2. Sign in on your Mac. Copy the MCP configuration into the private settings of an AI client that supports local MCP and restart the service. You need [uv](https://docs.astral.sh/uv/getting-started/installation/). Keep the configuration out of chats because it contains a personal key.
-3. Send the separate, key-free prompt to check your system, disk space and download size. Confirm before downloading and starting. Check for a useful reply or a playable sample.
+1. [Find your Mac and model](https://model2metal.dev/models/) and choose **Apply settings** on a tested result.
+2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and sign in. For an AI assistant, paste the MCP configuration into its private settings, restart the service and send only the separate prompt. Without an AI client, select **Terminal**, run the copied command and enter your key when prompted. Keep both the key and the configuration out of chat.
+3. Review system requirements, free space and download size before confirming. Check for a useful reply or a playable sample after launch.
 
 <details><summary>No MCP client? Use Terminal</summary>
 

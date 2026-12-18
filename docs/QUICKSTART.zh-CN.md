@@ -1,8 +1,8 @@
-# 在 Mac 上应用实测优化
+# 在 Mac 上应用调优方案
 
-1. 在[模型库](https://model2metal.dev/zh-cn/models/)选机型和模型，打开一条日用实测，点「应用实测优化」。
-2. 在 Mac 上登录，复制 MCP 配置，粘贴到支持本地 MCP 的 AI 客户端的私有设置，重启服务。需要安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。配置含个人密钥，请勿粘贴到聊天框。
-3. 发送页面上的无密钥指令，让 AI 先检查系统、磁盘和下载量。你确认后再下载、启动，收到有效回复或看到可打开的样片才算完成。
+1. 在[模型库](https://model2metal.dev/zh-cn/models/)选择机型和模型，找到对应的实测记录，点「应用此方案」。
+2. 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 并登录。用 AI 助手时，把 MCP 配置粘贴到客户端的私有设置，重启服务后只发送单独的指令。没有 AI 助手时，选「终端」，复制一条命令运行，按提示输入密钥。不要把密钥或配置发到聊天里。
+3. 核对系统要求、可用磁盘和下载量。确认后再下载和启动，收到有效回复或看到能打开的样片才算完成。
 
 <details><summary>没有 MCP 客户端？用终端启动</summary>
 
