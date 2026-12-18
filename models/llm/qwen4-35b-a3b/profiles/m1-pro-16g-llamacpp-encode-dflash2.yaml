@@ -1,67 +1,149 @@
 profile_id: m1-pro-16g-llamacpp-encode-dflash2
-chip: Apple M1 Pro (14-core GPU)
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M1 Pro (16-core GPU)
+gpu_cores: 16
 ram_gb: 16
 min_ram_gb: 16
-macos: '27.2.1'
+macos: '26.7.3'
 min_macos: '14.0'
 min_chip: m1
 requires_sudo: false
-engine: llama.cpp mac-16gb-v2 (PR #34806 Metal QSA + #33695 attn_mix + #34202 + #34165)
-quantization: GGUF 16GB-EnCode Dynamic 2-bit (Unbound v1.4, 256/256 experts) + Custom EnCode DFlash2 Q4_0
+precision_tier: 2bit
+max_zero_swap_ctx: 32768
+engine: 'llama.cpp b13277 + PR #20 mac-16gb-v2 (Metal QSA #34806 + attn_mix #33695 + F_NOCACHE PLE)'
+quantization: 'GGUF Q2_ENCODE (16GB-EnCode Dynamic 2-bit, Unbound v1.4, 256/256 experts) + Custom EnCode DFlash2 Q4_0'
 hf_repo: oyacaro/Qwen4-35B-A3B-Unbound-v1.4-16GB-EnCode-GGUF
-disk_gb: 21.6
+hf_revision: '9c5d968c44d4582f69affd7de42f1858a43ee944'
+base_commit: 'e1d0e16f7e9c7cc7917258709e21989f0ecfd093'
+disk_gb: 21.0
 mode: table-offload
 recommended: false
-tier_recommended: false
-role_tag: long-ctx
+tier_recommended: true
+role_tag: daily-best
 contributor: '@what-name'
-verified_by: Pending Pomavia Lab
-verified_date: '2026-12-16'
+verified_by: Pomavia Lab
+verified_date: '2026-12-18'
+bench_env:
+  timing_source: client_sse_usage
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  tasks:
+  - code_py
+  - code_rust
+  - math_reason
+  - structured_json
+  - prose_en
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 0.59
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e011/e011_pr20_ncmoe4_c36864_ctxcp1_full.sanitized.jsonl
+  evidence_sha256: 363fd084ae248605fe6f723a86ecf239296f48cd9f950fc77141a68be8a77126
 metrics:
-  pp_1k_tok_s: 249.1
-  pp_4k_tok_s: 236.3
-  pp_16k_tok_s: 220.6
-  pp_32k_tok_s: 221.4
-  tg_peak_tok_s: 40.5
-  tg_1k_tok_s: 35.1
-  tg_4k_tok_s: 30.1
-  tg_16k_tok_s: 27.5
-  tg_32k_tok_s: 28.3
-  peak_wired_gb: 13.08
-  speedup_vs_baseline: 1.44
+  tg_avg_tok_s: 38.19
+  tg_median_tok_s: 39.26
+  tg_peak_tok_s: 47.71
+  tg_peak_task: math_reason
+  tg_by_task:
+    code_py: 39.26
+    code_rust: 31.81
+    math_reason: 47.71
+    structured_json: 46.5
+    prose_en: 25.67
+  pp_1k_tok_s: 263.74
+  tg_1k_tok_s: 43.27
+  ttft_1k_s: 3.883
+  pp_4k_tok_s: 256.79
+  tg_4k_tok_s: 39.64
+  ttft_4k_s: 16.044
+  pp_16k_tok_s: 244.46
+  tg_16k_tok_s: 38.38
+  ttft_16k_s: 67.127
+  pp_32k_tok_s: 236.65
+  tg_32k_tok_s: 41.25
+  ttft_32k_s: 139.218
+  ttft_warm_reuse_ms: 2872.3
+  draft_accept_tokens: 3.2
+  peak_wired_gb: 12.73
+  speedup_vs_stock: 1.41
+  speedup_vs_controlled: 1.38
+  speedup_vs_baseline: 1.41
+baselines:
+  stock:
+    tg_avg_tok_s: 27.05
+    pp_4k_tok_s: 270.43
+    peak_wired_gb: 12.16
+    source: llama.cpp b13277 GGUF UD-IQ1_M stock baseline on same M1 Pro 16GB (181,032 swapouts)
+  controlled:
+    tg_avg_tok_s: 27.68
+    pp_4k_tok_s: 271.09
+    peak_wired_gb: 12.67
+    source: llama.cpp PR #20 mac-16gb-v2 same 16GB-EnCode quant plain AR (-ncmoe 4 -c 36864, 0 swap)
 baseline:
-  tg_tok_s: 28.2
-  pp_tok_s: 275.4
+  tg_tok_s: 27.05
+  pp_tok_s: 270.43
   pp_context: 4K
-  peak_wired_gb: 12.71
-  source: llama.cpp mac-16gb-v2 same 16GB-EnCode quant without DFlash2 (-c 131072 -ncmoe 2) on same M1 Pro 16GB
+  peak_wired_gb: 12.16
+  source: llama.cpp b13277 GGUF UD-IQ1_M stock baseline on same M1 Pro 16GB (181,032 swapouts)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13277 GGUF UD-IQ1_M stock baseline on same M1 Pro 16GB (181,032 swapouts)
+  tg_avg_tok_s: 27.05
+  swapouts: 181032
+  pp_4k_tok_s: 270.43
+  peak_wired_gb: 12.16
+- step: 2. F_NOCACHE Parallel PLE Offload + -ncmoe 4 Zero-Swap Envelope (Plain AR)
+  layer: m2m_opt
+  public_stage_key: static_table_nvme_offload
+  summary: PR #20 mac-16gb-v2 EnCode 16GB-v1.4 + F_NOCACHE SSD-streamed IQ4_NL Engram + -ncmoe 4 -c 36864 plain AR (zero-swap)
+  tg_avg_tok_s: 27.68
+  swapouts: 0
+  pp_4k_tok_s: 271.09
+  peak_wired_gb: 12.67
+  max_zero_swap_ctx: 32768
+- step: 3. Custom EnCode DFlash2 Q4_0 Speculative Decoding + -ctxcp 1 Prefix Reuse
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: PR #20 mac-16gb-v2 EnCode + Custom attn_mix DFlash2 Q4_0 + -ncmoe 4 -c 36864 -ctxcp 1 (zero-swap verified)
+  tg_avg_tok_s: 38.19
+  swapouts: 0
+  pp_4k_tok_s: 256.79
+  peak_wired_gb: 12.73
+  max_zero_swap_ctx: 32768
+bottleneck_audit:
+  roofline_pct: 10.2
+  engines_compared:
+  - llama.cpp b13277 + PR #20 mac-16gb-v2 (F_NOCACHE PLE + Metal QSA + DFlash2)
+  - llama.cpp b13277 (Unsloth UD-IQ1_M stock)
+  - Splash (probed unsupported on Apple7, requires Apple9+)
+  root_cause: 'Apple7 M1 Pro 16GB zero-sudo champion (38.19 tok/s 5-task avg, 47.71 math peak, 1.38x over same-quant plain AR, 1.41x over Unsloth stock, 0 swapouts in 12.73 GB Wired). Remaining gap to 200 GB/s DRAM roofline is dictated by 4 CPU-offloaded MoE layers (-ncmoe 4) required for strict zero-swap headroom on 16GB plus Apple7 lack of native BF16/Metal-4 MPP.'
 quality_check:
   passed: true
-  summary: 3/3 deterministic checks passed at temp=0 cold cache (137*249+83=34196, iterative Python fib(n) executed,
-    4-person logic ordering); full quant evals on exact GGUF (HumanEval 90.9%, Tool-Eval Hard 86.7%, MMLU-300 74.0%,
-    GPQA Diamond 72.2%).
-notes: 'First 16 GB Apple M1 Pro (200 GB/s) profile for Qwen4-35B-A3B at full 128K allocated context without sudo.
-  Uses a dynamic 2-bit English+Code GGUF of Qwen4-35B-A3B-Unbound v1.4 by nokeep (all 256/256 experts intact, 9.76
-  GiB GPU + SSD-streamed IQ4_NL Engram) paired with a custom-trained Apache-2.0 attn_mix DFlash2 Q4_0 drafter and
-  patched llama.cpp (github.com/what-name/llama.cpp branch mac-16gb-v2, incl. upstream Metal sparse FA PR #34806).
-  Cold-cache prefill stays flat at 220-249 tok/s through 32K, decode averages 35.1 tok/s at 1K (36.7 coding) and
-  28.3 tok/s at 32K (40.5 tok/s high-thinking math peak). Measured with -ncmoe 2 alongside background desktop apps;
-  on an idle 16 GB M1 Pro, -ncmoe 1 -b 1024 -ub 512 pushes decode to 37.0-39.8 tok/s avg.'
+  summary: '3/3 deterministic smoke pass (temp=0.0 + temp=0.7 verification), 5-task ngram loop rate 0.0%, zero swap (swapouts_delta=0) in 12.73 GB Wired; upstream full quant evals on exact GGUF (HumanEval 90.9%, Tool-Eval Hard 86.7%, MMLU-300 74.0%, GPQA Diamond 72.2%).'
+notes: 'First external community contribution (@what-name, PR #20) bare-metal reproduced and certified under M2M-OCP v2.0 on Apple M1 Pro (16-core GPU, MacBookPro18,1) 16GB with zero sudo. Uses dynamic 2-bit EnCode GGUF of Qwen4-35B-A3B-Unbound v1.4 (256/256 experts intact) + F_NOCACHE SSD-streamed IQ4_NL Engram + custom Apache-2.0 attn_mix DFlash2 Q4_0 drafter + locked in-repo llama.cpp patch. Converged from -ncmoe 2 -c 131072 (which recorded 108,016 swapouts under strict zero-swap audit) to -ncmoe 4 -c 36864 -ctxcp 1 for strict swapouts_delta=0 across 1K-32K context (PP@4K 256.79, Turn-2 warm reuse 2.87s); -np 4 concurrency was also probed at 41.31 tok/s total with 2,608 swapouts.'
 recipe:
-  launch_cmd: llama-server -m Qwen4-35B-A3B-Unbound-v1.4-16GB-EnCode.gguf --ple engram/Qwen4-35B-A3B-Unbound-engram-IQ4_NL.gguf_file
-    --load-mode none --lazy-mode on -fit off -ngl 99 -ot token_embd=CPU -ncmoe 2 -np 1 -c 131072 -b 512 -ub 256 -fa
-    on -ctk q4_0 -ctv q4_0 -cram 0 -ctxcp 1 --jinja --spec-type draft-dflash2 -md dflash2/Qwen4-35B-A3B-Unbound-v1.4-16GB-EnCode-DFlash2-Q4_0.gguf
-    -ctkd bf16 -ctvd bf16 --spec-draft-n-ubatch 16 --spec-draft-n-max 6 --spec-draft-p-min 0.55 --spec-draft-sampling
-    greedy --host 127.0.0.1 --port 8080
+  launch_cmd: 'llama-server -m Qwen4-35B-A3B-Unbound-v1.4-16GB-EnCode.gguf --ple engram/Qwen4-35B-A3B-Unbound-engram-IQ4_NL.gguf_file --load-mode none --lazy-mode on -fit off -ngl 99 -ot token_embd=CPU -ncmoe 4 -np 1 -c 36864 -b 512 -ub 256 -fa on -ctk q4_0 -ctv q4_0 -cram 0 -ctxcp 1 --jinja --spec-type draft-dflash2 -md dflash2/Qwen4-35B-A3B-Unbound-v1.4-16GB-EnCode-DFlash2-Q4_0.gguf -ctkd bf16 -ctvd bf16 --spec-draft-n-ubatch 16 --spec-draft-n-max 6 --spec-draft-p-min 0.55 --spec-draft-sampling greedy --host 127.0.0.1 --port 8080'
   flags:
-    ctx: 131072
+    ctx: 36864
     batch: 512
     ubatch: 256
     flash_attn: 'on'
     ctk: q4_0
     ctv: q4_0
-    ncmoe: 2
+    ncmoe: 4
+    ctxcp: 1
     spec_type: draft-dflash2
     spec_draft_n_max: 6
     spec_draft_p_min: 0.55
     spec_draft_sampling: greedy
+  patches:
+  - path: models/llm/qwen4-35b-a3b/patches/llamacpp_pr20_mac16gb_v2.patch
+    kind: git-diff
+    base_commit: 'e1d0e16f7e9c7cc7917258709e21989f0ecfd093'
+    description: 'Audited unified diff of @what-name mac-16gb-v2 over ggml-org/llama.cpp@e1d0e16f7e9c (Metal QSA #34806 + attn_mix DFlash2 #33695 + #34202 + #34165 + F_NOCACHE parallel pread PLE; SHA-256 8366e9886d09df1bb6077be489507a35731fd60898e938502aaca5f7df4d0994).'

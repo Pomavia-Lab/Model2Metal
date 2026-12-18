@@ -40,8 +40,13 @@ def test_public_result_links_and_chip_columns():
     repo = find_repo_root()
     matrix = (repo / "MATRIX.md").read_text().split("<details>")[0]
     assert "M4 · 16 GB | M6 · 16 GB" in matrix
+    header = next(line for line in matrix.splitlines() if "M4 · 16 GB | M6 · 16 GB" in line)
+    cols = [c.strip() for c in header.split("|")]
+    m4_idx = cols.index("M4 · 16 GB")
+    m6_idx = cols.index("M6 · 16 GB")
     row = next(line for line in matrix.splitlines() if "qwen4-35b-a3b" in line)
-    assert "55.7" in row.split("|")[2] and "89.4" in row.split("|")[3]
+    cells = row.split("|")
+    assert "55.7" in cells[m4_idx] and "89.4" in cells[m6_idx]
     board = (repo / "LEADERBOARD.md").read_text()
     for rec in load_registry():
         page = (rec.path / "README.md").read_text()
