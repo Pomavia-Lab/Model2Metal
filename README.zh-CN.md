@@ -2,7 +2,7 @@
 
 查看你的 Mac 跑本地 AI 有多快，复现实测，或用自己的结果挑战纪录。
 
-**[查我的 Mac](https://model2metal.dev/zh-cn/#picker)　·　[查模型](https://model2metal.dev/zh-cn/models/)　·　[购机顾问](https://model2metal.dev/zh-cn/mac/)　·　[快速上手](https://model2metal.dev/zh-cn/mcp/)**
+**[查我的 Mac](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_hero#picker)　·　[查模型](https://model2metal.dev/zh-cn/models/?utm_source=github&utm_medium=readme_hero)　·　[购机顾问](https://model2metal.dev/zh-cn/mac/?utm_source=github&utm_medium=readme_hero)　·　[快速上手](https://model2metal.dev/zh-cn/mcp/?utm_source=github&utm_medium=readme_hero)**
 
 用 **Star** 收藏最新模型实测、引擎提速与购机建议。要接收新版通知，在 **Watch → Custom** 中勾选 **Releases**。
 
@@ -13,9 +13,9 @@
 
 | Mac | 解码速度 | 口径 | 测试日期 |
 | --- | ---: | --- | --- |
-| M4 · 16 GB | [55.7 tok/s](https://model2metal.dev/zh-cn/models/qwen4-35b-a3b/#result-8382462133851edfb797e702) | v1.1 多任务均速 | 2026-12-11 |
-| M4 · 24 GB | [68.6 tok/s](https://model2metal.dev/zh-cn/models/qwen4-35b-a3b/#result-cab0ded98cfff5705379073b) | v1.0 历史峰值 | 2026-12-09 |
-| M5 Ultra · 256 GB | [345.4 tok/s](https://model2metal.dev/zh-cn/models/qwen4-35b-a3b/#result-45bc4b92a32b446c1d523698) | v1.0 历史峰值 | 2026-12-08 |
+| M4 · 16 GB | [55.7 tok/s](https://model2metal.dev/zh-cn/models/qwen4-35b-a3b/?utm_source=github&utm_medium=readme_table#result-8382462133851edfb797e702) | v1.1 多任务均速 | 2026-12-11 |
+| M4 · 24 GB | [68.6 tok/s](https://model2metal.dev/zh-cn/models/qwen4-35b-a3b/?utm_source=github&utm_medium=readme_table#result-cab0ded98cfff5705379073b) | v1.0 历史峰值 | 2026-12-09 |
+| M5 Ultra · 256 GB | [345.4 tok/s](https://model2metal.dev/zh-cn/models/qwen4-35b-a3b/?utm_source=github&utm_medium=readme_table#result-45bc4b92a32b446c1d523698) | v1.0 历史峰值 | 2026-12-08 |
 
 峰值与均速不能直接比较。点击速度查看对应实测。
 
@@ -30,7 +30,7 @@
 
 ## 在 Mac 上应用调优方案
 
-1. 在[模型库](https://model2metal.dev/zh-cn/models/)选择机型和模型，找到对应的实测记录，点「应用」。
+1. 在[模型库](https://model2metal.dev/zh-cn/models/?utm_source=github&utm_medium=readme_apply)选择机型和模型，找到对应的实测记录，点「应用」。
 2. 安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 并登录。用 AI 助手时，把 MCP 配置粘贴到客户端的私有设置，重启服务后只发送单独的指令。没有 AI 助手时，选「终端」，复制一条命令运行，按提示输入密钥。不要把密钥或配置发到聊天里。
 3. 核对系统要求、可用磁盘和下载量。确认后再下载和启动，收到有效回复或看到能打开的样片才算完成。
 
@@ -41,7 +41,7 @@
 社区自报结果先标为待复验。Pomavia Lab 真机复验通过后，成绩和署名进入[永久账本](CONTRIBUTORS.md)。
 
 <!-- M2M:BADGES:START -->
-[![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/zh-cn/)
+[![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_hero)
 [![CI](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml/badge.svg)](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml)
 [![Verification Lab](https://img.shields.io/badge/官方真机测试方-Pomavia_Lab-10b981.svg)](https://pomavia.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -72,7 +72,7 @@
 >
 > 手头只有 **1 台自用 Mac**？只需提交可复现的引擎参数配方、量化配置、Python 运行时 Hook、权重手术脚本或 Metal/C++ `.patch` —— **[Pomavia Lab](https://pomavia.com)** 免费在 **8+ 档物理 Apple Silicon 真机集群**（`M4 16GB` → `M6 16GB` → `M4 / M4 Pro 24GB` → `M2 Max 32GB` → `M4 Max 36GB` → `M1 Max 64GB` → `M5 Ultra 256GB`）执行冷缓存、零换页 `m2m bench` 标准复现：
 > - **5 分钟低门槛准入与同赛道公平守擂**：本机跑完 `m2m bench ... --mode quick` + `m2m certify --profile` 即可提交，严格按 **`(chip_family, ram_gb, precision_tier, requires_sudo)` 四维同赛道**公平评比。
-> - **实验室盖章工程图卡与永久署名**：复现通过即授予 `verified_by: Pomavia Lab`、自动生成专属矢量遥测图纸，并将你的 `@contributor` 永久写入 **[CONTRIBUTORS.md](CONTRIBUTORS.md)**、**[LEADERBOARD.md](LEADERBOARD.md)** 与 **[model2metal.dev](https://model2metal.dev/zh-cn/)**。
+> - **实验室盖章工程图卡与永久署名**：复现通过即授予 `verified_by: Pomavia Lab`、自动生成专属矢量遥测图纸，并将你的 `@contributor` 永久写入 **[CONTRIBUTORS.md](CONTRIBUTORS.md)**、**[LEADERBOARD.md](LEADERBOARD.md)** 与 **[model2metal.dev](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_hero)**。
 > - 👉 **[提交调优配方与代码补丁（`CONTRIBUTING.md`）](CONTRIBUTING.md)** · **[阅读 `M2M-OCP` v2 五重准入认证规范（`docs/OPTIMIZATION_AND_CERTIFICATION.md`）](docs/OPTIMIZATION_AND_CERTIFICATION.md)**
 
 ---
@@ -94,7 +94,7 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 
 1. **用户提交（Community Submission）**：任何开发者均可通过 PR 或 Issue（`m2m challenge`）提交引擎参数配方、量化配置或 4 级代码/算子补丁（`Engine Recipe` · `python-hook` · `weight-surgery` · `metal-kernel / git-diff`）。即使手头没有 256GB / 512GB 大内存真机，也可直接提交优化方案申请实验室测试。
 2. **Pomavia Lab 真机复现（Bare-Metal Lab Verification）**：**[Pomavia Lab](https://pomavia.com)** 作为 Model2Metal 官方硬件测试方，在标准化物理 Apple Silicon 真机集群上对候选提交执行冷缓存复现（核验 `iogpu.wired_limit_mb`、`vm_stat` 峰值 Wired 内存、`iostat` NVMe 零隐性换页，以及强制 `3/3` 确定性推理/视觉质量门禁）。
-3. **测试结果与 Contributor 永久记录（Permanent Ledger）**：凡通过 **Pomavia Lab** 真机复现的配置（标注 `verified_by: Pomavia Lab`）及提交者 GitHub ID（`contributor`），均将**永久写入**开源库 [`CONTRIBUTORS.md`](CONTRIBUTORS.md)、[`LEADERBOARD.md`](LEADERBOARD.md)、`models/*/*/profiles/*.yaml` 与官网 [model2metal.dev](https://model2metal.dev/zh-cn/)。即便后续被更新的极速记录超越，历史突破与贡献者署名依然永久留档。
+3. **测试结果与 Contributor 永久记录（Permanent Ledger）**：凡通过 **Pomavia Lab** 真机复现的配置（标注 `verified_by: Pomavia Lab`）及提交者 GitHub ID（`contributor`），均将**永久写入**开源库 [`CONTRIBUTORS.md`](CONTRIBUTORS.md)、[`LEADERBOARD.md`](LEADERBOARD.md)、`models/*/*/profiles/*.yaml` 与官网 [model2metal.dev](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_hero)。即便后续被更新的极速记录超越，历史突破与贡献者署名依然永久留档。
 
 ---
 
@@ -290,7 +290,7 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | 文生图 | `8-bit` · mflux 0.24.0 CLI --low-ram · `MLX 8-bit Turbo 8-step (Zero-Swap)` | `1024x1024` (8-step) | [**56.71s**](models/image/qwen-image-2.1/profiles/m6-16g-mflux-lowram-turbo-8bit.yaml) | **1.03× vs Stock** | 7.7 GB |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | 视频 | `3-bit` · mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · `MLX 3-bit pre-fused 4-step LightX…` | `832x480x49f` (4-step) | [**378.6s**](models/video/wan2.2-t2v-a14b/profiles/m6-16g-mlx3-4stage-480p-49f.yaml) | **1.04× vs Stock** | 6.6 GB |
 
-> 完整 **256** 套配置（覆盖 **18** 款前沿模型）详情、三点基线标尺与一键复现命令：见 **[LEADERBOARD.md](LEADERBOARD.md)**、二维速查表 **[MATRIX.md](MATRIX.md)** 与在线选机榜单 **[model2metal.dev](https://model2metal.dev/zh-cn/)**。
+> 完整 **256** 套配置（覆盖 **18** 款前沿模型）详情、三点基线标尺与一键复现命令：见 **[LEADERBOARD.md](LEADERBOARD.md)**、二维速查表 **[MATRIX.md](MATRIX.md)** 与在线选机榜单 **[model2metal.dev](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_table)**。
 <!-- M2M:HEADLINES:END -->
 
 ---

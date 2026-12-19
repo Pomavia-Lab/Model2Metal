@@ -1,7 +1,7 @@
 # GLM-5.3 (753B MoE) — Apple Silicon Battle-Report Datasheet
 
 > **Slug**: `glm-5.3` · **Modality**: LLM / VLM · **Architecture**: `753B MoE (78L, 256 experts, 40B active + NextN MTP)` · **Upstream**: `unsloth/GLM-5.3-GGUF` · **License**: `MIT` · **Min Unified Memory**: **`256 GB`**
-> **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/glm-5.3/)
+> **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/glm-5.3/?utm_source=github&utm_medium=model_readme)
 
 ---
 
@@ -55,7 +55,7 @@ m2m verify glm-5.3
 
 | Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
-| M5 Ultra / 256GB `sudo` | `2-bit` | llama.cpp b13056 · `GGUF UD-IQ2_M` | **46.8** `v1 (peak)` | **318.9** (@4K) | — | 252.8 GB | **31.2× vs Stock** · `+69% Pure Opt` | `39.6%` | <a id="result-a6a481242c526de0a7baf185"></a>⭐ [`m5-ultra-256g-ud-iq2-m-mtp-llamacpp`](profiles/m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml) · [Result](https://model2metal.dev/models/glm-5.3/#result-a6a481242c526de0a7baf185) |
+| M5 Ultra / 256GB `sudo` | `2-bit` | llama.cpp b13056 · `GGUF UD-IQ2_M` | **46.8** `v1 (peak)` | **318.9** (@4K) | — | 252.8 GB | **31.2× vs Stock** · `+69% Pure Opt` | `39.6%` | <a id="result-a6a481242c526de0a7baf185"></a>⭐ [`m5-ultra-256g-ud-iq2-m-mtp-llamacpp`](profiles/m5-ultra-256g-ud-iq2-m-mtp-llamacpp.yaml) · [Result](https://model2metal.dev/models/glm-5.3/?utm_source=github&utm_medium=model_readme#result-a6a481242c526de0a7baf185) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 

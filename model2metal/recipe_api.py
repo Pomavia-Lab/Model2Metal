@@ -7,13 +7,20 @@ import os
 from typing import Any
 
 KEY_ENV = "MODEL2METAL_API_KEY"
-ACCOUNT_URL = "https://model2metal.dev/#account"
+ACCOUNT_URL = "https://model2metal.dev/?utm_source=m2m_cli&utm_medium=auth_prompt#account"
+MCP_ACCOUNT_URL = "https://model2metal.dev/?utm_source=m2m_mcp&utm_medium=auth_prompt#account"
 _MAX_RESPONSE_BYTES = 1024 * 1024
-_AUTH_MESSAGE = (
-    f"免费注册或登录 Model2Metal 后立即自动获得 API Key，无须另外申请。请打开 {ACCOUNT_URL}，"
-    "将已填好密钥的 MCP 配置复制到本地 AI 客户端，重启 MCP 服务后重试。"
-    f"使用命令行时请在本地设置 {KEY_ENV}。不要把密钥发到聊天中。"
-)
+
+
+def _auth_message(account_url: str = ACCOUNT_URL) -> str:
+    return (
+        f"免费注册或登录 Model2Metal 后立即自动获得 API Key，无须另外申请。请打开 {account_url}，"
+        "将已填好密钥的 MCP 配置复制到本地 AI 客户端，重启 MCP 服务后重试。"
+        f"使用命令行时请在本地设置 {KEY_ENV}。不要把密钥发到聊天中。"
+    )
+
+
+_AUTH_MESSAGE = _auth_message(ACCOUNT_URL)
 
 
 class RecipeError(ValueError):
@@ -21,12 +28,16 @@ class RecipeError(ValueError):
         super().__init__(message)
         self.code = code
 
-    def details(self) -> dict[str, str]:
-        info = {"code": self.code, "error": str(self)}
+    def details(self, account_url: str | None = None) -> dict[str, str]:
+        target_url = account_url or ACCOUNT_URL
+        message = str(self)
+        if self.code in ("api_key_required", "api_key_invalid") and target_url != ACCOUNT_URL:
+            message = message.replace(ACCOUNT_URL, target_url)
+        info = {"code": self.code, "error": message}
         if self.code in ("api_key_required", "api_key_invalid"):
             info.update(
-                account_url=ACCOUNT_URL,
-                user_message=str(self),
+                account_url=target_url,
+                user_message=message,
                 instructions=(
                     "请直接向用户说明 user_message 的全部内容，并展示账户链接。"
                     "不要要求用户通过聊天提交密钥。等待用户在本地完成配置，再重试原工具。"

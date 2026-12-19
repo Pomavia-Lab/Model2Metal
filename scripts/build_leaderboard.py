@@ -9,6 +9,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -346,17 +347,74 @@ def _short_chip(chip: str, ram_gb: int) -> str:
     return f"{short} / {ram_gb}GB"
 
 
+_UTM_VALUE_RE = re.compile(r"^[a-zA-Z0-9._-]{1,80}$")
+_UTM_EXCLUDED_PREFIXES: tuple[str, ...] = (
+    "/quickstart.sh",
+    "/api/",
+    "/_auth/",
+    "/_t/",
+    "/llms",
+    "/sitemap.xml",
+    "/robots.txt",
+)
+_UTM_EXCLUDED_SUFFIXES: tuple[str, ...] = (
+    ".sh",
+    ".json",
+    ".xml",
+    ".txt",
+    ".md",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".svg",
+    ".webp",
+    ".ico",
+    ".css",
+    ".js",
+)
+
+
+def with_utm(url: str, *, medium: str, source: str = "github") -> str:
+    """Append UTM query params before any #fragment on human-facing model2metal.dev URLs."""
+    if not _UTM_VALUE_RE.match(source):
+        raise ValueError(f"Invalid utm_source value: {source!r}")
+    if not _UTM_VALUE_RE.match(medium):
+        raise ValueError(f"Invalid utm_medium value: {medium!r}")
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host not in ("model2metal.dev", "www.model2metal.dev"):
+        return url
+    path = parts.path or "/"
+    low_path = path.lower()
+    if any(low_path.startswith(p) for p in _UTM_EXCLUDED_PREFIXES) or low_path.endswith(_UTM_EXCLUDED_SUFFIXES):
+        return url
+    existing = [
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        if k not in ("utm_source", "utm_medium")
+    ]
+    params = [*existing, ("utm_source", source), ("utm_medium", medium)]
+    return urlunsplit((parts.scheme, parts.netloc, path, urlencode(params), parts.fragment))
+
+
 def _result_id(rec: ModelRecord, prof: dict[str, Any]) -> str:
     """Public opaque identifier shared with the website's registry projection."""
     return hashlib.sha256(f"{rec.slug}/{prof['profile_id']}".encode()).hexdigest()[:24]
 
 
-def _result_url(rec: ModelRecord, prof: dict[str, Any], lang: str = "en") -> str:
+def _result_url(
+    rec: ModelRecord,
+    prof: dict[str, Any],
+    lang: str = "en",
+    *,
+    medium: str = "leaderboard",
+) -> str:
     base = "zh-cn/" if lang == "zh" else ""
-    return f"https://model2metal.dev/{base}models/{rec.slug}/#result-{_result_id(rec, prof)}"
+    raw = f"https://model2metal.dev/{base}models/{rec.slug}/#result-{_result_id(rec, prof)}"
+    return with_utm(raw, medium=medium)
 
 
-def _profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
+def _profile_link(rec: ModelRecord, prof: dict[str, Any], *, medium: str = "leaderboard") -> str:
     rel = Path(prof["_file"]).as_posix()
     ut = classify_usability_tier(rec.category, prof)
     if ut["tier"] == "experimental":
@@ -365,7 +423,7 @@ def _profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
         prefix = "⭐ "
     else:
         prefix = ""
-    return f"{prefix}[`{prof['profile_id']}`]({rel}) · [Result]({_result_url(rec, prof)})"
+    return f"{prefix}[`{prof['profile_id']}`]({rel}) · [Result]({_result_url(rec, prof, medium=medium)})"
 
 
 def _model_link(rec: ModelRecord) -> str:
@@ -563,7 +621,7 @@ def render_leaderboard(
         "",
         "---",
         "",
-        "*Submit an optimization recipe or 4-tier patch via [CONTRIBUTING.md](CONTRIBUTING.md) — **Pomavia Lab** reproduces accepted submissions on physical Apple Silicon hardware and permanently records your `@contributor` handle in [CONTRIBUTORS.md](CONTRIBUTORS.md) and [model2metal.dev](https://model2metal.dev).* ",
+        f"*Submit an optimization recipe or 4-tier patch via [CONTRIBUTING.md](CONTRIBUTING.md) — **Pomavia Lab** reproduces accepted submissions on physical Apple Silicon hardware and permanently records your `@contributor` handle in [CONTRIBUTORS.md](CONTRIBUTORS.md) and [model2metal.dev]({with_utm('https://model2metal.dev/', medium='leaderboard')}).* ",
         "",
     ])
     return "\n".join(lines)
@@ -643,7 +701,7 @@ def render_contributors_ledger(records: list[ModelRecord]) -> str:
         "",
         "1. **Community Submission (`用户提交`)**: Any developer can submit an engine recipe, quantization config, runtime Python hook, online weight-surgery script, or custom Metal kernel via GitHub Pull Request or Issue (`m2m challenge`). Even if you do not own a 256 GB / 512 GB Mac Studio, you can submit the recipe/patch for lab testing.",
         "2. **Pomavia Lab Bare-Metal Reproduction (`Pomavia Lab 真机复现`)**: **[Pomavia Lab](https://pomavia.com)** acts as the official hardware verification lab of Model2Metal. Every accepted submission is reproduced on physical Apple Silicon machines under standardized conditions (`iogpu.wired_limit_mb` baseline, cold-cache prefill/warm diffusion split, `vm_stat` wired memory audit, `iostat` NVMe swap check, and mandatory `3/3` deterministic / visual quality verification).",
-        "3. **Permanent Attribution (`永久记录`)**: Every benchmark profile that passes **Pomavia Lab** bare-metal reproduction—along with its `contributor` GitHub handle—is **permanently recorded** in `models/*/*/profiles/*.yaml`, [LEADERBOARD.md](LEADERBOARD.md), this `CONTRIBUTORS.md` ledger, and [model2metal.dev](https://model2metal.dev). Even when a speed record is later surpassed by a newer breakthrough (`status: superseded`), historical verified records remain permanently preserved in the repository and model optimization timelines.",
+        f"3. **Permanent Attribution (`永久记录`)**: Every benchmark profile that passes **Pomavia Lab** bare-metal reproduction—along with its `contributor` GitHub handle—is **permanently recorded** in `models/*/*/profiles/*.yaml`, [LEADERBOARD.md](LEADERBOARD.md), this `CONTRIBUTORS.md` ledger, and [model2metal.dev]({with_utm('https://model2metal.dev/', medium='docs')}). Even when a speed record is later surpassed by a newer breakthrough (`status: superseded`), historical verified records remain permanently preserved in the repository and model optimization timelines.",
         "",
         f"- **Total Verified Contributors**: `{len(contrib_stats)}`",
         f"- **Total Pomavia Lab Verified Profiles**: `{total_profiles}` across `{total_models}` frontier models",
@@ -767,7 +825,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
             badge = "🟠 (Exp) " if not classify_usability_tier(rec.category, best)["is_recommendable"] else ""
             value = (_best_tg(best, rec.category)[0] + " tok/s" if rec.category in ("llm", "vlm")
                      else _best_media_gen(rec.category, best)[0])
-            cells.append(f"[{badge}{value}]({_result_url(rec, best)})")
+            cells.append(f"[{badge}{value}]({_result_url(rec, best, medium='matrix')})")
         exact.append(f"| {_model_link(rec)} | " + " | ".join(cells) + " |")
 
     lines: list[str] = [
@@ -778,7 +836,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
         "",
         f"- **Tracked Frontier Models**: `{total_models}` (`llm`, `image`, `video`) · **Verified Profiles**: `{total_profiles}`",
         f"- **Memory bracket coverage**: `{verified_cells}` usable/smooth model-tier cells (`✅`) · `{exp_only_cells}` experimental slow-only cells (`🟠`) · `{pending_cells}` runnable open slots (`🟡 Pending`, PRs welcome!)",
-        "- **Navigation**: **[LEADERBOARD.md](LEADERBOARD.md)** (Full Metrics) · **[CONTRIBUTORS.md](CONTRIBUTORS.md)** (Permanent Ledger) · **[model2metal.dev](https://model2metal.dev)** (Interactive Advisor)",
+        f"- **Navigation**: **[LEADERBOARD.md](LEADERBOARD.md)** (Full Metrics) · **[CONTRIBUTORS.md](CONTRIBUTORS.md)** (Permanent Ledger) · **[model2metal.dev]({with_utm('https://model2metal.dev/', medium='matrix')})** (Interactive Advisor)",
         "",
         *exact,
         "",
@@ -844,7 +902,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
                     f"| {tuned_str} "
                     f"| {sp_str} "
                     f"| {ceil_str} "
-                    f"| {_profile_link(rec, p)} |"
+                    f"| {_profile_link(rec, p, medium='matrix')} |"
                 )
                 llm_rows.append((float(tp["tuned_val"]), row))
             else:
@@ -858,7 +916,7 @@ def render_matrix(records: list[ModelRecord]) -> str:
                     f"| {tuned_str} "
                     f"| {sp_str} "
                     f"| {ceil_str} "
-                    f"| {_profile_link(rec, p)} |"
+                    f"| {_profile_link(rec, p, medium='matrix')} |"
                 )
                 media_rows.append((rec.category, float(tp["tuned_val"]), row))
         llm_rows.sort(key=lambda x: x[0], reverse=True)
@@ -997,7 +1055,7 @@ def _render_readme_badges(records: list[ModelRecord], lang: str) -> str:
 
     if lang == "zh":
         return "\n".join([
-            "[![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/zh-cn/)",
+            f"[![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)]({with_utm('https://model2metal.dev/zh-cn/', medium='readme_hero')})",
             "[![CI](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml/badge.svg)](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml)",
             "[![Verification Lab](https://img.shields.io/badge/官方真机测试方-Pomavia_Lab-10b981.svg)](https://pomavia.com)",
             "[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)",
@@ -1009,7 +1067,7 @@ def _render_readme_badges(records: list[ModelRecord], lang: str) -> str:
         ])
 
     return "\n".join([
-        "[![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)](https://model2metal.dev)",
+        f"[![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)]({with_utm('https://model2metal.dev/', medium='readme_hero')})",
         "[![CI](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml/badge.svg)](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml)",
         "[![Verification Lab](https://img.shields.io/badge/Hardware_Lab-Pomavia_Lab-10b981.svg)](https://pomavia.com)",
         "[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)",
@@ -1378,12 +1436,12 @@ def _render_readme_headlines(records: list[ModelRecord], lang: str) -> str:
     if lang == "zh":
         lines.append(
             f"> 完整 **{total_profiles}** 套配置（覆盖 **{total_models}** 款前沿模型）详情、三点基线标尺与一键复现命令："
-            "见 **[LEADERBOARD.md](LEADERBOARD.md)**、二维速查表 **[MATRIX.md](MATRIX.md)** 与在线选机榜单 **[model2metal.dev](https://model2metal.dev/zh-cn/)**。"
+            f"见 **[LEADERBOARD.md](LEADERBOARD.md)**、二维速查表 **[MATRIX.md](MATRIX.md)** 与在线选机榜单 **[model2metal.dev]({with_utm('https://model2metal.dev/zh-cn/', medium='readme_table')})**。"
         )
     else:
         lines.append(
             f"> Full **{total_profiles}-profile** breakdown across all **{total_models}** frontier models, Three-Point Baseline Rulers, and exact commands: "
-            "see **[LEADERBOARD.md](LEADERBOARD.md)**, 2D lookup **[MATRIX.md](MATRIX.md)**, and **[model2metal.dev](https://model2metal.dev)**."
+            f"see **[LEADERBOARD.md](LEADERBOARD.md)**, 2D lookup **[MATRIX.md](MATRIX.md)**, and **[model2metal.dev]({with_utm('https://model2metal.dev/', medium='readme_table')})**."
         )
     return "\n".join(lines)
 
@@ -1509,7 +1567,7 @@ def _first_results(records: list[ModelRecord], lang: str) -> str:
         p = _pick_best_profile(rec.category, group)
         ver = str(p.get("bench_spec_version") or "1.0")
         method = (("历史峰值" if zh else "peak") if ver == "1.0" else ("多任务均速" if zh else "average"))
-        lines.append(f"| {chip} · {ram} GB | [{_best_tg(p)[1]:.1f} tok/s]({_result_url(rec, p, lang)}) "
+        lines.append(f"| {chip} · {ram} GB | [{_best_tg(p)[1]:.1f} tok/s]({_result_url(rec, p, lang, medium='readme_table')}) "
                      f"| v{ver} {method} | {p.get('verified_date', '—')} |")
     lines.extend(["", "峰值与均速不能直接比较。点击速度查看对应实测。" if zh else
                   "Peak and average speeds are not directly comparable. Select a speed to inspect that run."])
@@ -1563,7 +1621,7 @@ def _local_profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
         prefix = ""
     pid = str(prof["profile_id"])
     anchor = _result_id(rec, prof)
-    return f'<a id="result-{anchor}"></a>{prefix}[`{pid}`](profiles/{pid}.yaml) · [Result]({_result_url(rec, prof)})'
+    return f'<a id="result-{anchor}"></a>{prefix}[`{pid}`](profiles/{pid}.yaml) · [Result]({_result_url(rec, prof, medium="model_readme")})'
 
 
 def _fmt_ttft_cell(metrics: dict[str, Any]) -> str:
@@ -1836,10 +1894,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Build or check LEADERBOARD.md, MATRIX.md, CONTRIBUTORS.md, README.md, and README.zh-CN.md"
     )
-    ap.add_argument(
+    mode_group = ap.add_mutually_exclusive_group()
+    mode_group.add_argument(
         "--check",
         action="store_true",
         help="Exit 1 if any generated leaderboard/matrix/contributors/README file differs from generated output.",
+    )
+    mode_group.add_argument(
+        "--write",
+        action="store_true",
+        help="Write generated leaderboard/matrix/contributors/README files (default behavior).",
     )
     ap.add_argument(
         "--repo",
