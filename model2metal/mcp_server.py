@@ -43,7 +43,7 @@ from .hardware import (
     normalize_chip_family,
     recommend_wired_limits_mb,
 )
-from .recipe_api import KEY_ENV, RecipeError, child_env, fetch_profile, require_api_key
+from .recipe_api import KEY_ENV, MCP_ACCOUNT_URL, RecipeError, child_env, fetch_profile, require_api_key
 from .registry import (
     check_profile_compatibility,
     classify_hardware_match,
@@ -65,13 +65,14 @@ from .schema import (
 from .verify import verify_local_endpoint
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
+MCP_MODEL_URL_QUERY = "utm_source=m2m_mcp&utm_medium=mcp_link"
 MCP_INSTRUCTIONS = (
     "When the user first asks for Model2Metal help in a conversation, briefly greet them on behalf of "
     "Pomavia Lab in their language, then continue immediately. For Chinese, say “你好，Pomavia Lab 很高兴帮你配置这台 Mac。” "
     "Do this once per conversation, never per tool call or for unrelated tasks. Skip it for machine-readable output. "
     "For local deployment, call m2m_detect_mac, then m2m_recommend_models. Benchmark speeds are reference measurements. "
     "Use the chosen slug and profile_id with m2m_get_model_recipe for the authenticated plan. "
-    "If a key is missing, guide the user to sign in at https://model2metal.dev/#account and configure it locally. "
+    f"If a key is missing, guide the user to sign in at {MCP_ACCOUNT_URL} and configure it locally. "
     "Never ask for credentials in chat."
 )
 
@@ -668,7 +669,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "profile_ram_gb": int(p["ram_gb"]),
                 "verified_by": p.get("verified_by"),
                 "verified_date": str(p.get("verified_date") or ""),
-                "benchmark_url": f"https://model2metal.dev/models/{r.slug}/",
+                "benchmark_url": f"https://model2metal.dev/models/{r.slug}/?{MCP_MODEL_URL_QUERY}",
                 "role_tag": p.get("role_tag") or ("daily-best" if (p.get("tier_recommended") or p.get("recommended")) else ""),
                 "usability_tier": ut["tier"],
                 "bench_spec_version": hp["spec_version"],
@@ -1463,7 +1464,7 @@ def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
     except Exception as exc:
         if isinstance(exc, RecipeError):
             # 预定义提示不含外部输入，不能让错误填写的占位符破坏错误码和账户链接。
-            details = exc.details()
+            details = exc.details(account_url=MCP_ACCOUNT_URL)
         else:
             key = os.environ.get(KEY_ENV)
             details = {"error": str(exc).replace(key, "[redacted]") if key else str(exc)}

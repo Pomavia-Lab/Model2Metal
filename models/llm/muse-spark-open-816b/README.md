@@ -1,7 +1,7 @@
 # Muse-Spark-Open-816B-A42B — Apple Silicon Battle-Report Datasheet
 
 > **Slug**: `muse-spark-open-816b` · **Modality**: LLM / VLM · **Architecture**: `820B MoE (42B active)` · **Upstream**: `unsloth/Muse-Spark-Open-816B-A42B-GGUF` · **License**: `Open Weights` · **Min Unified Memory**: **`256 GB`**
-> **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/muse-spark-open-816b/)
+> **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/muse-spark-open-816b/?utm_source=github&utm_medium=model_readme)
 
 ---
 
@@ -55,7 +55,7 @@ m2m verify muse-spark-open-816b
 
 | Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
-| M5 Ultra / 256GB `sudo` | `2-bit` | llama.cpp b12991 · `GGUF UD-IQ2_XXS` | **30.5** `v1 (peak)` | **711.9** (@4K) | — | 226.0 GB | **1.33× vs Stock** · `+3% Pure Opt` | `36.8%` | <a id="result-8b67d65b3d13c59b873123f5"></a>⭐ [`m5-ultra-256g-ud-iq2-xxs-llamacpp`](profiles/m5-ultra-256g-ud-iq2-xxs-llamacpp.yaml) · [Result](https://model2metal.dev/models/muse-spark-open-816b/#result-8b67d65b3d13c59b873123f5) |
+| M5 Ultra / 256GB `sudo` | `2-bit` | llama.cpp b12991 · `GGUF UD-IQ2_XXS` | **30.5** `v1 (peak)` | **711.9** (@4K) | — | 226.0 GB | **1.33× vs Stock** · `+3% Pure Opt` | `36.8%` | <a id="result-8b67d65b3d13c59b873123f5"></a>⭐ [`m5-ultra-256g-ud-iq2-xxs-llamacpp`](profiles/m5-ultra-256g-ud-iq2-xxs-llamacpp.yaml) · [Result](https://model2metal.dev/models/muse-spark-open-816b/?utm_source=github&utm_medium=model_readme#result-8b67d65b3d13c59b873123f5) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 

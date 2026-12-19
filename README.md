@@ -2,7 +2,7 @@
 
 See what your Mac can run, reproduce the benchmarks, and beat the results.
 
-**[Check my Mac](https://model2metal.dev/#picker) · [Find a model](https://model2metal.dev/models/) · [Choose a Mac](https://model2metal.dev/mac/) · [Quick start](https://model2metal.dev/mcp/)**
+**[Check my Mac](https://model2metal.dev/?utm_source=github&utm_medium=readme_hero#picker) · [Find a model](https://model2metal.dev/models/?utm_source=github&utm_medium=readme_hero) · [Choose a Mac](https://model2metal.dev/mac/?utm_source=github&utm_medium=readme_hero) · [Quick start](https://model2metal.dev/mcp/?utm_source=github&utm_medium=readme_hero)**
 
 **Star** for easy access to new benchmarks, engine improvements and buying advice. Choose **Watch → Custom → Releases** for release notifications.
 
@@ -13,9 +13,9 @@ English · [简体中文](README.zh-CN.md)
 
 | Mac | Decode | Method | Tested |
 | --- | ---: | --- | --- |
-| M4 · 16 GB | [55.7 tok/s](https://model2metal.dev/models/qwen4-35b-a3b/#result-8382462133851edfb797e702) | v1.1 average | 2026-12-11 |
-| M4 · 24 GB | [68.6 tok/s](https://model2metal.dev/models/qwen4-35b-a3b/#result-cab0ded98cfff5705379073b) | v1.0 peak | 2026-12-09 |
-| M5 Ultra · 256 GB | [345.4 tok/s](https://model2metal.dev/models/qwen4-35b-a3b/#result-45bc4b92a32b446c1d523698) | v1.0 peak | 2026-12-08 |
+| M4 · 16 GB | [55.7 tok/s](https://model2metal.dev/models/qwen4-35b-a3b/?utm_source=github&utm_medium=readme_table#result-8382462133851edfb797e702) | v1.1 average | 2026-12-11 |
+| M4 · 24 GB | [68.6 tok/s](https://model2metal.dev/models/qwen4-35b-a3b/?utm_source=github&utm_medium=readme_table#result-cab0ded98cfff5705379073b) | v1.0 peak | 2026-12-09 |
+| M5 Ultra · 256 GB | [345.4 tok/s](https://model2metal.dev/models/qwen4-35b-a3b/?utm_source=github&utm_medium=readme_table#result-45bc4b92a32b446c1d523698) | v1.0 peak | 2026-12-08 |
 
 Peak and average speeds are not directly comparable. Select a speed to inspect that run.
 
@@ -30,7 +30,7 @@ Peak and average speeds are not directly comparable. Select a speed to inspect t
 
 ## Apply tuned settings on your Mac
 
-1. [Find your Mac and model](https://model2metal.dev/models/) and choose **Apply** on a tested result.
+1. [Find your Mac and model](https://model2metal.dev/models/?utm_source=github&utm_medium=readme_apply) and choose **Apply** on a tested result.
 2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and sign in. For an AI assistant, paste the MCP configuration into its private settings, restart the service and send only the separate prompt. Without an AI client, select **Terminal**, run the copied command and enter your key when prompted. Keep both the key and the configuration out of chat.
 3. Review system requirements, free space and download size before confirming. Check for a useful reply or a playable sample after launch.
 
@@ -41,7 +41,7 @@ Peak and average speeds are not directly comparable. Select a speed to inspect t
 Community results await reproduction. Only results verified on hardware by Pomavia Lab enter the [permanent ledger](CONTRIBUTORS.md).
 
 <!-- M2M:BADGES:START -->
-[![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)](https://model2metal.dev)
+[![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/?utm_source=github&utm_medium=readme_hero)
 [![CI](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml/badge.svg)](https://github.com/Pomavia-Lab/Model2Metal/actions/workflows/ci.yml)
 [![Verification Lab](https://img.shields.io/badge/Hardware_Lab-Pomavia_Lab-10b981.svg)](https://pomavia.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -72,7 +72,7 @@ Community results await reproduction. Only results verified on hardware by Pomav
 >
 > Most Metal, GGUF, and MLX hackers only have **1 personal Mac** on their desk. Submit your reproducible engine recipe, quantization config, runtime Python hook, weight-surgery script, or Metal/C++ `.patch` — **[Pomavia Lab](https://pomavia.com)** reproduces validated breakthroughs **for free across 8+ physical Apple Silicon hardware tiers** (`M4 16GB` → `M6 16GB` → `M4 / M4 Pro 24GB` → `M2 Max 32GB` → `M4 Max 36GB` → `M1 Max 64GB` → `M5 Ultra 256GB`) under cold-cache, zero-swap `m2m bench` auditing:
 > - **Low-Friction 5-Minute Entry**: Run `m2m bench ... --mode quick` + `m2m certify --profile` locally and compete fairly inside your **4D Track** `(chip_family, ram_gb, precision_tier, requires_sudo)`.
-> - **Signed Lab Datasheet & Permanent Attribution**: Receive `verified_by: Pomavia Lab`, auto-generated vector telemetry datasheets, and permanent `@contributor` credit in **[CONTRIBUTORS.md](CONTRIBUTORS.md)**, **[LEADERBOARD.md](LEADERBOARD.md)**, and **[model2metal.dev](https://model2metal.dev)**.
+> - **Signed Lab Datasheet & Permanent Attribution**: Receive `verified_by: Pomavia Lab`, auto-generated vector telemetry datasheets, and permanent `@contributor` credit in **[CONTRIBUTORS.md](CONTRIBUTORS.md)**, **[LEADERBOARD.md](LEADERBOARD.md)**, and **[model2metal.dev](https://model2metal.dev/?utm_source=github&utm_medium=readme_hero)**.
 > - 👉 **[Submit Your Recipe or Patch (`CONTRIBUTING.md`)](CONTRIBUTING.md)** · **[Read the `M2M-OCP` v2 Five-Gate Certification Spec (`docs/OPTIMIZATION_AND_CERTIFICATION.md`)](docs/OPTIMIZATION_AND_CERTIFICATION.md)**
 
 ---
@@ -94,7 +94,7 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 
 1. **Community Submission (`m2m challenge` / PR / Issue)**: Developers submit optimization recipes, quantization configs, or 4-tier code/kernel patches (`Engine Recipe` · `python-hook` · `weight-surgery` · `metal-kernel / git-diff`). Even if you don't own a 256 GB or 512 GB Mac Studio, you can submit recipes or patches for lab verification.
 2. **Pomavia Lab Bare-Metal Reproduction**: **[Pomavia Lab](https://pomavia.com)** serves as the official bare-metal Apple Silicon testing lab for Model2Metal. Every accepted submission is reproduced on physical Apple Silicon hardware (`cold-cache`, `vm_stat` wired RAM audit, `iostat` NVMe swap verification, and mandatory `3/3` output quality checks).
-3. **Permanent Record & Attribution**: Once reproduced by Pomavia Lab, both the verified benchmark result (`verified_by: Pomavia Lab`) and the submitting developer's `@contributor` handle are **permanently recorded** in [`CONTRIBUTORS.md`](CONTRIBUTORS.md), [`LEADERBOARD.md`](LEADERBOARD.md), `models/*/*/profiles/*.yaml`, and [model2metal.dev](https://model2metal.dev) — even if a later breakthrough sets an even faster record.
+3. **Permanent Record & Attribution**: Once reproduced by Pomavia Lab, both the verified benchmark result (`verified_by: Pomavia Lab`) and the submitting developer's `@contributor` handle are **permanently recorded** in [`CONTRIBUTORS.md`](CONTRIBUTORS.md), [`LEADERBOARD.md`](LEADERBOARD.md), `models/*/*/profiles/*.yaml`, and [model2metal.dev](https://model2metal.dev/?utm_source=github&utm_medium=readme_hero) — even if a later breakthrough sets an even faster record.
 
 ---
 
@@ -290,7 +290,7 @@ Model2Metal runs on a strict **Community Submission + Hardware Lab Verification*
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | Image | `8-bit` · mflux 0.24.0 CLI --low-ram · `MLX 8-bit Turbo 8-step (Zero-Swap)` | `1024x1024` (8-step) | [**56.71s**](models/image/qwen-image-2.1/profiles/m6-16g-mflux-lowram-turbo-8bit.yaml) | **1.03× vs Stock** | 7.7 GB |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | Video | `3-bit` · mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · `MLX 3-bit pre-fused 4-step LightX…` | `832x480x49f` (4-step) | [**378.6s**](models/video/wan2.2-t2v-a14b/profiles/m6-16g-mlx3-4stage-480p-49f.yaml) | **1.04× vs Stock** | 6.6 GB |
 
-> Full **256-profile** breakdown across all **18** frontier models, Three-Point Baseline Rulers, and exact commands: see **[LEADERBOARD.md](LEADERBOARD.md)**, 2D lookup **[MATRIX.md](MATRIX.md)**, and **[model2metal.dev](https://model2metal.dev)**.
+> Full **256-profile** breakdown across all **18** frontier models, Three-Point Baseline Rulers, and exact commands: see **[LEADERBOARD.md](LEADERBOARD.md)**, 2D lookup **[MATRIX.md](MATRIX.md)**, and **[model2metal.dev](https://model2metal.dev/?utm_source=github&utm_medium=readme_table)**.
 <!-- M2M:HEADLINES:END -->
 
 ---

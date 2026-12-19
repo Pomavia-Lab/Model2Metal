@@ -1,7 +1,7 @@
 # GLM-5.3-Flash — Apple Silicon Battle-Report Datasheet
 
 > **Slug**: `glm-5.3-flash` · **Modality**: LLM / VLM · **Architecture**: `320B MoE (18B active, KDA + MTP)` · **Upstream**: `mlx-community/GLM-5.3-Flash-MLX-4bit-MTP` · **License**: `MIT` · **Min Unified Memory**: **`256 GB`**
-> **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/glm-5.3-flash/)
+> **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/glm-5.3-flash/?utm_source=github&utm_medium=model_readme)
 
 ---
 
@@ -55,7 +55,7 @@ m2m verify glm-5.3-flash
 
 | Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
-| M5 Ultra / 256GB `sudo` | `4-bit` | oMLX 0.8.3 · `MLX 4-bit` | **168.1** `v1 (peak)` | **2,374.0** (@4K) | — | 195.9 GB | **2.36× vs Stock** · `+41% Pure Opt` | `75.6%` | <a id="result-82f8aa4e879abe7566b49058"></a>⭐ [`m5-ultra-256g-4bit-mtp`](profiles/m5-ultra-256g-4bit-mtp.yaml) · [Result](https://model2metal.dev/models/glm-5.3-flash/#result-82f8aa4e879abe7566b49058) |
+| M5 Ultra / 256GB `sudo` | `4-bit` | oMLX 0.8.3 · `MLX 4-bit` | **168.1** `v1 (peak)` | **2,374.0** (@4K) | — | 195.9 GB | **2.36× vs Stock** · `+41% Pure Opt` | `75.6%` | <a id="result-82f8aa4e879abe7566b49058"></a>⭐ [`m5-ultra-256g-4bit-mtp`](profiles/m5-ultra-256g-4bit-mtp.yaml) · [Result](https://model2metal.dev/models/glm-5.3-flash/?utm_source=github&utm_medium=model_readme#result-82f8aa4e879abe7566b49058) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 
