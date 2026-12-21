@@ -374,7 +374,7 @@ def test_backfill_v1_1_never_fabricates_zero_swap_or_peak_as_avg(tmp_path: Path)
 # ==============================================================================
 
 
-def test_wan22_m4_16g_state2_and_m6_16g_untouched() -> None:
+def test_wan22_m4_16g_state2_and_m6_16g_state1b_init_swap() -> None:
     m4_doc = yaml.safe_load(
         (REPO_ROOT / "models/video/wan2.2-t2v-a14b/profiles/m4-16g-mlx3-4stage-480p-49f.yaml").read_text(encoding="utf-8")
     )
@@ -387,8 +387,10 @@ def test_wan22_m4_16g_state2_and_m6_16g_untouched() -> None:
     m6_doc = yaml.safe_load(
         (REPO_ROOT / "models/video/wan2.2-t2v-a14b/profiles/m6-16g-mlx3-4stage-480p-49f.yaml").read_text(encoding="utf-8")
     )
-    assert m6_doc["bench_env"]["swapouts_delta"] == 0
-    assert "swap_scope" not in m6_doc["bench_env"]
+    assert m6_doc["bench_env"]["swapouts_delta"] == 44436
+    assert m6_doc["bench_env"]["swap_scope"] == "stage1_umt5"
+    assert m6_doc["bench_env"]["swap_phase"] == "init_only"
+    assert m6_doc["ablation_steps"][-1]["swapouts"] == 44436
     assert m6_doc["tier_recommended"] is True
 
 
@@ -459,7 +461,8 @@ def test_audit_data_integrity_live_repo_clean_and_exact_counts() -> None:
     assert c["v1_0_recommendations_preserved"] == 37
     assert c["v1_0_recommendations_by_machine"] == {"m4-24g": 9, "m4-pro-24g": 10, "m5-ultra-256g": 18}
     assert c["v1_0_forged_zero_swap"] == 0
-    assert c["swap_states"]["zero_swap"] == 154 + c["v2_0_profiles"]
+    assert c["swap_states"]["zero_swap"] == 153 + c["v2_0_profiles"]
+    assert c["swap_states"]["scoped_init_swap"] == 1
     assert c["swap_states"]["scoped_experimental_swap"] == 1
     assert c["swap_states"]["legacy_unstructured"] == 90
     assert c["invalid_swap_profiles"] == 0

@@ -164,6 +164,54 @@ def test_swap_state_1_zero_swap_strict_numeric() -> None:
     assert schema.classify_swap_state(stray)["state"] == "invalid"
 
 
+def test_swap_state_1b_scoped_init_swap_multistage_media_only() -> None:
+    p = Path("models/video/wan2.2-t2v-a14b/profiles/m6-16g-mlx3-4stage-480p-49f.yaml")
+    good = _make_experimental_video_profile(profile_id="m6-16g-mlx3-4stage-480p-49f")
+    good["metrics"]["gen_s"] = 378.59
+    good["metrics"]["cold_e2e_s"] = 482.57
+    good["usability_tier"] = "usable"
+    good["tier_recommended"] = True
+    good["role_tag"] = "low-ram"
+    good["bench_env"]["swapouts_delta"] = 44436
+    good["bench_env"]["swap_scope"] = "stage1_umt5"
+    good["bench_env"]["swap_phase"] = "init_only"
+
+    assert schema.validate_profile(good, "video", p) == []
+    st = schema.classify_swap_state(good)
+    assert st == {
+        "state": "scoped_init_swap",
+        "swapouts_delta": 44436,
+        "swap_scope": "stage1_umt5",
+        "zero_swap_verified": False,
+    }
+
+    # Forbidden on LLM/VLM even with swap_phase='init_only'
+    llm_bad = _make_llm_profile()
+    llm_bad["bench_env"]["swapouts_delta"] = 500
+    llm_bad["bench_env"]["swap_scope"] = "stage1_load"
+    llm_bad["bench_env"]["swap_phase"] = "init_only"
+    assert any("image/video" in e for e in schema.validate_profile(llm_bad, "llm", Path("models/llm/x/profiles/y.yaml")))
+
+    # Forbidden with non-init swap_scope
+    bad_scope = deepcopy(good)
+    bad_scope["bench_env"]["swap_scope"] = "denoise_loop"
+    assert any("swap_scope" in e for e in schema.validate_profile(bad_scope, "video", p))
+    assert schema.classify_swap_state(bad_scope)["state"] == "invalid"
+
+    # Forbidden on v2.0 certified profiles
+    v2_bad = deepcopy(good)
+    v2_bad["bench_spec_version"] = "2.0"
+    v2_bad["metrics"]["gen_s"] = 482.57
+    assert any("v2.0" in e and "swapouts_delta" in e for e in schema.validate_profile(v2_bad, "video", p))
+
+    # Stray swap_phase on swapouts_delta == 0 fails
+    stray = deepcopy(good)
+    stray["bench_env"]["swapouts_delta"] = 0
+    del stray["bench_env"]["swap_scope"]
+    assert any("swap_phase" in e for e in schema.validate_profile(stray, "video", p))
+    assert schema.classify_swap_state(stray)["state"] == "invalid"
+
+
 def test_swap_state_2_scoped_experimental_only() -> None:
     p = Path("models/video/wan2.2-t2v-a14b/profiles/m4-16g-mlx3-4stage-480p-49f.yaml")
     good = _make_experimental_video_profile()
@@ -640,9 +688,15 @@ def test_live_registry_enriches_chassis_and_wan22_state_2() -> None:
     assert sw["swapouts_delta"] == 11668
     assert sw["swap_scope"] == "stage1_umt5"
     assert sw["zero_swap_verified"] is False
-    # M6 16GB independent usable record stays State 1 zero-swap
+    # M6 16GB usable record honestly discloses one-time Stage-1 UMT5 init swap (State 1B)
     wan_m6 = next(
         p for p in records["wan2.2-t2v-a14b"].profiles if p["profile_id"].startswith("m6-16g-")
     )
-    assert schema.classify_swap_state(wan_m6)["zero_swap_verified"] is True
+    sw_m6 = schema.classify_swap_state(wan_m6)
+    assert sw_m6 == {
+        "state": "scoped_init_swap",
+        "swapouts_delta": 44436,
+        "swap_scope": "stage1_umt5",
+        "zero_swap_verified": False,
+    }
 

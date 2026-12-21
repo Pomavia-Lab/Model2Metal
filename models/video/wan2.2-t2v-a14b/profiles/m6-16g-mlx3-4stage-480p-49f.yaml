@@ -24,7 +24,9 @@ verified_by: Pomavia Lab
 verified_date: '2026-12-12'
 bench_env:
   timing_source: legacy_raw_jsonl
-  swapouts_delta: 0
+  swapouts_delta: 44436
+  swap_scope: stage1_umt5
+  swap_phase: init_only
   evidence_ref: release:evidence-e007/e007_parsed_summary.sanitized.txt
   evidence_sha256: ccb99f0b37712c1802d539672fafdfdd2bc1f4bc7af24b57a2ed4b1e75130800
 metrics:
@@ -60,10 +62,10 @@ ablation_steps:
 - step: 2. Model2Metal Optimal (m6-16g-mlx3-4stage-480p-49f)
   layer: m2m_opt
   public_stage_key: two_stage_component_evict
-  summary: mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · MLX 3-bit pre-fused 4-step LightX2V (480p 49f) (zero-swap
-    verified)
+  summary: mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · MLX 3-bit pre-fused 4-step LightX2V (480p 49f) (one-time
+    Stage-1 UMT5 44,436 swapouts; DiT/VAE stages zero-swap)
   gen_s: 378.59
-  swapouts: 0
+  swapouts: 44436
   peak_wired_gb: 6.62
 bottleneck_audit:
   roofline_pct: 52.7

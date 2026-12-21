@@ -4,7 +4,7 @@
 Scans all active profiles (`models/*/*/profiles/*.yaml`) and machine ledgers (`machines/*.yaml`)
 and reports structured counts covering:
 - Protocol version distribution (`v1.0` / `v1.1` / `v2.0`) & preservation of the 37 `v1.0` recommendations
-- 3-state swap contract compliance (`zero_swap`, `scoped_experimental_swap`, `legacy_unstructured`)
+- 4-state swap contract compliance (`zero_swap`, `scoped_init_swap`, `scoped_experimental_swap`, `legacy_unstructured`)
 - LLM `tg_avg_tok_s` coverage (flagging any missing `v1.1`/`v2.0` avg or peak-as-avg conflict)
 - Ablation step metric & swapout honesty (detecting `swapouts: 0` contradicting non-zero `summary` or OOM)
 - Machine ledger exact chassis & `mac_slug` coverage (`machines/*.yaml`)
@@ -33,6 +33,7 @@ from model2metal.schema import classify_usability_tier
 
 _VALID_CHASSIS_FAMILIES = frozenset({"Mac mini", "MacBook Air", "MacBook Pro", "Mac Studio", "iMac", "Mac Pro"})
 _SWAP_SCOPE_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{1,63}$")
+_INIT_SWAP_SCOPE_RE = re.compile(r"^(?:stage1_|init_)[a-z0-9_.-]{1,56}$")
 
 
 def _is_num(v: Any) -> bool:
@@ -106,6 +107,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
     v2_0_missing_bench_env: list[str] = []
 
     swap_state_counts: Counter[str] = Counter()
+    scoped_init_profiles: list[dict[str, Any]] = []
     scoped_experimental_profiles: list[dict[str, Any]] = []
     invalid_swap_profiles: list[str] = []
 
@@ -124,6 +126,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
     m4_pro_24g_os_split_count = 0
 
     wan22_m4_16g_state: dict[str, Any] | None = None
+    wan22_m6_16g_state: dict[str, Any] | None = None
 
     profile_paths = sorted((repo / "models").glob("*/*/profiles/*.yaml"))
     for pfile in profile_paths:
@@ -158,7 +161,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
             v1_0_recs_count += 1
             v1_0_recs_by_machine[mid] += 1
 
-        # 3-State Swap Contract Audit
+        # 4-State Swap Contract Audit
         if benv is None:
             missing_bench_env_count += 1
             if spec_ver == "1.0":
@@ -173,6 +176,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
         else:
             sw = benv.get("swapouts_delta")
             scope = benv.get("swap_scope")
+            phase = benv.get("swap_phase")
             if sw is None:
                 if spec_ver == "1.0":
                     swap_state_counts["legacy_unstructured"] += 1
@@ -185,14 +189,42 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
             elif float(sw) == 0.0:
                 if spec_ver == "1.0":
                     v1_0_forged_zero_swap.append(rel)
-                if scope not in (None, ""):
-                    invalid_swap_profiles.append(f"{rel}: swapouts_delta==0 must not declare swap_scope={scope!r}")
+                if scope not in (None, "") or phase not in (None, ""):
+                    invalid_swap_profiles.append(
+                        f"{rel}: swapouts_delta==0 must not declare swap_scope={scope!r} / swap_phase={phase!r}"
+                    )
                 else:
                     swap_state_counts["zero_swap"] += 1
             else:
-                # State 2: scoped_experimental_swap
                 scope_ok = isinstance(scope, str) and bool(_SWAP_SCOPE_RE.match(scope.strip()))
-                if (
+                if phase is not None:
+                    # State 1B: scoped_init_swap (multi-stage image/video init-only swap, non-v2.0, usable/smooth)
+                    init_scope_ok = isinstance(scope, str) and bool(_INIT_SWAP_SCOPE_RE.match(scope.strip()))
+                    if (
+                        spec_ver != "2.0"
+                        and str(phase).strip() == "init_only"
+                        and init_scope_ok
+                        and category in ("image", "video")
+                        and ut["tier"] in ("smooth", "usable")
+                    ):
+                        swap_state_counts["scoped_init_swap"] += 1
+                        scoped_init_profiles.append(
+                            {
+                                "file": rel,
+                                "slug": slug,
+                                "profile_id": doc.get("profile_id"),
+                                "swapouts_delta": int(sw),
+                                "swap_scope": scope.strip(),
+                                "swap_phase": "init_only",
+                                "usability_tier": ut["tier"],
+                            }
+                        )
+                    else:
+                        invalid_swap_profiles.append(
+                            f"{rel}: swapouts_delta={sw} violates State 1B init-only swap contract "
+                            f"(spec={spec_ver}, cat={category}, tier={ut['tier']}, swap_scope={scope!r}, swap_phase={phase!r})"
+                        )
+                elif (
                     spec_ver != "2.0"
                     and scope_ok
                     and ut["tier"] == "experimental"
@@ -225,6 +257,16 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
                 "tier_recommended": doc.get("tier_recommended"),
                 "swapouts_delta": benv.get("swapouts_delta") if isinstance(benv, dict) else None,
                 "swap_scope": benv.get("swap_scope") if isinstance(benv, dict) else None,
+            }
+        elif slug == "wan2.2-t2v-a14b" and doc.get("profile_id") == "m6-16g-mlx3-4stage-480p-49f":
+            wan22_m6_16g_state = {
+                "file": rel,
+                "usability_tier": ut["tier"],
+                "recommended": doc.get("recommended"),
+                "tier_recommended": doc.get("tier_recommended"),
+                "swapouts_delta": benv.get("swapouts_delta") if isinstance(benv, dict) else None,
+                "swap_scope": benv.get("swap_scope") if isinstance(benv, dict) else None,
+                "swap_phase": benv.get("swap_phase") if isinstance(benv, dict) else None,
             }
 
         # LLM tg_avg_tok_s Honesty
@@ -340,6 +382,14 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
             or wan22_m4_16g_state["tier_recommended"] is not False
         ):
             errors.append(f"Wan2.2 M4 16GB State 2 mismatch: {wan22_m4_16g_state}")
+        if not wan22_m6_16g_state or (
+            wan22_m6_16g_state["swapouts_delta"] != 44436
+            or wan22_m6_16g_state["swap_scope"] != "stage1_umt5"
+            or wan22_m6_16g_state["swap_phase"] != "init_only"
+            or wan22_m6_16g_state["usability_tier"] != "usable"
+            or wan22_m6_16g_state["tier_recommended"] is not True
+        ):
+            errors.append(f"Wan2.2 M6 16GB State 1B mismatch: {wan22_m6_16g_state}")
 
     return {
         "passed": len(errors) == 0,
@@ -358,6 +408,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
             "v2_0_missing_bench_env": len(v2_0_missing_bench_env),
             "swap_states": {
                 "zero_swap": swap_state_counts.get("zero_swap", 0),
+                "scoped_init_swap": swap_state_counts.get("scoped_init_swap", 0),
                 "scoped_experimental_swap": swap_state_counts.get("scoped_experimental_swap", 0),
                 "legacy_unstructured": swap_state_counts.get("legacy_unstructured", 0),
             },
@@ -377,8 +428,10 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
             "os_split_profiles": len(os_split_profiles),
             "m4_pro_24g_os_split": m4_pro_24g_os_split_count,
         },
+        "scoped_init_profiles": scoped_init_profiles,
         "scoped_experimental_profiles": scoped_experimental_profiles,
         "wan22_m4_16g": wan22_m4_16g_state,
+        "wan22_m6_16g": wan22_m6_16g_state,
         "machine_chassis_map": machine_chassis_map,
         "os_split_profiles": os_split_profiles,
         "details": {
@@ -409,7 +462,8 @@ def _print_human(report: dict[str, Any]) -> None:
     )
     sw = c["swap_states"]
     print(
-        f"Swap 3-State  : zero_swap={sw['zero_swap']} | "
+        f"Swap 4-State  : zero_swap={sw['zero_swap']} | "
+        f"scoped_init={sw['scoped_init_swap']} | "
         f"scoped_experimental={sw['scoped_experimental_swap']} | "
         f"legacy_unstructured={sw['legacy_unstructured']} | invalid={c['invalid_swap_profiles']}"
     )
