@@ -28,7 +28,14 @@ VALID_PRECISION_TIERS = ("lossless", "8bit", "6bit", "5bit", "4bit", "3bit", "2b
 VALID_TIMING_MODES = ("cold_e2e", "resident_warm")
 VALID_ABLATION_LAYERS = ("stock", "engine", "quant", "m2m_opt", "speculative")
 VALID_MACHINE_MODEL_STATES = ("admitted", "measured_rejected", "physically_infeasible")
-VALID_SWAP_STATES = ("zero_swap", "scoped_experimental_swap", "legacy_unstructured", "invalid")
+VALID_SWAP_STATES = (
+    "zero_swap",
+    "scoped_init_swap",
+    "scoped_experimental_swap",
+    "legacy_unstructured",
+    "invalid",
+)
+VALID_SWAP_PHASES = ("init_only",)
 REQUIRED_V2_LLM_TASKS = ("code_py", "code_rust", "math_reason", "prose_en", "structured_json")
 
 PUBLIC_STAGE_KEYS = (
@@ -105,6 +112,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HEX_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 GIT_REV_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 SWAP_SCOPE_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{1,63}$")
+INIT_SWAP_SCOPE_RE = re.compile(r"^(?:stage1_|init_)[a-z0-9_.-]{1,56}$")
 
 # Keep customer/public OSS repository free of private internal cluster names.
 FORBIDDEN_INTERNAL_TERMS = ("z1_relpath", "10.61.12.2", "hitsjt")
@@ -231,16 +239,21 @@ def _is_nonneg_int_num(v: Any) -> bool:
 
 
 def classify_swap_state(profile: dict[str, Any]) -> dict[str, Any]:
-    """Classify a profile under the 3-state swap contract (v2.2 §2.1).
+    """Classify a profile under the 4-state swap contract.
 
     States:
-      - 'zero_swap' (State 1): bench_env mapping present with finite numeric swapouts_delta == 0 and no swap_scope.
-      - 'scoped_experimental_swap' (State 2): bench_env mapping present with finite positive int swapouts_delta > 0
-        and a valid non-empty bench_env.swap_scope token (allowed only for non-recommended experimental non-v2.0 profiles).
-      - 'legacy_unstructured' (State 3): bench_env absent/None OR swapouts_delta absent/None with no swap_scope
+      - 'zero_swap' (State 1): bench_env mapping present with finite numeric swapouts_delta == 0
+        and neither swap_scope nor swap_phase.
+      - 'scoped_init_swap' (State 1B): bench_env mapping present with finite positive int swapouts_delta > 0,
+        bench_env.swap_phase == 'init_only', and a valid init/stage-1 bench_env.swap_scope token
+        (allowed only for non-v2.0 multi-stage image/video pipelines whose active DiT/VAE generation stays zero-swap).
+      - 'scoped_experimental_swap' (State 2): bench_env mapping present with finite positive int swapouts_delta > 0,
+        a valid non-empty bench_env.swap_scope token, and no swap_phase
+        (allowed only for non-recommended experimental non-v2.0 profiles).
+      - 'legacy_unstructured' (State 3): bench_env absent/None OR swapouts_delta absent/None with no swap_scope/swap_phase
         (allowed only for legacy v1.0 records without v2 telemetry markers).
       - 'invalid': malformed bench_env, bool/negative/NaN/inf/non-integer swapouts_delta, missing swap_scope on >0,
-        or stray swap_scope on 0/null.
+        invalid swap_phase or non-init swap_scope with init_only, or stray swap_scope/swap_phase on 0/null.
     """
     if not isinstance(profile, dict):
         return {"state": "invalid", "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
@@ -252,11 +265,13 @@ def classify_swap_state(profile: dict[str, Any]) -> dict[str, Any]:
 
     raw_sw = benv.get("swapouts_delta")
     raw_scope = benv.get("swap_scope")
+    raw_phase = benv.get("swap_phase")
     scope_str = raw_scope.strip() if isinstance(raw_scope, str) else None
     scope_valid = bool(scope_str and SWAP_SCOPE_RE.match(scope_str))
+    phase_str = raw_phase.strip() if isinstance(raw_phase, str) else None
 
     if raw_sw is None:
-        if raw_scope is not None:
+        if raw_scope is not None or raw_phase is not None:
             return {"state": "invalid", "swapouts_delta": None, "swap_scope": scope_str, "zero_swap_verified": False}
         return {"state": "legacy_unstructured", "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
 
@@ -265,11 +280,20 @@ def classify_swap_state(profile: dict[str, Any]) -> dict[str, Any]:
 
     sw_int = int(float(raw_sw))
     if sw_int == 0:
-        if raw_scope is not None:
+        if raw_scope is not None or raw_phase is not None:
             return {"state": "invalid", "swapouts_delta": 0, "swap_scope": scope_str, "zero_swap_verified": False}
         return {"state": "zero_swap", "swapouts_delta": 0, "swap_scope": None, "zero_swap_verified": True}
 
     if not scope_valid:
+        return {"state": "invalid", "swapouts_delta": sw_int, "swap_scope": scope_str, "zero_swap_verified": False}
+    if raw_phase is not None:
+        if phase_str == "init_only" and scope_str and INIT_SWAP_SCOPE_RE.match(scope_str):
+            return {
+                "state": "scoped_init_swap",
+                "swapouts_delta": sw_int,
+                "swap_scope": scope_str,
+                "zero_swap_verified": False,
+            }
         return {"state": "invalid", "swapouts_delta": sw_int, "swap_scope": scope_str, "zero_swap_verified": False}
     return {
         "state": "scoped_experimental_swap",
@@ -958,7 +982,7 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
         or profile.get("role_tag") == "daily-best"
     )
 
-    # === bench_env 3-State Swap & Telemetry Rules ===
+    # === bench_env 4-State Swap & Telemetry Rules ===
     benv_present = "bench_env" in profile and profile["bench_env"] is not None
     if benv_present:
         benv = profile["bench_env"]
@@ -967,6 +991,7 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
         else:
             raw_sw = benv.get("swapouts_delta")
             raw_scope = benv.get("swap_scope")
+            raw_phase = benv.get("swap_phase")
             if raw_sw is None:
                 if spec_ver in ("1.1", "2.0"):
                     errs.append(
@@ -990,6 +1015,10 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                         errs.append(
                             f"{path}: bench_env.swap_scope cannot be set when swapouts_delta is missing/null"
                         )
+                    if raw_phase is not None:
+                        errs.append(
+                            f"{path}: bench_env.swap_phase cannot be set when swapouts_delta is missing/null"
+                        )
             elif not _is_nonneg_int_num(raw_sw):
                 errs.append(
                     f"{path}: bench_env.swapouts_delta must be a finite non-negative integer (non-bool)"
@@ -1001,9 +1030,13 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                         errs.append(
                             f"{path}: bench_env.swap_scope must not be set when bench_env.swapouts_delta == 0"
                         )
+                    if raw_phase is not None:
+                        errs.append(
+                            f"{path}: bench_env.swap_phase must not be set when bench_env.swapouts_delta == 0"
+                        )
                 else:
-                    # State 2: scoped experimental swapouts (only allowed for non-recommended experimental non-v2.0)
-                    if not isinstance(raw_scope, str) or not SWAP_SCOPE_RE.match(raw_scope.strip()):
+                    scope_str = raw_scope.strip() if isinstance(raw_scope, str) else ""
+                    if not scope_str or not SWAP_SCOPE_RE.match(scope_str):
                         errs.append(
                             f"{path}: bench_env.swapouts_delta > 0 ({sw_int}) requires non-empty "
                             f"bench_env.swap_scope matching {SWAP_SCOPE_RE.pattern}"
@@ -1012,17 +1045,41 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                         errs.append(
                             f"{path}: v2.0 certified profile requires bench_env.swapouts_delta == 0 (got {sw_int})"
                         )
-                    if not is_experimental:
-                        tier_lbl = ut_pre["tier"] if ut_pre is not None else "unknown"
-                        errs.append(
-                            f"{path}: bench_env.swapouts_delta > 0 ({sw_int}) is only allowed for experimental "
-                            f"profiles (got usability_tier='{tier_lbl}')"
-                        )
-                    if is_daily_rec:
-                        errs.append(
-                            f"{path}: bench_env.swapouts_delta > 0 ({sw_int}) cannot be set on "
-                            "recommended/tier_recommended/daily-best profiles"
-                        )
+                    if raw_phase is not None:
+                        # State 1B: scoped one-time initialization swap (multi-stage image/video only, non-v2.0)
+                        phase_str = raw_phase.strip() if isinstance(raw_phase, str) else ""
+                        if phase_str not in VALID_SWAP_PHASES:
+                            errs.append(
+                                f"{path}: bench_env.swap_phase={raw_phase!r} must be one of {VALID_SWAP_PHASES}"
+                            )
+                        if category not in ("image", "video"):
+                            errs.append(
+                                f"{path}: bench_env.swap_phase='init_only' is only allowed for multi-stage "
+                                f"image/video pipelines (got category='{category}')"
+                            )
+                        if scope_str and not INIT_SWAP_SCOPE_RE.match(scope_str):
+                            errs.append(
+                                f"{path}: bench_env.swap_phase='init_only' requires an init/stage-1 "
+                                f"bench_env.swap_scope matching {INIT_SWAP_SCOPE_RE.pattern} (got '{scope_str}')"
+                            )
+                        if is_experimental:
+                            errs.append(
+                                f"{path}: experimental profile with swapouts_delta > 0 should use State 2 "
+                                "scoped_experimental_swap (omit bench_env.swap_phase)"
+                            )
+                    else:
+                        # State 2: scoped experimental swapouts (only allowed for non-recommended experimental non-v2.0)
+                        if not is_experimental:
+                            tier_lbl = ut_pre["tier"] if ut_pre is not None else "unknown"
+                            errs.append(
+                                f"{path}: bench_env.swapouts_delta > 0 ({sw_int}) is only allowed for experimental "
+                                f"profiles (got usability_tier='{tier_lbl}')"
+                            )
+                        if is_daily_rec:
+                            errs.append(
+                                f"{path}: bench_env.swapouts_delta > 0 ({sw_int}) cannot be set on "
+                                "recommended/tier_recommended/daily-best profiles"
+                            )
 
             if "cold_cache_violations" in benv and benv["cold_cache_violations"] is not None:
                 if not isinstance(benv["cold_cache_violations"], int) or isinstance(benv["cold_cache_violations"], bool) or benv["cold_cache_violations"] != 0:
@@ -1262,7 +1319,7 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                 final_sw = final_step.get("swapouts")
                 if _is_nonneg_int_num(final_sw):
                     sw_state = classify_swap_state(profile)
-                    if sw_state["state"] == "scoped_experimental_swap":
+                    if sw_state["state"] in ("scoped_experimental_swap", "scoped_init_swap"):
                         if int(float(final_sw)) != sw_state["swapouts_delta"]:
                             errs.append(
                                 f"{path}: final ablation_steps[-1].swapouts ({final_sw}) must match "
