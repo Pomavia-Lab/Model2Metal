@@ -1,0 +1,141 @@
+profile_id: m6-32g-splash-ud-iq4-xs-int8-64k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 32
+min_ram_gb: 32
+macos: '27.0'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
+hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+hf_revision: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+engine: Splash 1.9.0 (Metal 4 MPP + incoai DFlash2 + INT8 KV)
+quantization: GGUF UD-IQ4_XS + incoai DFlash2 (64K, INT8 KV, PLE 256M)
+disk_gb: 33.2
+mode: table-offload
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-21'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 0.98
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e012/e012_qwen4_splash_ud_iq4_xs_incoai_int8_64k_full.sanitized.jsonl
+  evidence_sha256: a647880e7111916700d657abc09d8cb0fa96660606c2b1f0bc4046ad2c806d7b
+metrics:
+  tg_avg_tok_s: 118.57
+  tg_median_tok_s: 125.68
+  tg_peak_tok_s: 155.59
+  peak_wired_gb: 27.15
+  speedup_vs_baseline: 2.73
+  speedup_vs_stock: 2.73
+  tg_by_task:
+    code_py: 140.16
+    code_rust: 98.47
+    math_reason: 155.59
+    structured_json: 125.68
+    prose_en: 72.96
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 2020.14
+  pp_4k_tok_s: 1922.85
+  pp_16k_tok_s: 1817.54
+  pp_32k_tok_s: 1776.33
+  pp_64k_tok_s: 1792.99
+  tg_1k_tok_s: 167.49
+  tg_4k_tok_s: 117.98
+  tg_16k_tok_s: 128.82
+  tg_32k_tok_s: 127.17
+  tg_64k_tok_s: 105.07
+  ttft_1k_s: 0.51
+  ttft_4k_s: 2.14
+  ttft_16k_s: 9.03
+  ttft_32k_s: 18.55
+  ttft_64k_s: 36.71
+  tg_batch4_tok_s: 217.43
+  ttft_warm_reuse_ms: 345.0
+  speedup_vs_controlled: 1.17
+baselines:
+  stock:
+    tg_avg_tok_s: 43.49
+    pp_4k_tok_s: 709.52
+    peak_wired_gb: 23.53
+    source: llama.cpp b13559 stock GGUF UD-IQ4_XS (PLE CPU offload) on same M6 32GB
+  controlled:
+    tg_avg_tok_s: 101.43
+    pp_4k_tok_s: 1673.99
+    peak_wired_gb: 27.16
+    source: Splash 1.9.0 GGUF UD-Q4_K_XL (32K NVFP4 KV) same-machine
+baseline:
+  tg_tok_s: 43.49
+  pp_tok_s: 709.52
+  pp_context: 4K
+  peak_wired_gb: 23.53
+  source: llama.cpp b13559 stock GGUF UD-IQ4_XS (PLE CPU offload) on same M6 32GB
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13559 stock GGUF UD-IQ4_XS (PLE CPU offload) on same M6 32GB
+  tg_avg_tok_s: 43.49
+  swapouts: 0
+  pp_4k_tok_s: 709.52
+  peak_wired_gb: 23.53
+- step: 2. Controlled Engine / Precision Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Splash 1.9.0 GGUF UD-Q4_K_XL (32K NVFP4 KV) same-machine
+  tg_avg_tok_s: 101.43
+  swapouts: 0
+  pp_4k_tok_s: 1673.99
+  peak_wired_gb: 27.16
+- step: 3. Model2Metal Optimal (m6-32g-splash-ud-iq4-xs-int8-64k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Splash 1.9.0 (Metal 4 MPP + incoai DFlash2 + INT8 KV) · GGUF UD-IQ4_XS + incoai DFlash2 (64K, INT8 KV, PLE 256M)
+    (zero-swap verified)
+  tg_avg_tok_s: 118.57
+  swapouts: 0
+  pp_4k_tok_s: 1922.85
+  peak_wired_gb: 27.15
+  max_zero_swap_ctx: 65536
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0, swapouts_delta=0 in 27.15 GB Wired
+    across 1K-64K + C=4.
+notes: Apple M6 32GB Flagship 64K Daily Champion! 100% resident routed experts (20.52 GB trunk) + 6.28 GB/s NVMe PLE streaming
+  + INT8 KV beats NVFP4 KV on decode (124.8 vs 120.8 screening) and sustains 118.57 avg / 155.59 peak / 1,922.85 PP@4K (+25%
+  over M4 Max 36GB!) / 105.07 TG@64K / 217.43 C=4 (2.73x llama.cpp, 1.88x M2 Max 32GB) strictly zero-swap.
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
+    --weights auto --kv-format int8 --ple-memory 256M --max-context 73728 --max-memory 24500M --host 127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    language_only: true
+    weights: auto
+    kv_format: int8
+    ple_memory: 256M
+    max_context: 73728
+    max_memory: 24500M
+bottleneck_audit:
+  roofline_pct: 72.8
+  engines_compared:
+  - Splash 1.9.0 (incoai/splash)
+  - oMLX 0.8.7 (PLE SSD offload)
+  - llama.cpp b13559
+  root_cause: 'M6 32GB Flagship 64K Champion: 100% resident UD-IQ4_XS + 6.28 GB/s NVMe PLE + INT8 KV hits 118.6 avg / 1,923
+    PP@4K / 105.1 TG@64K / 217.4 C=4 zero-swap (near_roofline; measured DRAM BW 146.8 GB/s / 170.0 GB/s theoretical on m6-32g).'

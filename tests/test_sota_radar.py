@@ -205,23 +205,23 @@ def test_splash_release_commit_and_unlock_evaluation() -> None:
     assert plan_omlx_same["must_retest"] == []
     assert plan_omlx_same["recommended_retest"] == []
 
-    # 2. Brand-new Splash 1.9.0 release + Gemma-4 unlock must fire across verified tiers & candidate unlock
-    splash_190_signals = [
+    # 2. Brand-new future Splash 1.9.9 release + Gemma-4 unlock must fire across verified tiers & candidate unlock
+    splash_199_signals = [
         {
             "type": "engine_release",
             "repo": "incoai/splash",
             "label": "Splash",
-            "tag": "1.9.0",
-            "prev_tag": "1.8.0",
-            "date": "2026-12-15T10:00:00Z",
-            "title": "Splash 1.9.0",
+            "tag": "1.9.9",
+            "prev_tag": "1.9.0",
+            "date": "2026-12-28T10:00:00Z",
+            "title": "Splash 1.9.9",
             "summary": "Faster Qwen4 DFlash2 Metal kernel and initial Gemma-4-26B support!",
-            "url": "https://github.com/incoai/splash/releases/tag/1.9.0",
+            "url": "https://github.com/incoai/splash/releases/tag/1.9.9",
             "is_new": True,
         },
     ]
     plan_new = sota_radar.evaluate_architecture_retests(
-        records, splash_190_signals, [], [], {"incoai/splash": "1.9.0"}, empty_state, force_audit=False
+        records, splash_199_signals, [], [], {"incoai/splash": "1.9.9"}, empty_state, force_audit=False
     )
     must_by_slug = {x["slug"]: x for x in plan_new["must_retest"]}
     all_retest_slugs = set(must_by_slug) | {x["slug"] for x in plan_new["recommended_retest"]}
@@ -233,7 +233,7 @@ def test_splash_release_commit_and_unlock_evaluation() -> None:
     # Dedup suppresses identical keys on second run
     pushed = [r["retest_key"] for k in ("must_retest", "recommended_retest") for r in plan_new[k]]
     plan_dup = sota_radar.evaluate_architecture_retests(
-        records, splash_190_signals, [], [], {"incoai/splash": "1.9.0"}, {"pushed_retest_keys": pushed}, force_audit=False
+        records, splash_199_signals, [], [], {"incoai/splash": "1.9.9"}, {"pushed_retest_keys": pushed}, force_audit=False
     )
     assert plan_dup["must_retest"] == []
     assert plan_dup["recommended_retest"] == []

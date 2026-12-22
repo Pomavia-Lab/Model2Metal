@@ -38,8 +38,13 @@ def detect_ngram_loop(
 ) -> dict[str, Any]:
     """Detect pathological low-bit / lossy-KV n-gram repetition loops in generated text.
 
-    Checks three complementary failure signatures:
-    1. Any lexical `n`-gram (`n >= 4`, default 8 words/identifiers) repeating `>= repeat_threshold` times.
+    Checks three complementary failure signatures (aligned with `scripts/eval_quant_quality.py`
+    so long healthy code/reasoning outputs with dispersed recurring boilerplate signatures do not
+    trigger false positives):
+    1. Any lexical `n`-gram (`n >= 4`, default 8 words/identifiers) repeating `>= repeat_threshold`
+       times in a concentrated cluster (`span <= eff_n * repeat_threshold * 3` tokens), OR
+       globally `>= repeat_threshold * 3` times, OR `>= repeat_threshold` times when overall
+       4-gram diversity has already degraded (`unique_4gram_ratio < 0.65`).
     2. Consecutive identical non-trivial lines (`len >= 20`) repeated `>= repeat_threshold` times.
     3. Severe 4-gram diversity collapse (`unique_4gram_ratio < 0.28` on outputs with `>= 64` lexical tokens).
     """
@@ -76,19 +81,47 @@ def detect_ngram_loop(
             "reason": f"consecutive_line_repeat={max_line_run}" if loop_hit else "ok_short",
         }
 
-    ngrams = [tuple(tokens[i : i + eff_n]) for i in range(len(tokens) - eff_n + 1)]
-    counts = Counter(ngrams)
-    max_rep = counts.most_common(1)[0][1] if counts else 0
+    positions_by_gram: dict[tuple[str, ...], list[int]] = {}
+    for i in range(len(tokens) - eff_n + 1):
+        gram = tuple(tokens[i : i + eff_n])
+        positions_by_gram.setdefault(gram, []).append(i)
+
+    max_rep = max((len(pos) for pos in positions_by_gram.values()), default=0)
 
     four_grams = [tuple(tokens[i : i + 4]) for i in range(len(tokens) - 3)] if len(tokens) >= 4 else []
     unique_4gram_ratio = round(len(set(four_grams)) / len(four_grams), 4) if four_grams else 1.0
 
-    if max_rep >= repeat_threshold:
+    cluster_span = eff_n * repeat_threshold * 3
+    clustered_max = 0
+    for pos in positions_by_gram.values():
+        if len(pos) < repeat_threshold:
+            continue
+        for w in range(len(pos) - repeat_threshold + 1):
+            if pos[w + repeat_threshold - 1] - pos[w] <= cluster_span:
+                if len(pos) > clustered_max:
+                    clustered_max = len(pos)
+                break
+
+    if clustered_max >= repeat_threshold:
+        return {
+            "loop_detected": True,
+            "max_ngram_repeats": int(clustered_max),
+            "unique_4gram_ratio": unique_4gram_ratio,
+            "reason": f"{eff_n}-gram repeated {clustered_max} times in concentrated cluster (span<={cluster_span})",
+        }
+    if max_rep >= repeat_threshold * 3:
         return {
             "loop_detected": True,
             "max_ngram_repeats": int(max_rep),
             "unique_4gram_ratio": unique_4gram_ratio,
-            "reason": f"{eff_n}-gram repeated {max_rep} times (threshold {repeat_threshold})",
+            "reason": f"{eff_n}-gram repeated {max_rep} times globally (threshold {repeat_threshold * 3})",
+        }
+    if max_rep >= repeat_threshold and unique_4gram_ratio < 0.65:
+        return {
+            "loop_detected": True,
+            "max_ngram_repeats": int(max_rep),
+            "unique_4gram_ratio": unique_4gram_ratio,
+            "reason": f"{eff_n}-gram repeated {max_rep} times with degraded diversity (u4={unique_4gram_ratio:.3f})",
         }
     if max_line_run >= repeat_threshold:
         return {

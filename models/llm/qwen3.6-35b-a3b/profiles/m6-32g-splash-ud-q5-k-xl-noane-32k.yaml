@@ -1,0 +1,122 @@
+profile_id: m6-32g-splash-ud-q5-k-xl-noane-32k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 32
+min_ram_gb: 32
+macos: '27.0'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+precision_tier: 5bit
+max_zero_swap_ctx: 32768
+hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+hf_revision: a483e9e6cbd595906af30beda3187c2663a1118c
+engine: Splash 1.9.0 (Metal 4 MPP + DFlash2)
+quantization: GGUF UD-Q5_K_XL + incoai DFlash2 (32K, BF16 State, no-ANE)
+disk_gb: 27.8
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-21'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.66
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e012/e012_qwen36_splash_ud_q5_k_xl_noane_32k_full.sanitized.jsonl
+  evidence_sha256: 269e69afc2ddf75abed9ae9fc4f6244b1da500baeef1e1df4c80d7f517f1c6ff
+metrics:
+  tg_avg_tok_s: 103.37
+  tg_median_tok_s: 110.44
+  tg_peak_tok_s: 114.9
+  peak_wired_gb: 27.39
+  speedup_vs_baseline: 2.27
+  speedup_vs_stock: 2.27
+  tg_by_task:
+    code_py: 110.44
+    code_rust: 104.13
+    math_reason: 114.88
+    structured_json: 114.9
+    prose_en: 72.51
+  tg_peak_task: structured_json
+  pp_1k_tok_s: 1050.69
+  pp_4k_tok_s: 2569.81
+  pp_16k_tok_s: 2214.46
+  pp_32k_tok_s: 1958.46
+  tg_1k_tok_s: 131.51
+  tg_4k_tok_s: 116.55
+  tg_16k_tok_s: 98.22
+  tg_32k_tok_s: 97.9
+  ttft_1k_s: 0.99
+  ttft_4k_s: 1.59
+  ttft_16k_s: 7.4
+  ttft_32k_s: 16.83
+  tg_batch4_tok_s: 147.86
+  ttft_warm_reuse_ms: 353.6
+baselines:
+  stock:
+    tg_avg_tok_s: 45.46
+    pp_4k_tok_s: 1061.73
+    peak_wired_gb: 25.33
+    source: llama.cpp b13559 stock GGUF UD-Q4_K_XL on same M6 32GB
+baseline:
+  tg_tok_s: 45.46
+  pp_tok_s: 1061.73
+  pp_context: 4K
+  peak_wired_gb: 25.33
+  source: llama.cpp b13559 stock GGUF UD-Q4_K_XL on same M6 32GB
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13559 stock GGUF UD-Q4_K_XL on same M6 32GB
+  tg_avg_tok_s: 45.46
+  swapouts: 0
+  pp_4k_tok_s: 1061.73
+  peak_wired_gb: 25.33
+- step: 2. Model2Metal Optimal (m6-32g-splash-ud-q5-k-xl-noane-32k)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: Splash 1.9.0 (Metal 4 MPP + DFlash2) · GGUF UD-Q5_K_XL + incoai DFlash2 (32K, BF16 State, no-ANE) (zero-swap verified)
+  tg_avg_tok_s: 103.37
+  swapouts: 0
+  pp_4k_tok_s: 2569.81
+  peak_wired_gb: 27.39
+  max_zero_swap_ctx: 32768
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10/10 non-looping (u4>=0.86 under clustered loop audit), cold_cache_violations=0,
+    swapouts_delta=0 in 27.39 GB Wired.
+notes: Zero-Sudo 5-Bit High-Precision Unlock on 32GB! Hits 103.37 avg / 114.90 peak / 2,570 PP@4K / 97.90 TG@32K / 147.86
+  C=4 zero-swap via Splash 1.9.0 --weights auto.
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q5_K_XL --draft-model incoai/Qwen3.6-35B-A3B-DFlash2 --language-only
+    --disable-ane --weights auto --state-format bf16 --max-context 40960 --max-memory 24500M --host 127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Qwen3.6-35B-A3B-DFlash2
+    language_only: true
+    disable_ane: true
+    weights: auto
+    state_format: bf16
+    max_context: 40960
+    max_memory: 24500M
+bottleneck_audit:
+  roofline_pct: 58.2
+  engines_compared:
+  - Splash 1.9.0 (MLX 4-bit & GGUF)
+  - oMLX 0.8.7 (DFlash2 Q8 + A8)
+  - llama.cpp b13559
+  root_cause: 'Zero-sudo 5-bit Qwen3.6 unlock on 32GB: 103.4 avg / 2,570 PP@4K / 147.9 C=4 zero-swap (kernel_bottleneck; measured
+    DRAM BW 146.8 GB/s / 170.0 GB/s theoretical on m6-32g).'

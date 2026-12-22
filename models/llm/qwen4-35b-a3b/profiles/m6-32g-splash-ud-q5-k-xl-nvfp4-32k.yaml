@@ -1,0 +1,124 @@
+profile_id: m6-32g-splash-ud-q5-k-xl-nvfp4-32k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 32
+min_ram_gb: 32
+macos: '27.0'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+precision_tier: 5bit
+max_zero_swap_ctx: 32768
+hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+hf_revision: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+engine: Splash 1.9.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV)
+quantization: GGUF UD-Q5_K_XL + incoai DFlash2 (32K, NVFP4 KV, PLE 256M)
+disk_gb: 44.4
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-21'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 0.68
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e012/e012_qwen4_splash_ud_q5_k_xl_incoai_nvfp4_32k_full.sanitized.jsonl
+  evidence_sha256: 098202bebe390238912cfbdc63906e5bf114e041f7c51a16888792095b6f313d
+metrics:
+  tg_avg_tok_s: 82.1
+  tg_median_tok_s: 88.16
+  tg_peak_tok_s: 111.67
+  peak_wired_gb: 27.15
+  speedup_vs_baseline: 1.89
+  speedup_vs_stock: 1.89
+  tg_by_task:
+    code_py: 91.38
+    code_rust: 66.42
+    math_reason: 111.67
+    structured_json: 88.16
+    prose_en: 52.88
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 903.13
+  pp_4k_tok_s: 1630.97
+  pp_16k_tok_s: 1573.38
+  pp_32k_tok_s: 1578.53
+  tg_1k_tok_s: 116.75
+  tg_4k_tok_s: 81.93
+  tg_16k_tok_s: 91.26
+  tg_32k_tok_s: 85.86
+  ttft_1k_s: 1.14
+  ttft_4k_s: 2.52
+  ttft_16k_s: 10.43
+  ttft_32k_s: 20.88
+  tg_batch4_tok_s: 100.24
+  ttft_warm_reuse_ms: 460.5
+baselines:
+  stock:
+    tg_avg_tok_s: 43.49
+    pp_4k_tok_s: 709.52
+    peak_wired_gb: 23.53
+    source: llama.cpp b13559 stock GGUF UD-IQ4_XS (PLE CPU offload) on same M6 32GB
+baseline:
+  tg_tok_s: 43.49
+  pp_tok_s: 709.52
+  pp_context: 4K
+  peak_wired_gb: 23.53
+  source: llama.cpp b13559 stock GGUF UD-IQ4_XS (PLE CPU offload) on same M6 32GB
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13559 stock GGUF UD-IQ4_XS (PLE CPU offload) on same M6 32GB
+  tg_avg_tok_s: 43.49
+  swapouts: 0
+  pp_4k_tok_s: 709.52
+  peak_wired_gb: 23.53
+- step: 2. Model2Metal Optimal (m6-32g-splash-ud-q5-k-xl-nvfp4-32k)
+  layer: speculative
+  public_stage_key: speculative_decoding
+  summary: Splash 1.9.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV) · GGUF UD-Q5_K_XL + incoai DFlash2 (32K, NVFP4 KV, PLE 256M)
+    (zero-swap verified)
+  tg_avg_tok_s: 82.1
+  swapouts: 0
+  pp_4k_tok_s: 1630.97
+  peak_wired_gb: 27.15
+  max_zero_swap_ctx: 32768
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0, swapouts_delta=0 in 27.15 GB Wired
+    across 1K-32K + C=4.
+notes: Zero-Sudo 5-Bit High-Precision Unlock on 32GB! Leverages Splash 1.9.0 --weights auto + 6.28 GB/s NVMe streaming to
+  run UD-Q5_K_XL at 82.10 avg / 111.67 peak / 1,631 PP@4K / 85.86 TG@32K / 100.24 C=4 zero-swap (+30% faster than M2 Max 32GB
+  4-bit!).
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q5_K_XL --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
+    --weights auto --kv-format nvfp4 --ple-memory 256M --max-context 40960 --max-memory 24500M --host 127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    language_only: true
+    weights: auto
+    kv_format: nvfp4
+    ple_memory: 256M
+    max_context: 40960
+    max_memory: 24500M
+bottleneck_audit:
+  roofline_pct: 75.0
+  engines_compared:
+  - Splash 1.9.0 (incoai/splash)
+  - oMLX 0.8.7 (PLE SSD offload)
+  - llama.cpp b13559
+  root_cause: 'Zero-sudo 5-bit Qwen4 unlock on 32GB: 82.1 avg / 111.7 peak / 1,631 PP@4K / 100.2 C=4 zero-swap via 6.28 GB/s
+    NVMe expert/PLE streaming (roofline_optimal; measured DRAM BW 146.8 GB/s / 170.0 GB/s theoretical on m6-32g).'

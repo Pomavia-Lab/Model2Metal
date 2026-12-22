@@ -528,6 +528,26 @@ def test_quality_ngram_loop_detector_smoke_and_wav(tmp_path: Path) -> None:
     assert loop_res["loop_detected"] is True
     assert loop_res["max_ngram_repeats"] >= 4
 
+    # Regression (E-012): long healthy Rust/Python code with high 4-gram diversity (u4 > 0.85)
+    # where a standard 8-token signature/guard pattern recurs 4 times far apart must NOT false-positive.
+    boilerplate = "let mut guard = self.buckets.lock().unwrap()"
+    unique_sections = [
+        f"fn stage_{i}_handler(req_{i}: Request{i}, cfg_{i}: Config{i}) -> Result<Metric{i}, Err{i}> {{\n"
+        f"    {boilerplate};\n"
+        + "    "
+        + " ".join(f"sym_{i}_{j} = compute_{i}_{j}(alpha_{i}_{j}, beta_{i}_{j});" for j in range(28))
+        + "\n    Ok(finalize_" + str(i) + "())\n}\n"
+        for i in range(4)
+    ]
+    dispersed_code = "\n".join(unique_sections)
+    dispersed_res = detect_ngram_loop(dispersed_code)
+    assert dispersed_res["unique_4gram_ratio"] > 0.85
+    assert dispersed_res["loop_detected"] is False
+
+    # Genuine concentrated tail loop appended after healthy code must STILL be caught immediately.
+    tail_loop_code = dispersed_code + "\n" + " ".join(["retry lock acquisition failed waiting for mutex guard"] * 5)
+    assert detect_ngram_loop(tail_loop_code)["loop_detected"] is True
+
     batch = evaluate_batch_loop_rate([clean_code, repeated_phrase])
     assert batch["passed"] is False
     assert batch["looped_count"] == 1
