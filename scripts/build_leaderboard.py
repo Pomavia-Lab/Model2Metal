@@ -40,8 +40,40 @@ MATRIX_BRACKETS: list[tuple[str, str, int]] = [
 README_SECTION_KEYS: tuple[str, ...] = (
     "BADGES",
     "WHATS_NEW",
+    "GUIDES",
     "HEADLINES",
     "HW_MATRIX_SUMMARY",
+)
+
+README_PILLAR_GUIDES: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "mac-local-llm-guide",
+        "Mac Local LLM Guide (16 GB–256 GB)",
+        "Unified memory sizing across verified 16 GB to 256 GB Macs, zero-swap limits, bandwidth scaling, and quantization trade-offs.",
+        "Mac 本地大模型内存配置指南（16 GB–256 GB）",
+        "覆盖 16 GB 至 256 GB 已测机型的统一内存选型、零换页边界、带宽缩放规律与量化取舍。",
+    ),
+    (
+        "mac-llm-engines-comparison",
+        "Apple Silicon Local AI Engines Compared",
+        "Cold-cache comparison of oMLX, Splash, llama.cpp, mlx-lm, Ollama, LM Studio, mflux, and Draw Things across LLM, image, and video workloads.",
+        "Apple Silicon 本地 AI 推理引擎横评",
+        "同机冷缓存对比 oMLX、Splash、llama.cpp、mlx-lm、Ollama、LM Studio、mflux 与 Draw Things 的实测表现与适用边界。",
+    ),
+    (
+        "apple-silicon-llm-tuning",
+        "Apple Silicon LLM Optimization & Tuning",
+        "Bandwidth roofline math, wired memory limits, KV cache compression, quality gates, and speculative decoding.",
+        "Apple Silicon 本地大模型调优指南",
+        "系统拆解内存带宽屋顶线、Wired 显存上限、KV Cache 量化、质量门禁与投机解码原理。",
+    ),
+    (
+        "mac-m4-m4-pro-buying-guide",
+        "Mac Buying Guide for Local AI",
+        "Measured buying data comparing 16 GB vs. 24 GB, M4 / M4 Pro / M4 Max / M6, M1/M2 Max, and M5 Ultra configurations.",
+        "Mac 跑本地 AI 购机指南",
+        "基于实测数据对比 16 GB 与 24 GB、M4 / M4 Pro / M4 Max / M6、M1/M2 Max 及 M5 Ultra 各档位投入产出边界。",
+    ),
 )
 
 MODEL_MATRIX_START = "<!-- M2M:MODEL_MATRIX:START -->"
@@ -1574,12 +1606,47 @@ def _first_results(records: list[ModelRecord], lang: str) -> str:
     return "\n".join(lines)
 
 
+def _render_readme_guides(records: list[ModelRecord], lang: str) -> str:
+    total_models = len(records)
+    total_profiles = sum(len(r.profiles) for r in records)
+    hw_count = len({(p["chip"], int(p["ram_gb"])) for r in records for p in r.profiles})
+    base = "https://model2metal.dev/zh-cn/guides/" if lang == "zh" else "https://model2metal.dev/guides/"
+    index_url = with_utm(base, medium="readme_guides")
+
+    lines: list[str] = []
+    if lang == "zh":
+        lines.append(
+            f"基于 **{hw_count} 款已核验 Apple Silicon 真机**、**{total_models} 款模型**与 **{total_profiles} 套实测配置**沉淀的专题研究"
+            f" —— 完整目录见 **[Model2Metal 实测研究]({index_url})**："
+        )
+    else:
+        mac_unit = "Mac" if hw_count == 1 else "Macs"
+        model_unit = "model" if total_models == 1 else "models"
+        cfg_unit = "config" if total_profiles == 1 else "configs"
+        lines.append(
+            f"Bare-metal research studies built from **{hw_count} verified Apple Silicon {mac_unit}**, "
+            f"**{total_models} {model_unit}**, and **{total_profiles} {cfg_unit}** — browse all studies on "
+            f"**[Model2Metal Research]({index_url})**:"
+        )
+    lines.append("")
+
+    for slug, title_en, desc_en, title_zh, desc_zh in README_PILLAR_GUIDES:
+        url = with_utm(f"{base}{slug}/", medium="readme_guides")
+        if lang == "zh":
+            lines.append(f"- **[{title_zh}]({url})** — {desc_zh}")
+        else:
+            lines.append(f"- **[{title_en}]({url})** — {desc_en}")
+
+    return "\n".join(lines)
+
+
 def build_readme_sections(records: list[ModelRecord], lang: str) -> dict[str, str]:
     if lang not in ("en", "zh"):
         raise ValueError(f"Unsupported README lang: {lang}")
     return {
         "BADGES": _render_readme_badges(records, lang),
         "WHATS_NEW": _first_results(records, lang) + "\n\n" + ("### 最近三次实测" if lang == "zh" else "### Latest tests") + "\n\n" + _render_readme_whats_new(records, lang, 3),
+        "GUIDES": _render_readme_guides(records, lang),
         "HEADLINES": _render_readme_headlines(records, lang),
         "HW_MATRIX_SUMMARY": _render_readme_hw_summary(records, lang),
     }

@@ -2,7 +2,7 @@
 
 查看你的 Mac 跑本地 AI 有多快，复现实测，或用自己的结果挑战纪录。
 
-**[查我的 Mac](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_hero#picker)　·　[查模型](https://model2metal.dev/zh-cn/models/?utm_source=github&utm_medium=readme_hero)　·　[购机顾问](https://model2metal.dev/zh-cn/mac/?utm_source=github&utm_medium=readme_hero)　·　[快速上手](https://model2metal.dev/zh-cn/mcp/?utm_source=github&utm_medium=readme_hero)**
+**[查我的 Mac](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_hero#picker)　·　[查模型](https://model2metal.dev/zh-cn/models/?utm_source=github&utm_medium=readme_hero)　·　[购机顾问](https://model2metal.dev/zh-cn/mac/?utm_source=github&utm_medium=readme_hero)　·　[实测研究](https://model2metal.dev/zh-cn/guides/?utm_source=github&utm_medium=readme_hero)　·　[快速上手](https://model2metal.dev/zh-cn/mcp/?utm_source=github&utm_medium=readme_hero)**
 
 用 **Star** 收藏最新模型实测、引擎提速与购机建议。要接收新版通知，在 **Watch → Custom** 中勾选 **Releases**。
 
@@ -39,6 +39,17 @@
 [提交实测](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=submit-benchmark.yml) · [申请测试机型](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=request-mac-hardware.yml) · [申请测试模型](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=request-model.yml) · [挑战纪录](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=beat-this-speed.yml)
 
 社区自报结果先标为待复验。Pomavia Lab 真机复验通过后，成绩和署名进入[永久账本](CONTRIBUTORS.md)。
+
+## 实测研究与选型指南
+
+<!-- M2M:GUIDES:START -->
+基于 **10 款已核验 Apple Silicon 真机**、**18 款模型**与 **291 套实测配置**沉淀的专题研究 —— 完整目录见 **[Model2Metal 实测研究](https://model2metal.dev/zh-cn/guides/?utm_source=github&utm_medium=readme_guides)**：
+
+- **[Mac 本地大模型内存配置指南（16 GB–256 GB）](https://model2metal.dev/zh-cn/guides/mac-local-llm-guide/?utm_source=github&utm_medium=readme_guides)** — 覆盖 16 GB 至 256 GB 已测机型的统一内存选型、零换页边界、带宽缩放规律与量化取舍。
+- **[Apple Silicon 本地 AI 推理引擎横评](https://model2metal.dev/zh-cn/guides/mac-llm-engines-comparison/?utm_source=github&utm_medium=readme_guides)** — 同机冷缓存对比 oMLX、Splash、llama.cpp、mlx-lm、Ollama、LM Studio、mflux 与 Draw Things 的实测表现与适用边界。
+- **[Apple Silicon 本地大模型调优指南](https://model2metal.dev/zh-cn/guides/apple-silicon-llm-tuning/?utm_source=github&utm_medium=readme_guides)** — 系统拆解内存带宽屋顶线、Wired 显存上限、KV Cache 量化、质量门禁与投机解码原理。
+- **[Mac 跑本地 AI 购机指南](https://model2metal.dev/zh-cn/guides/mac-m4-m4-pro-buying-guide/?utm_source=github&utm_medium=readme_guides)** — 基于实测数据对比 16 GB 与 24 GB、M4 / M4 Pro / M4 Max / M6、M1/M2 Max 及 M5 Ultra 各档位投入产出边界。
+<!-- M2M:GUIDES:END -->
 
 <!-- M2M:BADGES:START -->
 [![Website](https://img.shields.io/badge/官网交互榜单-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_hero)

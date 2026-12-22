@@ -114,8 +114,8 @@ def test_with_utm_rejects_invalid_telemetry_values() -> None:
 
 def test_docs_utm_coverage_medium_allowlist_and_query_before_fragment() -> None:
     doc_expected_mediums: dict[Path, set[str]] = {
-        REPO_ROOT / "README.md": {"readme_hero", "readme_table", "readme_apply"},
-        REPO_ROOT / "README.zh-CN.md": {"readme_hero", "readme_table", "readme_apply"},
+        REPO_ROOT / "README.md": {"readme_hero", "readme_table", "readme_apply", "readme_guides"},
+        REPO_ROOT / "README.zh-CN.md": {"readme_hero", "readme_table", "readme_apply", "readme_guides"},
         REPO_ROOT / "MATRIX.md": {"matrix"},
         REPO_ROOT / "LEADERBOARD.md": {"leaderboard"},
         REPO_ROOT / "CONTRIBUTORS.md": {"docs"},
@@ -174,11 +174,34 @@ def test_readme_sections_use_expected_granular_utm_mediums() -> None:
         assert f"https://model2metal.dev/{prefix}?utm_source=github&utm_medium=readme_hero#picker" in text
         assert f"https://model2metal.dev/{prefix}models/?utm_source=github&utm_medium=readme_hero" in text
         assert f"https://model2metal.dev/{prefix}mac/?utm_source=github&utm_medium=readme_hero" in text
+        assert f"https://model2metal.dev/{prefix}guides/?utm_source=github&utm_medium=readme_hero" in text
         assert f"https://model2metal.dev/{prefix}mcp/?utm_source=github&utm_medium=readme_hero" in text
         assert f"](https://model2metal.dev/{prefix}?utm_source=github&utm_medium=readme_hero)" in text
 
         # Apply section -> readme_apply
         assert f"https://model2metal.dev/{prefix}models/?utm_source=github&utm_medium=readme_apply" in text
+
+        # Research & Guides auto-sync block -> readme_guides (index + 4 pillar guides)
+        guides = text.split("<!-- M2M:GUIDES:START -->", 1)[1].split("<!-- M2M:GUIDES:END -->", 1)[0]
+        guide_urls = _extract_model2metal_urls(guides)
+        expected_guide_urls = [
+            f"https://model2metal.dev/{prefix}guides/?utm_source=github&utm_medium=readme_guides",
+            *(
+                f"https://model2metal.dev/{prefix}guides/{slug}/?utm_source=github&utm_medium=readme_guides"
+                for slug in (
+                    "mac-local-llm-guide",
+                    "mac-llm-engines-comparison",
+                    "apple-silicon-llm-tuning",
+                    "mac-m4-m4-pro-buying-guide",
+                )
+            ),
+        ]
+        assert guide_urls == expected_guide_urls
+        for u in guide_urls:
+            parts = urlsplit(u)
+            assert parse_qs(parts.query).get("utm_source") == ["github"]
+            assert parse_qs(parts.query).get("utm_medium") == ["readme_guides"]
+            assert parts.fragment == ""
 
         # WHATS_NEW result table & HEADLINES footer -> readme_table
         whats_new = text.split("<!-- M2M:WHATS_NEW:START -->", 1)[1].split("<!-- M2M:WHATS_NEW:END -->", 1)[0]
@@ -219,3 +242,38 @@ def test_machine_endpoints_and_curl_commands_have_zero_utm_across_repo_docs_and_
         for line in text.splitlines():
             if "curl " in line and "model2metal.dev" in line:
                 assert "utm_" not in line, f"{rel}: curl command must not carry UTM: {line!r}"
+
+
+def test_readme_guides_section_sync_stats_and_safety() -> None:
+    from model2metal.registry import load_registry
+    from model2metal.schema import FORBIDDEN_INTERNAL_TERMS
+
+    records = load_registry(REPO_ROOT, include_superseded=False)
+    total_models = len(records)
+    total_profiles = sum(len(r.profiles) for r in records)
+    hw_count = len({(p["chip"], int(p["ram_gb"])) for r in records for p in r.profiles})
+
+    assert "GUIDES" in bl.README_SECTION_KEYS
+
+    for fname, lang in (("README.md", "en"), ("README.zh-CN.md", "zh")):
+        sections = bl.build_readme_sections(records, lang)
+        guides_md = sections["GUIDES"]
+        assert str(hw_count) in guides_md
+        assert str(total_models) in guides_md
+        assert str(total_profiles) in guides_md
+
+        low = guides_md.lower()
+        for term in (*FORBIDDEN_INTERNAL_TERMS, "omlx-recipe", "profile_id", "launch_cmd", "--ctx-size"):
+            assert term.lower() not in low, f"{fname} GUIDES block leaked restricted token {term!r}"
+
+        readme_txt = (REPO_ROOT / fname).read_text(encoding="utf-8")
+        rendered = bl.inject_readme_sections(readme_txt, sections, fname)
+        assert rendered == readme_txt.replace("\r\n", "\n")
+
+        tampered = readme_txt.replace("mac-local-llm-guide", "tampered-guide-slug")
+        assert tampered != rendered
+        assert bl.inject_readme_sections(tampered, sections, fname) == rendered
+
+        missing = readme_txt.replace("<!-- M2M:GUIDES:START -->", "")
+        with pytest.raises(ValueError, match="GUIDES"):
+            bl.inject_readme_sections(missing, sections, fname)

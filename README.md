@@ -2,7 +2,7 @@
 
 See what your Mac can run, reproduce the benchmarks, and beat the results.
 
-**[Check my Mac](https://model2metal.dev/?utm_source=github&utm_medium=readme_hero#picker) · [Find a model](https://model2metal.dev/models/?utm_source=github&utm_medium=readme_hero) · [Choose a Mac](https://model2metal.dev/mac/?utm_source=github&utm_medium=readme_hero) · [Quick start](https://model2metal.dev/mcp/?utm_source=github&utm_medium=readme_hero)**
+**[Check my Mac](https://model2metal.dev/?utm_source=github&utm_medium=readme_hero#picker) · [Find a model](https://model2metal.dev/models/?utm_source=github&utm_medium=readme_hero) · [Choose a Mac](https://model2metal.dev/mac/?utm_source=github&utm_medium=readme_hero) · [Research](https://model2metal.dev/guides/?utm_source=github&utm_medium=readme_hero) · [Quick start](https://model2metal.dev/mcp/?utm_source=github&utm_medium=readme_hero)**
 
 **Star** for easy access to new benchmarks, engine improvements and buying advice. Choose **Watch → Custom → Releases** for release notifications.
 
@@ -39,6 +39,17 @@ Peak and average speeds are not directly comparable. Select a speed to inspect t
 [Submit a benchmark](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=submit-benchmark.yml) · [Request hardware](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=request-mac-hardware.yml) · [Request a model](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=request-model.yml) · [Beat this speed](https://github.com/Pomavia-Lab/Model2Metal/issues/new?template=beat-this-speed.yml)
 
 Community results await reproduction. Only results verified on hardware by Pomavia Lab enter the [permanent ledger](CONTRIBUTORS.md).
+
+## Research & Guides
+
+<!-- M2M:GUIDES:START -->
+Bare-metal research studies built from **10 verified Apple Silicon Macs**, **18 models**, and **291 configs** — browse all studies on **[Model2Metal Research](https://model2metal.dev/guides/?utm_source=github&utm_medium=readme_guides)**:
+
+- **[Mac Local LLM Guide (16 GB–256 GB)](https://model2metal.dev/guides/mac-local-llm-guide/?utm_source=github&utm_medium=readme_guides)** — Unified memory sizing across verified 16 GB to 256 GB Macs, zero-swap limits, bandwidth scaling, and quantization trade-offs.
+- **[Apple Silicon Local AI Engines Compared](https://model2metal.dev/guides/mac-llm-engines-comparison/?utm_source=github&utm_medium=readme_guides)** — Cold-cache comparison of oMLX, Splash, llama.cpp, mlx-lm, Ollama, LM Studio, mflux, and Draw Things across LLM, image, and video workloads.
+- **[Apple Silicon LLM Optimization & Tuning](https://model2metal.dev/guides/apple-silicon-llm-tuning/?utm_source=github&utm_medium=readme_guides)** — Bandwidth roofline math, wired memory limits, KV cache compression, quality gates, and speculative decoding.
+- **[Mac Buying Guide for Local AI](https://model2metal.dev/guides/mac-m4-m4-pro-buying-guide/?utm_source=github&utm_medium=readme_guides)** — Measured buying data comparing 16 GB vs. 24 GB, M4 / M4 Pro / M4 Max / M6, M1/M2 Max, and M5 Ultra configurations.
+<!-- M2M:GUIDES:END -->
 
 <!-- M2M:BADGES:START -->
 [![Website](https://img.shields.io/badge/Website-model2metal.dev-0ea5e9.svg)](https://model2metal.dev/?utm_source=github&utm_medium=readme_hero)
