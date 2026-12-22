@@ -50,7 +50,7 @@ m2m run minimax-h3-image
 <!-- M2M:MODEL_MATRIX:START -->
 ### 3.1 Cross-Silicon Verified Hardware Profiles
 
-> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`9` active verified profiles** across **`4` Apple Silicon tiers** · Min Unified Memory: **`32 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`11` active verified profiles** across **`5` Apple Silicon tiers** · Min Unified Memory: **`32 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
 
 | Hardware | Precision Tier | Engine & Quant | Target Spec | Latency | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | :--- | ---: | ---: | :--- | ---: | :--- |
@@ -63,6 +63,8 @@ m2m run minimax-h3-image
 | M4 Max (32-core GPU) / 36GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **84.16s** `warm · v1.1` | 13.2 GB | **1.03× vs Stock** | `60.1%` | <a id="result-2272748d191d67c1745d83d8"></a>⭐ [`m4-max-36g-draw-things-i4x-2k`](profiles/m4-max-36g-draw-things-i4x-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-2272748d191d67c1745d83d8) |
 | M2 Max (30-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `1024x1024` · 6 steps | **64.91s** `warm · v1.1` | 10.9 GB | **1.00× vs Stock** · `+7% Pure Opt` | `27.4%` | <a id="result-e08783c3fbf828cc9e7eea0f"></a>⭐ [`m2-max-32g-draw-things-i4x-1k`](profiles/m2-max-32g-draw-things-i4x-1k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-e08783c3fbf828cc9e7eea0f) |
 | M2 Max (30-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **165.00s** `warm · v1.1` | 10.3 GB | **1.00× vs Stock** | `41.9%` | <a id="result-d3022d5ac500e93a0019adf8"></a>[`m2-max-32g-draw-things-i4x-2k`](profiles/m2-max-32g-draw-things-i4x-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-d3022d5ac500e93a0019adf8) |
+| M6 (12-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `1024x1024` · 6 steps | **45.93s** `warm · v2.0` | 11.9 GB | **1.00× vs Stock** | `41.0%` | <a id="result-8f2aa456372f6f1dec010118"></a>⭐ [`m6-32g-draw-things-i4x-1k`](profiles/m6-32g-draw-things-i4x-1k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-8f2aa456372f6f1dec010118) |
+| M6 (12-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **106.83s** `warm · v2.0` | 12.4 GB | **1.00× vs Stock** | `67.8%` | <a id="result-f6925bdff70edb76fb56eeb3"></a>[`m6-32g-draw-things-i4x-2k`](profiles/m6-32g-draw-things-i4x-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-f6925bdff70edb76fb56eeb3) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 
@@ -106,3 +108,6 @@ Undisputed #1 open-weights image model on 256 GB M5 Ultra — **fastest AND high
 ### Apple M2 Max 32GB Bare-Metal Verification (E-010 · World-First `36 GB -> 32 GB` Usable Unlock!)
 
 - **Zero-Sudo 1K & 2K Both Enter Usable `<=180s` (`min_ram_gb: 36 -> 32`)**: `Draw Things CLI v26.1128.0 i4x` renders **1K in `64.91s`** (`cold 68.93s`, `10.94 GB` Wired, `sw=0`) AND **2K (`2048x2048`) in `165.00s`** (`3-seed [163.85, 166.07, 163.92]`, `10.32 GB` Wired, `sw=0`) — beating 64GB M1 Max 24c's 2K (`195.41s`) by **`-15.6%`**! Negative ablation: 8-bit `i8x` (`32 GiB` ckpt) triggers `41,864` swaps during 32GB cold load and is excluded.
+### Apple M6 32GB Bare-Metal Verification (E-012 · 12-core NAX Apple11 GPU, Zero-Sudo)
+
+- **1K & 2K Both Zero-Swap Usable (`m6-32g-draw-things-i4x-1k.yaml` / `2k.yaml`)**: `Draw Things CLI v26.1128.0 i4x` renders **1K (`1024x1024`) in `45.93s`** (`11.90 GB` Wired, `0` swap, **`1.41x` faster than 30C M2 Max 32GB's `64.91s`**) and **2K (`2048x2048`) in `106.83s`** (`12.45 GB` Wired, `0` swap, **`1.54x` faster than M2 Max 32GB**, solidly Usable `<=180s`).

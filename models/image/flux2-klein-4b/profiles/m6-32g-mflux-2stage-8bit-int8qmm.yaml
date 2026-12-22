@@ -1,0 +1,100 @@
+profile_id: m6-32g-mflux-2stage-8bit-int8qmm
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 32
+min_ram_gb: 24
+macos: '27.0'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
+engine: mflux 0.25.0 (MLX 0.33.0 NAX INT8_QMM=1 + M2M 2-Stage)
+quantization: MLX 8-bit (M6 NAX INT8_QMM=1, 2-Stage TE Evict)
+disk_gb: 15.8
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-21'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e012/e012_img_flux2-klein-4b_mflux_2stage_q8_int8_1.sanitized.jsonl
+  evidence_sha256: 74400b3edfe17663f7696cb0c144804bfac0ec8a10f106f58dc86f9ca839e328
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 11.05
+  cold_e2e_s: 11.94
+  warm_gen_s: 11.05
+  peak_wired_gb: 9.22
+  speedup_vs_baseline: 0.99
+  speedup_vs_stock: 0.99
+  cold_total_s: 11.94
+  speedup_vs_controlled: 1.61
+baselines:
+  stock:
+    gen_s: 10.99
+    timing_mode: resident_warm
+    peak_wired_gb: 24.87
+    source: PyTorch 2.16.0 MPS Diffusers BF16 on same M6 32GB (10.99s warm / 18.66s cold, consumes 24.87 GB Wired)
+  controlled:
+    gen_s: 17.75
+    timing_mode: resident_warm
+    peak_wired_gb: 6.66
+    source: Draw Things CLI v26.1128.0 i8x on same M6 32GB (17.75s warm / 42.00s cold)
+baseline:
+  gen_s: 10.99
+  peak_wired_gb: 24.87
+  source: PyTorch 2.16.0 MPS Diffusers BF16 on same M6 32GB (10.99s warm / 18.66s cold, consumes 24.87 GB Wired)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.16.0 MPS Diffusers BF16 on same M6 32GB (10.99s warm / 18.66s cold, consumes 24.87 GB Wired)
+  gen_s: 10.99
+  swapouts: 0
+  peak_wired_gb: 24.87
+- step: 2. Controlled Engine / Quant Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Draw Things CLI v26.1128.0 i8x on same M6 32GB (17.75s warm / 42.00s cold)
+  gen_s: 17.75
+  swapouts: 0
+  peak_wired_gb: 6.66
+- step: 3. Model2Metal Optimal (m6-32g-mflux-2stage-8bit-int8qmm)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: mflux 0.25.0 (MLX 0.33.0 NAX INT8_QMM=1 + M2M 2-Stage) · MLX 8-bit (M6 NAX INT8_QMM=1, 2-Stage TE Evict) (zero-swap
+    verified)
+  gen_s: 11.05
+  swapouts: 0
+  peak_wired_gb: 9.22
+quality_check:
+  passed: true
+  summary: Zero NaN, 1024x1024 4-step visually verified photorealistic typography ('M2M LAB'), strictly zero swap in 9.22
+    GB Wired (-15.65 GB vs Stock MPS); pixel SSIM 0.77 vs BF16 due to fine layout shift.
+notes: 'Apple M6 NAX Speed-Max Companion! MLX 0.33.0 MLX_ENABLE_INT8_QMM=1 cuts 8-bit warm latency -18.0% (13.48s -> 11.05s;
+  cold 11.94s, 4-bit 10.81s), beating Draw Things i8x by 1.61x (17.75s) while slashing Peak Wired by -15.65 GB vs Stock PyTorch
+  MPS (9.22 vs 24.87 GB). Tradeoff: INT8_QMM=1 shifts fine layout slightly vs BF16 (pixel SSIM 0.77, visually clean); use
+  the 12.44s BF16 daily-best profile for bit-exact fidelity.'
+recipe:
+  launch_cmd: MLX_ENABLE_INT8_QMM=1 python3 -m model2metal.runners.dit_2stage --arch flux2-4b --model-dir ~/Models/flux2-klein-4b
+    --quantize 8 --steps 4 --width 1024 --height 1024 --prompt '...' --out-png out.png
+hf_repo: black-forest-labs/FLUX.2-klein-4B
+bottleneck_audit:
+  roofline_pct: 92.7
+  engines_compared:
+  - mflux 0.25.0 + MLX 0.33.0 (INT8_QMM=1 vs 0, M2M 2-Stage)
+  - Draw Things CLI v26.1128.0 (i8x/i4x)
+  - PyTorch 2.16.0 MPS
+  root_cause: 'M6 NAX INT8_QMM=1 Speed-Max: 11.05s warm / 11.94s cold (1.61x faster than Draw Things i8x, -15.65 GB Wired
+    vs MPS) zero-swap (roofline_optimal; bare-metal GEMM 19.0 TFLOPS / 20.5 theoretical on m6-32g).'

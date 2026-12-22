@@ -1,0 +1,137 @@
+profile_id: m6-32g-splash-ud-q3-k-xl-ane-64k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 32
+min_ram_gb: 32
+macos: '27.0'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+precision_tier: 3bit
+max_zero_swap_ctx: 65536
+hf_repo: unsloth/Inkling-2-Mini-GGUF
+hf_revision: 8078d149286eec7193795413b9e0643da6d11fa1
+engine: Splash 1.9.0 (Metal 4 MPP + incoai DFlash2 + INT8 KV)
+quantization: GGUF UD-Q3_K_XL + incoai DFlash2 (64K, INT8 KV)
+disk_gb: 11.0
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-21'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.56
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e012/e012_inkling_splash_ud_q3_k_xl_ane_64k_full.sanitized.jsonl
+  evidence_sha256: 6201c4dcc8644db06e915dc9131e25f7203178ddc1afce30b6e59ddce17a608c
+metrics:
+  tg_avg_tok_s: 73.33
+  tg_median_tok_s: 71.02
+  tg_peak_tok_s: 90.11
+  peak_wired_gb: 23.35
+  speedup_vs_baseline: 5.5
+  speedup_vs_stock: 5.5
+  tg_by_task:
+    code_py: 90.11
+    code_rust: 65.61
+    math_reason: 87.71
+    structured_json: 71.02
+    prose_en: 52.19
+  tg_peak_task: code_py
+  pp_1k_tok_s: 1299.31
+  pp_4k_tok_s: 1278.11
+  pp_16k_tok_s: 1204.9
+  pp_32k_tok_s: 1151.52
+  pp_64k_tok_s: 1073.23
+  tg_1k_tok_s: 82.34
+  tg_4k_tok_s: 74.43
+  tg_16k_tok_s: 77.77
+  tg_32k_tok_s: 72.76
+  tg_64k_tok_s: 74.98
+  ttft_1k_s: 0.8
+  ttft_4k_s: 3.22
+  ttft_16k_s: 13.62
+  ttft_32k_s: 28.44
+  ttft_64k_s: 61.15
+  tg_batch4_tok_s: 150.64
+  ttft_warm_reuse_ms: 586.4
+  speedup_vs_controlled: 1.15
+baselines:
+  stock:
+    tg_avg_tok_s: 13.34
+    pp_4k_tok_s: 128.44
+    peak_wired_gb: 21.14
+    source: llama.cpp b13559 stock GGUF UD-Q4_K_XL on same M6 32GB (13.34 tok/s, PP@4K 128.4)
+  controlled:
+    tg_avg_tok_s: 63.91
+    pp_4k_tok_s: 1388.66
+    peak_wired_gb: 27.29
+    source: Splash 1.9.0 UD-Q4_K_XL (64K INT8 KV) same-machine (63.91 tok/s)
+baseline:
+  tg_tok_s: 13.34
+  pp_tok_s: 128.44
+  pp_context: 4K
+  peak_wired_gb: 21.14
+  source: llama.cpp b13559 stock GGUF UD-Q4_K_XL on same M6 32GB (13.34 tok/s, PP@4K 128.4)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13559 stock GGUF UD-Q4_K_XL on same M6 32GB (13.34 tok/s, PP@4K 128.4)
+  tg_avg_tok_s: 13.34
+  swapouts: 0
+  pp_4k_tok_s: 128.44
+  peak_wired_gb: 21.14
+- step: 2. Controlled Engine / Precision Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Splash 1.9.0 UD-Q4_K_XL (64K INT8 KV) same-machine (63.91 tok/s)
+  tg_avg_tok_s: 63.91
+  swapouts: 0
+  pp_4k_tok_s: 1388.66
+  peak_wired_gb: 27.29
+- step: 3. Model2Metal Optimal (m6-32g-splash-ud-q3-k-xl-ane-64k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Splash 1.9.0 (Metal 4 MPP + incoai DFlash2 + INT8 KV) · GGUF UD-Q3_K_XL + incoai DFlash2 (64K, INT8 KV) (zero-swap
+    verified)
+  tg_avg_tok_s: 73.33
+  swapouts: 0
+  pp_4k_tok_s: 1278.11
+  peak_wired_gb: 23.35
+  max_zero_swap_ctx: 65536
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0, swapouts_delta=0 in 23.35 GB Wired
+    across 1K-64K + C=4.
+notes: '3-Bit 64K Speed-Max Champion (5.50x Stock): 73.33 avg / 90.11 peak / 74.98 TG@64K / 150.64 C=4 while saving -3.9 GB
+  Wired (23.35 GB) zero-swap.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL --draft-model incoai/Inkling-2-Mini-DFlash2 --kv-format
+    int8 --max-context 73728 --max-memory 24500M --host 127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Inkling-2-Mini-DFlash2
+    kv_format: int8
+    max_context: 73728
+    max_memory: 24500M
+bottleneck_audit:
+  roofline_pct: 61.5
+  engines_compared:
+  - Splash 1.9.0 (ANE vs no-ANE, INT8 vs BF16 KV)
+  - oMLX 0.8.7 (MTP7 & DFlash2 Q8)
+  - llama.cpp b13559
+  root_cause: 'M6 32GB 3-bit Speed-Max: 73.3 avg / 90.1 peak / 150.6 C=4 in 23.35 GB Wired zero-swap (near_roofline; measured
+    DRAM BW 146.8 GB/s / 170.0 GB/s theoretical on m6-32g).'

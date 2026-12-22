@@ -21,9 +21,9 @@
 
 ### 最近三次实测
 
+- **`2026-12-21` · Apple M6 · 32 GB**（*12 款模型 / 35 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m6-32g-splash-mlx-4bit-noane-64k.yaml) **167.7 tok/s** v2.0 (3.69×) 等共 12 款模型
 - **`2026-12-18` · Apple M1 Pro · 16 GB**（*9 款模型 / 11 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m1-pro-16g-llamacpp-ud-iq2-xxs.yaml) **39.6 tok/s** v2.0 等共 9 款模型
 - **`2026-12-16` · Apple M2 Max · 32 GB**（*12 款模型 / 30 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m2-max-32g-4bit-fp16-dflash2-q8.yaml) **134.7 tok/s** v1.1 (2.30×) 等共 12 款模型
-- **`2026-12-15` · Apple M1 Max · 64 GB**（*13 款模型 / 33 套实测配置*）：[**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/profiles/m1-max-64g-4bit-fp16-dflash2.yaml) **101.2 tok/s** v1.1 (1.98×) 等共 13 款模型
 
 > 以上动态由 `m2m leaderboard` 自动从 `models/*/*/profiles/*.yaml` 提取更新 · 查看完整历史请访问 **[全机型矩阵 MATRIX.md](MATRIX.md)** · **[全量榜单 LEADERBOARD.md](LEADERBOARD.md)** · **[永久贡献者账本 CONTRIBUTORS.md](CONTRIBUTORS.md)**。
 <!-- M2M:WHATS_NEW:END -->
@@ -47,8 +47,8 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Apple_Silicon_(M1--M6)-black.svg?logo=apple)](docs/laws/01-system-baseline.md)
 [![Models](https://img.shields.io/badge/前沿模型-18_款已收录-brightgreen.svg)](LEADERBOARD.md)
-[![Profiles](https://img.shields.io/badge/Pomavia_真机核验-256_套配置-orange.svg)](CONTRIBUTORS.md)
-[![Hardware](https://img.shields.io/badge/已点亮真机-9_款_Mac_机型-8b5cf6.svg)](MATRIX.md)
+[![Profiles](https://img.shields.io/badge/Pomavia_真机核验-291_套配置-orange.svg)](CONTRIBUTORS.md)
+[![Hardware](https://img.shields.io/badge/已点亮真机-10_款_Mac_机型-8b5cf6.svg)](MATRIX.md)
 [![PRs Welcome](https://img.shields.io/badge/欢迎社区共建-PR_Welcome-ff69b4.svg)](CONTRIBUTING.md)
 <!-- M2M:BADGES:END -->
 
@@ -225,9 +225,33 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | 视频 | `8-bit` · Draw Things CLI v26.1128.0 · `Draw Things i8x` | `832x448` · 3.06s (4-step) | [**433.6s**](models/video/wan2.2-t2v-a14b/profiles/m2-max-32g-draw-things-i8x-448p-49f.yaml) *(+3)* | **3.17× vs Stock** · `+16% Pure Opt` | 9.0 GB |
 | [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | 视频 | `4-bit` · Draw Things CLI v26.1128.0 · `Draw Things i4x` | `832x448` · 3.05s (8-step) | [**466.3s**](models/video/minimax-h3/profiles/m2-max-32g-draw-things-fasth3-i4x-448p-73f.yaml) *(+1)* | **4.79× vs Stock** | 11.3 GB |
 
-### 6. 新增真机档位（Apple M1 Pro · 16 GB，11 套实测）
+### 6. 新增真机档位（Apple M6 · 32 GB，35 套实测）
 
 #### 6.1 大语言模型
+
+| 模型 | 最优引擎与调优配方 | Prefill @4K | Decode 速度 | 长上下文 Decode | 提速倍数 | 峰值显存 |
+| :--- | :--- | ---: | ---: | ---: | :--- | ---: |
+| [**Qwen3.6-35B-A3B**](models/llm/qwen3.6-35b-a3b/) | `4-bit` · Splash 1.9.0 · `MLX 4-bit + incoai DFlash2` | **3,968.0** (@4K) | [**167.7 tok/s**](models/llm/qwen3.6-35b-a3b/profiles/m6-32g-splash-mlx-4bit-noane-64k.yaml) *(+3)* | 64K: `125.3` | **3.69× vs Stock** · `+52% Pure Opt` | 26.1 GB |
+| [**Qwen4-35B-A3B**](models/llm/qwen4-35b-a3b/) | `4-bit` · Splash 1.9.0 · `GGUF UD-IQ4_XS + incoai DFlash2` | **1,922.8** (@4K) | [**118.6 tok/s**](models/llm/qwen4-35b-a3b/profiles/m6-32g-splash-ud-iq4-xs-int8-64k.yaml) *(+3)* | 64K: `105.1` | **2.73× vs Stock** · `+17% Pure Opt` | 27.1 GB |
+| [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `4-bit` · oMLX 0.8.7 · `MLX 4-bit + Native Online Q4 DFla…` | **1,382.8** (@4K) | [**65.5 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m6-32g-omlx-4bit-dflash-q4-tq4-64k.yaml) *(+3)* | 64K: `38.2` | **1.72× vs Stock** · `+31% Pure Opt` | 23.8 GB |
+| [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `4-bit` · Splash 1.9.0 · `GGUF UD-Q4_K_XL + incoai DFlash2` | **1,388.7** (@4K) | [**63.9 tok/s**](models/llm/inkling-2-mini/profiles/m6-32g-splash-ud-q4-k-xl-ane-64k.yaml) *(+1)* | 64K: `82.3` | **4.79× vs Stock** · `+32% Pure Opt` | 27.3 GB |
+| [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `4-bit` · Splash 1.9.0 · `MLX 4-bit + incoai DFlash2` | **564.3** (@4K) | [**39.5 tok/s**](models/llm/qwen3.8-27b/profiles/m6-32g-splash-mlx-4bit-ane-64k.yaml) *(+2)* | 64K: `48.0` | **4.96× vs Stock** · `+33% Pure Opt` | 27.4 GB |
+
+#### 6.2 文生图与视频生成
+
+| 模型 | 模态 | 最优引擎与调优配方 | 输出规格 | 实测耗时 | 提速倍数 | 峰值显存 |
+| :--- | :--- | :--- | :--- | ---: | :--- | ---: |
+| [**FLUX.2-klein-4B**](models/image/flux2-klein-4b/) | 文生图 | `BF16/FP16` · mflux 0.25.0 · `BF16 Lossless (2-Stage TE Evict)` | `1024x1024` (4-step) | [**12.44s**](models/image/flux2-klein-4b/profiles/m6-32g-mflux-2stage-bf16.yaml) *(+1)* | **0.88× vs Stock** · `+43% Pure Opt` | 9.8 GB |
+| [**FLUX.2-klein-9B**](models/image/flux2-klein-9b/) | 文生图 | `8-bit` · mflux 0.25.0 · `MLX 8-bit` | `1024x1024` (4-step) | [**20.43s**](models/image/flux2-klein-9b/profiles/m6-32g-mflux-2stage-8bit-int8qmm.yaml) *(+1)* | **8.10× vs Stock** · `+55% Pure Opt` | 9.7 GB |
+| [**Z-Image-Turbo**](models/image/z-image-turbo/) | 文生图 | `8-bit` · mflux 0.25.0 · `MLX 8-bit` | `1024x1024` (9-step) | [**28.79s**](models/image/z-image-turbo/profiles/m6-32g-mflux-2stage-8bit-int8qmm.yaml) *(+1)* | **2.20× vs Stock** · `+43% Pure Opt` | 7.8 GB |
+| [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | 文生图 | `8-bit` · mflux 0.25.0 · `MLX 8-bit Turbo` | `1024x1024` (8-step) | [**33.93s**](models/image/qwen-image-2.1/profiles/m6-32g-mflux-2stage-8bit-int8qmm.yaml) *(+2)* | **1.24× vs Stock** · `+3% Pure Opt` | 11.7 GB |
+| [**MiniMax H3-Image**](models/image/minimax-h3-image/) | 文生图 | `4-bit` · Draw Things CLI v26.1128.0 · `Draw Things i4x` | `1024x1024` (6-step) | [**45.93s**](models/image/minimax-h3-image/profiles/m6-32g-draw-things-i4x-1k.yaml) *(+1)* | **1.00× vs Stock** | 11.9 GB |
+| [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | 视频 | `8-bit` · Draw Things CLI v26.1128.0 · `Draw Things i8x` | `832x448` · 3.06s (4-step) | [**261.3s**](models/video/wan2.2-t2v-a14b/profiles/m6-32g-draw-things-i8x-448p-49f.yaml) *(+4)* | **1.51× vs Stock** · `+33% Pure Opt` | 7.7 GB |
+| [**MiniMax H3 (+ Lakonik/pi-H3 1.5)**](models/video/minimax-h3/) | 视频 | `4-bit` · Draw Things CLI v26.1128.0 · `Draw Things i4x` | `832x448` · 3.04s (8-step) | [**293.2s**](models/video/minimax-h3/profiles/m6-32g-draw-things-fasth3-i4x-448p-73f.yaml) *(+1)* | **7.61× vs Stock** | 12.4 GB |
+
+### 7. 新增真机档位（Apple M1 Pro · 16 GB，11 套实测）
+
+#### 7.1 大语言模型
 
 | 模型 | 最优引擎与调优配方 | Prefill @4K | Decode 速度 | 长上下文 Decode | 提速倍数 | 峰值显存 |
 | :--- | :--- | ---: | ---: | ---: | :--- | ---: |
@@ -236,7 +260,7 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 | [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `2-bit` · llama.cpp b13277 · `GGUF UD-IQ2_XXS` | **312.9** (@4K) | [**29.0 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m1-pro-16g-llamacpp-ud-iq2-xxs-ngram.yaml) | 16K: `15.2` | **1.13× vs Stock** · `+13% Pure Opt` | 12.2 GB |
 | [**Inkling-2-Mini**](models/llm/inkling-2-mini/) | `2-bit` · llama.cpp b13277 · `GGUF UD-Q2_K_XL` | **61.1** (@4K) | [**8.2 tok/s**](models/llm/inkling-2-mini/profiles/m1-pro-16g-llamacpp-ud-q2-k-xl.yaml) | — | **1.13× vs Stock** · `+13% Pure Opt` | 11.6 GB |
 
-#### 6.2 文生图与视频生成
+#### 7.2 文生图与视频生成
 
 | 模型 | 模态 | 最优引擎与调优配方 | 输出规格 | 实测耗时 | 提速倍数 | 峰值显存 |
 | :--- | :--- | :--- | :--- | ---: | :--- | ---: |
@@ -246,9 +270,9 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | 文生图 | `8-bit` · mflux 0.24.0 · `MLX 8-bit Turbo 8-step` | `1024x1024` (8-step) | [**166.7s**](models/image/qwen-image-2.1/profiles/m1-pro-16g-mflux-lowram-8bit-fp16.yaml) | **1.33× vs Stock** · `+33% Pure Opt` | 9.4 GB |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | 视频 | `8-bit` · Draw Things CLI v1.20260430 · `Draw Things i8x` | `832x448` · 3.06s (4-step) | [**942.4s**](models/video/wan2.2-t2v-a14b/profiles/m1-pro-16g-draw-things-i8x-448p-49f.yaml) | — | 6.4 GB |
 
-### 7. 新增真机档位（Apple M4 · 16 GB，25 套实测）
+### 8. 新增真机档位（Apple M4 · 16 GB，25 套实测）
 
-#### 7.1 大语言模型
+#### 8.1 大语言模型
 
 | 模型 | 最优引擎与调优配方 | Prefill @4K | Decode 速度 | 长上下文 Decode | 提速倍数 | 峰值显存 |
 | :--- | :--- | ---: | ---: | ---: | :--- | ---: |
@@ -258,7 +282,7 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 | [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `2-bit` · llama.cpp b13067 · `GGUF UD-IQ2_XXS` | **331.0** (@4K) | [**35.2 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m4-16g-llamacpp-ud-iq2-xxs-ngram.yaml) *(+1)* | — | **1.07× vs Stock** · `+4% Pure Opt` | 12.0 GB |
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **67.7** (@4K) | [**17.1 tok/s**](models/llm/qwen3.8-27b/profiles/m4-16g-splash-ud-iq2-xxs-noane-16k.yaml) *(+2)* | 16K: `21.1` | **2.09× vs Stock** | 12.1 GB |
 
-#### 7.2 文生图与视频生成
+#### 8.2 文生图与视频生成
 
 | 模型 | 模态 | 最优引擎与调优配方 | 输出规格 | 实测耗时 | 提速倍数 | 峰值显存 |
 | :--- | :--- | :--- | :--- | ---: | :--- | ---: |
@@ -268,9 +292,9 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | 文生图 | `4-bit` · mflux 0.24.0 CLI --low-ram · `MLX 4-bit Turbo 8-step` | `1024x1024` (8-step) | [**194.3s**](models/image/qwen-image-2.1/profiles/m4-16g-mflux-lowram-turbo-4bit.yaml) | **1.00× vs Stock** · `+0% Pure Opt` | 7.3 GB |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | 视频 | `3-bit` · mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · `MLX 3-bit pre-fused 4-step LightX…` | `832x480x49f` (4-step) | [**1252.2s**](models/video/wan2.2-t2v-a14b/profiles/m4-16g-mlx3-4stage-480p-49f.yaml) | **1.03× vs Stock** | 6.1 GB |
 
-### 8. 新增真机档位（Apple M6 · 16 GB，33 套实测）
+### 9. 新增真机档位（Apple M6 · 16 GB，33 套实测）
 
-#### 8.1 大语言模型
+#### 9.1 大语言模型
 
 | 模型 | 最优引擎与调优配方 | Prefill @4K | Decode 速度 | 长上下文 Decode | 提速倍数 | 峰值显存 |
 | :--- | :--- | ---: | ---: | ---: | :--- | ---: |
@@ -280,7 +304,7 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 | [**Gemma-4-26B-A4B**](models/llm/gemma-4-26b-a4b/) | `2-bit` · llama.cpp b13170 · `GGUF UD-IQ2_XXS (Q8 KV, ngram-mod)` | **1,011.5** (@4K) | [**56.9 tok/s**](models/llm/gemma-4-26b-a4b/profiles/m6-16g-llamacpp-ud-iq2-xxs-ngram.yaml) *(+2)* | — | **1.12× vs Stock** · `+8% Pure Opt` | 12.7 GB |
 | [**Qwen3.8-27B**](models/llm/qwen3.8-27b/) | `2-bit` · Splash v1.8.0 · `GGUF UD-IQ2_XXS + DFlash2` | **311.0** (@4K) | [**41.0 tok/s**](models/llm/qwen3.8-27b/profiles/m6-16g-splash-ud-iq2-xxs-noane-16k.yaml) *(+5)* | 16K: `56.9` | **2.85× vs Stock** · `+13% Pure Opt` | 12.6 GB |
 
-#### 8.2 文生图与视频生成
+#### 9.2 文生图与视频生成
 
 | 模型 | 模态 | 最优引擎与调优配方 | 输出规格 | 实测耗时 | 提速倍数 | 峰值显存 |
 | :--- | :--- | :--- | :--- | ---: | :--- | ---: |
@@ -290,7 +314,7 @@ Apple Silicon 的模型优化经验长期散落在 Reddit、Discord、GitHub Iss
 | [**Qwen-Image-2.1 & Turbo**](models/image/qwen-image-2.1/) | 文生图 | `8-bit` · mflux 0.24.0 CLI --low-ram · `MLX 8-bit Turbo 8-step (Zero-Swap)` | `1024x1024` (8-step) | [**56.71s**](models/image/qwen-image-2.1/profiles/m6-16g-mflux-lowram-turbo-8bit.yaml) | **1.03× vs Stock** | 7.7 GB |
 | [**Wan2.2-T2V-A14B**](models/video/wan2.2-t2v-a14b/) | 视频 | `3-bit` · mlx-video + M2M 16GB 4-Stage Isolated Pre-Fused Dual-LoRA · `MLX 3-bit pre-fused 4-step LightX…` | `832x480x49f` (4-step) | [**378.6s**](models/video/wan2.2-t2v-a14b/profiles/m6-16g-mlx3-4stage-480p-49f.yaml) | **1.04× vs Stock** | 6.6 GB |
 
-> 完整 **256** 套配置（覆盖 **18** 款前沿模型）详情、三点基线标尺与一键复现命令：见 **[LEADERBOARD.md](LEADERBOARD.md)**、二维速查表 **[MATRIX.md](MATRIX.md)** 与在线选机榜单 **[model2metal.dev](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_table)**。
+> 完整 **291** 套配置（覆盖 **18** 款前沿模型）详情、三点基线标尺与一键复现命令：见 **[LEADERBOARD.md](LEADERBOARD.md)**、二维速查表 **[MATRIX.md](MATRIX.md)** 与在线选机榜单 **[model2metal.dev](https://model2metal.dev/zh-cn/?utm_source=github&utm_medium=readme_table)**。
 <!-- M2M:HEADLINES:END -->
 
 ---
@@ -332,6 +356,7 @@ from model2metal.patches.wan22_mps import apply_wan22_lightx2v_4step, apply_wan2
 | **Apple M5 Ultra · 256 GB** | ✅ 17 套 | ✅ 9 套 | ✅ 11 套 | [**✅ 已核验 37 套配置**](MATRIX.md) |
 | **Apple M1 Max · 64 GB** | ✅ 18 套 | ✅ 9 套 | ✅ 6 套 | [**✅ 已核验 33 套配置**](MATRIX.md) |
 | **Apple M4 Max · 36 GB** | ✅ 20 套 | ✅ 9 套 | ✅ 5 套 | [**✅ 已核验 34 套配置**](MATRIX.md) |
+| **Apple M6 · 32 GB** | ✅ 17 套 | ✅ 11 套 | ✅ 7 套 | [**✅ 已核验 35 套配置**](MATRIX.md) |
 | **Apple M2 Max · 32 GB** | ✅ 16 套 | ✅ 8 套 | ✅ 6 套 | [**✅ 已核验 30 套配置**](MATRIX.md) |
 | **Apple M4 Pro · 24 GB** | ✅ 18 套 | ✅ 9 套 | ✅ 3 套 | [**✅ 已核验 30 套配置**](MATRIX.md) |
 | **Apple M4 · 24 GB** | ✅ 14 套 | ✅ 8 套 | ✅ 1 套 | [**✅ 已核验 23 套配置**](MATRIX.md) |
@@ -341,7 +366,6 @@ from model2metal.patches.wan22_mps import apply_wan22_lightx2v_4step, apply_wan2
 | **M3 / M5 Ultra · 512 GB** | 🟡 待点亮 | 🟡 待点亮 | 🟡 待点亮 | 待点亮：纯内存满血 4-bit 552B / 753B / 816B |
 | **M2 Ultra · 192 GB** | 🟡 待点亮 | 🟡 待点亮 | 🟡 待点亮 | 待点亮：跨代 800 GB/s 带宽与 Hy4-Flash 224B 对照 |
 | **M4 Max / M5 Max · 128 GB** | 🟡 待点亮 | 🟡 待点亮 | 🟡 待点亮 | 高需求（`Wan2.2` 720p 及新解锁 `MiniMax-H3` 82.9–88.4 GB） |
-| **M6 · 32 GB** | 🟡 待点亮 | 🟡 待点亮 | 🟡 待点亮 | 新一代 2nm 桌面/笔电入门主力档 |
 <!-- M2M:HW_MATRIX_SUMMARY:END -->
 
 ---
