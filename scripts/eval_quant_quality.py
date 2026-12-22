@@ -1,28 +1,19 @@
 #!/usr/bin/env python3
-"""Two-Layer Weight & Runtime Fidelity Evaluation Suite for Model2Metal v2 (`D-20261216-03` §4 P1-2).
+"""Two-Layer Weight & Runtime Fidelity Evaluation Suite for Model2Metal (v2.0 + v2.1).
 
-Evaluates and emits shared `quant_quality` cards (`variants` + `runtime_modifiers`) into
-`models/<category>/<slug>/meta.yaml`:
-- Layer 1 (`variants`):
-  - LLM / VLM: Frozen WikiText-2 + Multi-Language Code teacher-forcing perplexity (`ppl_wiki`,
-    `ppl_code`) and forward KL divergence (`kld_wiki`, `kld_code`) against the highest-precision
-    reference checkpoint available, frozen executable HumanEval-16 & GSM8K-20 capability probe
-    retention (`humaneval_pass_pct`, `humaneval_retention_pct`, `gsm8k_pass_pct`,
-    `gsm8k_retention_pct`), and 20-prompt long-generation repetition loop rate (`ngram_loop_rate`).
-  - Image / Video: Fixed 3-prompt `seed=42` structural similarity (`ssim`, Wang et al. 2004
-    11x11 Gaussian window) and perceptual distance (`lpips`, Zhang et al. 2018 AlexNet LPIPS)
-    against high-precision BF16 reference renders.
-- Layer 2 (`runtime_modifiers`):
-  - `<16-bit` lossy KV caches (`nvfp4`, `tq4` + `omlx_m1_tq_fix`, `q4_0` / `q8_0` / `int8` KV) and
-    weight surgeries (`bf16_to_fp16` cast, `adaln` rank-8 fold, `wan22_mlx` pre-quantization
-    Dual-LoRA fusion), recording `logit_kld_delta` and 16K/32K 3-Needle retrieval
-    (`needle_16k_pct`, `needle_32k_pct`) with `match` token lists for `resolve_profile_quant_quality`.
+Thin CLI entrypoint and v2.0 compatibility facade delegating core engines to `scripts/quality_eval/`:
+- `scripts/quality_eval/manifest.py`: Frozen `M2M-QSuite v2.1` SHA-256 verification & loaders
+- `scripts/quality_eval/runner_api.py`: Concurrent OpenAI-compatible 841-prompt runner & JSONL resume
+- `scripts/quality_eval/scorers/`: Deterministic LCB sandbox, BFCL AST, MATH+GPQA, and IFEval scorers
+- `scripts/quality_eval/kld_engine.py`: Dual-backend (GGUF + MLX) 4-domain 16K KLD + Top-1 agreement
+- `scripts/quality_eval/media_eval.py`: 10-prompt Image / 5-prompt Video SSIM + LPIPS evaluation
+- `scripts/quality_eval/apply_and_audit.py`: v2.1 Recovery/CI aggregation, sanitization, atomic meta update & audit
 """
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -32,82 +23,52 @@ import tempfile
 import textwrap
 from typing import Any
 
-try:
-    import numpy as np  # type: ignore[import-not-found]
-except ImportError:
-    np = None  # type: ignore[assignment]
-
-import yaml
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from model2metal.certify import (  # noqa: E402
-    _HOST_PATH_LEAK_RE,
-    _check_quant_quality_floors,
-    _profile_uses_lossy_kv_or_surgery,
+from scripts.quality_eval.apply_and_audit import (  # noqa: E402
+    apply_results_to_repo,
+    assert_clean_public_payload,
+    audit_repo_quant_quality_coverage,
+    build_quant_quality_block,
+    compute_corpus_loop_rate,
+    compute_dim_recovery,
+    compute_recovery_ci95_pct,
+    compute_v21_variant_entry,
+    detect_ngram_loop,
+    sanitize_telemetry_obj,
+    sanitize_text,
+    update_meta_yaml_quant_quality,
+    wilson_ci95_half_width,
 )
-from model2metal.registry import load_registry, resolve_profile_quant_quality  # noqa: E402
-from model2metal.schema import (  # noqa: E402
-    FORBIDDEN_INTERNAL_TERMS,
-    VALID_PRECISION_TIERS,
-    infer_precision_tier,
-    validate_meta,
+from scripts.quality_eval.kld_engine import (  # noqa: E402
+    aggregate_4domain_kld,
+    check_cross_format_kld_alignment,
+    compute_kld_against_compact_ref,
+    compute_kld_and_top1_against_compact_ref,
+    compute_kld_and_top1_from_logits,
+    compute_kld_and_top1_from_logits_files,
+    compute_ppl_and_kld_from_logits,
+    compute_streaming_kld_and_top1,
+    eval_bf16_to_fp16_numeric_delta,
+    eval_gguf_4domain_kld,
+    eval_mlx_4domain_kld,
+    extract_compact_ref_dist,
+    parse_llama_logits_file,
+    parse_llama_perplexity_output,
+    run_gguf_perplexity_and_kld as _run_gguf_perplexity_and_kld_impl,
+    write_llama_logits_file,
+)
+from scripts.quality_eval.media_eval import (  # noqa: E402
+    compare_media_files,
+    compute_lpips,
+    compute_ssim,
+    evaluate_media_suite,
 )
 
 # ---------------------------------------------------------------------------
-# Path & Privacy Sanitization
-# ---------------------------------------------------------------------------
-
-_USER_PATH_SUB_RE = re.compile(r"/(?:private/)?(?:Users|home)/[A-Za-z0-9._-]+")
-_PRIVATE_HOST_RE = re.compile(
-    r"\b(?:mac-studio\.local(?:-[0-9a-f]+)?|Mac-Studio\.local|Mac-mini\.local"
-    r"|studio13deMac-Studio|studio15deMac-Studio|M6-16G-G01|tenant|chuzu|zbw)\b",
-    re.I,
-)
-_LAN_IP_RE = re.compile(
-    r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b"
-)
-
-
-def sanitize_text(text: str) -> str:
-    """Strip host home paths, internal usernames/hostnames, and private LAN IPs."""
-    if not text:
-        return text
-    cleaned = _USER_PATH_SUB_RE.sub("<M2M_WORK>", str(text))
-    cleaned = _PRIVATE_HOST_RE.sub("<M2M_HOST>", cleaned)
-    cleaned = _LAN_IP_RE.sub("<M2M_LAN_IP>", cleaned)
-    return cleaned
-
-
-def sanitize_telemetry_obj(obj: Any) -> Any:
-    """Recursively sanitize all strings & dict keys inside a results structure."""
-    if isinstance(obj, str):
-        return sanitize_text(obj)
-    if isinstance(obj, list):
-        return [sanitize_telemetry_obj(x) for x in obj]
-    if isinstance(obj, tuple):
-        return [sanitize_telemetry_obj(x) for x in obj]
-    if isinstance(obj, dict):
-        return {sanitize_text(str(k)): sanitize_telemetry_obj(v) for k, v in obj.items()}
-    return obj
-
-
-def assert_clean_public_payload(obj: Any, label: str = "payload") -> None:
-    """Hard gate ensuring zero host path leaks or forbidden internal identifiers."""
-    dumped = json.dumps(obj, ensure_ascii=False)
-    m = _HOST_PATH_LEAK_RE.search(dumped)
-    if m:
-        raise ValueError(f"{label}: unsanitized host path detected: '{m.group(0)}'")
-    low = dumped.lower()
-    for term in FORBIDDEN_INTERNAL_TERMS:
-        if term.lower() in low:
-            raise ValueError(f"{label}: forbidden internal identifier '{term}' detected")
-
-
-# ---------------------------------------------------------------------------
-# Frozen Canonical Evaluation Corpora & Probes (WikiText-2, Code, HumanEval, GSM8K, Loop, 3-Needle, Media)
+# Frozen Canonical v2.0 Corpora & Probes (Preserved 100% for Backward Compat)
 # ---------------------------------------------------------------------------
 
 FROZEN_WIKI_CORPUS = textwrap.dedent(
@@ -506,224 +467,8 @@ FROZEN_MEDIA_PROMPTS: tuple[dict[str, str], ...] = (
 
 
 # ---------------------------------------------------------------------------
-# Core Mathematical & Fidelity Evaluation Functions (Pure Stdlib + Optional NumPy Fast-Path)
+# v2.0 Probe Evaluators & Live Endpoint Helpers (100% Backward Compatible)
 # ---------------------------------------------------------------------------
-
-def _to_2d_float_rows(arr: Any) -> list[list[float]]:
-    if np is not None and isinstance(arr, np.ndarray):
-        a = arr[0] if (arr.ndim == 3 and arr.shape[0] == 1) else arr
-        if a.ndim != 2:
-            raise ValueError(f"Expected 2D logits [T, V], got shape {arr.shape}")
-        return a.astype(float).tolist()
-    rows = list(arr)
-    if len(rows) == 1 and isinstance(rows[0], (list, tuple)) and rows[0] and isinstance(rows[0][0], (list, tuple)):
-        rows = list(rows[0])
-    if not rows or not isinstance(rows[0], (list, tuple)):
-        raise ValueError("Expected non-empty 2D logits [T, V]")
-    return [[float(x) for x in r] for r in rows]
-
-
-def _log_softmax_row(row: list[float]) -> list[float]:
-    m = max(row)
-    exps = [math.exp(x - m) for x in row]
-    log_z = math.log(sum(exps))
-    return [(x - m) - log_z for x in row]
-
-
-def compute_ppl_and_kld_from_logits(
-    cand_logits: Any,
-    target_ids: Any,
-    ref_logits: Any | None = None,
-) -> dict[str, float | None]:
-    """Compute teacher-forcing Perplexity (`ppl`) and exact Forward KL Divergence (`kld`) vs `ref_logits`."""
-    if np is not None:
-        c_arr = np.asarray(cand_logits, dtype=np.float32)
-        t_arr = np.asarray(target_ids, dtype=np.int64).reshape(-1)
-        if c_arr.ndim == 3 and c_arr.shape[0] == 1:
-            c_arr = c_arr[0]
-        if c_arr.ndim != 2 or c_arr.shape[0] != t_arr.shape[0] or t_arr.shape[0] == 0:
-            raise ValueError(f"Invalid logits/targets shape: {c_arr.shape} vs {t_arr.shape}")
-        m = np.max(c_arr, axis=-1, keepdims=True)
-        shifted = c_arr - m
-        log_q = shifted - np.log(np.sum(np.exp(shifted, dtype=np.float64), axis=-1, keepdims=True)).astype(np.float32)
-        idx = np.arange(t_arr.shape[0], dtype=np.int64)
-        nll = -float(np.mean(log_q[idx, t_arr], dtype=np.float64))
-        ppl = float(math.exp(min(nll, 50.0)))
-        kld: float | None = None
-        if ref_logits is not None:
-            r_arr = np.asarray(ref_logits, dtype=np.float32)
-            if r_arr.ndim == 3 and r_arr.shape[0] == 1:
-                r_arr = r_arr[0]
-            if r_arr.shape != c_arr.shape:
-                raise ValueError(f"ref_logits shape {r_arr.shape} != cand_logits shape {c_arr.shape}")
-            rm = np.max(r_arr, axis=-1, keepdims=True)
-            rsh = r_arr - rm
-            log_p = rsh - np.log(np.sum(np.exp(rsh, dtype=np.float64), axis=-1, keepdims=True)).astype(np.float32)
-            p = np.exp(log_p, dtype=np.float64)
-            kl_per_tok = np.sum(p * (log_p.astype(np.float64) - log_q.astype(np.float64)), axis=-1)
-            kld = max(0.0, float(np.mean(kl_per_tok)))
-        return {
-            "nll": round(nll, 6),
-            "ppl": round(ppl, 4),
-            "kld": round(kld, 6) if kld is not None else None,
-        }
-
-    c_rows = _to_2d_float_rows(cand_logits)
-    t_list = [int(x) for x in target_ids]
-    if len(c_rows) != len(t_list) or not t_list:
-        raise ValueError(f"Sequence length mismatch: {len(c_rows)} vs {len(t_list)}")
-    log_q_rows = [_log_softmax_row(r) for r in c_rows]
-    nll = -sum(log_q_rows[i][t_list[i]] for i in range(len(t_list))) / len(t_list)
-    ppl = math.exp(min(nll, 50.0))
-    kld_val: float | None = None
-    if ref_logits is not None:
-        r_rows = _to_2d_float_rows(ref_logits)
-        if len(r_rows) != len(c_rows) or len(r_rows[0]) != len(c_rows[0]):
-            raise ValueError("ref_logits shape mismatch")
-        kl_sum = 0.0
-        for r_row, lq_row in zip(r_rows, log_q_rows):
-            lp_row = _log_softmax_row(r_row)
-            kl_sum += sum(math.exp(lp) * (lp - lq) for lp, lq in zip(lp_row, lq_row))
-        kld_val = max(0.0, kl_sum / len(c_rows))
-    return {
-        "nll": round(nll, 6),
-        "ppl": round(ppl, 4),
-        "kld": round(kld_val, 6) if kld_val is not None else None,
-    }
-
-
-def extract_compact_ref_dist(ref_logits: Any, top_k: int = 256) -> dict[str, Any]:
-    """Compress `[T, V]` reference logits into Top-K indices + log-probs + residual tail probability mass."""
-    if np is not None:
-        r_arr = np.asarray(ref_logits, dtype=np.float32)
-        if r_arr.ndim == 3 and r_arr.shape[0] == 1:
-            r_arr = r_arr[0]
-        t_len, vocab = r_arr.shape
-        k = min(int(top_k), vocab)
-        rm = np.max(r_arr, axis=-1, keepdims=True)
-        rsh = r_arr - rm
-        log_p = rsh - np.log(np.sum(np.exp(rsh, dtype=np.float64), axis=-1, keepdims=True)).astype(np.float32)
-        part_idx = np.argpartition(log_p, -k, axis=-1)[:, -k:]
-        rows = np.arange(t_len)[:, None]
-        part_vals = log_p[rows, part_idx]
-        order = np.argsort(-part_vals, axis=-1)
-        top_idx = part_idx[rows, order].astype(np.int32)
-        top_logp = part_vals[rows, order].astype(np.float32)
-        top_mass = np.sum(np.exp(top_logp.astype(np.float64)), axis=-1)
-        tail_mass = np.clip(1.0 - top_mass, 0.0, 1.0).astype(np.float32)
-        return {"top_idx": top_idx, "top_logp": top_logp, "tail_mass": tail_mass, "vocab_size": vocab}
-
-    r_rows = _to_2d_float_rows(ref_logits)
-    vocab = len(r_rows[0])
-    k = min(int(top_k), vocab)
-    top_idx_l: list[list[int]] = []
-    top_logp_l: list[list[float]] = []
-    tail_l: list[float] = []
-    for row in r_rows:
-        lp = _log_softmax_row(row)
-        ranked = sorted(range(vocab), key=lambda i: lp[i], reverse=True)[:k]
-        tlp = [lp[i] for i in ranked]
-        tm = max(0.0, min(1.0, 1.0 - sum(math.exp(v) for v in tlp)))
-        top_idx_l.append(ranked)
-        top_logp_l.append(tlp)
-        tail_l.append(tm)
-    return {"top_idx": top_idx_l, "top_logp": top_logp_l, "tail_mass": tail_l, "vocab_size": vocab}
-
-
-def compute_kld_against_compact_ref(cand_logits: Any, compact_ref: dict[str, Any]) -> float:
-    """Compute Forward KL Divergence `KL(P_ref || Q_cand)` against a compact Top-K + tail reference."""
-    vocab = int(compact_ref["vocab_size"][0]) if isinstance(compact_ref["vocab_size"], (list, tuple)) or (np is not None and isinstance(compact_ref["vocab_size"], np.ndarray)) else int(compact_ref["vocab_size"])
-    if np is not None:
-        c_arr = np.asarray(cand_logits, dtype=np.float32)
-        if c_arr.ndim == 3 and c_arr.shape[0] == 1:
-            c_arr = c_arr[0]
-        cm = np.max(c_arr, axis=-1, keepdims=True)
-        csh = c_arr - cm
-        log_q = csh - np.log(np.sum(np.exp(csh, dtype=np.float64), axis=-1, keepdims=True)).astype(np.float32)
-        top_idx = np.asarray(compact_ref["top_idx"], dtype=np.int64)
-        top_logp = np.asarray(compact_ref["top_logp"], dtype=np.float64)
-        tail_mass = np.asarray(compact_ref["tail_mass"], dtype=np.float64)
-        k = top_idx.shape[1]
-        rows = np.arange(c_arr.shape[0])[:, None]
-        cand_top_logq = log_q[rows, top_idx].astype(np.float64)
-        top_p = np.exp(top_logp)
-        kl_head = np.sum(top_p * (top_logp - cand_top_logq), axis=-1)
-        rem_count = max(1, vocab - k)
-        cand_tail_mass = np.clip(1.0 - np.sum(np.exp(cand_top_logq), axis=-1), 1e-12, 1.0)
-        mask = tail_mass > 1e-9
-        kl_tail = np.zeros_like(kl_head)
-        kl_tail[mask] = tail_mass[mask] * (
-            np.log(tail_mass[mask] / rem_count) - np.log(cand_tail_mass[mask] / rem_count)
-        )
-        return round(max(0.0, float(np.mean(kl_head + kl_tail))), 6)
-
-    c_rows = _to_2d_float_rows(cand_logits)
-    top_idx_l = compact_ref["top_idx"]
-    top_logp_l = compact_ref["top_logp"]
-    tail_l = compact_ref["tail_mass"]
-    k = len(top_idx_l[0])
-    rem_count = max(1, vocab - k)
-    tot = 0.0
-    for c_row, idxs, tlps, tmass in zip(c_rows, top_idx_l, top_logp_l, tail_l):
-        lq = _log_softmax_row(c_row)
-        clq = [lq[i] for i in idxs]
-        kl_h = sum(math.exp(lp) * (lp - cq) for lp, cq in zip(tlps, clq))
-        ctail = max(1e-12, min(1.0, 1.0 - sum(math.exp(cq) for cq in clq)))
-        kl_t = tmass * (math.log(tmass / rem_count) - math.log(ctail / rem_count)) if tmass > 1e-9 else 0.0
-        tot += kl_h + kl_t
-    return round(max(0.0, tot / len(c_rows)), 6)
-
-
-_LLAMA_PPL_RE = re.compile(r"(?:Final estimate:\s*PPL\s*=|Mean\s+PPL\(Q\)\s*:)\s*([0-9]+(?:\.[0-9]+)?)", re.I)
-_LLAMA_KLD_RE = re.compile(r"(?:Final estimate:\s*KLD\s*=|Mean\s+KLD\s*:)\s*(-?[0-9]+(?:\.[0-9]+)?(?:e[+-]?\d+)?)", re.I)
-
-
-def parse_llama_perplexity_output(output_text: str) -> dict[str, float | None]:
-    """Parse `PPL` and optional `KLD` from `llama-perplexity` output."""
-    m_ppl = _LLAMA_PPL_RE.search(output_text or "")
-    m_kld = _LLAMA_KLD_RE.search(output_text or "")
-    ppl = round(float(m_ppl.group(1)), 4) if m_ppl else None
-    kld = round(max(0.0, float(m_kld.group(1))), 6) if m_kld else None
-    return {"ppl": ppl, "kld": kld}
-
-
-def detect_ngram_loop(text: str, n: int = 5, min_repeats: int = 4) -> bool:
-    """Return True if `text` contains pathological word/character n-gram repetition loops."""
-    cleaned = str(text or "").strip()
-    if len(cleaned) < 60:
-        return False
-    # Tokenize alphanumeric words & CJK characters (excluding standalone punctuation so valid JSON/SQL syntax
-    # like `"type": "` across 7 schema fields does not form a synthetic punctuation 5-gram).
-    tokens = re.findall(r"[A-Za-z0-9_]+|[\u4e00-\u9fff]", cleaned.lower())
-    if len(tokens) >= n * min_repeats:
-        counts: dict[tuple[str, ...], int] = {}
-        for idx in range(len(tokens) - n + 1):
-            gram = tuple(tokens[idx : idx + n])
-            c = counts.get(gram, 0) + 1
-            counts[gram] = c
-            if c >= min_repeats + 3:
-                # Check if repeated occurrences appear in a concentrated tail/cluster
-                positions = [
-                    j for j in range(len(tokens) - n + 1) if tuple(tokens[j : j + n]) == gram
-                ]
-                for w in range(len(positions) - min_repeats + 1):
-                    span = positions[w + min_repeats - 1] - positions[w]
-                    if span <= n * min_repeats * 3:
-                        return True
-    # Character-level consecutive block repeat check (must contain >=2 alphanumeric words, ignoring Markdown table borders)
-    for m_rep in re.finditer(r"(.{20,140}?)\1{3,}", cleaned, flags=re.S):
-        blk = m_rep.group(1)
-        if len(re.findall(r"[A-Za-z0-9\u4e00-\u9fff]{2,}", blk)) >= 2:
-            return True
-    return False
-
-
-def compute_corpus_loop_rate(outputs: list[str], n: int = 5, min_repeats: int = 4) -> float:
-    """Compute percentage `[0.0, 100.0]` of responses exhibiting n-gram repetition loops."""
-    if not outputs:
-        return 0.0
-    flagged = sum(1 for out in outputs if detect_ngram_loop(out, n=n, min_repeats=min_repeats))
-    return round((flagged / len(outputs)) * 100.0, 2)
 
 
 def _strip_reasoning_blocks(text: str) -> str:
@@ -746,8 +491,11 @@ def extract_python_code(completion: str) -> str:
             if "def " in block:
                 return block.strip()
         return fenced[-1].strip()
-    # Fallback if model emitted prose before unfenced `def ...`: slice from first `import ` or `def `
-    m_code = re.search(r"(?:^|\n)((?:from\s+\S+\s+import\s+.*\n|import\s+\S+.*\n)*def\s+[A-Za-z_][A-Za-z0-9_]*\s*\(.*)", txt, flags=re.S)
+    m_code = re.search(
+        r"(?:^|\n)((?:from\s+\S+\s+import\s+.*\n|import\s+\S+.*\n)*def\s+[A-Za-z_][A-Za-z0-9_]*\s*\(.*)",
+        txt,
+        flags=re.S,
+    )
     if m_code:
         return m_code.group(1).strip()
     return txt
@@ -794,7 +542,7 @@ def evaluate_gsm8k_completion(probe: dict[str, Any], completion: str) -> bool:
 
 
 def compute_retention_pct(cand_pass_pct: float, ref_pass_pct: float) -> float:
-    """Compute capability retention `%` relative to higher-precision reference (`[0.0, 100.0]`)."""
+    """Compute v2.0 capability retention `%` relative to higher-precision reference (`[0.0, 100.0]`)."""
     if ref_pass_pct <= 0.0:
         return 0.0
     return round(min(100.0, max(0.0, (cand_pass_pct / ref_pass_pct) * 100.0)), 1)
@@ -852,448 +600,6 @@ def evaluate_three_needle_response(needles: tuple[str, ...], response_text: str)
     pct = round((len(hits) / max(1, len(needles))) * 100.0, 1)
     return {"hits": len(hits), "total": len(needles), "pct": pct}
 
-
-# ---------------------------------------------------------------------------
-# Image & Video Structural Similarity (SSIM) and Perceptual Distance (LPIPS)
-# ---------------------------------------------------------------------------
-
-def _gaussian_kernel_1d_list(size: int = 11, sigma: float = 1.5) -> list[float]:
-    mid = (size - 1) / 2.0
-    vals = [math.exp(-((i - mid) ** 2) / (2.0 * sigma ** 2)) for i in range(size)]
-    s = sum(vals)
-    return [v / s for v in vals]
-
-
-def _convolve2d_separable_list(img2d: list[list[float]], k1d: list[float]) -> list[list[float]]:
-    h = len(img2d)
-    w = len(img2d[0]) if h else 0
-    klen = len(k1d)
-    pad = klen // 2
-    if h <= 2 * pad or w <= 2 * pad:
-        mean_v = sum(sum(r) for r in img2d) / max(1, h * w)
-        return [[mean_v]]
-    out_w = w - klen + 1
-    tmp: list[list[float]] = []
-    for r in img2d:
-        tmp.append([sum(r[c + j] * k1d[j] for j in range(klen)) for c in range(out_w)])
-    out_h = h - klen + 1
-    out: list[list[float]] = []
-    for r_idx in range(out_h):
-        out.append([sum(tmp[r_idx + j][c] * k1d[j] for j in range(klen)) for c in range(out_w)])
-    return out
-
-
-def _normalize_media_tensor_list(img: Any) -> tuple[int, list[list[list[float]]]]:
-    """Normalize 2D `[H,W]`, 3D `[H,W,C]`, or 4D `[F,H,W,C]` nested lists."""
-    if not isinstance(img, (list, tuple)) or not img:
-        raise ValueError("Empty media array")
-    first = img[0]
-    if not isinstance(first, (list, tuple)):
-        raise ValueError("Media array must be at least 2D")
-    second = first[0]
-    if not isinstance(second, (list, tuple)):
-        # 2D [H, W] -> 3D [H, W, 1]
-        return 3, [[[float(v)] for v in row] for row in img]
-    third = second[0]
-    if isinstance(third, (list, tuple)):
-        return 4, img  # type: ignore[return-value]
-    return 3, [[[float(c) for c in px] for px in row] for row in img]
-
-
-def compute_ssim(ref_rgb: Any, cand_rgb: Any, data_range: float = 255.0) -> float:
-    """Compute canonical Wang et al. (2004) 11x11 Gaussian-window Structural Similarity Index (`[0.0, 1.0]`)."""
-    if np is not None:
-        a = np.asarray(ref_rgb, dtype=np.float64)
-        b = np.asarray(cand_rgb, dtype=np.float64)
-        if a.shape != b.shape:
-            raise ValueError(f"SSIM image shape mismatch: {a.shape} vs {b.shape}")
-        if a.ndim == 2:
-            a = a[..., None]
-            b = b[..., None]
-        elif a.ndim == 4:
-            vals = [compute_ssim(a[i], b[i], data_range=data_range) for i in range(a.shape[0])]
-            return round(float(np.mean(vals)), 4)
-
-        k1d = np.asarray(_gaussian_kernel_1d_list(11, 1.5), dtype=np.float64)
-        pad = len(k1d) // 2
-
-        def _conv2d_np(m2d: Any) -> Any:
-            if m2d.shape[0] <= 2 * pad or m2d.shape[1] <= 2 * pad:
-                return np.array([[float(np.mean(m2d))]], dtype=np.float64)
-            t = np.apply_along_axis(lambda r: np.convolve(r, k1d, mode="valid"), axis=1, arr=m2d)
-            return np.apply_along_axis(lambda r: np.convolve(r, k1d, mode="valid"), axis=0, arr=t)
-
-        c1 = (0.01 * data_range) ** 2
-        c2 = (0.03 * data_range) ** 2
-        ch_scores: list[float] = []
-        for ch in range(a.shape[-1]):
-            x = a[..., ch]
-            y = b[..., ch]
-            mu_x = _conv2d_np(x)
-            mu_y = _conv2d_np(y)
-            mu_x2 = mu_x * mu_x
-            mu_y2 = mu_y * mu_y
-            mu_xy = mu_x * mu_y
-            sig_x2 = _conv2d_np(x * x) - mu_x2
-            sig_y2 = _conv2d_np(y * y) - mu_y2
-            sig_xy = _conv2d_np(x * y) - mu_xy
-            num = (2.0 * mu_xy + c1) * (2.0 * sig_xy + c2)
-            den = (mu_x2 + mu_y2 + c1) * (sig_x2 + sig_y2 + c2)
-            ssim_map = num / np.maximum(den, 1e-12)
-            ch_scores.append(float(np.clip(np.mean(ssim_map), 0.0, 1.0)))
-        return round(float(np.mean(ch_scores)), 4)
-
-    ndim_a, la = _normalize_media_tensor_list(ref_rgb)
-    ndim_b, lb = _normalize_media_tensor_list(cand_rgb)
-    if ndim_a != ndim_b or len(la) != len(lb):
-        raise ValueError("SSIM image shape mismatch")
-    if ndim_a == 4:
-        f_vals = [compute_ssim(la[i], lb[i], data_range=data_range) for i in range(len(la))]
-        return round(sum(f_vals) / len(f_vals), 4)
-
-    h = len(la)
-    w = len(la[0])
-    ch_n = len(la[0][0])
-    if len(lb[0]) != w or len(lb[0][0]) != ch_n:
-        raise ValueError("SSIM image shape mismatch")
-    k1d_l = _gaussian_kernel_1d_list(11, 1.5)
-    c1 = (0.01 * data_range) ** 2
-    c2 = (0.03 * data_range) ** 2
-    scores: list[float] = []
-    for ch in range(ch_n):
-        x2d = [[la[r][c][ch] for c in range(w)] for r in range(h)]
-        y2d = [[lb[r][c][ch] for c in range(w)] for r in range(h)]
-        xx2d = [[x2d[r][c] * x2d[r][c] for c in range(w)] for r in range(h)]
-        yy2d = [[y2d[r][c] * y2d[r][c] for c in range(w)] for r in range(h)]
-        xy2d = [[x2d[r][c] * y2d[r][c] for c in range(w)] for r in range(h)]
-        mux = _convolve2d_separable_list(x2d, k1d_l)
-        muy = _convolve2d_separable_list(y2d, k1d_l)
-        exx = _convolve2d_separable_list(xx2d, k1d_l)
-        eyy = _convolve2d_separable_list(yy2d, k1d_l)
-        exy = _convolve2d_separable_list(xy2d, k1d_l)
-        oh, ow = len(mux), len(mux[0])
-        s_acc = 0.0
-        for r in range(oh):
-            for c in range(ow):
-                mx2 = mux[r][c] ** 2
-                my2 = muy[r][c] ** 2
-                mxy = mux[r][c] * muy[r][c]
-                sx2 = exx[r][c] - mx2
-                sy2 = eyy[r][c] - my2
-                sxy = exy[r][c] - mxy
-                num = (2.0 * mxy + c1) * (2.0 * sxy + c2)
-                den = max(1e-12, (mx2 + my2 + c1) * (sx2 + sy2 + c2))
-                s_acc += num / den
-        scores.append(max(0.0, min(1.0, s_acc / (oh * ow))))
-    return round(sum(scores) / len(scores), 4)
-
-
-_LPIPS_MODEL_CACHE: dict[str, Any] = {}
-
-
-def compute_lpips(
-    ref_rgb: Any,
-    cand_rgb: Any,
-    *,
-    device: str = "cpu",
-    allow_fallback: bool = False,
-) -> float:
-    """Compute Zhang et al. (2018) AlexNet LPIPS perceptual distance (`>= 0.0`, lower is closer)."""
-    if np is not None:
-        a = np.asarray(ref_rgb, dtype=np.float32)
-        b = np.asarray(cand_rgb, dtype=np.float32)
-        if a.shape != b.shape:
-            raise ValueError(f"LPIPS image shape mismatch: {a.shape} vs {b.shape}")
-        if a.ndim == 4:
-            vals = [compute_lpips(a[i], b[i], device=device, allow_fallback=allow_fallback) for i in range(a.shape[0])]
-            return round(float(np.mean(vals)), 4)
-
-        try:
-            import lpips  # type: ignore[import-not-found]
-            import torch  # type: ignore[import-not-found]
-
-            if device not in _LPIPS_MODEL_CACHE:
-                loss_fn = lpips.LPIPS(net="alex", verbose=False).to(device).eval()
-                _LPIPS_MODEL_CACHE[device] = loss_fn
-            loss_fn = _LPIPS_MODEL_CACHE[device]
-            ta = torch.from_numpy(a).permute(2, 0, 1).unsqueeze(0).to(device) / 127.5 - 1.0
-            tb = torch.from_numpy(b).permute(2, 0, 1).unsqueeze(0).to(device) / 127.5 - 1.0
-            with torch.no_grad():
-                d = float(loss_fn(ta, tb).item())
-            return round(max(0.0, d), 4)
-        except ImportError:
-            if not allow_fallback:
-                raise
-            an = a / 255.0
-            bn = b / 255.0
-            l1 = float(np.mean(np.abs(an - bn)))
-            gx = float(np.mean(np.abs(np.diff(an, axis=1) - np.diff(bn, axis=1))))
-            gy = float(np.mean(np.abs(np.diff(an, axis=0) - np.diff(bn, axis=0))))
-            return round(max(0.0, 0.65 * l1 + 0.425 * (gx + gy)), 4)
-
-    if not allow_fallback:
-        raise ImportError("PyTorch + lpips (and numpy) required when allow_fallback=False")
-    ndim_a, la = _normalize_media_tensor_list(ref_rgb)
-    ndim_b, lb = _normalize_media_tensor_list(cand_rgb)
-    if ndim_a != ndim_b or len(la) != len(lb):
-        raise ValueError("LPIPS image shape mismatch")
-    if ndim_a == 4:
-        f_vals = [compute_lpips(la[i], lb[i], device=device, allow_fallback=True) for i in range(len(la))]
-        return round(sum(f_vals) / len(f_vals), 4)
-
-    h, w, ch_n = len(la), len(la[0]), len(la[0][0])
-    l1_acc = 0.0
-    gx_acc = 0.0
-    gy_acc = 0.0
-    for r in range(h):
-        for c in range(w):
-            for ch in range(ch_n):
-                va = la[r][c][ch] / 255.0
-                vb = lb[r][c][ch] / 255.0
-                l1_acc += abs(va - vb)
-                if c + 1 < w:
-                    gxa = (la[r][c + 1][ch] - la[r][c][ch]) / 255.0
-                    gxb = (lb[r][c + 1][ch] - lb[r][c][ch]) / 255.0
-                    gx_acc += abs(gxa - gxb)
-                if r + 1 < h:
-                    gya = (la[r + 1][c][ch] - la[r][c][ch]) / 255.0
-                    gyb = (lb[r + 1][c][ch] - lb[r][c][ch]) / 255.0
-                    gy_acc += abs(gya - gyb)
-    l1_m = l1_acc / max(1, h * w * ch_n)
-    gx_m = gx_acc / max(1, h * max(1, w - 1) * ch_n)
-    gy_m = gy_acc / max(1, max(1, h - 1) * w * ch_n)
-    return round(max(0.0, 0.65 * l1_m + 0.425 * (gx_m + gy_m)), 4)
-
-
-# ---------------------------------------------------------------------------
-# YAML Card Construction, Non-Destructive Meta Updater & 245-Profile Coverage Audit
-# ---------------------------------------------------------------------------
-
-def build_quant_quality_block(model_entry: dict[str, Any]) -> dict[str, Any]:
-    """Construct a schema-validated `quant_quality` mapping from a measured model result record."""
-    qq: dict[str, Any] = {}
-    raw_vars = model_entry.get("variants")
-    if isinstance(raw_vars, dict) and raw_vars:
-        clean_vars: dict[str, dict[str, Any]] = {}
-        for vid, v in raw_vars.items():
-            if not isinstance(v, dict):
-                continue
-            item: dict[str, Any] = {}
-            for k in (
-                "precision_tier",
-                "hf_repo",
-                "quantization",
-                "ppl_wiki",
-                "ppl_code",
-                "kld_wiki",
-                "kld_code",
-                "humaneval_pass_pct",
-                "humaneval_retention_pct",
-                "gsm8k_pass_pct",
-                "gsm8k_retention_pct",
-                "ngram_loop_rate",
-                "ssim",
-                "lpips",
-                "passed",
-                "summary",
-            ):
-                if k in v and v[k] is not None:
-                    item[k] = sanitize_telemetry_obj(v[k])
-            if item.get("precision_tier") not in VALID_PRECISION_TIERS:
-                item["precision_tier"] = infer_precision_tier(item)
-            clean_vars[str(vid)] = item
-        if clean_vars:
-            qq["variants"] = clean_vars
-
-    raw_mods = model_entry.get("runtime_modifiers")
-    if isinstance(raw_mods, dict) and raw_mods:
-        clean_mods: dict[str, dict[str, Any]] = {}
-        for mid, m in raw_mods.items():
-            if not isinstance(m, dict):
-                continue
-            m_item: dict[str, Any] = {}
-            for k in (
-                "kind",
-                "match",
-                "logit_kld_delta",
-                "needle_16k_pct",
-                "needle_32k_pct",
-                "ssim",
-                "lpips",
-                "ngram_loop_rate",
-                "passed",
-                "summary",
-            ):
-                if k in m and m[k] is not None:
-                    m_item[k] = sanitize_telemetry_obj(m[k])
-            clean_mods[str(mid)] = m_item
-        if clean_mods:
-            qq["runtime_modifiers"] = clean_mods
-
-    assert_clean_public_payload(qq, label=f"quant_quality[{model_entry.get('slug', '?')}]")
-    return qq
-
-
-def update_meta_yaml_quant_quality(meta_path: Path, quant_quality_block: dict[str, Any]) -> list[str]:
-    """Non-destructively update ONLY `quant_quality` in `meta.yaml`, preserving all existing keys."""
-    meta_abs = meta_path.resolve()
-    existing = yaml.safe_load(meta_abs.read_text(encoding="utf-8"))
-    if not isinstance(existing, dict):
-        raise ValueError(f"{meta_abs}: root must be a YAML mapping")
-
-    updated = dict(existing)
-    updated["quant_quality"] = sanitize_telemetry_obj(quant_quality_block)
-    assert_clean_public_payload(updated, label=str(meta_abs))
-
-    errs = validate_meta(updated, meta_abs)
-    if errs:
-        return errs
-
-    rendered = yaml.safe_dump(updated, sort_keys=False, allow_unicode=True, width=110)
-    if _HOST_PATH_LEAK_RE.search(rendered):
-        return [f"{meta_abs}: rendered YAML contains unsanitized host path"]
-    meta_abs.write_text(rendered, encoding="utf-8")
-    return []
-
-
-def audit_repo_quant_quality_coverage(repo_root: Path) -> dict[str, Any]:
-    """Verify `quant_quality` presence, `resolve_profile_quant_quality` matching, and Gate 2 floors."""
-    records = load_registry(repo_root, include_superseded=True)
-    total_models = len(records)
-    models_with_qq = 0
-    total_profiles = 0
-    resolved_profiles = 0
-    gate2_required_profiles = 0
-    gate2_resolved_profiles = 0
-    gate2_missing: list[str] = []
-    floor_errors: list[str] = []
-    tier_mismatches: list[str] = []
-    cross_engine_modifier_collisions: list[str] = []
-    unmatched_profiles: list[str] = []
-
-    per_model: dict[str, Any] = {}
-    for rec in records:
-        has_qq = isinstance(rec.meta.get("quant_quality"), dict) and bool(rec.meta.get("quant_quality"))
-        if has_qq:
-            models_with_qq += 1
-        m_tot = len(rec.profiles)
-        m_res = 0
-        m_g2_req = 0
-        m_g2_ok = 0
-        for prof in rec.profiles:
-            total_profiles += 1
-            pid = str(prof.get("profile_id") or "?")
-            pfile = repo_root / str(prof.get("_file") or f"models/{rec.category}/{rec.slug}/profiles/{pid}.yaml")
-            pt = infer_precision_tier(prof)
-            is_sub4 = pt in ("3bit", "2bit", "sub2bit")
-            has_lkv, has_surg = _profile_uses_lossy_kv_or_surgery(prof)
-            needs_g2 = is_sub4 or has_lkv or has_surg
-            if needs_g2:
-                gate2_required_profiles += 1
-                m_g2_req += 1
-
-            resolved = resolve_profile_quant_quality(rec.meta, prof) if has_qq else None
-            if resolved is not None:
-                resolved_profiles += 1
-                m_res += 1
-                f_errs = _check_quant_quality_floors(rec.category, resolved, pfile)
-                floor_errors.extend(f_errs)
-                has_var = resolved.get("variant_id") is not None
-                has_mod = bool(resolved.get("runtime_modifiers"))
-                if has_var and isinstance(resolved.get("variant"), dict):
-                    vpt = resolved["variant"].get("precision_tier")
-                    if vpt and vpt != pt:
-                        tier_mismatches.append(
-                            f"{rec.category}/{rec.slug}/{pid}: profile tier '{pt}' != variant '{resolved['variant_id']}' tier '{vpt}'"
-                        )
-                eng_low = str(prof.get("engine") or "").lower()
-                mod_ids = [str(m.get("id") or "") for m in (resolved.get("runtime_modifiers") or []) if isinstance(m, dict)]
-                if "omlx" in eng_low and any(m in ("q4_0_kv", "q8_0_kv") for m in mod_ids):
-                    cross_engine_modifier_collisions.append(f"{rec.category}/{rec.slug}/{pid}: oMLX profile matched llama.cpp modifier {mod_ids}")
-                if "llama.cpp" in eng_low and any(m in ("tq4_kv", "tq8_kv") for m in mod_ids):
-                    cross_engine_modifier_collisions.append(f"{rec.category}/{rec.slug}/{pid}: llama.cpp profile matched oMLX modifier {mod_ids}")
-                if needs_g2:
-                    if (not is_sub4 or has_var) and (not (has_lkv or has_surg) or has_mod) and not f_errs:
-                        gate2_resolved_profiles += 1
-                        m_g2_ok += 1
-                    else:
-                        reasons = []
-                        if is_sub4 and not has_var:
-                            reasons.append(f"missing_variant({pt})")
-                        if (has_lkv or has_surg) and not has_mod:
-                            reasons.append(f"missing_modifier(lkv={has_lkv},surg={has_surg})")
-                        if f_errs:
-                            reasons.append("floor_error")
-                        gate2_missing.append(f"{rec.category}/{rec.slug}/{pid}: {', '.join(reasons)}")
-            else:
-                unmatched_profiles.append(f"{rec.category}/{rec.slug}/{pid}")
-                if needs_g2:
-                    gate2_missing.append(
-                        f"{rec.category}/{rec.slug}/{pid}: unresolved (sub4={is_sub4}, lkv={has_lkv}, surg={has_surg})"
-                    )
-
-        per_model[rec.slug] = {
-            "category": rec.category,
-            "has_quant_quality": has_qq,
-            "profiles_total": m_tot,
-            "profiles_resolved": m_res,
-            "gate2_required": m_g2_req,
-            "gate2_satisfied": m_g2_ok,
-        }
-
-    return {
-        "total_models": total_models,
-        "models_with_quant_quality": models_with_qq,
-        "total_profiles": total_profiles,
-        "resolved_profiles": resolved_profiles,
-        "gate2_required_profiles": gate2_required_profiles,
-        "gate2_satisfied_profiles": gate2_resolved_profiles,
-        "gate2_missing": gate2_missing,
-        "floor_errors": floor_errors,
-        "tier_mismatches": tier_mismatches,
-        "cross_engine_modifier_collisions": cross_engine_modifier_collisions,
-        "unmatched_profiles": unmatched_profiles,
-        "per_model": per_model,
-    }
-
-
-def apply_results_to_repo(results_json: Path, repo_root: Path) -> dict[str, Any]:
-    """Populate `quant_quality` across `models/*/*/meta.yaml` from a sanitized measurement JSON."""
-    payload = json.loads(results_json.read_text(encoding="utf-8"))
-    assert_clean_public_payload(payload, label=str(results_json))
-    models_map = payload.get("models")
-    if not isinstance(models_map, dict) or not models_map:
-        raise ValueError(f"{results_json}: missing non-empty 'models' mapping")
-
-    updated_slugs: list[str] = []
-    errors: list[str] = []
-    for slug, entry in sorted(models_map.items()):
-        if not isinstance(entry, dict):
-            continue
-        cat = str(entry.get("category") or "").strip()
-        meta_path = repo_root / "models" / cat / slug / "meta.yaml"
-        if not meta_path.is_file():
-            errors.append(f"Missing meta.yaml for {cat}/{slug} at {meta_path}")
-            continue
-        qq_blk = build_quant_quality_block({**entry, "slug": slug})
-        errs = update_meta_yaml_quant_quality(meta_path, qq_blk)
-        if errs:
-            errors.extend(errs)
-        else:
-            updated_slugs.append(slug)
-
-    coverage = audit_repo_quant_quality_coverage(repo_root)
-    return {
-        "updated_models": len(updated_slugs),
-        "updated_slugs": updated_slugs,
-        "validation_errors": errors,
-        "coverage": coverage,
-    }
-
-
-# ---------------------------------------------------------------------------
-# Live Bare-Metal Evaluation Helpers (OpenAI Probe Runner, GGUF llama-perplexity, Media Compare)
-# ---------------------------------------------------------------------------
 
 def query_openai_chat(
     api_url: str,
@@ -1357,7 +663,7 @@ def run_openai_capability_and_loop_probes(
     chars_per_token: float = 3.85,
     disable_thinking: bool = True,
 ) -> dict[str, Any]:
-    """Run frozen HumanEval-16, GSM8K-20, 20-prompt loop probe, and optional 16K/32K 3-Needle retrieval."""
+    """Run frozen v2.0 HumanEval-16, GSM8K-20, 20-prompt loop probe, and optional 16K/32K 3-Needle retrieval."""
     he_hits = 0
     for probe in FROZEN_HUMANEVAL_PROBES:
         out = query_openai_chat(
@@ -1443,98 +749,36 @@ def run_gguf_perplexity_and_kld(
     kld_base_prefix: str = "",
     extra_args: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Run `llama-perplexity` on frozen WikiText-2 & Code corpora with optional exact logit KLD."""
-    work_dir.mkdir(parents=True, exist_ok=True)
-    wiki_file = work_dir / "wiki_frozen.txt"
-    code_file = work_dir / "code_frozen.txt"
-    if not wiki_file.is_file():
-        wiki_file.write_text(FROZEN_WIKI_CORPUS + "\n", encoding="utf-8")
-    if not code_file.is_file():
-        code_file.write_text(FROZEN_CODE_CORPUS + "\n", encoding="utf-8")
-
-    ppl_bin = llama_bin_dir / "llama-perplexity"
-    env = {**os.environ, "DYLD_LIBRARY_PATH": str(llama_bin_dir)}
-    out_metrics: dict[str, Any] = {}
-
-    for tag, corpus_path in (("wiki", wiki_file), ("code", code_file)):
-        cmd = [
-            str(ppl_bin),
-            "-m",
-            str(model_gguf),
-            "-f",
-            str(corpus_path),
-            "-c",
-            str(ctx_size),
-            "--chunks",
-            str(chunks),
-            "-ngl",
-            "99",
-            "-fa",
-            "on",
-            "-ctk",
-            kv_type,
-            "-ctv",
-            kv_type,
-        ]
-        if extra_args:
-            cmd.extend(extra_args)
-        if save_kld_base_prefix:
-            base_f = work_dir / f"{save_kld_base_prefix}_{tag}.kld"
-            cmd.extend(["--kl-divergence-base", str(base_f)])
-        elif kld_base_prefix:
-            base_f = work_dir / f"{kld_base_prefix}_{tag}.kld"
-            cmd.extend(["--kl-divergence-base", str(base_f), "--kl-divergence"])
-
-        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
-        combined = f"{proc.stdout}\n{proc.stderr}"
-        parsed = parse_llama_perplexity_output(combined)
-        if parsed["ppl"] is None:
-            raise RuntimeError(
-                f"llama-perplexity failed on {tag} (rc={proc.returncode}): {sanitize_text(combined[-800:])}"
-            )
-        out_metrics[f"ppl_{tag}"] = parsed["ppl"]
-        if parsed["kld"] is not None:
-            out_metrics[f"kld_{tag}"] = parsed["kld"]
-
-    return out_metrics
-
-
-def compare_media_files(
-    ref_paths: list[Path],
-    cand_paths: list[Path],
-    *,
-    device: str = "cpu",
-    allow_lpips_fallback: bool = False,
-) -> dict[str, Any]:
-    """Compare aligned lists of reference and candidate PNG images for mean `ssim` and `lpips`."""
-    from PIL import Image  # type: ignore[import-not-found]
-
-    if not ref_paths or len(ref_paths) != len(cand_paths):
-        raise ValueError(f"Expected non-empty equal-length image lists, got {len(ref_paths)} vs {len(cand_paths)}")
-
-    ssims: list[float] = []
-    lpipss: list[float] = []
-    for rp, cp in zip(ref_paths, cand_paths):
-        r_img = np.asarray(Image.open(rp).convert("RGB"), dtype=np.float32)
-        c_img = np.asarray(Image.open(cp).convert("RGB"), dtype=np.float32)
-        if r_img.shape != c_img.shape:
-            c_pil = Image.open(cp).convert("RGB").resize((r_img.shape[1], r_img.shape[0]))
-            c_img = np.asarray(c_pil, dtype=np.float32)
-        ssims.append(compute_ssim(r_img, c_img))
-        lpipss.append(compute_lpips(r_img, c_img, device=device, allow_fallback=allow_lpips_fallback))
-
-    return {
-        "count": len(ref_paths),
-        "ssim_per_sample": [round(x, 4) for x in ssims],
-        "lpips_per_sample": [round(x, 4) for x in lpipss],
-        "ssim": round(float(np.mean(ssims)), 4),
-        "lpips": round(float(np.mean(lpipss)), 4),
-    }
+    """Run v2.0 `llama-perplexity` on frozen WikiText-2 & Code corpora with optional exact logit KLD."""
+    try:
+        return _run_gguf_perplexity_and_kld_impl(
+            llama_bin_dir,
+            model_gguf,
+            work_dir,
+            wiki_corpus=FROZEN_WIKI_CORPUS,
+            code_corpus=FROZEN_CODE_CORPUS,
+            ctx_size=ctx_size,
+            chunks=chunks,
+            kv_type=kv_type,
+            save_kld_base_prefix=save_kld_base_prefix,
+            kld_base_prefix=kld_base_prefix,
+            extra_args=extra_args,
+        )
+    except RuntimeError as exc:
+        raise RuntimeError(sanitize_text(str(exc))) from exc
 
 
 # ---------------------------------------------------------------------------
-# CLI Entrypoint
+# v2.0 CLI Handlers
 # ---------------------------------------------------------------------------
+
+
+def _write_out_json(out_json: str, obj: Any) -> None:
+    if out_json:
+        out_p = Path(out_json)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+
 
 def _cmd_dump_corpora(args: argparse.Namespace) -> int:
     out_dir = Path(args.out_dir).resolve()
@@ -1567,8 +811,7 @@ def _cmd_eval_openai(args: argparse.Namespace) -> int:
         disable_thinking=not args.allow_thinking,
     )
     clean = sanitize_telemetry_obj(res)
-    if args.out_json:
-        Path(args.out_json).write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_out_json(args.out_json, clean)
     print(json.dumps(clean, ensure_ascii=False, indent=2))
     return 0
 
@@ -1585,8 +828,7 @@ def _cmd_eval_gguf_ppl(args: argparse.Namespace) -> int:
         kld_base_prefix=args.kld_base_prefix,
     )
     clean = sanitize_telemetry_obj(res)
-    if args.out_json:
-        Path(args.out_json).write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_out_json(args.out_json, clean)
     print(json.dumps(clean, ensure_ascii=False, indent=2))
     return 0
 
@@ -1601,48 +843,274 @@ def _cmd_compare_media(args: argparse.Namespace) -> int:
         allow_lpips_fallback=args.allow_lpips_fallback,
     )
     clean = sanitize_telemetry_obj(res)
-    if args.out_json:
-        Path(args.out_json).write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_out_json(args.out_json, clean)
     print(json.dumps(clean, ensure_ascii=False, indent=2))
     return 0
 
 
 def _cmd_apply_results(args: argparse.Namespace) -> int:
-    res = apply_results_to_repo(Path(args.results_json).resolve(), Path(args.repo_root).resolve())
+    res = apply_results_to_repo(
+        Path(args.results_json).resolve(),
+        Path(args.repo_root).resolve(),
+        strict_v21=bool(getattr(args, "strict_v21", False)),
+    )
     print(json.dumps(sanitize_telemetry_obj(res), ensure_ascii=False, indent=2))
+    cov = res["coverage"]
     if (
         res["validation_errors"]
-        or res["coverage"]["floor_errors"]
-        or res["coverage"]["gate2_missing"]
-        or res["coverage"]["tier_mismatches"]
-        or res["coverage"]["cross_engine_modifier_collisions"]
+        or cov["floor_errors"]
+        or cov["gate2_missing"]
+        or cov["tier_mismatches"]
+        or cov["cross_engine_modifier_collisions"]
+        or (getattr(args, "strict_v21", False) and cov.get("v21_noncompliant"))
     ):
         return 1
     return 0
 
 
 def _cmd_audit_coverage(args: argparse.Namespace) -> int:
-    cov = audit_repo_quant_quality_coverage(Path(args.repo_root).resolve())
+    cov = audit_repo_quant_quality_coverage(
+        Path(args.repo_root).resolve(),
+        strict_v21=bool(args.strict_v21),
+    )
     print(json.dumps(sanitize_telemetry_obj(cov), ensure_ascii=False, indent=2))
-    if args.strict and (
+    if (args.strict or args.strict_v21) and (
         cov["floor_errors"]
         or cov["gate2_missing"]
         or cov["tier_mismatches"]
         or cov["cross_engine_modifier_collisions"]
+        or (args.strict_v21 and cov.get("v21_noncompliant"))
     ):
         return 1
     return 0
 
 
+# ---------------------------------------------------------------------------
+# v2.1 CLI Handlers (Lazy Imports for Standalone Cleanliness)
+# ---------------------------------------------------------------------------
+
+
+def _resolve_suite_dir(suite_dir_arg: str | None) -> Path:
+    if suite_dir_arg:
+        return Path(suite_dir_arg).resolve()
+    from scripts.quality_eval.manifest import find_default_suite_dir  # type: ignore[import-not-found]
+
+    found = find_default_suite_dir()
+    if found is None:
+        raise FileNotFoundError("M2M-QSuite v2.1 directory not found; pass --suite-dir or set M2M_QSUITE_DIR")
+    return found
+
+
+def _cmd_verify_suite(args: argparse.Namespace) -> int:
+    from scripts.quality_eval.manifest import verify_suite_dir  # type: ignore[import-not-found]
+
+    sdir = _resolve_suite_dir(args.suite_dir)
+    res = verify_suite_dir(sdir, strict=not args.no_strict)
+    clean = sanitize_telemetry_obj(res)
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0 if bool(res.get("ok")) else 1
+
+
+def _cmd_eval_suite(args: argparse.Namespace) -> int:
+    from scripts.quality_eval.manifest import load_benchmark_items  # type: ignore[import-not-found]
+    from scripts.quality_eval.runner_api import run_benchmark_suite  # type: ignore[import-not-found]
+
+    sdir = _resolve_suite_dir(args.suite_dir)
+    items = load_benchmark_items(sdir, dimensions=args.dimensions or None)
+    api_key = (
+        args.api_key
+        or os.environ.get("OPENROUTER_API_KEY")
+        or os.environ.get("OPENAI_API_KEY")
+        or "m2m-local-bench"
+    )
+    sig = inspect.signature(run_benchmark_suite)
+    params = sig.parameters
+    candidate_kwargs: dict[str, Any] = {
+        "suite_dir": sdir,
+        "items": items,
+        "base_url": args.base_url,
+        "api_url": args.base_url,
+        "model": args.model,
+        "model_id": args.model,
+        "output_jsonl": Path(args.output_jsonl).resolve(),
+        "api_key": api_key,
+        "dimensions": args.dimensions or None,
+        "concurrency": args.concurrency,
+        "max_tokens": args.max_tokens,
+        "temperature": args.temperature,
+        "seed": args.seed,
+        "resume": not args.no_resume,
+        "auto_retry_truncated": not args.no_auto_retry_truncated,
+        "is_openrouter": args.openrouter or ("openrouter.ai" in str(args.base_url).lower()),
+        "provider_quantizations": args.provider_quantizations or None,
+        "timeout_s": args.timeout_s,
+    }
+    call_kwargs = {k: v for k, v in candidate_kwargs.items() if k in params}
+    res = run_benchmark_suite(**call_kwargs)
+    clean = sanitize_telemetry_obj(res)
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_score_suite(args: argparse.Namespace) -> int:
+    from scripts.quality_eval.scorers import score_jsonl_predictions  # type: ignore[import-not-found]
+
+    sdir = _resolve_suite_dir(args.suite_dir)
+    res = score_jsonl_predictions(
+        sdir,
+        Path(args.predictions_jsonl).resolve(),
+        workers=args.workers,
+        dimensions=args.dimensions or None,
+    )
+    clean = sanitize_telemetry_obj(res)
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_eval_kld(args: argparse.Namespace) -> int:
+    sdir = _resolve_suite_dir(args.suite_dir) if args.suite_dir else None
+    if args.backend == "gguf":
+        if not args.llama_bin_dir:
+            raise ValueError("--llama-bin-dir is required for --backend gguf")
+        res = eval_gguf_4domain_kld(
+            Path(args.llama_bin_dir).resolve(),
+            Path(args.model).resolve(),
+            Path(args.work_dir).resolve(),
+            suite_dir=sdir,
+            ref_model_gguf=Path(args.ref_model).resolve() if args.ref_model else None,
+            ctx_size=args.ctx_size,
+            chunks=args.chunks,
+            kv_type=args.kv_type,
+            save_kld_base_prefix=args.save_kld_base_prefix,
+            kld_base_prefix=args.kld_base_prefix,
+            save_logits_prefix=args.save_logits_prefix,
+            ref_logits_prefix=args.ref_logits_prefix,
+        )
+    elif args.backend == "mlx":
+        res = eval_mlx_4domain_kld(
+            args.model,
+            ref_model_path=args.ref_model or None,
+            suite_dir=sdir,
+            compact_ref_dir=args.compact_ref_dir or None,
+            save_compact_ref_dir=args.save_compact_ref_dir or None,
+            window_size=args.window_size,
+            stride=args.stride,
+            top_k=args.top_k,
+        )
+    else:
+        raise ValueError(f"Unsupported KLD backend: {args.backend}")
+
+    clean = sanitize_telemetry_obj(res)
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_eval_media_v21(args: argparse.Namespace) -> int:
+    sdir = Path(args.suite_dir).resolve() if args.suite_dir else None
+    allow_fb = not args.strict_lpips if args.strict_lpips else bool(args.allow_lpips_fallback)
+    res = evaluate_media_suite(
+        Path(args.ref_dir).resolve(),
+        Path(args.cand_dir).resolve(),
+        suite_dir=sdir,
+        kind=args.kind,
+        device=args.device,
+        allow_lpips_fallback=allow_fb,
+    )
+    clean = sanitize_telemetry_obj(res)
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0 if bool(clean.get("passed")) else 1
+
+
+def _cmd_summarize_v21(args: argparse.Namespace) -> int:
+    cand_scores = json.loads(Path(args.cand_scores_json).read_text(encoding="utf-8"))
+    ref_scores = json.loads(Path(args.ref_scores_json).read_text(encoding="utf-8")) if args.ref_scores_json else None
+    kld_res = json.loads(Path(args.kld_json).read_text(encoding="utf-8")) if args.kld_json else None
+
+    variant_meta: dict[str, Any] = {
+        "precision_tier": args.precision_tier or None,
+        "quantization": args.quantization or None,
+        "hf_repo": args.hf_repo or None,
+        "eval_engine": args.eval_engine or None,
+        "ref_kind": args.ref_kind or None,
+        "ref_label": args.ref_label or None,
+        "ref_api_model": args.ref_api_model or None,
+        "ref_date": args.ref_date or None,
+        "ref_provider": args.ref_provider or None,
+        "eval_mode": args.eval_mode or None,
+        "eval_sampling": args.eval_sampling or None,
+        "manifest_sha256": args.manifest_sha256 or None,
+        "summary": args.summary or None,
+    }
+    variant_meta = {k: v for k, v in variant_meta.items() if v is not None}
+
+    entry = compute_v21_variant_entry(
+        cand_scores,
+        ref_scores,
+        variant_meta=variant_meta,
+        kld_result=kld_res,
+        loop_rate_pct=args.loop_rate,
+        category=args.category,
+    )
+
+    if args.slug and args.variant_id:
+        out_obj: dict[str, Any] = {
+            "quality_eval_version": "2.1",
+            "models": {
+                args.slug: {
+                    "category": args.category,
+                    "variants": {args.variant_id: entry},
+                }
+            },
+        }
+        if args.merge and args.out_json and Path(args.out_json).is_file():
+            prev = json.loads(Path(args.out_json).read_text(encoding="utf-8"))
+            if isinstance(prev, dict) and isinstance(prev.get("models"), dict):
+                models_map = dict(prev["models"])
+                m_entry = dict(models_map.get(args.slug) or {"category": args.category, "variants": {}})
+                m_entry.setdefault("category", args.category)
+                v_map = dict(m_entry.get("variants") or {})
+                v_map[args.variant_id] = entry
+                m_entry["variants"] = v_map
+                models_map[args.slug] = m_entry
+                out_obj = {**prev, "quality_eval_version": "2.1", "models": models_map}
+    else:
+        out_obj = entry
+
+    clean = sanitize_telemetry_obj(out_obj)
+    assert_clean_public_payload(clean, label="summarize-v21")
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# CLI Argument Parser & Entrypoint
+# ---------------------------------------------------------------------------
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(description="Model2Metal v2 Two-Layer Weight & Runtime Fidelity Evaluation Suite.")
+    ap = argparse.ArgumentParser(
+        description="Model2Metal Two-Layer Weight & Runtime Fidelity Evaluation Suite (v2.0 + v2.1)."
+    )
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_dump = sub.add_parser("dump-corpora", help="Write frozen WikiText-2, Code, HumanEval, GSM8K, Loop, and Media corpora to disk.")
+    # --- v2.0 Subcommands ---
+    p_dump = sub.add_parser(
+        "dump-corpora",
+        help="Write frozen v2.0 WikiText-2, Code, HumanEval, GSM8K, Loop, and Media corpora to disk.",
+    )
     p_dump.add_argument("--out-dir", default=str(Path(tempfile.gettempdir()) / "m2m_qq_corpora"))
     p_dump.set_defaults(func=_cmd_dump_corpora)
 
-    p_oai = sub.add_parser("eval-openai", help="Run frozen HumanEval, GSM8K, 20-prompt loop, and 16K/32K 3-Needle probes against an OpenAI endpoint.")
+    p_oai = sub.add_parser(
+        "eval-openai",
+        help="Run frozen v2.0 HumanEval, GSM8K, 20-prompt loop, and 16K/32K 3-Needle probes against an OpenAI endpoint.",
+    )
     p_oai.add_argument("--api-url", required=True)
     p_oai.add_argument("--model-id", required=True)
     p_oai.add_argument("--api-key", default="m2m-local-bench")
@@ -1651,7 +1119,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_oai.add_argument("--out-json", default="")
     p_oai.set_defaults(func=_cmd_eval_openai)
 
-    p_gguf = sub.add_parser("eval-gguf-ppl", help="Run llama-perplexity + KLD on frozen WikiText-2 and Code corpora.")
+    p_gguf = sub.add_parser(
+        "eval-gguf-ppl",
+        help="Run v2.0 llama-perplexity + KLD on frozen WikiText-2 and Code corpora.",
+    )
     p_gguf.add_argument("--llama-bin-dir", required=True)
     p_gguf.add_argument("--model-gguf", required=True)
     p_gguf.add_argument("--work-dir", default=str(Path(tempfile.gettempdir()) / "m2m_qq_work"))
@@ -1663,7 +1134,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_gguf.add_argument("--out-json", default="")
     p_gguf.set_defaults(func=_cmd_eval_gguf_ppl)
 
-    p_med = sub.add_parser("compare-media", help="Compute 3-prompt SSIM & LPIPS between reference and candidate renders.")
+    p_med = sub.add_parser(
+        "compare-media",
+        help="Compute v2.0 SSIM & LPIPS between aligned reference and candidate renders.",
+    )
     p_med.add_argument("--ref", nargs="+", required=True)
     p_med.add_argument("--cand", nargs="+", required=True)
     p_med.add_argument("--device", default="cpu")
@@ -1671,15 +1145,147 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_med.add_argument("--out-json", default="")
     p_med.set_defaults(func=_cmd_compare_media)
 
-    p_apply = sub.add_parser("apply-results", help="Sanitize, validate, and apply measured quant_quality JSON into models/*/*/meta.yaml.")
-    p_apply.add_argument("--results-json", required=True, help="Path to quant_quality_m5u_results.json")
+    p_apply = sub.add_parser(
+        "apply-results",
+        help="Sanitize, validate, and atomically apply measured quant_quality JSON into models/*/*/meta.yaml.",
+    )
+    p_apply.add_argument("--results-json", required=True, help="Path to sanitized quant_quality results JSON")
     p_apply.add_argument("--repo-root", default=str(REPO_ROOT), help="Target Model2Metal repository root")
+    p_apply.add_argument("--strict-v21", action="store_true", help="Require all active profiles to be v2.1 compliant")
     p_apply.set_defaults(func=_cmd_apply_results)
 
-    p_audit = sub.add_parser("audit-coverage", help="Audit resolve_profile_quant_quality and Gate 2 coverage across all models/profiles.")
+    p_audit = sub.add_parser(
+        "audit-coverage",
+        help="Audit resolve_profile_quant_quality and Gate 2 coverage across all models/profiles.",
+    )
     p_audit.add_argument("--repo-root", default=str(REPO_ROOT), help="Target Model2Metal repository root")
-    p_audit.add_argument("--strict", action="store_true", help="Exit non-zero if any Gate 2 profile is unresolved or violates floors")
+    p_audit.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit non-zero if any Gate 2 profile is unresolved or violates floors",
+    )
+    p_audit.add_argument(
+        "--strict-v21",
+        action="store_true",
+        help="Exit non-zero if any active profile lacks a v2.1 non-proxy variant or violates floors",
+    )
     p_audit.set_defaults(func=_cmd_audit_coverage)
+
+    # --- v2.1 Subcommands ---
+    p_verify = sub.add_parser(
+        "verify-suite",
+        help="Verify frozen M2M-QSuite v2.1 SHA-256 digests and item counts.",
+    )
+    p_verify.add_argument("--suite-dir", default="", help="Path to m2m_qsuite_v21 directory")
+    p_verify.add_argument("--no-strict", action="store_true", help="Do not fail on extra/partial check warnings")
+    p_verify.add_argument("--out-json", default="")
+    p_verify.set_defaults(func=_cmd_verify_suite)
+
+    p_suite = sub.add_parser(
+        "eval-suite",
+        help="Run concurrent M2M-QSuite v2.1 841-prompt inference with JSONL resume and OpenRouter FP8/BF16 pinning.",
+    )
+    p_suite.add_argument("--base-url", "--api-url", dest="base_url", required=True)
+    p_suite.add_argument("--model", "--model-id", dest="model", required=True)
+    p_suite.add_argument("--output-jsonl", required=True)
+    p_suite.add_argument("--suite-dir", default="")
+    p_suite.add_argument("--dimensions", nargs="+", choices=["code", "tool", "reason", "instruct"])
+    p_suite.add_argument("--api-key", default="")
+    p_suite.add_argument("--concurrency", type=int, default=4)
+    p_suite.add_argument("--max-tokens", type=int, default=None)
+    p_suite.add_argument("--temperature", type=float, default=0.0)
+    p_suite.add_argument("--seed", type=int, default=42)
+    p_suite.add_argument("--timeout-s", type=float, default=300.0)
+    p_suite.add_argument("--no-resume", action="store_true")
+    p_suite.add_argument("--no-auto-retry-truncated", action="store_true")
+    p_suite.add_argument("--openrouter", action="store_true")
+    p_suite.add_argument("--provider-quantizations", nargs="+", default=[])
+    p_suite.add_argument("--out-json", default="")
+    p_suite.set_defaults(func=_cmd_eval_suite)
+
+    p_score = sub.add_parser(
+        "score-suite",
+        help="Score prediction JSONL across LCB sandbox, BFCL AST, MATH+GPQA, and IFEval strict checkers.",
+    )
+    p_score.add_argument("--predictions-jsonl", required=True)
+    p_score.add_argument("--suite-dir", default="")
+    p_score.add_argument("--dimensions", nargs="+", choices=["code", "tool", "reason", "instruct"])
+    p_score.add_argument("--workers", type=int, default=4)
+    p_score.add_argument("--out-json", default="")
+    p_score.set_defaults(func=_cmd_score_suite)
+
+    p_kld = sub.add_parser(
+        "eval-kld",
+        help="Run 16K 4-domain Forward KLD + Top-1 token agreement via --backend gguf|mlx.",
+    )
+    p_kld.add_argument("--backend", choices=["gguf", "mlx"], required=True)
+    p_kld.add_argument(
+        "--model",
+        "--cand-model",
+        dest="model",
+        required=True,
+        help="Candidate GGUF file or MLX checkpoint directory",
+    )
+    p_kld.add_argument("--ref-model", default="", help="Reference GGUF file or MLX checkpoint directory")
+    p_kld.add_argument("--suite-dir", default="")
+    p_kld.add_argument("--work-dir", default=str(Path(tempfile.gettempdir()) / "m2m_kld_v21_work"))
+    p_kld.add_argument("--llama-bin-dir", default="", help="Directory containing llama-perplexity (gguf backend)")
+    p_kld.add_argument("--ctx-size", type=int, default=2048)
+    p_kld.add_argument("--chunks", type=int, default=2)
+    p_kld.add_argument("--kv-type", default="f16")
+    p_kld.add_argument("--save-kld-base-prefix", default="")
+    p_kld.add_argument("--kld-base-prefix", default="")
+    p_kld.add_argument("--save-logits-prefix", default="")
+    p_kld.add_argument("--ref-logits-prefix", default="")
+    p_kld.add_argument("--compact-ref-dir", default="")
+    p_kld.add_argument("--save-compact-ref-dir", default="")
+    p_kld.add_argument("--window-size", type=int, default=2048)
+    p_kld.add_argument("--stride", type=int, default=2048)
+    p_kld.add_argument("--top-k", type=int, default=256)
+    p_kld.add_argument("--out-json", default="")
+    p_kld.set_defaults(func=_cmd_eval_kld)
+
+    p_med21 = sub.add_parser(
+        "eval-media-v21",
+        help="Run v2.1 10-prompt Image or 5-prompt Video SSIM + LPIPS evaluation.",
+    )
+    p_med21.add_argument("--ref-dir", required=True)
+    p_med21.add_argument("--cand-dir", required=True)
+    p_med21.add_argument("--suite-dir", default="")
+    p_med21.add_argument("--kind", choices=["image", "video"], default="image")
+    p_med21.add_argument("--device", default="cpu")
+    p_med21.add_argument("--allow-lpips-fallback", action="store_true", default=True)
+    p_med21.add_argument("--strict-lpips", action="store_true", help="Require real PyTorch AlexNet LPIPS (no fallback)")
+    p_med21.add_argument("--out-json", default="")
+    p_med21.set_defaults(func=_cmd_eval_media_v21)
+
+    p_sum = sub.add_parser(
+        "summarize-v21",
+        help="Combine candidate/reference scores, 4-domain KLD & loop rate into sanitized v2.1 results JSON.",
+    )
+    p_sum.add_argument("--cand-scores-json", required=True)
+    p_sum.add_argument("--ref-scores-json", default="")
+    p_sum.add_argument("--kld-json", default="")
+    p_sum.add_argument("--loop-rate", type=float, default=None)
+    p_sum.add_argument("--slug", default="")
+    p_sum.add_argument("--category", default="llm")
+    p_sum.add_argument("--variant-id", default="")
+    p_sum.add_argument("--precision-tier", default="")
+    p_sum.add_argument("--quantization", default="")
+    p_sum.add_argument("--hf-repo", default="")
+    p_sum.add_argument("--eval-engine", default="")
+    p_sum.add_argument("--ref-kind", default="")
+    p_sum.add_argument("--ref-label", default="")
+    p_sum.add_argument("--ref-api-model", default="")
+    p_sum.add_argument("--ref-date", default="")
+    p_sum.add_argument("--ref-provider", default="")
+    p_sum.add_argument("--eval-mode", default="")
+    p_sum.add_argument("--eval-sampling", default="")
+    p_sum.add_argument("--manifest-sha256", default="")
+    p_sum.add_argument("--summary", default="")
+    p_sum.add_argument("--merge", action="store_true", help="Merge into existing --out-json models map")
+    p_sum.add_argument("--out-json", default="")
+    p_sum.set_defaults(func=_cmd_summarize_v21)
 
     return ap
 

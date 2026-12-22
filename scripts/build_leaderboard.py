@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import math
 import re
 import sys
 from collections import Counter, defaultdict
@@ -24,6 +25,20 @@ from model2metal.schema import (
     extract_headline_speedup,
     infer_precision_tier,
 )
+
+try:
+    from model2metal.schema import (
+        FIDELITY_GRADE_META,
+        evaluate_v21_fidelity,
+    )
+except ImportError:
+    FIDELITY_GRADE_META = {
+        1: {"emoji": "🟢", "label_en": "Near-Lossless", "label_zh": "近无损"},
+        2: {"emoji": "🟢", "label_en": "High Fidelity", "label_zh": "高保真"},
+        3: {"emoji": "🟡", "label_en": "Moderate Loss", "label_zh": "轻度有损"},
+        4: {"emoji": "🟠", "label_en": "Noticeable Loss", "label_zh": "明显有损"},
+    }
+    evaluate_v21_fidelity = None  # type: ignore[assignment]
 
 # Canonical Apple Silicon Chip x Unified Memory hardware brackets for MATRIX.md
 MATRIX_BRACKETS: list[tuple[str, str, int]] = [
@@ -1718,6 +1733,186 @@ def _fmt_media_latency_with_spec(category: str, prof: dict[str, Any]) -> tuple[s
     return f"**{val:.{decimals}f}s** `{mode_lbl} · v{spec_ver}`", val
 
 
+def _is_finite_num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+
+
+def _fallback_evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "llm") -> dict[str, Any]:
+    """Local bucket-floor fallback mirroring `model2metal.schema.evaluate_v21_fidelity`."""
+    reasons: list[str] = []
+    if category in ("image", "video"):
+        ssim = entry.get("ssim")
+        lpips = entry.get("lpips")
+        g_ssim: int | None = None
+        g_lpips: int | None = None
+        if _is_finite_num(ssim):
+            sv = float(ssim)
+            if sv < 0.80:
+                reasons.append(f"ssim={sv:.4f} < 0.80")
+            elif sv >= 0.97:
+                g_ssim = 1
+            elif sv >= 0.90:
+                g_ssim = 2
+            elif sv >= 0.84:
+                g_ssim = 3
+            else:
+                g_ssim = 4
+        if _is_finite_num(lpips):
+            lv = float(lpips)
+            if lv > 0.25:
+                reasons.append(f"lpips={lv:.4f} > 0.25")
+            elif lv <= 0.04:
+                g_lpips = 1
+            elif lv <= 0.10:
+                g_lpips = 2
+            elif lv <= 0.18:
+                g_lpips = 3
+            else:
+                g_lpips = 4
+        if reasons:
+            return {"grade": None, "passed": False, "reasons": reasons}
+        grades = [g for g in (g_ssim, g_lpips) if g is not None]
+        return {"grade": max(grades) if grades else None, "passed": True, "reasons": []}
+
+    ref_kind = str(entry.get("ref_kind") or "").strip()
+    rec = entry.get("recovery_pct")
+    min_dim = entry.get("min_dim_recovery_pct")
+    kld = entry.get("kld_4domain")
+    loop = entry.get("ngram_loop_rate", entry.get("loop_rate_pct"))
+    trunc = entry.get("truncation_rate_pct")
+
+    g_rec: int | None = None
+    g_kld: int | None = None
+    if ref_kind != "none_absolute_only":
+        if _is_finite_num(rec):
+            rv = float(rec)
+            if rv < 72.0:
+                reasons.append(f"recovery_pct={rv:.1f} < 72.0")
+            elif rv >= 98.0:
+                g_rec = 1
+            elif rv >= 93.0:
+                g_rec = 2
+            elif rv >= 83.0:
+                g_rec = 3
+            else:
+                g_rec = 4
+        if _is_finite_num(min_dim) and float(min_dim) < 55.0:
+            reasons.append(f"min_dim_recovery_pct={float(min_dim):.1f} < 55.0")
+    if _is_finite_num(kld):
+        kv = float(kld)
+        if kv > 0.350:
+            reasons.append(f"kld_4domain={kv:.4f} > 0.350")
+        elif kv <= 0.030:
+            g_kld = 1
+        elif kv <= 0.080:
+            g_kld = 2
+        elif kv <= 0.180:
+            g_kld = 3
+        else:
+            g_kld = 4
+    if _is_finite_num(loop) and float(loop) > 2.0:
+        reasons.append(f"ngram_loop_rate={float(loop):.1f} > 2.0")
+    if _is_finite_num(trunc) and float(trunc) > 2.0:
+        reasons.append(f"truncation_rate_pct={float(trunc):.1f} > 2.0")
+
+    if reasons:
+        return {"grade": None, "passed": False, "reasons": reasons}
+    grades = [g for g in (g_rec, g_kld) if g is not None]
+    return {"grade": max(grades) if grades else None, "passed": True, "reasons": []}
+
+
+def _fmt_v21_grade(entry: dict[str, Any], *, category: str) -> str:
+    if entry.get("passed") is False:
+        return "❌ FAIL"
+    fg = entry.get("fidelity_grade")
+    if isinstance(fg, int) and not isinstance(fg, bool) and fg in FIDELITY_GRADE_META:
+        meta = FIDELITY_GRADE_META[fg]
+        return f"{meta['emoji']} {meta['label_en']}"
+    ev_fn = evaluate_v21_fidelity if callable(evaluate_v21_fidelity) else _fallback_evaluate_v21_fidelity
+    ev = ev_fn(entry, category=category)
+    if not ev.get("passed", True):
+        return "❌ FAIL"
+    g = ev.get("grade")
+    if isinstance(g, int) and not isinstance(g, bool) and g in FIDELITY_GRADE_META:
+        meta = FIDELITY_GRADE_META[g]
+        return f"{meta['emoji']} {meta['label_en']}"
+    ref_kind = str(entry.get("ref_kind") or "").strip()
+    eval_mode = str(entry.get("eval_mode") or "").strip()
+    if ref_kind == "none_absolute_only" or eval_mode == "absolute_only":
+        return "`PASS` *(abs)*"
+    return "`PASS`" if entry.get("passed", True) else "❌ FAIL"
+
+
+def _fmt_v21_recovery_cell(vd: dict[str, Any]) -> str:
+    ref_kind = str(vd.get("ref_kind") or "").strip()
+    eval_mode = str(vd.get("eval_mode") or "").strip()
+    rec_pct = vd.get("recovery_pct")
+    ci95 = vd.get("recovery_ci95_pct")
+    abs_pct = vd.get("abs_score_pct")
+
+    if ref_kind == "none_absolute_only" or eval_mode == "absolute_only":
+        if _is_finite_num(abs_pct):
+            return f"**Abs {float(abs_pct):.1f}%** *(no ref)*"
+        passes = [
+            float(vd[k])
+            for k in ("lcb_pass_pct", "bfcl_pass_pct", "reason_pass_pct", "ifeval_pass_pct")
+            if _is_finite_num(vd.get(k))
+        ]
+        if passes:
+            return f"**Abs {sum(passes) / len(passes):.1f}%** *(no ref)*"
+        return "— *(no ref)*"
+
+    if eval_mode == "kld_fastpass" and not _is_finite_num(rec_pct):
+        return "**FastPass** *(KLD<0.005)*"
+
+    if _is_finite_num(rec_pct):
+        if _is_finite_num(ci95) and float(ci95) > 0.0:
+            return f"**{float(rec_pct):.1f}%** (±{float(ci95):.1f}%)"
+        return f"**{float(rec_pct):.1f}%**"
+
+    if _is_finite_num(vd.get("retention_pct")):
+        return f"{float(vd['retention_pct']):.1f}% *(v2.0)*"
+    return "—"
+
+
+def _fmt_v21_four_dim_cell(vd: dict[str, Any]) -> str:
+    ref_kind = str(vd.get("ref_kind") or "").strip()
+    eval_mode = str(vd.get("eval_mode") or "").strip()
+    use_abs = ref_kind == "none_absolute_only" or eval_mode == "absolute_only"
+    dims = (
+        ("C", "lcb_recovery_pct", "lcb_pass_pct"),
+        ("T", "bfcl_recovery_pct", "bfcl_pass_pct"),
+        ("R", "reason_recovery_pct", "reason_pass_pct"),
+        ("I", "ifeval_recovery_pct", "ifeval_pass_pct"),
+    )
+    parts: list[str] = []
+    any_val = False
+    for tag, rec_k, pass_k in dims:
+        val = vd.get(pass_k) if use_abs else vd.get(rec_k)
+        if not _is_finite_num(val) and eval_mode == "kld_fastpass" and _is_finite_num(vd.get(pass_k)):
+            val = vd.get(pass_k)
+        if _is_finite_num(val):
+            parts.append(f"{tag} {float(val):.1f}%")
+            any_val = True
+        else:
+            parts.append(f"{tag} —")
+    return " · ".join(parts) if any_val else "—"
+
+
+def _fmt_v21_mod_delta_cell(md: dict[str, Any]) -> str:
+    parts: list[str] = []
+    cap_d = md.get("capability_delta_pp")
+    if _is_finite_num(cap_d):
+        parts.append(f"`{float(cap_d):+.1f} pp`")
+    if_d = md.get("ifeval_16k_delta_pp")
+    if _is_finite_num(if_d):
+        parts.append(f"`IFEval@16K {float(if_d):+.1f} pp`")
+    clamped = md.get("clamped_count")
+    if isinstance(clamped, int) and not isinstance(clamped, bool) and clamped >= 0:
+        parts.append(f"`{clamped} clamped`")
+    return " · ".join(parts) if parts else "—"
+
+
 def _render_quant_quality_tables(rec: ModelRecord) -> list[str]:
     qq = rec.meta.get("quant_quality")
     if not isinstance(qq, dict) or not qq:
@@ -1740,59 +1935,6 @@ def _render_quant_quality_tables(rec: ModelRecord) -> list[str]:
             if isinstance(v, dict)
         ]
 
-    if variants:
-        if rec.category in ("llm", "vlm"):
-            out.extend([
-                "| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |",
-                "| :--- | :---: | :--- | ---: | ---: | ---: | ---: | ---: | :---: |",
-            ])
-            for vid, vd in variants:
-                pt = str(vd.get("precision_tier") or "4bit")
-                p_short = _DEFAULT_PRECISION_SHORTS.get(pt, pt)
-                q_lbl = clean_quant_label(str(vd.get("quantization") or vid))
-                pw, kw = vd.get("ppl_wiki"), vd.get("kld_wiki")
-                if isinstance(pw, (int, float)):
-                    wiki_s = f"`{float(pw):.3f}`" + (f" (`KLD {float(kw):.3f}`)" if isinstance(kw, (int, float)) else "")
-                elif isinstance(kw, (int, float)):
-                    wiki_s = f"`KLD {float(kw):.3f}`"
-                else:
-                    wiki_s = "—"
-                pc, kc = vd.get("ppl_code"), vd.get("kld_code")
-                if isinstance(pc, (int, float)):
-                    code_s = f"`{float(pc):.3f}`" + (f" (`KLD {float(kc):.3f}`)" if isinstance(kc, (int, float)) else "")
-                elif isinstance(kc, (int, float)):
-                    code_s = f"`KLD {float(kc):.3f}`"
-                else:
-                    code_s = "—"
-                he = vd.get("humaneval_pass_pct", vd.get("humaneval_retention_pct"))
-                he_s = f"`{float(he):.1f}%`" if isinstance(he, (int, float)) else "—"
-                gs = vd.get("gsm8k_pass_pct", vd.get("gsm8k_retention_pct"))
-                gs_s = f"`{float(gs):.1f}%`" if isinstance(gs, (int, float)) else "—"
-                lr = vd.get("ngram_loop_rate", vd.get("loop_rate_pct"))
-                lr_s = f"`{float(lr):.1f}%`" if isinstance(lr, (int, float)) else "—"
-                gate_s = "`PASS`" if vd.get("passed", True) else "`FAIL`"
-                out.append(
-                    f"| `{_esc_cell(vid)}` | `{p_short}` | `{q_lbl}` | {wiki_s} | {code_s} | {he_s} | {gs_s} | {lr_s} | {gate_s} |"
-                )
-        else:
-            out.extend([
-                "| Variant | Precision Tier | Quantization | SSIM (vs BF16) | LPIPS (vs BF16) | Gate | Reference Notes |",
-                "| :--- | :---: | :--- | ---: | ---: | :---: | :--- |",
-            ])
-            for vid, vd in variants:
-                pt = str(vd.get("precision_tier") or "8bit")
-                p_short = _DEFAULT_PRECISION_SHORTS.get(pt, pt)
-                q_lbl = clean_quant_label(str(vd.get("quantization") or vid))
-                ssim = vd.get("ssim")
-                lpips = vd.get("lpips")
-                ssim_s = f"`{float(ssim):.4f}`" if isinstance(ssim, (int, float)) else "—"
-                lpips_s = f"`{float(lpips):.4f}`" if isinstance(lpips, (int, float)) else "—"
-                gate_s = "`PASS`" if vd.get("passed", True) else "`FAIL`"
-                note_s = _esc_cell(str(vd.get("summary") or "—"))
-                out.append(
-                    f"| `{_esc_cell(vid)}` | `{p_short}` | `{q_lbl}` | {ssim_s} | {lpips_s} | {gate_s} | {note_s} |"
-                )
-
     raw_mods = qq.get("runtime_modifiers")
     mods: list[tuple[str, dict[str, Any]]] = []
     if isinstance(raw_mods, dict):
@@ -1804,42 +1946,207 @@ def _render_quant_quality_tables(rec: ModelRecord) -> list[str]:
             if isinstance(v, dict)
         ]
 
-    if mods:
-        out.append("")
+    has_v21_variants = any(str(vd.get("quality_eval_version") or "") == "2.1" for _, vd in variants)
+    has_v21_mods = any(
+        str(md.get("quality_eval_version") or "") == "2.1"
+        or md.get("capability_delta_pp") is not None
+        or md.get("clamped_count") is not None
+        or md.get("ifeval_16k_delta_pp") is not None
+        for _, md in mods
+    )
+
+    if has_v21_variants or has_v21_mods:
         if rec.category in ("llm", "vlm"):
             out.extend([
-                "| Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Gate | Mechanism & Scope |",
-                "| :--- | :--- | ---: | ---: | ---: | :---: | :--- |",
+                "> Methodology: [M2M Quality Eval v2.1](../../../docs/QUALITY_METHODOLOGY.md) (4-benchmark Recovery % + 16K 4-domain KLD & Top-1 agreement).",
+                "",
             ])
-            for mid, md in mods:
-                kind_s = f"`{_esc_cell(str(md.get('kind') or 'runtime'))}`"
-                kld_d = md.get("logit_kld_delta")
-                kld_s = f"`{float(kld_d):.4f}`" if isinstance(kld_d, (int, float)) else "—"
-                n16 = md.get("needle_16k_pct", md.get("needle_pass_pct"))
-                n16_s = f"`{float(n16):.1f}%`" if isinstance(n16, (int, float)) else "—"
-                n32 = md.get("needle_32k_pct")
-                n32_s = f"`{float(n32):.1f}%`" if isinstance(n32, (int, float)) else "—"
-                gate_s = "`PASS`" if md.get("passed", True) else "`FAIL`"
-                note_s = _esc_cell(str(md.get("summary") or "—"))
-                out.append(
-                    f"| `{_esc_cell(mid)}` | {kind_s} | {kld_s} | {n16_s} | {n32_s} | {gate_s} | {note_s} |"
-                )
         else:
             out.extend([
-                "| Runtime Modifier | Kind | SSIM (vs BF16) | LPIPS (vs BF16) | Gate | Mechanism & Scope |",
-                "| :--- | :--- | ---: | ---: | :---: | :--- |",
+                "> Methodology: [M2M Quality Eval v2.1](../../../docs/QUALITY_METHODOLOGY.md) (fixed-prompt `seed=42` SSIM + AlexNet LPIPS fidelity grading).",
+                "",
             ])
-            for mid, md in mods:
-                kind_s = f"`{_esc_cell(str(md.get('kind') or 'weight_surgery'))}`"
-                ssim = md.get("ssim")
-                lpips = md.get("lpips")
-                ssim_s = f"`{float(ssim):.4f}`" if isinstance(ssim, (int, float)) else "—"
-                lpips_s = f"`{float(lpips):.4f}`" if isinstance(lpips, (int, float)) else "—"
-                gate_s = "`PASS`" if md.get("passed", True) else "`FAIL`"
-                note_s = _esc_cell(str(md.get("summary") or "—"))
-                out.append(
-                    f"| `{_esc_cell(mid)}` | {kind_s} | {ssim_s} | {lpips_s} | {gate_s} | {note_s} |"
-                )
+
+    if variants:
+        if rec.category in ("llm", "vlm"):
+            if has_v21_variants:
+                out.extend([
+                    "| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |",
+                    "| :--- | :---: | :--- | ---: | :--- | ---: | ---: | ---: | :---: |",
+                ])
+                for vid, vd in variants:
+                    pt = str(vd.get("precision_tier") or "4bit")
+                    p_short = _DEFAULT_PRECISION_SHORTS.get(pt, pt)
+                    q_lbl = clean_quant_label(str(vd.get("quantization") or vid))
+                    rec_s = _fmt_v21_recovery_cell(vd)
+                    dims_s = _fmt_v21_four_dim_cell(vd)
+                    kld4 = vd.get("kld_4domain")
+                    if _is_finite_num(kld4):
+                        kld_s = f"`{float(kld4):.4f}`"
+                    elif _is_finite_num(vd.get("kld_wiki")):
+                        kld_s = f"`{float(vd['kld_wiki']):.4f}` *(wiki)*"
+                    else:
+                        kld_s = "—"
+                    top1 = vd.get("top1_agreement_pct")
+                    top1_s = f"`{float(top1):.1f}%`" if _is_finite_num(top1) else "—"
+                    lr = vd.get("ngram_loop_rate", vd.get("loop_rate_pct"))
+                    lr_s = f"`{float(lr):.1f}%`" if _is_finite_num(lr) else "—"
+                    grade_s = _fmt_v21_grade(vd, category=rec.category)
+                    out.append(
+                        f"| `{_esc_cell(vid)}` | `{p_short}` | `{q_lbl}` | {rec_s} | {dims_s} | {kld_s} | {top1_s} | {lr_s} | {grade_s} |"
+                    )
+            else:
+                out.extend([
+                    "| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |",
+                    "| :--- | :---: | :--- | ---: | ---: | ---: | ---: | ---: | :---: |",
+                ])
+                for vid, vd in variants:
+                    pt = str(vd.get("precision_tier") or "4bit")
+                    p_short = _DEFAULT_PRECISION_SHORTS.get(pt, pt)
+                    q_lbl = clean_quant_label(str(vd.get("quantization") or vid))
+                    pw, kw = vd.get("ppl_wiki"), vd.get("kld_wiki")
+                    if isinstance(pw, (int, float)):
+                        wiki_s = f"`{float(pw):.3f}`" + (f" (`KLD {float(kw):.3f}`)" if isinstance(kw, (int, float)) else "")
+                    elif isinstance(kw, (int, float)):
+                        wiki_s = f"`KLD {float(kw):.3f}`"
+                    else:
+                        wiki_s = "—"
+                    pc, kc = vd.get("ppl_code"), vd.get("kld_code")
+                    if isinstance(pc, (int, float)):
+                        code_s = f"`{float(pc):.3f}`" + (f" (`KLD {float(kc):.3f}`)" if isinstance(kc, (int, float)) else "")
+                    elif isinstance(kc, (int, float)):
+                        code_s = f"`KLD {float(kc):.3f}`"
+                    else:
+                        code_s = "—"
+                    he = vd.get("humaneval_pass_pct", vd.get("humaneval_retention_pct"))
+                    he_s = f"`{float(he):.1f}%`" if isinstance(he, (int, float)) else "—"
+                    gs = vd.get("gsm8k_pass_pct", vd.get("gsm8k_retention_pct"))
+                    gs_s = f"`{float(gs):.1f}%`" if isinstance(gs, (int, float)) else "—"
+                    lr = vd.get("ngram_loop_rate", vd.get("loop_rate_pct"))
+                    lr_s = f"`{float(lr):.1f}%`" if isinstance(lr, (int, float)) else "—"
+                    gate_s = "`PASS`" if vd.get("passed", True) else "`FAIL`"
+                    out.append(
+                        f"| `{_esc_cell(vid)}` | `{p_short}` | `{q_lbl}` | {wiki_s} | {code_s} | {he_s} | {gs_s} | {lr_s} | {gate_s} |"
+                    )
+        else:
+            if has_v21_variants:
+                out.extend([
+                    "| Variant | Precision Tier | Quantization | Prompts | SSIM | LPIPS | Grade |",
+                    "| :--- | :---: | :--- | ---: | ---: | ---: | :---: |",
+                ])
+                for vid, vd in variants:
+                    pt = str(vd.get("precision_tier") or "8bit")
+                    p_short = _DEFAULT_PRECISION_SHORTS.get(pt, pt)
+                    q_lbl = clean_quant_label(str(vd.get("quantization") or vid))
+                    pc = vd.get("prompt_count")
+                    pc_s = f"`{pc}`" if isinstance(pc, int) and not isinstance(pc, bool) and pc >= 1 else "—"
+                    ssim = vd.get("ssim")
+                    lpips = vd.get("lpips")
+                    ssim_s = f"`{float(ssim):.4f}`" if _is_finite_num(ssim) else "—"
+                    lpips_s = f"`{float(lpips):.4f}`" if _is_finite_num(lpips) else "—"
+                    grade_s = _fmt_v21_grade(vd, category=rec.category)
+                    out.append(
+                        f"| `{_esc_cell(vid)}` | `{p_short}` | `{q_lbl}` | {pc_s} | {ssim_s} | {lpips_s} | {grade_s} |"
+                    )
+            else:
+                out.extend([
+                    "| Variant | Precision Tier | Quantization | SSIM (vs BF16) | LPIPS (vs BF16) | Gate | Reference Notes |",
+                    "| :--- | :---: | :--- | ---: | ---: | :---: | :--- |",
+                ])
+                for vid, vd in variants:
+                    pt = str(vd.get("precision_tier") or "8bit")
+                    p_short = _DEFAULT_PRECISION_SHORTS.get(pt, pt)
+                    q_lbl = clean_quant_label(str(vd.get("quantization") or vid))
+                    ssim = vd.get("ssim")
+                    lpips = vd.get("lpips")
+                    ssim_s = f"`{float(ssim):.4f}`" if isinstance(ssim, (int, float)) else "—"
+                    lpips_s = f"`{float(lpips):.4f}`" if isinstance(lpips, (int, float)) else "—"
+                    gate_s = "`PASS`" if vd.get("passed", True) else "`FAIL`"
+                    note_s = _esc_cell(str(vd.get("summary") or "—"))
+                    out.append(
+                        f"| `{_esc_cell(vid)}` | `{p_short}` | `{q_lbl}` | {ssim_s} | {lpips_s} | {gate_s} | {note_s} |"
+                    )
+
+    if mods:
+        out.append("")
+        use_v21_mods = has_v21_mods or has_v21_variants
+        if rec.category in ("llm", "vlm"):
+            if use_v21_mods:
+                out.extend([
+                    "| Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Cap Δ / Clamped | Gate | Mechanism & Scope |",
+                    "| :--- | :--- | ---: | ---: | ---: | ---: | :---: | :--- |",
+                ])
+                for mid, md in mods:
+                    kind_s = f"`{_esc_cell(str(md.get('kind') or 'runtime'))}`"
+                    kld_d = md.get("logit_kld_delta")
+                    kld_s = f"`{float(kld_d):.4f}`" if _is_finite_num(kld_d) else "—"
+                    n16 = md.get("needle_16k_pct", md.get("needle_pass_pct"))
+                    n16_s = f"`{float(n16):.1f}%`" if _is_finite_num(n16) else "—"
+                    n32 = md.get("needle_32k_pct")
+                    n32_s = f"`{float(n32):.1f}%`" if _is_finite_num(n32) else "—"
+                    delta_s = _fmt_v21_mod_delta_cell(md)
+                    gate_s = "`PASS`" if md.get("passed", True) else "❌ FAIL"
+                    note_s = _esc_cell(str(md.get("summary") or "—"))
+                    out.append(
+                        f"| `{_esc_cell(mid)}` | {kind_s} | {kld_s} | {n16_s} | {n32_s} | {delta_s} | {gate_s} | {note_s} |"
+                    )
+            else:
+                out.extend([
+                    "| Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Gate | Mechanism & Scope |",
+                    "| :--- | :--- | ---: | ---: | ---: | :---: | :--- |",
+                ])
+                for mid, md in mods:
+                    kind_s = f"`{_esc_cell(str(md.get('kind') or 'runtime'))}`"
+                    kld_d = md.get("logit_kld_delta")
+                    kld_s = f"`{float(kld_d):.4f}`" if isinstance(kld_d, (int, float)) else "—"
+                    n16 = md.get("needle_16k_pct", md.get("needle_pass_pct"))
+                    n16_s = f"`{float(n16):.1f}%`" if isinstance(n16, (int, float)) else "—"
+                    n32 = md.get("needle_32k_pct")
+                    n32_s = f"`{float(n32):.1f}%`" if isinstance(n32, (int, float)) else "—"
+                    gate_s = "`PASS`" if md.get("passed", True) else "`FAIL`"
+                    note_s = _esc_cell(str(md.get("summary") or "—"))
+                    out.append(
+                        f"| `{_esc_cell(mid)}` | {kind_s} | {kld_s} | {n16_s} | {n32_s} | {gate_s} | {note_s} |"
+                    )
+        else:
+            if use_v21_mods:
+                out.extend([
+                    "| Runtime Modifier | Kind | SSIM (vs BF16) | LPIPS (vs BF16) | Clamped | Gate | Mechanism & Scope |",
+                    "| :--- | :--- | ---: | ---: | ---: | :---: | :--- |",
+                ])
+                for mid, md in mods:
+                    kind_s = f"`{_esc_cell(str(md.get('kind') or 'weight_surgery'))}`"
+                    ssim = md.get("ssim")
+                    lpips = md.get("lpips")
+                    ssim_s = f"`{float(ssim):.4f}`" if _is_finite_num(ssim) else "—"
+                    lpips_s = f"`{float(lpips):.4f}`" if _is_finite_num(lpips) else "—"
+                    clamped = md.get("clamped_count")
+                    clamped_s = (
+                        f"`{clamped} clamped`"
+                        if isinstance(clamped, int) and not isinstance(clamped, bool) and clamped >= 0
+                        else "—"
+                    )
+                    gate_s = "`PASS`" if md.get("passed", True) else "❌ FAIL"
+                    note_s = _esc_cell(str(md.get("summary") or "—"))
+                    out.append(
+                        f"| `{_esc_cell(mid)}` | {kind_s} | {ssim_s} | {lpips_s} | {clamped_s} | {gate_s} | {note_s} |"
+                    )
+            else:
+                out.extend([
+                    "| Runtime Modifier | Kind | SSIM (vs BF16) | LPIPS (vs BF16) | Gate | Mechanism & Scope |",
+                    "| :--- | :--- | ---: | ---: | :---: | :--- |",
+                ])
+                for mid, md in mods:
+                    kind_s = f"`{_esc_cell(str(md.get('kind') or 'weight_surgery'))}`"
+                    ssim = md.get("ssim")
+                    lpips = md.get("lpips")
+                    ssim_s = f"`{float(ssim):.4f}`" if isinstance(ssim, (int, float)) else "—"
+                    lpips_s = f"`{float(lpips):.4f}`" if isinstance(lpips, (int, float)) else "—"
+                    gate_s = "`PASS`" if md.get("passed", True) else "`FAIL`"
+                    note_s = _esc_cell(str(md.get("summary") or "—"))
+                    out.append(
+                        f"| `{_esc_cell(mid)}` | {kind_s} | {ssim_s} | {lpips_s} | {gate_s} | {note_s} |"
+                    )
 
     return out
 
