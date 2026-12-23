@@ -1,0 +1,95 @@
+profile_id: m4-max-128g-mlx8-dual-480p-49f
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M4 Max (40-core GPU)
+gpu_cores: 40
+ram_gb: 128
+min_ram_gb: 64
+macos: '26.5'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
+engine: Native MLX 0.33.0 Video (Dual-Resident 8-bit)
+quantization: MLX 8-bit Pre-Fused Dual-LoRA (4-step Dual-Resident)
+disk_gb: 31.6
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: compat
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-23'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e013/e013_vid_wan22_mlx8_dual_480p_49f.sanitized.jsonl
+  evidence_sha256: 26f7b01f3850ba41122b9bc5b520b64ef6d0bafa25ba572632405825872e2258
+metrics:
+  resolution: 832x480
+  steps: 4
+  gen_s: 303.8
+  cold_e2e_s: 303.8
+  warm_gen_s: 303.8
+  peak_wired_gb: 22.7
+  speedup_vs_baseline: 1.15
+  speedup_vs_stock: 1.15
+  total_s: 303.8
+  frames: 49
+  fps: 16.0
+  duration_s: 3.06
+baselines:
+  stock:
+    gen_s: 350.85
+    timing_mode: cold_e2e
+    peak_wired_gb: 63.27
+    source: PyTorch 2.16.0 MPS BF16 LightX2V 4-step 480p 49f on same M4 Max 128GB
+      (350.85s, 63.27 GB Wired, 3,072 swaps)
+baseline:
+  gen_s: 350.85
+  peak_wired_gb: 63.27
+  source: PyTorch 2.16.0 MPS BF16 LightX2V 4-step 480p 49f on same M4 Max 128GB (350.85s,
+    63.27 GB Wired, 3,072 swaps)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.16.0 MPS BF16 LightX2V 4-step 480p 49f on same M4 Max 128GB (350.85s,
+    63.27 GB Wired, 3,072 swaps)
+  gen_s: 350.85
+  swapouts: 3072
+  peak_wired_gb: 63.27
+- step: 2. Model2Metal Optimal (m4-max-128g-mlx8-dual-480p-49f)
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: Native MLX 0.33.0 Video (Dual-Resident 8-bit) · MLX 8-bit Pre-Fused Dual-LoRA
+    (4-step Dual-Resident) (zero-swap verified)
+  gen_s: 303.8
+  swapouts: 0
+  peak_wired_gb: 22.7
+quality_check:
+  passed: true
+  summary: Valid MP4 49f @ 832x480 (3.06s @ 16fps), motion_diff=85.37, strictly zero
+    swap in 22.70 GB Wired.
+notes: 'Open-source Python/MLX Dual-Resident 8-bit Champion (keeps both 14B DiTs resident,
+  zero reload): 303.80s (5.06 min, 1.15x faster than MPS BF16 350.85s with -40.6 GB
+  Wired & 0 swap, beats M6 32GB MLX 347.1s by -12.5%!).'
+recipe:
+  launch_cmd: python3 models/video/wan2.2-t2v-a14b/run_mlx.py --model ~/Models/Wan2.2-T2V-A14B-Diffusers
+    --lora-dir ~/Models/Wan2.2-Distill-Loras --steps 4 --width 832 --height 480 --frames
+    49 --seed 42 --output out.mp4
+hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+hf_revision: 5be7df9619b54f4e2667b2755bc6a756675b5cd7
+bottleneck_audit:
+  roofline_pct: 37.2
+  engines_compared:
+  - Draw Things CLI v26.1128.0 (i8x + Verified Lightning v1.1)
+  - Native MLX 0.33.0 Video (Dual-Resident 8-bit)
+  - PyTorch 2.16.0 MPS (BF16 LightX2V 4-step + BF16 VAE, 2K-3K swaps)
+  root_cause: 'Open-source MLX Dual-Resident 8-bit 49f champion: 303.80s (beats MPS
+    BF16 & M6 MLX) in 22.70 GB Wired zero-swap (near_roofline; bare-metal GEMM 15.20
+    TFLOPS BF16 / 18.4 theoretical on m4-max-128g).'

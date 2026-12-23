@@ -1,0 +1,103 @@
+profile_id: m4-max-128g-mflux-bf16
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M4 Max (40-core GPU)
+gpu_cores: 40
+ram_gb: 128
+min_ram_gb: 32
+macos: '26.5'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
+engine: mflux 0.25.0 (MLX 0.33.0 Resident Lossless BF16)
+quantization: BF16 100% Lossless (Resident)
+disk_gb: 20.6
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-23'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e013/e013_img_z_image_mflux_bf16.sanitized.jsonl
+  evidence_sha256: 6ce82ebccf943e628791e26dfe1a7a769167753d42fd10f0d0c78ad48bdc5fa7
+metrics:
+  resolution: 1024x1024
+  steps: 9
+  gen_s: 36.33
+  cold_e2e_s: 44.65
+  warm_gen_s: 36.33
+  peak_wired_gb: 15.09
+  speedup_vs_baseline: 1.07
+  speedup_vs_stock: 1.07
+  cold_total_s: 44.65
+  speedup_vs_controlled: 1.1
+baselines:
+  stock:
+    gen_s: 38.86
+    timing_mode: resident_warm
+    peak_wired_gb: 29.49
+    source: PyTorch 2.16.0 MPS Diffusers BF16 on same M4 Max 128GB (38.86s warm /
+      53.59s cold, 29.49 GB Wired)
+  controlled:
+    gen_s: 40.11
+    timing_mode: resident_warm
+    peak_wired_gb: 14.47
+    source: mflux 0.25.0 Q8 on same M4 Max 128GB (40.11s warm)
+baseline:
+  gen_s: 38.86
+  peak_wired_gb: 29.49
+  source: PyTorch 2.16.0 MPS Diffusers BF16 on same M4 Max 128GB (38.86s warm / 53.59s
+    cold, 29.49 GB Wired)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.16.0 MPS Diffusers BF16 on same M4 Max 128GB (38.86s warm / 53.59s
+    cold, 29.49 GB Wired)
+  gen_s: 38.86
+  swapouts: 0
+  peak_wired_gb: 29.49
+- step: 2. Controlled Engine / Quant Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: mflux 0.25.0 Q8 on same M4 Max 128GB (40.11s warm)
+  gen_s: 40.11
+  swapouts: 0
+  peak_wired_gb: 14.47
+- step: 3. Model2Metal Optimal (m4-max-128g-mflux-bf16)
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: mflux 0.25.0 (MLX 0.33.0 Resident Lossless BF16) · BF16 100% Lossless (Resident)
+    (zero-swap verified)
+  gen_s: 36.33
+  swapouts: 0
+  peak_wired_gb: 15.09
+quality_check:
+  passed: true
+  summary: 100% Lossless BF16 reference, zero NaN, valid 1024x1024 PNG (pixel_std=62.69),
+    strictly zero swap in 15.09 GB Wired (-14.4 GB vs Stock MPS).
+notes: 'Open-source 100% Lossless BF16 Smooth (<=45s) companion: 36.33s warm (-10.4%
+  faster than mflux Q8 40.11s on Apple9, -14.4 GB Wired vs MPS) zero-swap.'
+recipe:
+  launch_cmd: mflux-generate-z-image-turbo --steps 9 --width 1024 --height 1024 --prompt
+    '...' --output out.png
+hf_repo: Tongyi-MAI/Z-Image-Turbo
+hf_revision: f332072aa78be7aecdf3ee76d5c247082da564a6
+bottleneck_audit:
+  roofline_pct: 44.5
+  engines_compared:
+  - mflux 0.25.0 + MLX 0.33.0 (Lossless BF16 vs Q8)
+  - Draw Things CLI v26.1128.0 (i8x / i4x)
+  - PyTorch 2.16.0 MPS (Stock BF16)
+  root_cause: 'Lossless BF16 Z-Image Smooth companion: 36.33s warm (beats mflux Q8
+    & MPS) in 15.09 GB Wired zero-swap (near_roofline; bare-metal GEMM 15.20 TFLOPS
+    BF16 / 18.4 theoretical on m4-max-128g).'

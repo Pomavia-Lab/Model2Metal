@@ -1,15 +1,15 @@
 # Hy4-Flash (224B MoE + Engram) — Apple Silicon Battle-Report Datasheet
 
-> **Slug**: `hy4-flash` · **Modality**: LLM / VLM · **Architecture**: `224B MoE + 64B Engram` · **Upstream**: `mlx-community/Hy4-flash-oQ4h-mtp` · **License**: `Open Weights` · **Min Unified Memory**: **`192 GB`**
+> **Slug**: `hy4-flash` · **Modality**: LLM / VLM · **Architecture**: `224B MoE + 64B Engram` · **Upstream**: `mlx-community/Hy4-flash-oQ4h-mtp` · **License**: `Open Weights` · **Min Unified Memory**: **`128 GB`**
 > **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/hy4-flash/?utm_source=github&utm_medium=model_readme)
 
 ---
 
 ## 1. 30-Second Quickstart
 
-- **Hardware Minimum & Coverage**: **`192 GB` Unified Memory** minimum · `1` verified profiles across `1` Mac tiers (`M5 Ultra / 256GB`)
+- **Hardware Minimum & Coverage**: **`128 GB` Unified Memory** minimum · `2` verified profiles across `2` Mac tiers (`M4 Max (40-core GPU) / 128GB`, `M5 Ultra / 256GB`)
 - **Compatibility & Safety Baseline**: `macOS 15.0+` · Apple `M1+` · Zero-`sudo` out-of-box tier defaults with audited `vm_stat` zero-swap (`swapouts_delta == 0`)
-- **Verified Performance Span**: M5 Ultra / 256GB [**78.2 tok/s**](profiles/m5-ultra-256g-oq4h-mtp.yaml)
+- **Verified Performance Span**: M4 Max (40-core GPU) / 128GB [**44.8 tok/s**](profiles/m4-max-128g-llamacpp-q4-k-m-mtp2-64k.yaml) → M5 Ultra / 256GB [**78.2 tok/s**](profiles/m5-ultra-256g-oq4h-mtp.yaml)
 
 ```bash
 # Option A: Interactive terminal wizard (auto-detects your Mac chip & Unified Memory)
@@ -51,11 +51,12 @@ m2m verify hy4-flash
 <!-- M2M:MODEL_MATRIX:START -->
 ### 3.1 Cross-Silicon Verified Hardware Profiles
 
-> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`1` active verified profiles** across **`1` Apple Silicon tiers** · Min Unified Memory: **`192 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`2` active verified profiles** across **`2` Apple Silicon tiers** · Min Unified Memory: **`128 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
 
 | Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
 | M5 Ultra / 256GB | `4-bit` | oMLX 0.8.6rc1 (MTP5 + kv_roll Fix) · `oQ4h-MTP` | **78.2** `v1 (peak)` | **2,503.0** (@4K) | — | 143.5 GB | **1.69× vs Stock** · `+1% Pure Opt` | `39.8%` | <a id="result-11ca45b9b9c5502234715652"></a>⭐ [`m5-ultra-256g-oq4h-mtp`](profiles/m5-ultra-256g-oq4h-mtp.yaml) · [Result](https://model2metal.dev/models/hy4-flash/?utm_source=github&utm_medium=model_readme#result-11ca45b9b9c5502234715652) |
+| M4 Max (40-core GPU) / 128GB | `4-bit` | llama.cpp + … · `GGUF Q4_K_M` | **44.8** `v2 (5-task avg)` | **313.5** (@4K) | `13.21s` | 108.9 GB | **1.62× vs Stock** · `+58% Pure Opt` | `53.4%` | <a id="result-0fa672325671aa1637a7da93"></a>⭐ [`m4-max-128g-llamacpp-q4-k-m-mtp2-64k`](profiles/m4-max-128g-llamacpp-q4-k-m-mtp2-64k.yaml) · [Result](https://model2metal.dev/models/hy4-flash/?utm_source=github&utm_medium=model_readme#result-0fa672325671aa1637a7da93) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 
@@ -73,3 +74,8 @@ Keep 100% in unified memory with `MTP5` and lossless BF16 KV: **`2,558 tok/s`** 
 ### E-002 Engineering Traceability & Ablations (2026-12-08)
 
 - **`oMLX 0.8.6rc1 + kv_roll fix + MTP5`**: Boosts `PP@16K-64K` by `+8.3%` to `+10.0%` (`2,790.8 / 2,765.4 / 2,733.4`), Admin `Batch-4` `+15.8%` (`57.0 -> 66.0`, real `C=4 88.7`), `C=1 78.2`, and cuts Wired RAM `149.8 -> 143.5 GB` (`3/3` passed). Negative ablation: `MTP7` dropped slightly to `74.7 tok/s`—keep `MTP5`.
+
+### Apple M4 Max 128GB Bare-Metal Verification (E-013 · World-First `192 GB -> 128 GB` Zero-Sudo Smooth Unlock!)
+
+- **288B Zero-Sudo Smooth Champion (`m4-max-128g-llamacpp-q4-k-m-mtp2-64k`, `min_ram_gb: 192 -> 128`)**: Built from `ggml-org/llama.cpp@2cbca389f515df455412dafa07e2b1359cc72a6d` + archived [`patches/hy4-flash-mac-minimal.patch`](patches/hy4-flash-mac-minimal.patch). Offloading the 64B Engram table to 5.0 GB/s NVMe keeps the entire 224B `Q4_K_M` MoE trunk + lossless F16 KV resident in **`108.88 GB` Wired (`0` swap, zero-sudo!)**, achieving **Smooth `44.77` avg (`1.62x` unfused AR `27.72`) / `48.06` peak / `313.5` PP@4K / `48.21` TG@64K / `63.86` C=4** (`3/3` pass, `0.0%` loop).
+- **Stepwise & Quant Ablations**: Unfused MLA AR (`27.72`) -> Fused Metal MLA AR (`28.35`) -> External DFly K=4 (`42.85`, prose dips to `27.5`, C=4 requires `batch==ubatch`) -> Built-in MTP K=2 (**`44.77` avg / `63.86` C=4**). On 546 GB/s M4 Max, 4-bit `Q4_K_M` (`44.77`) outperforms both 3-bit `Q3_K` (`34.86`) and 2-bit `IQ2_AH` (`35.75`) by `+25–28%` due to non-uniform dequant ALU overhead.
