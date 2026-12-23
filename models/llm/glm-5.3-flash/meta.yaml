@@ -5,9 +5,10 @@ family: GLM
 params: 320B MoE (18B active, KDA + MTP)
 source_repo: mlx-community/GLM-5.3-Flash-MLX-4bit-MTP
 license: MIT
-min_ram_gb: 256
-summary: '320B MoE long-context monster: 168.1 tok/s peak decode and an astonishing 155.9 tok/s at 128K context
-  on 256 GB M5 Ultra.'
+min_ram_gb: 128
+summary: 320B MoE long-context monster unlocked zero-sudo on 128 GB M4 Max (29.0 tok/s
+  UD-Q2_K_XL, 87.5% HumanEval / 95.0% GSM8K / 0% loop), scaling to 168.1 tok/s peak
+  & 155.9 tok/s @ 128K on 256 GB M5 Ultra.
 aa_score: 28
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
@@ -22,7 +23,25 @@ quant_quality:
       gsm8k_pass_pct: 95.0
       ngram_loop_rate: 0.0
       passed: true
-      summary: Intrinsic bare-metal evaluation of GLM-5.3-Flash-MLX-4bit-MTP (320B) on M5 Ultra 256GB.
+      summary: Intrinsic bare-metal evaluation of GLM-5.3-Flash-MLX-4bit-MTP (320B)
+        on M5 Ultra 256GB.
+    ud-q2-k-xl:
+      precision_tier: 2bit
+      hf_repo: unsloth/GLM-5.3-Flash-GGUF
+      quantization: UD-Q2_K_XL
+      ppl_wiki: 3.9266
+      ppl_code: 1.1968
+      humaneval_pass_pct: 87.5
+      humaneval_retention_pct: 93.3
+      gsm8k_pass_pct: 95.0
+      gsm8k_retention_pct: 100.0
+      ngram_loop_rate: 0.0
+      passed: true
+      summary: Bare-metal Gate 2 evaluation of unsloth/GLM-5.3-Flash-GGUF:UD-Q2_K_XL
+        (320B, 108.7 GB) on Apple M4 Max 128GB (Wiki PPL 3.9266, Code PPL 1.1968,
+        HumanEval 14/16=87.5% [93.3% vs M5 Ultra 4-bit], GSM8K 19/20=95.0% [100.0%
+        retention], 20-prompt loop 0.0%; outperforms UD-IQ2_XXS HumanEval 75.0% by
+        +12.5pp).
   runtime_modifiers:
     tq8_kv:
       kind: kv_quant
@@ -33,5 +52,5 @@ quant_quality:
       needle_16k_pct: 100.0
       needle_32k_pct: 100.0
       passed: true
-      summary: oMLX TurboQuant 8-bit KV cache verified on 320B GLM-5.3-Flash on M5 Ultra 256GB (100%/100% 16K/32K
-        3-Needle).
+      summary: oMLX TurboQuant 8-bit KV cache verified on 320B GLM-5.3-Flash on M5
+        Ultra 256GB (100%/100% 16K/32K 3-Needle).

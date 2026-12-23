@@ -34,7 +34,7 @@
 <circle cx="46.0" cy="36.0" r="3.2" fill="#0066CC"/>
 <text class="m" x="55.0" y="39.7" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#8E8E93">MODEL2METAL · FIDELITY PARETO &amp; SUSTAINABILITY TELEMETRY</text>
 <text class="s" x="42" y="63.0" font-size="17.0" font-weight="700" fill="#F5F5F7">Qwen3.6-35B-A3B — Fidelity Pareto &amp; Context</text>
-<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#AEAEB2">Pareto Tier: M4 Max · 36 GB · 32 Configs · 10 Mac Tier(s) · 7 Quality Card(s)</text>
+<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#AEAEB2">Pareto Tier: M4 Max · 36 GB · 35 Configs · 11 Mac Tier(s) · 7 Quality Card(s)</text>
 <line x1="560.5" y1="114" x2="560.5" y2="530" stroke="#2C2C2E" stroke-width="1"/>
 <text class="m" x="42.0" y="128.0" font-size="11.5" font-weight="700" fill="#F5F5F7">A · FIDELITY vs SPEED PARETO FRONTIER (M4 MAX · 36 GB)</text>
 <line x1="82" y1="496.0" x2="534" y2="496.0" stroke="#252529" stroke-width="1"/>
@@ -83,15 +83,15 @@
 <text class="m" x="367.6" y="306.8" text-anchor="end" font-size="9.2" font-weight="600" fill="#F5F5F7">GGUF UD-Q5_K_XL (190.5 · 32.2G)</text>
 <text class="m" x="352.4" y="264.8" text-anchor="end" font-size="9.2" font-weight="600" fill="#F5F5F7">GGUF UD-Q6_K (183.9 · 34.4G)</text>
 <text class="m" x="136.5" y="339.7" text-anchor="start" font-size="9.2" font-weight="600" fill="#F5F5F7">Ollama Stock (77.6)</text>
-<text class="m" x="580.0" y="128.0" font-size="11.5" font-weight="700" fill="#F5F5F7">B · LONG-CONTEXT RETENTION (M6 32GB)</text>
+<text class="m" x="580.0" y="128.0" font-size="11.5" font-weight="700" fill="#F5F5F7">B · LONG-CONTEXT RETENTION (M4 MAX 128GB)</text>
 <line x1="616" y1="366.0" x2="1074" y2="366.0" stroke="#252529" stroke-width="1"/>
 <text class="m" x="609" y="369.2" text-anchor="end" font-size="9.5" fill="#8E8E93">0</text>
 <line x1="616" y1="294.0" x2="1074" y2="294.0" stroke="#252529" stroke-width="1"/>
-<text class="m" x="609" y="297.2" text-anchor="end" font-size="9.5" fill="#8E8E93">90</text>
+<text class="m" x="609" y="297.2" text-anchor="end" font-size="9.5" fill="#8E8E93">185</text>
 <line x1="616" y1="222.0" x2="1074" y2="222.0" stroke="#252529" stroke-width="1"/>
-<text class="m" x="609" y="225.2" text-anchor="end" font-size="9.5" fill="#8E8E93">180</text>
+<text class="m" x="609" y="225.2" text-anchor="end" font-size="9.5" fill="#8E8E93">370</text>
 <line x1="616" y1="150.0" x2="1074" y2="150.0" stroke="#252529" stroke-width="1"/>
-<text class="m" x="609" y="153.2" text-anchor="end" font-size="9.5" fill="#8E8E93">269</text>
+<text class="m" x="609" y="153.2" text-anchor="end" font-size="9.5" fill="#8E8E93">556</text>
 <rect x="616.5" y="150.5" width="458" height="216" fill="none" stroke="#2C2C2E" stroke-width="1"/>
 <line x1="661.8" y1="366" x2="661.8" y2="370" stroke="#2C2C2E" stroke-width="1"/>
 <text class="m" x="661.8" y="382.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#AEAEB2">1K</text>
@@ -103,29 +103,29 @@
 <text class="m" x="936.6" y="382.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#AEAEB2">32K</text>
 <line x1="1028.2" y1="366" x2="1028.2" y2="370" stroke="#2C2C2E" stroke-width="1"/>
 <text class="m" x="1028.2" y="382.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#AEAEB2">64K</text>
-<polygon points="661.8,366.0 661.8,204.8 753.4,239.7 845.0,232.4 936.6,244.8 1028.2,265.6 1028.2,366.0" fill="#0066CC" fill-opacity="0.10"/>
-<polyline points="661.8,204.8 753.4,239.7 845.0,232.4 936.6,244.8 1028.2,265.6" fill="none" stroke="#0066CC" stroke-width="2.4"/>
+<polygon points="661.8,366.0 661.8,204.8 753.4,229.6 845.0,249.9 936.6,267.8 1028.2,292.9 1028.2,366.0" fill="#0066CC" fill-opacity="0.10"/>
+<polyline points="661.8,204.8 753.4,229.6 845.0,249.9 936.6,267.8 1028.2,292.9" fill="none" stroke="#0066CC" stroke-width="2.4"/>
 <circle cx="661.8" cy="204.8" r="4.5" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
-<text class="m" x="661.8" y="196.8" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">201.1</text>
-<circle cx="753.4" cy="239.7" r="4.5" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
-<text class="m" x="753.4" y="231.7" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">157.6</text>
-<circle cx="845.0" cy="232.4" r="4.5" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
-<text class="m" x="845.0" y="224.4" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">166.7</text>
-<circle cx="936.6" cy="244.8" r="4.5" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
-<text class="m" x="936.6" y="236.8" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">151.2</text>
-<circle cx="1028.2" cy="265.6" r="4.5" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
-<text class="m" x="1028.2" y="257.6" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">125.3</text>
+<text class="m" x="661.8" y="196.8" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">414.7</text>
+<circle cx="753.4" cy="229.6" r="4.5" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
+<text class="m" x="753.4" y="221.6" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">350.9</text>
+<circle cx="845.0" cy="249.9" r="4.5" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
+<text class="m" x="845.0" y="241.9" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">298.7</text>
+<circle cx="936.6" cy="267.8" r="4.5" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
+<text class="m" x="936.6" y="259.8" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">252.7</text>
+<circle cx="1028.2" cy="292.9" r="4.5" fill="#0066CC" stroke="#161618" stroke-width="1.5"/>
+<text class="m" x="1028.2" y="284.9" text-anchor="middle" font-size="9.2" font-weight="700" fill="#F5F5F7">187.9</text>
 <rect x="781.5" y="156.0" width="284.5" height="17.0" rx="3" fill="#1D1D20" stroke="#0066CC" stroke-opacity="0.45" stroke-width="1"/>
-<text class="m" x="923.8" y="168.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0066CC">64K Retention 62% · kv_roll O(1) Ring Fix</text>
+<text class="m" x="923.8" y="168.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0066CC">64K Retention 45% · kv_roll O(1) Ring Fix</text>
 <text class="m" x="580.0" y="402.0" font-size="10.5" font-weight="700" fill="#F5F5F7">C · SINGLE-STREAM (C=1) vs CONCURRENT BATCH (C=4)</text>
 <text class="m" x="648.0" y="428.0" text-anchor="end" font-size="9.5" font-weight="600" fill="#AEAEB2">C=1 Single</text>
 <rect x="656.0" y="416.0" width="418.0" height="16.0" rx="3" fill="#232327"/>
-<rect x="656.0" y="416.0" width="176.9" height="16.0" rx="3" fill="#60A5FA"/>
-<text class="m" x="840.9" y="428.0" font-size="9.5" font-weight="700" fill="#F5F5F7">167.7 tok/s</text>
+<rect x="656.0" y="416.0" width="200.9" height="16.0" rx="3" fill="#60A5FA"/>
+<text class="m" x="864.9" y="428.0" font-size="9.5" font-weight="700" fill="#F5F5F7">349.3 tok/s</text>
 <text class="m" x="648.0" y="456.0" text-anchor="end" font-size="9.5" font-weight="600" fill="#AEAEB2">C=4 Batch</text>
 <rect x="656.0" y="444.0" width="418.0" height="16.0" rx="3" fill="#232327"/>
 <rect x="656.0" y="444.0" width="316.7" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="980.7" y="456.0" font-size="9.5" font-weight="700" fill="#F5F5F7">300.1 tok/s (1.79x)</text>
+<text class="m" x="980.7" y="456.0" font-size="9.5" font-weight="700" fill="#F5F5F7">550.5 tok/s (1.58x)</text>
 <rect x="21" y="541" width="1078" height="62" rx="7" fill="#1D1D20"/>
 <line x1="20" y1="540.5" x2="1100" y2="540.5" stroke="#2C2C2E" stroke-width="1"/>
 <text class="m" x="32.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#8E8E93">PARETO TIER</text>
@@ -141,7 +141,7 @@
 <line x1="560.5" y1="548" x2="560.5" y2="596" stroke="#2C2C2E" stroke-width="1"/>
 <line x1="558" y1="540.5" x2="562" y2="540.5" stroke="#8E8E93" stroke-width="1"/>
 <text class="m" x="572.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#8E8E93">LONG-CTX (64K)</text>
-<text class="m" x="572.0" y="584.0" font-size="11.8" font-weight="700" fill="#F5F5F7">125.3 tok/s (62%)</text>
+<text class="m" x="572.0" y="584.0" font-size="11.8" font-weight="700" fill="#F5F5F7">187.9 tok/s (45%)</text>
 <line x1="740.5" y1="548" x2="740.5" y2="596" stroke="#2C2C2E" stroke-width="1"/>
 <line x1="738" y1="540.5" x2="742" y2="540.5" stroke="#8E8E93" stroke-width="1"/>
 <text class="m" x="752.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#8E8E93">BATCH C=4 PEAK</text>

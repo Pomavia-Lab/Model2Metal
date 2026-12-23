@@ -1,0 +1,162 @@
+profile_id: m4-max-128g-llamacpp-q4-k-m-mtp2-64k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M4 Max (40-core GPU)
+gpu_cores: 40
+ram_gb: 128
+min_ram_gb: 128
+macos: '26.5'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 65536
+hf_repo: AngelSlim/Hy4-flash-GGUF
+hf_revision: c50d4dd30be42f2b91138e5731de0e2f32ad56b2
+engine: llama.cpp + AngelSlim HY4 Metal Patch (Fused MLA + Engram SSD + MTP K=2)
+quantization: GGUF Q4_K_M + Built-in MTP K=2 (64K, Lossless F16 KV, 64B Engram NVMe)
+disk_gb: 178.0
+mode: table-offload
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-23'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.07
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e013/e013_hy4_q4km_mtp2_64k_full.sanitized.jsonl
+  evidence_sha256: 9bfa02b5afb8b518c70a8de5ba516743a3fc9f6225352343696b915d2018f570
+metrics:
+  tg_avg_tok_s: 44.77
+  tg_median_tok_s: 46.94
+  tg_peak_tok_s: 48.06
+  peak_wired_gb: 108.88
+  speedup_vs_baseline: 1.62
+  speedup_vs_stock: 1.62
+  tg_by_task:
+    code_py: 48.06
+    code_rust: 47.61
+    math_reason: 45.8
+    structured_json: 46.94
+    prose_en: 35.43
+  tg_peak_task: code_py
+  pp_1k_tok_s: 336.98
+  pp_4k_tok_s: 313.52
+  pp_16k_tok_s: 283.76
+  pp_32k_tok_s: 281.84
+  pp_64k_tok_s: 278.48
+  tg_1k_tok_s: 47.34
+  tg_4k_tok_s: 45.52
+  tg_16k_tok_s: 51.1
+  tg_32k_tok_s: 44.22
+  tg_64k_tok_s: 48.21
+  ttft_1k_s: 3.06
+  ttft_4k_s: 13.21
+  ttft_16k_s: 57.63
+  ttft_32k_s: 116.36
+  ttft_64k_s: 235.61
+  tg_batch4_tok_s: 63.86
+  ttft_warm_reuse_ms: 2541.7
+  speedup_vs_controlled: 1.58
+baselines:
+  stock:
+    tg_avg_tok_s: 27.72
+    pp_4k_tok_s: 332.08
+    peak_wired_gb: 102.23
+    source: llama-server-hy4 unfused MLA baseline (HY4_MLA_DISABLE=1, Q4_K_M AR, Engram
+      CPU offload) on same M4 Max 128GB
+  controlled:
+    tg_avg_tok_s: 28.35
+    pp_4k_tok_s: 316.23
+    peak_wired_gb: 102.25
+    source: llama-server-hy4 Fused Metal MLA AR (Q4_K_M, no spec) same-machine (28.35
+      tok/s)
+baseline:
+  tg_tok_s: 27.72
+  pp_tok_s: 332.08
+  pp_context: 4K
+  peak_wired_gb: 102.23
+  source: llama-server-hy4 unfused MLA baseline (HY4_MLA_DISABLE=1, Q4_K_M AR, Engram
+    CPU offload) on same M4 Max 128GB
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama-server-hy4 unfused MLA baseline (HY4_MLA_DISABLE=1, Q4_K_M AR, Engram
+    CPU offload) on same M4 Max 128GB
+  tg_avg_tok_s: 27.72
+  swapouts: 0
+  pp_4k_tok_s: 332.08
+  peak_wired_gb: 102.23
+- step: 2. Controlled Engine / Precision Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: llama-server-hy4 Fused Metal MLA AR (Q4_K_M, no spec) same-machine (28.35
+    tok/s)
+  tg_avg_tok_s: 28.35
+  swapouts: 0
+  pp_4k_tok_s: 316.23
+  peak_wired_gb: 102.25
+- step: 3. Model2Metal Optimal (m4-max-128g-llamacpp-q4-k-m-mtp2-64k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: llama.cpp + AngelSlim HY4 Metal Patch (Fused MLA + Engram SSD + MTP K=2)
+    · GGUF Q4_K_M + Built-in MTP K=2 (64K, Lossless F16 KV, 64B Engram NVMe) (zero-swap
+    verified)
+  tg_avg_tok_s: 44.77
+  swapouts: 0
+  pp_4k_tok_s: 313.52
+  peak_wired_gb: 108.88
+  max_zero_swap_ctx: 65536
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0,
+    swapouts_delta=0 in 108.88 GB Wired across 1K-64K + C=4 (4-bit Q4_K_M + lossless
+    F16 KV).
+notes: 'WORLD-FIRST 192GB -> 128GB ZERO-SUDO SMOOTH CROSS-TIER UNLOCK OF 288B HY4-FLASH!
+  Offloading the 64B Engram table to 5.0 GB/s NVMe keeps the entire 224B MoE Q4_K_M
+  trunk 100% GPU-resident in 108.88 GB Wired (0 swap, zero-sudo!). Built-in MTP K=2
+  beats external DFly K=4 (44.77 vs 42.85 avg, supports full C=4) and beats 2-bit/3-bit
+  on 546 GB/s M4 Max (IQ2_AH 35.75, Q3_K 34.86): 44.77 avg (Smooth!) / 48.06 peak
+  / 313.5 PP@4K / 48.21 TG@64K / 63.86 C=4 (1.62x unfused AR).'
+recipe:
+  launch_cmd: llama-server-hy4 -m Hy4-flash-Q4_K_M-00001-of-00005.gguf -ot 'per_layer_token_embd\.weight=CPU'
+    --engram-ssd-offload -ngl 999 -fa on -c 65536 -np 4 -ctk f16 -ctv f16 --jinja
+    --spec-type draft-mtp --spec-draft-n-max 2 --host 127.0.0.1 --port 8000
+  flags:
+    ot: per_layer_token_embd\.weight=CPU
+    engram_ssd_offload: true
+    fa: 'on'
+    ctk: f16
+    ctv: f16
+    spec_type: draft-mtp
+    spec_draft_n_max: 2
+    ctx: 65536
+    np: 4
+  patches:
+  - path: models/llm/hy4-flash/patches/hy4-flash-mac-minimal.patch
+    kind: git-diff
+    base_commit: 2cbca389f515df455412dafa07e2b1359cc72a6d
+    target_repo: ggml-org/llama.cpp
+    description: AngelSlim HY4-Flash Apple Silicon Metal Fused MLA, Engram NVMe offload,
+      and MTP K=2 speculative decoding patch.
+bottleneck_audit:
+  roofline_pct: 53.4
+  engines_compared:
+  - llama.cpp + AngelSlim HY4 Metal Patch (MTP K=2 vs DFly K=4 vs Fused MLA AR vs
+    Unfused AR)
+  root_cause: 'World-first 192GB -> 128GB zero-sudo Smooth unlock of 288B HY4-Flash:
+    Q4_K_M + Engram NVMe offload + MTP K=2 hits 44.8 avg / 48.2 TG@64K / 63.9 C=4
+    zero-swap (roofline_optimal; measured DRAM BW 478.0 GB/s / 546.0 GB/s theoretical
+    on m4-max-128g).'

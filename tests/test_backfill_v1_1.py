@@ -31,6 +31,7 @@ EXPECTED_MACHINES = (
     "m6-16g",
     "m6-32g",
     "m4-max-36g",
+    "m4-max-128g",
     "m1-max-64g",
     "m2-max-32g",
     "m1-pro-16g",

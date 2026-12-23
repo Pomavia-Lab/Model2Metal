@@ -5,8 +5,10 @@ family: Hy4
 params: 224B MoE + 64B Engram
 source_repo: mlx-community/Hy4-flash-oQ4h-mtp
 license: Open Weights
-min_ram_gb: 192
-summary: 'Pure-RAM 132 GB MoE+Engram flagship: 2,558 tok/s PP@16K, 77.2 tok/s peak decode, 66.3 tok/s at 128K.'
+min_ram_gb: 128
+summary: 288B (224B MoE + 64B Engram) unlocked zero-sudo Smooth on 128 GB M4 Max (44.8
+  tok/s avg, 48.2 @ 64K, 63.9 C=4 via Engram NVMe offload + MTP K=2), scaling to 77.2
+  tok/s peak & 66.3 @ 128K on 256 GB M5 Ultra.
 aa_score: 24
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
@@ -21,5 +23,5 @@ quant_quality:
       gsm8k_pass_pct: 100.0
       ngram_loop_rate: 0.0
       passed: true
-      summary: Intrinsic bare-metal evaluation of Hy4-flash-oQ4h-mtp (288B) on M5 Ultra 256GB (higher-bit checkpoints
-        exceed 256 GB RAM).
+      summary: Intrinsic bare-metal evaluation of Hy4-flash-oQ4h-mtp (288B) on M5
+        Ultra 256GB (higher-bit checkpoints exceed 256 GB RAM).
