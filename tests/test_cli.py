@@ -250,7 +250,7 @@ def test_quickstart_local_weights_and_explicit_dest(tmp_path: Path, monkeypatch,
     custom_dest.mkdir(parents=True)
     (custom_dest / "model.safetensors").write_bytes(b"weights")
     # Pre-populate the auxiliary DFlash draft model sibling dir so zero network access occurs
-    draft_dir = custom_dest.parent / "gemma-4-26B-A4B-it-dflash"
+    draft_dir = custom_dest.parent / "gemma-4-26B-A4B-it-DFlash"
     draft_dir.mkdir(parents=True)
     (draft_dir / "model.safetensors").write_bytes(b"draft")
 
