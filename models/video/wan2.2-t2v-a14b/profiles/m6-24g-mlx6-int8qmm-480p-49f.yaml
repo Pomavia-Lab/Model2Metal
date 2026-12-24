@@ -1,0 +1,96 @@
+profile_id: m6-24g-mlx6-int8qmm-480p-49f
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 24
+min_ram_gb: 24
+macos: '27.3'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 6bit
+timing_mode: cold_e2e
+engine: Native MLX Video (MLX 0.33.0 NAX INT8_QMM=1 + M2M 3-Stage)
+quantization: MLX 6-bit Pre-Fused Dual-LoRA (4-step, NAX INT8_QMM=1)
+disk_gb: 24.5
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-24'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e014/e014_vid_wan22_mlx6_int8_1_480p_49f.sanitized.jsonl
+  evidence_sha256: 0ca189c5c4fbea000024115e4a42abf0dec93a1c99a896ae5ea917a98bb01d27
+metrics:
+  resolution: 832x480
+  steps: 4
+  gen_s: 341.44
+  cold_e2e_s: 341.44
+  warm_gen_s: 341.44
+  peak_wired_gb: 13.63
+  speedup_vs_baseline: 1.12
+  speedup_vs_stock: 1.12
+  total_s: 341.44
+  frames: 49
+  fps: 16.0
+  duration_s: 3.06
+baselines:
+  stock:
+    gen_s: 383.85
+    timing_mode: cold_e2e
+    peak_wired_gb: 13.62
+    source: Native MLX Video 4-bit (INT8_QMM=0) on same M6 24GB (383.85s zero-swap;
+      MLX 8-bit swaps 1.39M pages on 24GB)
+baseline:
+  gen_s: 383.85
+  peak_wired_gb: 13.62
+  source: Native MLX Video 4-bit (INT8_QMM=0) on same M6 24GB (383.85s zero-swap;
+    MLX 8-bit swaps 1.39M pages on 24GB)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Native MLX Video 4-bit (INT8_QMM=0) on same M6 24GB (383.85s zero-swap;
+    MLX 8-bit swaps 1.39M pages on 24GB)
+  gen_s: 383.85
+  swapouts: 0
+  peak_wired_gb: 13.62
+- step: 2. Model2Metal Optimal (m6-24g-mlx6-int8qmm-480p-49f)
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: Native MLX Video (MLX 0.33.0 NAX INT8_QMM=1 + M2M 3-Stage) · MLX 6-bit
+    Pre-Fused Dual-LoRA (4-step, NAX INT8_QMM=1) (zero-swap verified)
+  gen_s: 341.44
+  swapouts: 0
+  peak_wired_gb: 13.63
+quality_check:
+  passed: true
+  summary: Valid MP4 49f @ 832x480 (3.06s @ 16fps), motion_diff=85.56, audited MLX
+    6-bit SSIM=0.8903 / LPIPS=0.1208, strictly zero swap in 13.63 GB Wired.
+notes: Open-Source Python/MLX 6-Bit Zero-Swap Sweet Spot on 24GB! While MLX 8-bit
+  (15.8 GB/DiT) swaps 1.39M pages on 24GB, 6-bit (12.27 GB/DiT) fits 100% zero-swap
+  at 341.44s (5.69 min, beating M6 32GB 8-bit MLX 347.2s & 2.14x faster than M4 Pro
+  24GB!) with near-8-bit fidelity (SSIM 0.890).
+recipe:
+  launch_cmd: MLX_ENABLE_INT8_QMM=1 python3 models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py
+    --model ~/Models/Wan2.2-T2V-A14B-Diffusers --lora-dir ~/Models/Wan2.2-Distill-Loras
+    --cache-dir ~/Models/wan22_mlx_cache --bits 6 --dtype bf16 --steps 4 --width 832
+    --height 480 --frames 49 --seed 42 --prompt '...' --output out.mp4
+hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+bottleneck_audit:
+  roofline_pct: 72.2
+  engines_compared:
+  - Draw Things CLI v26.1128.0 (i8x + Verified Lightning v1.1)
+  - Native MLX Video (MLX 0.33.0 INT8_QMM=1 vs 0, 4/6/8-bit)
+  - PyTorch 2.16.0 MPS (OOM / >14.85M swaps)
+  root_cause: 'Open-Source 24GB MLX 6-bit zero-swap unlock: 341.44s (SSIM 0.890) in
+    13.63 GB Wired (near_roofline; bare-metal GEMM 18.85 BF16 / 25.27 Q4 NAX TFLOPS
+    on m6-24g).'

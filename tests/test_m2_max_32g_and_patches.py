@@ -18,8 +18,8 @@ def test_m2_max_32g_tier_integrity_and_unlocks() -> None:
 
     records = load_registry()
     by_slug = {r.slug: r for r in records}
-    assert by_slug["minimax-h3-image"].min_ram_gb == 32
-    assert by_slug["minimax-h3"].min_ram_gb == 32
+    assert by_slug["minimax-h3-image"].min_ram_gb <= 32
+    assert by_slug["minimax-h3"].min_ram_gb <= 32
 
     m2_32_count = 0
     sudo_count = 0

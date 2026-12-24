@@ -179,9 +179,21 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
             top = profs[0]
             assert is_profile_safe_for_ram(top, 24)
             assert int(top["ram_gb"]) == 24
-            assert normalize_chip_family(top["chip"]) == "m4-pro"
+            if r.slug not in ("minimax-h3-image", "minimax-h3"):
+                assert normalize_chip_family(top["chip"]) == "m4-pro"
             assert top.get("tier_recommended") is True, (r.slug, top["profile_id"])
             assert "m5-ultra" not in top["profile_id"]
+
+    # 1b. Apple M6 24GB (E-014): full 170 GB/s ceiling, 12 verified models incl. MiniMax H3-Image & H3 24GB unlocks
+    from model2metal.roofline import resolve_chip_ceilings
+    assert resolve_chip_ceilings("Apple M6 (12-core GPU)", ram_gb=24) == (170.0, 20.5)
+    m6_24_picks = recommend_top_picks_for_host(records, ram_gb=24, chip_family="m6")
+    assert [c["slug"] for c in m6_24_picks] == ["qwen4-35b-a3b", "qwen3.6-35b-a3b", "flux2-klein-4b", "wan2.2-t2v-a14b"]
+    assert all(c["ram_gb"] == 24 and c["zero_sudo"] is True and c["profile_id"].startswith("m6-24g-") for c in m6_24_picks)
+    for r in records:
+        if r.min_ram_gb <= 24:
+            profs = r.recommended_profiles(ram_gb=24, chip_family="m6")
+            assert profs and normalize_chip_family(profs[0]["chip"]) == "m6" and int(profs[0]["ram_gb"]) == 24, r.slug
 
     # 2. Base M4 24GB: picks m4-24g tier_recommended profiles and excludes experimental-only Wan2.2 (21.1 min)
     m4_picks = recommend_top_picks_for_host(records, ram_gb=24, chip_family="m4")

@@ -853,6 +853,17 @@ def recommend_top_picks_for_host(
         tp = compute_three_point_ruler(r.category, best, rf, r.meta)
         matched.append((r, best, rf, tp, profs))
 
+    # On a bare-metal verified Mac tier (exact chip_family + ram_gb matches exist),
+    # keep Beginner 'Best Picks' grounded strictly in that tier's own verified models
+    # rather than mixing in faster cross-chip reference profiles (e.g. M6 NAX on M4).
+    if norm_chip:
+        exact_matched = [
+            item for item in matched
+            if hardware_match(item[1], norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug) != "reference"
+        ]
+        if exact_matched:
+            matched = exact_matched
+
     def _to_card(
         slot: str,
         badge_en: str,

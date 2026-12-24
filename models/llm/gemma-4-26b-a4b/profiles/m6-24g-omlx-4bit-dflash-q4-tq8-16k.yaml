@@ -1,0 +1,142 @@
+profile_id: m6-24g-omlx-4bit-dflash-q4-tq8-16k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 24
+min_ram_gb: 24
+macos: '27.3'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 16384
+hf_repo: mlx-community/gemma-4-26b-a4b-it-4bit
+engine: oMLX 0.8.8 (Native DFlash Q4 b=6 Adaptive + TQ8 KV)
+quantization: MLX 4-bit + Native Online Q4 DFlash (16K, TQ8 KV)
+disk_gb: 16.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-24'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.85
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e014/e014_g4_full_omlx_dfq4_tq8_16k_v2.sanitized.jsonl
+  evidence_sha256: 9ab635cdd2673a41db575615eaa110b4257083c874b49d20399bb91caf2ca15d
+metrics:
+  tg_avg_tok_s: 69.43
+  tg_median_tok_s: 69.25
+  tg_peak_tok_s: 93.64
+  peak_wired_gb: 20.44
+  speedup_vs_baseline: 1.81
+  speedup_vs_stock: 1.81
+  tg_by_task:
+    code_py: 59.24
+    code_rust: 69.25
+    math_reason: 93.64
+    structured_json: 77.0
+    prose_en: 48.02
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 971.55
+  pp_4k_tok_s: 1184.33
+  pp_16k_tok_s: 1174.85
+  tg_1k_tok_s: 80.2
+  tg_4k_tok_s: 56.22
+  tg_16k_tok_s: 50.76
+  ttft_1k_s: 1.07
+  ttft_4k_s: 3.47
+  ttft_16k_s: 13.97
+  tg_batch4_tok_s: 75.32
+  ttft_warm_reuse_ms: 17194.6
+  speedup_vs_controlled: 1.24
+baselines:
+  stock:
+    tg_avg_tok_s: 38.46
+    pp_4k_tok_s: 959.29
+    peak_wired_gb: 17.61
+    source: llama.cpp b13597 stock GGUF UD-IQ4_NL (--jinja) on same M6 24GB (38.46
+      avg, 959.3 PP@4K; UD-Q4_K_XL swaps 44.1K)
+  controlled:
+    tg_avg_tok_s: 55.79
+    pp_4k_tok_s: 992.3
+    peak_wired_gb: 17.11
+    source: llama.cpp b13597 UD-IQ4_NL + draft-mtp same-machine (55.79 avg)
+baseline:
+  tg_tok_s: 38.46
+  pp_tok_s: 959.29
+  pp_context: 4K
+  peak_wired_gb: 17.61
+  source: llama.cpp b13597 stock GGUF UD-IQ4_NL (--jinja) on same M6 24GB (38.46 avg,
+    959.3 PP@4K; UD-Q4_K_XL swaps 44.1K)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13597 stock GGUF UD-IQ4_NL (--jinja) on same M6 24GB (38.46
+    avg, 959.3 PP@4K; UD-Q4_K_XL swaps 44.1K)
+  tg_avg_tok_s: 38.46
+  swapouts: 0
+  pp_4k_tok_s: 959.29
+  peak_wired_gb: 17.61
+- step: 2. Controlled Engine / Precision Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: llama.cpp b13597 UD-IQ4_NL + draft-mtp same-machine (55.79 avg)
+  tg_avg_tok_s: 55.79
+  swapouts: 0
+  pp_4k_tok_s: 992.3
+  peak_wired_gb: 17.11
+- step: 3. Model2Metal Optimal (m6-24g-omlx-4bit-dflash-q4-tq8-16k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: oMLX 0.8.8 (Native DFlash Q4 b=6 Adaptive + TQ8 KV) · MLX 4-bit + Native
+    Online Q4 DFlash (16K, TQ8 KV) (zero-swap verified)
+  tg_avg_tok_s: 69.43
+  swapouts: 0
+  pp_4k_tok_s: 1184.33
+  peak_wired_gb: 20.44
+  max_zero_swap_ctx: 16384
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0,
+    swapouts_delta=0 in 20.44 GB Wired across 1K-16K + C=4.
+notes: '16K Speed-Max Companion (1.81x Stock): TQ8 KV hits highest avg (69.43 tok/s)
+  and fastest 16K decode (50.76 tok/s, +13.8% over BF16 KV @ 16K) strictly zero-swap
+  in 20.44 GB Wired.'
+recipe:
+  launch_cmd: 'omlx serve --model-dir ~/Models/gemma-4-26b-a4b-it-4bit --memory-guard
+    aggressive --hot-cache-max-size 1GB --paged-ssd-cache-max-size 1GB # model_settings:
+    dflash_enabled=true, dflash_draft_quant_weight_bits=4, dflash_block_size=6, dflash_verify_mode=adaptive,
+    turboquant_kv_enabled=true, turboquant_kv_bits=8, skip_vision_encoder=true, enable_thinking=true'
+  flags:
+    dflash_enabled: true
+    dflash_draft_model: z-lab/gemma-4-26b-a4b-it-dflash
+    dflash_draft_quant_enabled: true
+    dflash_draft_quant_weight_bits: 4
+    dflash_block_size: 6
+    dflash_verify_mode: adaptive
+    kv_cache_quant: tq8
+    skip_vision_encoder: true
+    enable_thinking: true
+    memory_guard: aggressive
+bottleneck_audit:
+  roofline_pct: 69.4
+  engines_compared:
+  - oMLX 0.8.8 (Native DFlash Q4 + BF16/TQ8/TQ4 KV)
+  - llama.cpp b13597 (--spec-type draft-mtp)
+  - Splash 1.9.1 (unsupported arch)
+  root_cause: 'M6 24GB Gemma-4 16K Speed-Max: 69.4 avg / 93.6 peak / 50.8 TG@16K zero-swap
+    (near_roofline; measured DRAM BW 149.47 GB/s / 170.0 GB/s theoretical on m6-24g).'
