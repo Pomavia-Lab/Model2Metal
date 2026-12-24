@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
@@ -25,6 +26,7 @@ from .engines import (
     build_personalized_launch_cmd_with_info,
     detect_installed_engines,
     encode_omlx_recipe,
+    extract_port_from_cmd,
     infer_engine_id,
     infer_profile_requirements,
     is_engine_installed,
@@ -66,6 +68,12 @@ from .verify import verify_local_endpoint
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 MCP_MODEL_URL_QUERY = "utm_source=m2m_mcp&utm_medium=mcp_link"
+_MAX_RECIPE_OVERRIDE_BYTES = 1024 * 1024
+_LOCAL_WEIGHT_EXTENSIONS = frozenset({
+    ".safetensors", ".gguf", ".bin", ".npz", ".ckpt", ".pt", ".pth", ".onnx", ".mlpackage", ".mlmodelc",
+})
+_LOCAL_WEIGHT_FILENAMES = frozenset({"manifest.json"})
+_IGNORED_SCAN_DIRS = frozenset({".git", ".m2m-omlx", ".m2m-runtime", ".m2m-aux", ".hf-cache", "__pycache__"})
 MCP_INSTRUCTIONS = (
     "When the user first asks for Model2Metal help in a conversation, briefly greet them on behalf of "
     "Pomavia Lab in their language, then continue immediately. For Chinese, say “你好，Pomavia Lab 很高兴帮你配置这台 Mac。” "
@@ -233,6 +241,15 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                     "default": False,
                     "description": "Bypass insufficient free disk space refusal when execute=true.",
                 },
+                "skip_main_download": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Reuse pre-downloaded local weights in dest_dir: validate existing weights, skip hf_repo main download and main-model disk block, and fetch only missing lightweight auxiliary files.",
+                },
+                "profile_override": {
+                    "type": "object",
+                    "description": "Optional pre-authenticated single-model recipe dict (or /_auth/mcp response envelope) to plan without MODEL2METAL_API_KEY.",
+                },
                 "execute": {"type": "boolean", "default": False, "description": "Set true to perform actual download (or prepare directory for auto-pull engines); false returns a safe dry-run plan."},
             },
             "required": ["slug"],
@@ -241,7 +258,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
     {
         "name": "m2m_setup_optimized_runner",
-        "description": "Write an optimized launch script and oMLX settings using MODEL2METAL_API_KEY, automatically clamping Splash --max-memory to the host Mac's live Metal working set limit when needed. Never ask for a key in chat.",
+        "description": "Write an optimized launch script and oMLX settings using MODEL2METAL_API_KEY (or a pre-authenticated single-model profile_override), automatically clamping Splash --max-memory to the host Mac's live Metal working set limit when needed. Never ask for a key in chat.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -257,8 +274,12 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                     "default": "balanced",
                     "description": "Preference used when profile_id is omitted.",
                 },
-                "use_cn_mirror": {"type": "boolean", "default": False, "description": "Inject HF_ENDPOINT=https://hf-mirror.com into the generated runner script."},
+                "use_cn_mirror": {"type": "boolean", "default": False, "description": "Inject HF_ENDPOINT=https://hf-mirror.com and CN PyPI mirror into the generated runner script."},
                 "hf_endpoint": {"type": "string", "description": "Optional custom HF_ENDPOINT URL to inject into the generated runner script."},
+                "profile_override": {
+                    "type": "object",
+                    "description": "Optional pre-authenticated single-model recipe dict (or /_auth/mcp response envelope) to generate runner scripts without MODEL2METAL_API_KEY.",
+                },
             },
             "required": ["slug", "model_dir"],
             "additionalProperties": False,
@@ -308,6 +329,249 @@ def _find_model(slug: str):
     records = load_registry()
     s = slug.strip().lower()
     return next((r for r in records if r.slug == s or r.name.lower() == s), None)
+
+
+def _has_local_weights(dest: Path, max_depth: int = 3) -> bool:
+    """Return True if dest is an existing directory containing recognized model weights or manifest.json."""
+    if not dest.is_dir():
+        return False
+
+    def _scan(cur: Path, depth: int) -> bool:
+        try:
+            entries = list(cur.iterdir())
+        except OSError:
+            return False
+        for entry in entries:
+            name_low = entry.name.lower()
+            if entry.is_dir():
+                if name_low in _IGNORED_SCAN_DIRS:
+                    continue
+                if entry.suffix.lower() in {".mlpackage", ".mlmodelc"}:
+                    return True
+                if depth < max_depth and _scan(entry, depth + 1):
+                    return True
+            elif entry.is_file():
+                if name_low in _LOCAL_WEIGHT_FILENAMES or entry.suffix.lower() in _LOCAL_WEIGHT_EXTENSIONS:
+                    return True
+        return False
+
+    return _scan(dest, 0)
+
+
+def parse_profile_override(
+    raw: Any,
+    expected_slug: str,
+    expected_profile_id: Optional[str] = None,
+) -> dict[str, Any]:
+    """Validate and normalize a pre-authenticated single-model recipe payload (or /_auth/mcp envelope)."""
+    invalid = RecipeError("invalid_response", "配方数据不完整或与目标模型不匹配，已停止操作。")
+    if isinstance(raw, (bytes, bytearray)):
+        if len(raw) > _MAX_RECIPE_OVERRIDE_BYTES:
+            raise invalid
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            raise invalid from None
+    elif isinstance(raw, str):
+        if len(raw.encode("utf-8")) > _MAX_RECIPE_OVERRIDE_BYTES:
+            raise invalid
+        try:
+            data = json.loads(raw)
+        except (ValueError, RecursionError):
+            raise invalid from None
+    else:
+        data = raw
+
+    if not isinstance(data, dict):
+        raise invalid
+
+    want_slug = expected_slug.strip().lower()
+    if "profiles" in data:
+        got_slug = data.get("slug")
+        if not isinstance(got_slug, str) or got_slug.strip().lower() != want_slug:
+            raise invalid
+        profiles = data.get("profiles")
+        if not isinstance(profiles, list) or len(profiles) != 1 or not isinstance(profiles[0], dict):
+            raise invalid
+        profile = dict(profiles[0])
+    else:
+        if "slug" in data and data["slug"] is not None:
+            if not isinstance(data["slug"], str) or data["slug"].strip().lower() != want_slug:
+                raise invalid
+        profile = dict(data)
+
+    pid = profile.get("profile_id")
+    if not isinstance(pid, str) or not pid.strip() or (expected_profile_id and pid != expected_profile_id):
+        raise invalid
+    recipe = profile.get("recipe")
+    if not isinstance(recipe, dict) or not any(recipe.get(k) for k in ("flags", "launch_cmd", "omlx_recipe", "script")):
+        raise invalid
+    if not isinstance(profile.get("engine"), str) or not profile["engine"].strip():
+        raise invalid
+    if not isinstance(profile.get("quantization"), str) or not profile["quantization"].strip():
+        raise invalid
+    key = os.environ.get(KEY_ENV, "").strip()
+    if key and key in json.dumps(profile, ensure_ascii=False):
+        raise invalid
+    return profile
+
+
+def _build_preflight_lines(
+    prof: dict[str, Any],
+    usage: dict[str, Any],
+    personalized_cmd: str,
+) -> list[str]:
+    """Generate Defense 3 startup preflight checks (port occupancy + concurrent inference RAM guard)."""
+    metrics = prof.get("metrics") or {}
+    peak_gb = float(metrics.get("peak_wired_gb") or metrics.get("peak_mlx_gb") or 0.0)
+    if peak_gb > 0:
+        expected_ram_mb = max(1024, int(round(peak_gb * 1024)))
+    else:
+        base_ram = float(prof.get("min_ram_gb") or prof.get("ram_gb") or 8)
+        expected_ram_mb = max(2048, int(round(base_ram * 0.65 * 1024)))
+
+    lines: list[str] = [
+        'if [ "${M2M_SKIP_PREFLIGHT:-0}" != "1" ]; then',
+    ]
+
+    api_url = usage.get("api_base_url")
+    if api_url:
+        target_port = urlsplit(str(api_url)).port or extract_port_from_cmd(personalized_cmd, default_port=8000)
+        lines.extend([
+            f"  M2M_TARGET_PORT={int(target_port)}",
+            "  M2M_PORT_IN_USE=0",
+            '  M2M_PORT_HOLDER=""',
+            "  if command -v lsof >/dev/null 2>&1; then",
+            '    M2M_PORT_HOLDER=$(lsof -nP -iTCP:"$M2M_TARGET_PORT" -sTCP:LISTEN 2>/dev/null | awk \'NR==2 {print $1 " (PID " $2 ")"}\' || true)',
+            '    if [ -n "$M2M_PORT_HOLDER" ]; then M2M_PORT_IN_USE=1; fi',
+            "  fi",
+            '  if [ "$M2M_PORT_IN_USE" -eq 0 ]; then',
+            "    if command -v python3 >/dev/null 2>&1; then",
+            '      if python3 -c "import socket, sys; s = socket.socket(); s.settimeout(0.5); rc = s.connect_ex((\'127.0.0.1\', int(sys.argv[1]))); s.close(); sys.exit(0 if rc == 0 else 1)" "$M2M_TARGET_PORT" 2>/dev/null; then',
+            "        M2M_PORT_IN_USE=1",
+            "      fi",
+            "    elif command -v nc >/dev/null 2>&1; then",
+            '      if nc -z 127.0.0.1 "$M2M_TARGET_PORT" >/dev/null 2>&1; then',
+            "        M2M_PORT_IN_USE=1",
+            "      fi",
+            "    fi",
+            "  fi",
+            '  if [ "$M2M_PORT_IN_USE" -eq 1 ]; then',
+            '    echo "[Model2Metal 预检阻断] 检测到已有本地模型正在运行（端口 ${M2M_TARGET_PORT} 已被占用${M2M_PORT_HOLDER:+: $M2M_PORT_HOLDER}）。" >&2',
+            '    echo "为避免统一内存不足卡死或端口冲突，请先在原窗口按 Ctrl+C 停止旧模型后再启动（如确需并行可设 M2M_SKIP_PREFLIGHT=1）。" >&2',
+            '    echo "[Preflight Blocked] Port ${M2M_TARGET_PORT} is already in use${M2M_PORT_HOLDER:+ by $M2M_PORT_HOLDER}. Press Ctrl+C in the old model terminal to stop it first, or set M2M_SKIP_PREFLIGHT=1 to bypass." >&2',
+            "    exit 1",
+            "  fi",
+        ])
+
+    lines.extend([
+        '  M2M_ACTIVE_PROCS=$(ps -axo pid=,args= 2>/dev/null | awk -v self="$$" -v parent="$PPID" \'',
+        "    $1 == self || $1 == parent { next }",
+        "    $2 ~ /(^|\\/)((g|m|n)?awk|ps)$/ { next }",
+        "    /run_m2m_optimized\\.sh|M2M_SKIP_PREFLIGHT|awk -v self=/ { next }",
+        "    /(^|[\\/[:space:]])(omlx([[:space:]]|$)|omlx\\.cli|llama-server([[:space:]]|$)|splash([[:space:]]+serve|[[:space:]]*$)|mlx_lm(\\.|[[:space:]]|$)|mlx_vlm(\\.|[[:space:]]|$))|-m[[:space:]]+mlx_(lm|vlm)/ {",
+        '      print $2 " (PID " $1 ")"; exit',
+        "    }",
+        "  ' || true)",
+        '  if [ -n "$M2M_ACTIVE_PROCS" ]; then',
+        f'    M2M_NEED_MB="${{M2M_PREFLIGHT_MIN_AVAIL_MB:-{expected_ram_mb}}}"',
+        '    M2M_AVAIL_MB=""',
+        '    if [ "$(uname -s)" = "Darwin" ] && command -v vm_stat >/dev/null 2>&1; then',
+        "      M2M_AVAIL_MB=$(vm_stat 2>/dev/null | awk '",
+        "        /page size of/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { ps = $i + 0; break } }",
+        '        /^Pages free:/ { gsub(/[^0-9]/, "", $NF); free_p = $NF + 0 }',
+        '        /^Pages inactive:/ { gsub(/[^0-9]/, "", $NF); inact_p = $NF + 0 }',
+        '        /^Pages purgeable:/ { gsub(/[^0-9]/, "", $NF); purg_p = $NF + 0 }',
+        '        END { if (ps <= 0) ps = 16384; printf "%d", int(((free_p + inact_p + purg_p) * ps) / 1048576) }',
+        "      ' || true)",
+        '    elif [ -r /proc/meminfo ]; then',
+        '      M2M_AVAIL_MB=$(awk \'/^MemAvailable:/ { printf "%d", int($2 / 1024) }\' /proc/meminfo 2>/dev/null || true)',
+        "    fi",
+        '    if [ -n "$M2M_AVAIL_MB" ] && [ "$M2M_AVAIL_MB" -lt "$M2M_NEED_MB" ]; then',
+        '      echo "[Model2Metal 预检阻断] 检测到已有本地模型正在运行（${M2M_ACTIVE_PROCS}），当前可用内存约 ${M2M_AVAIL_MB} MB，低于本模型预期需求 ${M2M_NEED_MB} MB。" >&2',
+        '      echo "为避免统一内存不足卡死，请先在原窗口按 Ctrl+C 停止旧模型后再启动（如确需并行可设 M2M_SKIP_PREFLIGHT=1）。" >&2',
+        '      echo "[Preflight Blocked] Active local inference process detected (${M2M_ACTIVE_PROCS}) with ~${M2M_AVAIL_MB} MB available (< ${M2M_NEED_MB} MB expected). Press Ctrl+C on the old model first, or set M2M_SKIP_PREFLIGHT=1 to bypass." >&2',
+        "      exit 1",
+        "    fi",
+        "  fi",
+        "fi",
+    ])
+    return lines
+
+
+def _build_engine_bootstrap_lines(engine_id: str, install_guide: dict[str, Any]) -> list[str]:
+    """Generate zero-key engine auto-bootstrap commands when the required engine is not yet installed."""
+    install_cmd = str(install_guide.get("install_cmd") or "").strip()
+    display_name = str(install_guide.get("display_name") or engine_id)
+    runtime = str(install_guide.get("runtime") or "").strip()
+    missing_msg = shlex.quote(f"[Missing Engine] Install {display_name} first: {install_cmd}")
+    lines: list[str] = []
+
+    if runtime:
+        check_mods = {
+            "omlx": "omlx",
+            "mflux": "mflux",
+            "mlx-video": "mlx_video, peft",
+            "diffusers-mps": "diffusers, peft, lakonlab" if runtime == "diffusers-mps-h3" else "diffusers, peft",
+        }.get(engine_id, engine_id.replace("-", "_"))
+        lines.extend([
+            'for _m2m_p in "$HOME/.local/bin" "/opt/homebrew/bin"; do',
+            '  if [ -d "$_m2m_p" ] && [[ ":$PATH:" != *":$_m2m_p:"* ]]; then export PATH="$_m2m_p:$PATH"; fi',
+            "done",
+            f'engine_bin="$HOME/.model2metal/engines/{runtime}/bin"',
+            'if [ -x "$engine_bin/python3" ]; then export PATH="$engine_bin:$PATH"; fi',
+            f'if ! python3 -c "import {check_mods}" >/dev/null 2>&1; then',
+            '  if [ "${M2M_AUTO_INSTALL_ENGINE:-1}" = "1" ]; then',
+            f'    echo {shlex.quote(f"[Model2Metal] 首次启动未检测到引擎 {display_name}，正在免密自动安装隔离运行环境...")} >&2',
+            f"    {install_cmd}",
+            '    if [ -x "$engine_bin/python3" ]; then export PATH="$engine_bin:$PATH"; fi',
+            "  fi",
+            "fi",
+            f'if ! python3 -c "import {check_mods}" >/dev/null 2>&1; then',
+            f"  echo {missing_msg} >&2",
+            "  exit 1",
+            "fi",
+        ])
+        return lines
+
+    if engine_id == "splash":
+        lines.extend([
+            'if [ "$(uname -s)" = "Darwin" ]; then',
+            '  MACOS_VER=$(sw_vers -productVersion 2>/dev/null || echo "")',
+            '  MACOS_MAJOR=${MACOS_VER%%.*}',
+            '  MACOS_MINOR=${MACOS_VER#*.}; MACOS_MINOR=${MACOS_MINOR%%.*}',
+            '  if [ -z "$MACOS_MAJOR" ] || [ "$MACOS_MAJOR" -lt 26 ] || { [ "$MACOS_MAJOR" -eq 26 ] && [ "${MACOS_MINOR:-0}" -lt 4 ]; }; then',
+            '    echo "[Incompatible macOS] Detected macOS $MACOS_VER. Splash requires macOS 26.4+ and Apple M3+." >&2',
+            '    echo "Run m2m recommend for a llama.cpp or oMLX compatibility profile." >&2',
+            "    exit 1",
+            "  fi",
+            "fi",
+            'for _m2m_p in "$HOME/.splash/bin" "/opt/homebrew/bin"; do',
+            '  if [ -d "$_m2m_p" ] && [[ ":$PATH:" != *":$_m2m_p:"* ]]; then export PATH="$_m2m_p:$PATH"; fi',
+            "done",
+        ])
+    elif engine_id in ("draw-things-cli", "llama.cpp"):
+        lines.append('if [ -d "/opt/homebrew/bin" ] && [[ ":$PATH:" != *":/opt/homebrew/bin:"* ]]; then export PATH="/opt/homebrew/bin:$PATH"; fi')
+
+    bin_name = {
+        "splash": "splash",
+        "draw-things-cli": "draw-things-cli",
+        "llama.cpp": "llama-server",
+    }.get(engine_id)
+    if bin_name:
+        lines.extend([
+            f"if ! command -v {bin_name} >/dev/null 2>&1; then",
+            '  if [ "${M2M_AUTO_INSTALL_ENGINE:-1}" = "1" ] && command -v brew >/dev/null 2>&1; then',
+            f'    echo {shlex.quote(f"[Model2Metal] 首次启动未检测到引擎 {display_name}，正在免密自动安装...")} >&2',
+            f"    {install_cmd}",
+            "  fi",
+            "fi",
+            f"if ! command -v {bin_name} >/dev/null 2>&1; then",
+            f"  echo {missing_msg} >&2",
+            "  exit 1",
+            "fi",
+        ])
+    return lines
 
 
 def resolve_target_hardware(args: dict[str, Any], hw: Any = None) -> dict[str, Any]:
@@ -395,29 +659,33 @@ def _deployment_profile(
     priority = str(args.get("priority") or "balanced")
 
     pid = str(args.get("profile_id") or "").strip() or None
-    if not pid and rec.profiles and (ram or chip or macos_ver or priority != "balanced"):
-        matches = rec.recommended_profiles(
-            ram_gb=ram,
-            chip_family=chip,
-            include_experimental=False,
-            macos_version=macos_ver,
-            free_disk_gb=disk_gb,
-            priority=priority,
-        )
-        if not matches:
-            possible = [p for p in rec.profiles if not ram or is_profile_safe_for_ram(p, ram)]
-            if not possible:
-                raise RecipeError("insufficient_memory", f"没有适合 {ram} GB 内存的 {rec.slug} 配置。")
-            if chip:
-                possible = [p for p in possible if is_chip_at_least(chip, get_profile_requirements(p)["min_chip"]) is not False]
+    override_raw = args.get("profile_override")
+    if override_raw is not None:
+        remote = parse_profile_override(override_raw, rec.slug, pid)
+    else:
+        if not pid and rec.profiles and (ram or chip or macos_ver or priority != "balanced"):
+            matches = rec.recommended_profiles(
+                ram_gb=ram,
+                chip_family=chip,
+                include_experimental=False,
+                macos_version=macos_ver,
+                free_disk_gb=disk_gb,
+                priority=priority,
+            )
+            if not matches:
+                possible = [p for p in rec.profiles if not ram or is_profile_safe_for_ram(p, ram)]
                 if not possible:
-                    raise RecipeError("incompatible_chip", f"当前 {chip} 没有兼容的 {rec.slug} 方案，请重新推荐。")
-            if macos_ver and all(is_macos_at_least(macos_ver, get_profile_requirements(p)["min_macos"]) is False
-                                 for p in possible):
-                raise RecipeError("incompatible_macos", f"没有支持 macOS {macos_ver} 的 {rec.slug} 配置，请重新推荐。")
-            raise RecipeError("profile_not_found", "目标配置没有日用方案。实验档需了解限制后明确指定 profile_id。")
-        pid = matches[0]["profile_id"]
-    remote = fetch_profile(rec.slug, pid, ram)
+                    raise RecipeError("insufficient_memory", f"没有适合 {ram} GB 内存的 {rec.slug} 配置。")
+                if chip:
+                    possible = [p for p in possible if is_chip_at_least(chip, get_profile_requirements(p)["min_chip"]) is not False]
+                    if not possible:
+                        raise RecipeError("incompatible_chip", f"当前 {chip} 没有兼容的 {rec.slug} 方案，请重新推荐。")
+                if macos_ver and all(is_macos_at_least(macos_ver, get_profile_requirements(p)["min_macos"]) is False
+                                     for p in possible):
+                    raise RecipeError("incompatible_macos", f"没有支持 macOS {macos_ver} 的 {rec.slug} 配置，请重新推荐。")
+                raise RecipeError("profile_not_found", "目标配置没有日用方案。实验档需了解限制后明确指定 profile_id。")
+            pid = matches[0]["profile_id"]
+        remote = fetch_profile(rec.slug, pid, ram)
     # 本地目录仅提供公开指标。生成脚本所需的所有参数必须由本次鉴权响应提供。
     public = next((p for p in rec.profiles if p["profile_id"] == remote["profile_id"]), {})
     profile = {k: public[k] for k in (
@@ -444,8 +712,37 @@ def _deployment_profile(
 
 def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name in {"m2m_get_model_recipe", "m2m_download_model", "m2m_setup_optimized_runner"}:
-        require_api_key()
-        rec = _find_model(str(args.get("slug", "")))
+        has_override = name in {"m2m_download_model", "m2m_setup_optimized_runner"} and args.get("profile_override") is not None
+        if not has_override:
+            require_api_key()
+        slug_str = str(args.get("slug", "")).strip()
+        parsed_ov = (
+            parse_profile_override(
+                args.get("profile_override"),
+                slug_str,
+                str(args.get("profile_id") or "").strip() or None,
+            )
+            if has_override
+            else None
+        )
+        rec = _find_model(slug_str)
+        if not rec and parsed_ov is not None:
+            ov_cat = str(parsed_ov.get("category") or "").strip().lower()
+            if ov_cat in ("llm", "vlm", "image", "video"):
+                rec = SimpleNamespace(
+                    slug=slug_str.lower(),
+                    name=str(parsed_ov.get("name") or parsed_ov.get("model_name") or slug_str),
+                    category=ov_cat,
+                    min_ram_gb=int(parsed_ov.get("min_ram_gb") or parsed_ov.get("ram_gb") or 16),
+                    meta={
+                        "slug": slug_str.lower(),
+                        "name": str(parsed_ov.get("name") or parsed_ov.get("model_name") or slug_str),
+                        "source_repo": str(parsed_ov.get("source_repo") or parsed_ov.get("hf_repo") or ""),
+                        "license": str(parsed_ov.get("license") or ""),
+                        "summary": str(parsed_ov.get("summary") or ""),
+                    },
+                    profiles=[],
+                )
         if not rec:
             raise ValueError("Unknown model slug. Call m2m_recommend_models to list slugs.")
         ctx = resolve_target_hardware(args)
@@ -838,6 +1135,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             best_p,
             macos_version=eff_macos or hw.macos_version,
             chip_family=eff_chip or hw.chip_family,
+            use_cn=bool(args.get("use_cn_mirror")),
         )
         detected = _detect_installed_engines()
         engine_installed = managed_engine_installed(install_guide) or is_engine_installed(engine_id, detected)
@@ -895,6 +1193,196 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             if use_mirror
             else ""
         )
+
+        skip_main = bool(args.get("skip_main_download", False))
+
+        if skip_main:
+            if not _has_local_weights(base_dest):
+                err_msg = (
+                    f"Local weights directory does not exist: {base_dest}"
+                    if not base_dest.is_dir()
+                    else (
+                        "Local weights directory is empty or contains no recognized model weight files "
+                        f"(.safetensors/.gguf/.bin/.npz/.ckpt/manifest.json): {base_dest}"
+                    )
+                )
+                return {
+                    "executed": False,
+                    "directory_prepared": False,
+                    "weights_downloaded": False,
+                    "weights_on_disk": False,
+                    "weights_status": "missing_local_weights",
+                    "skip_main_download": True,
+                    "slug": rec.slug,
+                    "profile_id": best_p["profile_id"],
+                    "dest_dir": str(base_dest),
+                    "disk_check": disk_check,
+                    "compatibility": compat,
+                    "error": err_msg,
+                }
+            disk_check["status"] = "skipped_local_weights"
+            disk_check["warning"] = ""
+            disk_check["skipped_reason"] = "local_weights_reused"
+
+            def _aux_download_args(repo: str, folder: Path, patterns: list[str]) -> list[str]:
+                cmd = ["download", repo, "--local-dir", str(folder)]
+                if patterns:
+                    cmd.extend(["--include", *patterns])
+                return cmd
+
+            aux_transfers: list[tuple[str, Path, list[str]]] = []
+            if weights["weight_strategy"] == "hf-profile-repo" or explicit_hf:
+                for extra in weights["extra_repos"]:
+                    extra_folder = base_dest.parent / extra.split("/")[-1]
+                    if not _has_local_weights(extra_folder):
+                        aux_transfers.append((extra, extra_folder, []))
+                for repo, patterns in weights.get("extra_files", {}).items():
+                    aux_folder = base_dest / ".m2m-aux"
+                    missing_patterns = [p for p in patterns if not (aux_folder / p).is_file()]
+                    if missing_patterns:
+                        aux_transfers.append((repo, aux_folder, missing_patterns))
+
+            aux_cli_cmd = " && ".join(
+                env_prefix + shlex.join(["hf", *_aux_download_args(repo, folder, patterns)])
+                for repo, folder, patterns in aux_transfers
+            )
+
+            if not args.get("execute", False):
+                res_local_plan: dict[str, Any] = {
+                    "executed": False,
+                    "directory_prepared": True,
+                    "weights_downloaded": False,
+                    "weights_on_disk": True,
+                    "weights_status": "local_weights_ready",
+                    "skip_main_download": True,
+                    "aux_transfers_pending": len(aux_transfers),
+                    "slug": rec.slug,
+                    "profile_id": best_p["profile_id"],
+                    "chip": best_p["chip"],
+                    "ram_gb": int(best_p["ram_gb"]),
+                    "engine": best_p["engine"],
+                    "engine_id": engine_id,
+                    "engine_installed": engine_installed,
+                    "install_guide": install_guide,
+                    "weight_strategy": weights["weight_strategy"],
+                    "hf_repo": hf_repo,
+                    "extra_repos": weights["extra_repos"],
+                    "extra_files": weights.get("extra_files", {}),
+                    "huggingface_url": hf_url_for_repo(hf_repo),
+                    "endpoint": endpoint,
+                    "mirror_note": mirror_note,
+                    "dest_dir": str(base_dest),
+                    "estimated_disk_gb": disk_need,
+                    "disk_check": disk_check,
+                    "compatibility": compat,
+                    "runtime_adjustments": runtime_adjustments,
+                    "spotlight_guard": str(base_dest / ".metadata_never_index"),
+                    "download_command": aux_cli_cmd,
+                    "launch_cmd": launch_preview,
+                    "post_start_usage": post_start_usage(engine_id, rec.slug, rec.category, best_p, base_dest),
+                    "ram_warning": ram_warn,
+                    "hint": "Reusing existing local weights (main download skipped).",
+                }
+                if mirror_probe is not None:
+                    res_local_plan["mirror_probe"] = mirror_probe
+                return res_local_plan
+
+            (base_dest / ".metadata_never_index").touch()
+            aux_downloaded = False
+            aux_method = "local-weights"
+            if aux_transfers:
+                env = child_env()
+                env.update(hub_env)
+                if use_mirror:
+                    env.pop("HF_TOKEN", None)
+                    env.pop("HUGGING_FACE_HUB_TOKEN", None)
+                try:
+                    try:
+                        from huggingface_hub import snapshot_download  # type: ignore
+                    except ImportError:
+                        snapshot_download = None
+
+                    exe = shutil.which("hf") or shutil.which("huggingface-cli")
+                    uvx = shutil.which("uvx")
+                    if not (snapshot_download or exe or uvx):
+                        return {
+                            "executed": False, "directory_prepared": True, "weights_downloaded": False,
+                            "weights_on_disk": True, "weights_status": "error_missing_downloader",
+                            "skip_main_download": True, "dest_dir": str(base_dest),
+                            "spotlight_guard_created": True,
+                            "error": "Install the Hugging Face CLI (uv tool install huggingface_hub) to fetch missing auxiliary files.",
+                            "manual_command": aux_cli_cmd,
+                        }
+
+                    for repo, folder, patterns in aux_transfers:
+                        folder.mkdir(parents=True, exist_ok=True)
+                        (folder / ".metadata_never_index").touch()
+                        if snapshot_download:
+                            aux_method = "huggingface_hub.snapshot_download"
+                            snapshot_download(
+                                repo_id=repo, local_dir=str(folder), endpoint=env.get("HF_ENDPOINT"),
+                                allow_patterns=patterns or None, token=False if use_mirror else None,
+                            )
+                        else:
+                            tool = [exe] if exe else [str(uvx), "--from", "huggingface_hub", "hf"]
+                            aux_method = tool[-1]
+                            try:
+                                sys.stderr.fileno()
+                                aux_out: Any = sys.stderr
+                            except Exception:
+                                aux_out = subprocess.DEVNULL
+                            subprocess.run(
+                                [*tool, *_aux_download_args(repo, folder, patterns)],
+                                env=env, stdout=aux_out, check=True,
+                            )
+                        if folder == base_dest / ".m2m-aux" and any(not (folder / name).is_file() for name in patterns):
+                            raise FileNotFoundError("Required adapter file is missing")
+                    aux_downloaded = True
+                except Exception as exc:
+                    detail = str(exc)
+                    for secret in (
+                        os.environ.get(KEY_ENV, ""),
+                        os.environ.get("HF_TOKEN", ""),
+                        os.environ.get("HUGGING_FACE_HUB_TOKEN", ""),
+                    ):
+                        if secret:
+                            detail = detail.replace(secret, "[REDACTED]")
+                    detail = re.sub(r"(?:hf_|m2m_)[A-Za-z0-9_-]+|Bearer\s+\S+", "[REDACTED]", detail).strip()
+                    detail_msg = f": {detail}" if detail else ""
+                    return {
+                        "executed": False, "directory_prepared": True, "weights_downloaded": False,
+                        "weights_on_disk": True, "weights_status": "download_failed",
+                        "skip_main_download": True, "dest_dir": str(base_dest),
+                        "slug": rec.slug, "profile_id": best_p["profile_id"],
+                        "error": f"Auxiliary file download failed ({type(exc).__name__}){detail_msg}.",
+                    }
+
+            return {
+                "executed": True,
+                "directory_prepared": True,
+                "weights_downloaded": False,
+                "aux_downloaded": aux_downloaded,
+                "weights_on_disk": True,
+                "weights_status": "reused_local_weights_with_aux" if aux_downloaded else "reused_local_weights",
+                "skip_main_download": True,
+                "engine_installed": engine_installed,
+                "method": aux_method,
+                "slug": rec.slug,
+                "profile_id": best_p["profile_id"],
+                "engine_id": engine_id,
+                "weight_strategy": weights["weight_strategy"],
+                "hf_repo": hf_repo,
+                "extra_repos": weights["extra_repos"],
+                "extra_files": weights.get("extra_files", {}),
+                "huggingface_url": hf_url_for_repo(hf_repo),
+                "endpoint": endpoint,
+                "dest_dir": str(base_dest),
+                "disk_check": disk_check,
+                "compatibility": compat,
+                "runtime_adjustments": runtime_adjustments,
+                "spotlight_guard": str(base_dest / ".metadata_never_index"),
+                "ram_warning": ram_warn,
+            }
 
         # Refuse actual execution when target mount clearly lacks space (unless force=true)
         if args.get("execute", False) and disk_check["status"] == "insufficient" and not args.get("force", False):
@@ -1199,6 +1687,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         (mdir / ".metadata_never_index").touch()
 
         use_cn = hub_env.get("HF_ENDPOINT", "https://huggingface.co") != "https://huggingface.co"
+        use_cn_pypi = bool(args.get("use_cn_mirror"))
         ram = eff_ram or int(prof["ram_gb"])
         lim, lwm = recommend_wired_limits_mb(ram)
 
@@ -1210,6 +1699,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             prof,
             macos_version=eff_macos or hw.macos_version,
             chip_family=eff_chip or hw.chip_family,
+            use_cn=use_cn_pypi,
         )
         compat = check_profile_compatibility(
             prof,
@@ -1277,11 +1767,6 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         support_lines, support_files = stage_support(personalized_cmd, mdir)
         script_lines.extend(support_lines)
         written_files.extend(support_files)
-        if runtime := install_guide.get("runtime"):
-            script_lines += [
-                f'engine_bin="$HOME/.model2metal/engines/{runtime}/bin"',
-                'if [ -x "$engine_bin/python3" ]; then export PATH="$engine_bin:$PATH"; fi',
-            ]
 
         for adj in runtime_adjustments:
             script_lines.append(
@@ -1302,37 +1787,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "fi",
             ])
 
-        if engine_id == "splash":
-            script_lines.extend([
-                'if [ "$(uname -s)" = "Darwin" ]; then',
-                '  MACOS_VER=$(sw_vers -productVersion 2>/dev/null || echo "")',
-                '  MACOS_MAJOR=${MACOS_VER%%.*}',
-                '  MACOS_MINOR=${MACOS_VER#*.}; MACOS_MINOR=${MACOS_MINOR%%.*}',
-                '  if [ -z "$MACOS_MAJOR" ] || [ "$MACOS_MAJOR" -lt 26 ] || { [ "$MACOS_MAJOR" -eq 26 ] && [ "${MACOS_MINOR:-0}" -lt 4 ]; }; then',
-                '    echo "[Incompatible macOS] Detected macOS $MACOS_VER. Splash requires macOS 26.4+ and Apple M3+."',
-                '    echo "Run m2m recommend for a llama.cpp or oMLX compatibility profile." ',
-                "    exit 1",
-                "  fi",
-                "fi",
-                'if ! command -v splash >/dev/null 2>&1; then',
-                f'  echo "[Missing Engine] Install Splash first: {install_guide["install_cmd"]}"',
-                "  exit 1",
-                "fi",
-            ])
-        elif engine_id == "draw-things-cli":
-            script_lines.extend([
-                'if ! command -v draw-things-cli >/dev/null 2>&1; then',
-                f'  echo "[Missing Engine] Install Draw Things CLI first: {install_guide["install_cmd"]}"',
-                "  exit 1",
-                "fi",
-            ])
-        elif engine_id == "llama.cpp":
-            script_lines.extend([
-                'if ! command -v llama-server >/dev/null 2>&1; then',
-                f'  echo "[Missing Engine] Install llama.cpp first: {install_guide["install_cmd"]}"',
-                "  exit 1",
-                "fi",
-            ])
+        script_lines.extend(_build_preflight_lines(prof, usage, personalized_cmd))
+        script_lines.extend(_build_engine_bootstrap_lines(engine_id, install_guide))
 
         if engine_id == "omlx":
             # Both supported releases read a versioned {models: {model_id: ...}}
