@@ -34,7 +34,7 @@
 <circle cx="46.0" cy="36.0" r="3.2" fill="#0066CC"/>
 <text class="m" x="55.0" y="39.7" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#6E6E73">MODEL2METAL · FIDELITY PARETO &amp; SUSTAINABILITY TELEMETRY</text>
 <text class="s" x="42" y="63.0" font-size="17.0" font-weight="700" fill="#1D1D1F">Qwen-Image-2.1 &amp; Turbo — Fidelity Pareto &amp; Latency</text>
-<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#515154">Pareto Tier: M6 · 32 GB · 19 Configs · 11 Mac Tier(s) · 4 Quality Card(s)</text>
+<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#515154">Pareto Tier: M6 · 32 GB · 21 Configs · 12 Mac Tier(s) · 4 Quality Card(s)</text>
 <line x1="560.5" y1="114" x2="560.5" y2="530" stroke="#D2D2D7" stroke-width="1"/>
 <text class="m" x="42.0" y="128.0" font-size="11.5" font-weight="700" fill="#1D1D1F">A · FIDELITY vs SPEED PARETO FRONTIER (M6 · 32 GB)</text>
 <line x1="82" y1="496.0" x2="534" y2="496.0" stroke="#E5E5EA" stroke-width="1"/>
@@ -89,11 +89,11 @@
 <rect x="686.0" y="218.0" width="388.0" height="16.0" rx="3" fill="#E8E8ED"/>
 <rect x="686.0" y="218.0" width="287.4" height="16.0" rx="3" fill="#0066CC"/>
 <text class="m" x="980.4" y="230.0" font-size="9.5" font-weight="700" fill="#1D1D1F">194.3s · 1.0x</text>
-<text class="m" x="678.0" y="288.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M4 24G</text>
-<text class="m" x="678.0" y="300.0" text-anchor="end" font-size="8.5" fill="#6E6E73">MLX 8-bit</text>
+<text class="m" x="678.0" y="288.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M4 Pro 24G</text>
+<text class="m" x="678.0" y="300.0" text-anchor="end" font-size="8.5" fill="#6E6E73">MLX 4-bit</text>
 <rect x="686.0" y="280.0" width="388.0" height="16.0" rx="3" fill="#E8E8ED"/>
-<rect x="686.0" y="280.0" width="257.5" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="950.5" y="292.0" font-size="9.5" font-weight="700" fill="#1D1D1F">174.1s · 1.1x</text>
+<rect x="686.0" y="280.0" width="151.3" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="844.3" y="292.0" font-size="9.5" font-weight="700" fill="#1D1D1F">102.3s · 1.1x · 16.2G</text>
 <text class="m" x="678.0" y="350.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M2 Max 32G</text>
 <text class="m" x="678.0" y="362.0" text-anchor="end" font-size="8.5" fill="#6E6E73">BF16</text>
 <rect x="686.0" y="342.0" width="388.0" height="16.0" rx="3" fill="#E8E8ED"/>

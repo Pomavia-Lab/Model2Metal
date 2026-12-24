@@ -1,0 +1,104 @@
+profile_id: m6-24g-draw-things-i8x
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 24
+min_ram_gb: 24
+macos: '27.3'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S)
+disk_gb: 16.6
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-24'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e014/e014_img_qwen-image-2_1_dt_i8x.sanitized.jsonl
+  evidence_sha256: 95d0df84d83fcaaf8696f47635822b21df6f0f340348e71ef67b83a66a5ad173
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 30.56
+  cold_e2e_s: 36.37
+  warm_gen_s: 30.56
+  peak_wired_gb: 9.85
+  speedup_vs_baseline: 9.07
+  speedup_vs_stock: 9.07
+  cold_total_s: 36.37
+  speedup_vs_controlled: 1.1
+baselines:
+  stock:
+    gen_s: 277.26
+    timing_mode: resident_warm
+    peak_wired_gb: 18.15
+    source: PyTorch 2.16.0 MPS Diffusers BF16 CPU offload on same M6 24GB (277.26s
+      warm, 9.00M swaps)
+  controlled:
+    gen_s: 33.76
+    timing_mode: resident_warm
+    peak_wired_gb: 12.11
+    source: mflux 0.25.0 Q8 (MLX 0.33.0 INT8_QMM=1) on same M6 24GB (33.76s warm)
+baseline:
+  gen_s: 277.26
+  peak_wired_gb: 18.15
+  source: PyTorch 2.16.0 MPS Diffusers BF16 CPU offload on same M6 24GB (277.26s warm,
+    9.00M swaps)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.16.0 MPS Diffusers BF16 CPU offload on same M6 24GB (277.26s
+    warm, 9.00M swaps)
+  gen_s: 277.26
+  swapouts: 9001789
+  peak_wired_gb: 18.15
+- step: 2. Controlled Engine / Quant Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: mflux 0.25.0 Q8 (MLX 0.33.0 INT8_QMM=1) on same M6 24GB (33.76s warm)
+  gen_s: 33.76
+  swapouts: 0
+  peak_wired_gb: 12.11
+- step: 3. Model2Metal Optimal (m6-24g-draw-things-i8x)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i8x (8-bit
+    S) (zero-swap verified)
+  gen_s: 30.56
+  swapouts: 0
+  peak_wired_gb: 9.85
+quality_check:
+  passed: true
+  summary: Zero NaN, 1024x1024 8-step visually verified photorealistic espresso render,
+    strictly zero swap in 9.85 GB Wired and 16.6 GB disk.
+notes: New All-Time Apple M6 Qwen-Image-2.1 Record (9.07x Stock MPS, eliminating 9.00M
+  swaps)! macOS 27.3 Metal 4 lifts Draw Things i8x to 30.56s warm (beating mflux Q8
+  INT8_QMM=1 33.76s & M6 32GB 33.93s) while saving -2.3 GB Wired (9.85 GB) and -39.4
+  GB disk (16.6 vs 56.0 GB) zero-swap!
+recipe:
+  launch_cmd: draw-things-cli generate --local --model qwen_image_2.1_turbo_i8x.ckpt
+    --prompt '...' --steps 8 --cfg 1 --width 1024 --height 1024 --output out.png
+hf_repo: Qwen/Qwen-Image-2.1-Turbo
+bottleneck_audit:
+  roofline_pct: 72.2
+  engines_compared:
+  - Draw Things CLI v26.1128.0 (macOS 27.3 Metal 4)
+  - mflux 0.25.0 + MLX 0.33.0 (INT8_QMM=1 vs 0, M2M 2-Stage)
+  - PyTorch 2.16.0 MPS
+  root_cause: 'New All-Time M6 Qwen-Image-2.1 Record: 30.56s warm (9.07x MPS, 9.85
+    GB Wired / 16.6 GB disk) zero-swap (near_roofline; bare-metal GEMM 18.85 BF16
+    / 25.27 Q4 NAX TFLOPS on m6-24g).'

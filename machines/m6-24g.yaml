@@ -1,0 +1,144 @@
+machine_id: m6-24g
+chassis: Mac mini
+mac_slug: mac-mini-m6-24gb
+hw_model: Mac18,5
+chip: Apple M6 (12-core GPU)
+ram_gb: 24
+gpu_cores: 12
+macos_version: '27.3'
+calibrated_date: '2026-12-24'
+certified_date: '2026-12-24'
+experiment_ids:
+- E-014
+calibration:
+  dram_bw_gbs: 170.0
+  measured_dram_bw_gbs: 149.47
+  fp16_tflops: 18.78
+  bf16_tflops: 18.85
+  peak_tflops: 20.5
+  nvme_seq_read_gbs: 3.99
+  nvme_seq_write_gbs: 6.39
+  zero_sudo_wired_limit_mb: 18186
+  sudo_wired_limit_mb: 20480
+  gpu_family: Apple11 (applegpu_g18g NAX, 12C CPU / 12C NAX GPU, full 170 GB/s LPDDR5X,
+    1 TB NVMe, macOS 27.3 Metal 4)
+  engine_probes:
+    mlx_nax_int8_qmm: 'MLX 0.33.0 MLX_ENABLE_INT8_QMM=1 microbench: Q4 M=2048 14.21->25.27
+      TFLOPS (+77.8%), Q8 M=2048 12.75->24.07 TFLOPS (+88.8%), Q8 M=1 71.01->80.01
+      GB/s; Image DiTs -17.8%..-26.0%; Wan2.2 4-bit -13.4%'
+    splash: 'v1.9.1 Metal 4 MPP + DFlash2 (unlocks 4-bit Smooth zero-swap on ALL 4
+      Splash LLMs: Qwen4 64K 95.8, Qwen3.6 MLX 4-bit BF16 KV 32K 122.5, Qwen3.8 27B
+      UD-IQ4_XS no-ANE 8K 43.6, Inkling UD-IQ4_XS 64K 60.1; 2-bit Qwen3.6 hits 191.5
+      avg / 231.8 peak / 347.5 C=4)'
+    omlx: 0.8.8 native online Q4 DFlash b=6 adaptive + skip_vision_encoder=true (Gemma-4
+      lossless BF16 KV unlocks 32K zero-swap at 68.32 avg / 96.21 peak, beating M6
+      32GB 65.48; TQ8 hits 69.43 avg / 50.76 TG@16K)
+    llamacpp: b13597 Metal FA + --spec-type draft-mtp (Gemma-4 UD-IQ4_NL MTP 55.79
+      avg in 17.11 GB Wired; Stock baselines across all 5 LLMs)
+    draw_things_cli: v26.1128.0 on macOS 27.3 Metal 4 (+25%..+61% faster vs macOS
+      27.0! HISTORICALLY unlocks MiniMax H3-Image 1K Smooth 36.0s / 8-bit 1K 54.4s
+      / 2K 85.4s AND MiniMax H3 33B Video+Audio 448p 73f 237.5s / 512p 124f 524.1s
+      ZERO-SWAP on 24GB; Wan2.2 448p 49f 224.9s beats M4 Max 128GB; flips ahead of
+      mflux on Z-Image 25.7s & Qwen-Image-2.1 30.6s)
+    mflux: 0.25.0 + MLX 0.33.0 INT8_QMM=1 + M2M 2-Stage TE Evict (FLUX.2-4B BF16 12.13s
+      / Q8 10.98s, FLUX.2-9B Q8 20.99s SSIM 0.903, Z-Image BF16 42.18s / Q8 28.94s,
+      Qwen-Image-2.1 Q8 33.76s SSIM 0.913)
+    mlx_video: Blaizzy/mlx-video + MLX 0.33.0 INT8_QMM=1 + M2M 3-Stage Pre-Fused Dual-LoRA
+      (Wan2.2 6-bit 49f 341.4s zero-swap, 4-bit 49f 332.5s -13.4%, 4-bit 81f 665.2s
+      ONLY zero-swap 5s 24GB Usable champion)
+models:
+  admitted:
+    flux2-klein-4b:
+      profiles:
+      - m6-24g-draw-things-i8x
+      - m6-24g-mflux-2stage-8bit-int8qmm
+      - m6-24g-mflux-2stage-bf16
+    flux2-klein-9b:
+      profiles:
+      - m6-24g-draw-things-i8x
+      - m6-24g-mflux-2stage-8bit-int8qmm
+    gemma-4-26b-a4b:
+      profiles:
+      - m6-24g-llamacpp-ud-iq4-nl-mtp-16k
+      - m6-24g-omlx-4bit-dflash-q4-bf16kv-32k
+      - m6-24g-omlx-4bit-dflash-q4-tq8-16k
+    inkling-2-mini:
+      profiles:
+      - m6-24g-splash-ud-iq4-xs-ane-64k
+      - m6-24g-splash-ud-q3-k-xl-ane-64k
+    minimax-h3:
+      profiles:
+      - m6-24g-draw-things-fasth3-i4x-448p-73f
+      - m6-24g-draw-things-fasth3-i4x-512p-124f
+    minimax-h3-image:
+      profiles:
+      - m6-24g-draw-things-i4x-1k
+      - m6-24g-draw-things-i4x-2k
+      - m6-24g-draw-things-i8x-1k
+    qwen-image-2.1:
+      profiles:
+      - m6-24g-draw-things-i8x
+      - m6-24g-mflux-2stage-8bit-int8qmm
+    qwen3.6-35b-a3b:
+      profiles:
+      - m6-24g-splash-mlx-4bit-noane-32k
+      - m6-24g-splash-ud-iq3-xxs-noane-64k
+      - m6-24g-splash-ud-q2-k-xl-noane-64k
+    qwen3.8-27b:
+      profiles:
+      - m6-24g-splash-ud-iq3-xxs-ane-32k
+      - m6-24g-splash-ud-iq4-xs-noane-8k
+      - m6-24g-splash-ud-q3-k-xl-ane-8k
+    qwen4-35b-a3b:
+      profiles:
+      - m6-24g-splash-ud-iq3-xxs-nvfp4-64k
+      - m6-24g-splash-ud-iq4-xs-nvfp4-64k
+      - m6-24g-splash-ud-q2-k-xl-nvfp4-64k
+    wan2.2-t2v-a14b:
+      profiles:
+      - m6-24g-draw-things-i8x-448p-49f
+      - m6-24g-mlx4-int8qmm-480p-49f
+      - m6-24g-mlx4-int8qmm-480p-81f
+      - m6-24g-mlx6-int8qmm-480p-49f
+    z-image-turbo:
+      profiles:
+      - m6-24g-draw-things-i8x
+      - m6-24g-mflux-2stage-8bit-int8qmm
+      - m6-24g-mflux-2stage-bf16
+  measured_rejected: {}
+  physically_infeasible:
+    deepseek-v4.1-flash:
+      min_required_gb: 168.0
+      byte_floor_formula: 552B MLA+Engram MoE @ oQ2.5e/2-bit + tiered Engram offload
+      reason: 552B MLA+Engram MoE requires >=168.00 GiB minimum working set (223.0
+        GB Wired @ oQ2.5e), exceeding total 24 GB physical RAM by 7.0x.
+    glm-5.3:
+      min_required_gb: 204.0
+      byte_floor_formula: 753B MoE (40B active) @ ~2.1 bpw UD-IQ2_M + 78-layer MLA/NextN
+        runtime
+      reason: 753B MoE (40B active) requires >=204.00 GiB minimum working set (252.8
+        GB Wired @ UD-IQ2_M), exceeding total 24 GB physical RAM by 8.5x.
+    glm-5.3-flash:
+      min_required_gb: 104.0
+      byte_floor_formula: 320B KDA MoE trunk @ ~2.3 bpw extreme quant + KDA/MTP runtime
+      reason: 320B KDA MoE trunk (18B active) requires >=104.00 GiB minimum working
+        set, exceeding total 24 GB physical RAM by >4.3x.
+    hy4-flash:
+      min_required_gb: 82.0
+      byte_floor_formula: 224B MoE trunk (64B Engram NVMe offloaded) @ ~2.6 bpw min
+        layout + MLA runtime
+      reason: 224B MoE trunk (64B Engram offloaded) requires >=82.00 GiB minimum working
+        set (132 GB oQ4h-MTP), exceeding total 24 GB physical RAM by >3.4x.
+    muse-spark-open-816b:
+      min_required_gb: 218.0
+      byte_floor_formula: 820B MoE (42B active) @ 2.06 bpw UD-IQ2_XXS + Metal gather
+        buffers
+      reason: 820B MoE (42B active) requires >=218.00 GiB minimum working set (226.0
+        GB Wired @ UD-IQ2_XXS), exceeding total 24 GB physical RAM by >9.0x.
+    qwen3.8-flash-next:
+      min_required_gb: 35.5
+      byte_floor_formula: 125B MoE trunk (51B N-gram NVMe offloaded) @ ~2.05 bpw (32.0
+        GiB) + 3.5 GiB runtime
+      reason: 180B Hybrid (125B MoE trunk after offloading 51.2B N-gram table) requires
+        >=35.50 GiB theoretical / 44.56 GB verified Wired, exceeding total 24 GB physical
+        RAM (1.86x).

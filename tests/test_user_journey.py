@@ -53,7 +53,7 @@ def test_no_misleading_fallback_or_experimental_recommendation(mac):
         result = mcp.call_tool_impl("m2m_recommend_models", args)
         assert not result["top_picks"]
         assert result["runnable_count"] == 0
-    result = mcp.call_tool_impl("m2m_recommend_models", {"chip": "m6", "ram_gb": 24, "macos_version": "27"})
+    result = mcp.call_tool_impl("m2m_recommend_models", {"chip": "m5", "ram_gb": 24, "macos_version": "27"})
     assert result["top_picks"] and all(p["hardware_match"] == "reference" for p in result["top_picks"])
     assert registry.hardware_match({"chip": "Apple M4 (10-core GPU)", "ram_gb": 24}, "m4", 24, 8) == "reference"
     assert registry.hardware_match({"chip": "Apple M4 (10-core GPU)", "ram_gb": 24}, "m4", 24, 10) == "same_tier"

@@ -1,15 +1,15 @@
 # MiniMax H3 (+ Lakonik/pi-H3 1.5) — Apple Silicon Battle-Report Datasheet
 
-> **Slug**: `minimax-h3` · **Modality**: Video & Audio-Video Generation · **Architecture**: `33B Video-Audio DiT + 32 kHz Stereo Audio (1344x768 @ 24fps)` · **Upstream**: `MiniMaxAI/MiniMax-H3` · **License**: `MiniMax Community` · **Min Unified Memory**: **`32 GB`**
+> **Slug**: `minimax-h3` · **Modality**: Video & Audio-Video Generation · **Architecture**: `33B Video-Audio DiT + 32 kHz Stereo Audio (1344x768 @ 24fps)` · **Upstream**: `MiniMaxAI/MiniMax-H3` · **License**: `MiniMax Community` · **Min Unified Memory**: **`24 GB`**
 > **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/minimax-h3/?utm_source=github&utm_medium=model_readme)
 
 ---
 
 ## 1. 30-Second Quickstart
 
-- **Hardware Minimum & Coverage**: **`32 GB` Unified Memory** minimum · `9` verified profiles across `3` Mac tiers (`M2 Max (30-core GPU) / 32GB`, `M1 Max (24-core GPU) / 64GB`, `M5 Ultra / 256GB`)
+- **Hardware Minimum & Coverage**: **`24 GB` Unified Memory** minimum · `15` verified profiles across `6` Mac tiers (`M6 (12-core GPU) / 24GB`, `M6 (12-core GPU) / 32GB`, `M2 Max (30-core GPU) / 32GB`, `M1 Max (24-core GPU) / 64GB`, `M4 Max (40-core GPU) / 128GB`, `M5 Ultra / 256GB`)
 - **Compatibility & Safety Baseline**: `macOS 15.0+` · Apple `M1+` · Zero-`sudo` out-of-box tier defaults with audited `vm_stat` zero-swap (`swapouts_delta == 0`)
-- **Verified Performance Span**: M2 Max (30-core GPU) / 32GB [**466.3s**](profiles/m2-max-32g-draw-things-fasth3-i4x-448p-73f.yaml) → M5 Ultra / 256GB [**162.2s**](profiles/m5-ultra-256g-pih3-4step-dwd-5s.yaml)
+- **Verified Performance Span**: M6 (12-core GPU) / 24GB [**237.5s**](profiles/m6-24g-draw-things-fasth3-i4x-448p-73f.yaml) → M5 Ultra / 256GB [**162.2s**](profiles/m5-ultra-256g-pih3-4step-dwd-5s.yaml)
 
 ```bash
 # Option A: Interactive terminal wizard (auto-detects your Mac chip & Unified Memory)
@@ -50,7 +50,7 @@ m2m run minimax-h3
 <!-- M2M:MODEL_MATRIX:START -->
 ### 3.1 Cross-Silicon Verified Hardware Profiles
 
-> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`13` active verified profiles** across **`5` Apple Silicon tiers** · Min Unified Memory: **`32 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`15` active verified profiles** across **`6` Apple Silicon tiers** · Min Unified Memory: **`24 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
 
 | Hardware | Precision Tier | Engine & Quant | Target Spec | Latency | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | :--- | ---: | ---: | :--- | ---: | :--- |
@@ -67,6 +67,8 @@ m2m run minimax-h3
 | M2 Max (30-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `832x512` · 124f (5.18s) · 8 steps | **1060.4s** `2-stage e2e · v1.1` | 9.4 GB | **2.10× vs Stock** | `45.6%` | <a id="result-98d6b8403f2af572346721e8"></a>🟠 [`m2-max-32g-draw-things-fasth3-i4x-512p-124f`](profiles/m2-max-32g-draw-things-fasth3-i4x-512p-124f.yaml) · [Result](https://model2metal.dev/models/minimax-h3/?utm_source=github&utm_medium=model_readme#result-98d6b8403f2af572346721e8) |
 | M6 (12-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `832x448` · 73f (3.04s) · 8 steps | **293.2s** `2-stage e2e · v2.0` | 12.4 GB | **7.61× vs Stock** | `72.2%` | <a id="result-afe5a351049aaec70f6bc517"></a>⭐ [`m6-32g-draw-things-fasth3-i4x-448p-73f`](profiles/m6-32g-draw-things-fasth3-i4x-448p-73f.yaml) · [Result](https://model2metal.dev/models/minimax-h3/?utm_source=github&utm_medium=model_readme#result-afe5a351049aaec70f6bc517) |
 | M6 (12-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `832x512` · 124f (5.17s) · 8 steps | **598.3s** `2-stage e2e · v2.0` | 10.3 GB | **3.73× vs Stock** | `84.9%` | <a id="result-e6b287d66d541ce2a2b295df"></a>[`m6-32g-draw-things-fasth3-i4x-512p-124f`](profiles/m6-32g-draw-things-fasth3-i4x-512p-124f.yaml) · [Result](https://model2metal.dev/models/minimax-h3/?utm_source=github&utm_medium=model_readme#result-e6b287d66d541ce2a2b295df) |
+| M6 (12-core GPU) / 24GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `832x448` · 73f (3.04s) · 8 steps | **237.5s** `2-stage e2e · v2.0` | 7.2 GB | **9.40× vs Stock** | `72.2%` | <a id="result-ae7170ccfdc34f36e315a6c7"></a>⭐ [`m6-24g-draw-things-fasth3-i4x-448p-73f`](profiles/m6-24g-draw-things-fasth3-i4x-448p-73f.yaml) · [Result](https://model2metal.dev/models/minimax-h3/?utm_source=github&utm_medium=model_readme#result-ae7170ccfdc34f36e315a6c7) |
+| M6 (12-core GPU) / 24GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `832x512` · 124f (5.17s) · 8 steps | **524.1s** `2-stage e2e · v2.0` | 8.3 GB | **4.26× vs Stock** | `72.2%` | <a id="result-fdc25c03fd4cd7ce9a042290"></a>[`m6-24g-draw-things-fasth3-i4x-512p-124f`](profiles/m6-24g-draw-things-fasth3-i4x-512p-124f.yaml) · [Result](https://model2metal.dev/models/minimax-h3/?utm_source=github&utm_medium=model_readme#result-fdc25c03fd4cd7ce9a042290) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 
@@ -123,3 +125,7 @@ python models/video/minimax-h3/run.py \
 
 - **3.16-Minute Video + 32 kHz Stereo Audio (`m4-max-128g-draw-things-fasth3-i4x-448p-73f`)**: `Draw Things CLI v26.1128.0 FastH3-Omni 8-Step i4x` renders `832x448 x 73f` (3.04s @ 24fps + verified non-empty 32 kHz stereo AAC) in **`189.46s` (`11.78x` vs 50-step MPS, `1.55x` faster than M6 32GB `293.2s`, `2.46x` faster than M2 Max 32GB `466.3s`!)** in `16.99 GB` Wired zero-swap.
 - **5.17-Second 512p Full-Clip Champion**: `832x512 x 124f` (+ 32 kHz stereo AAC) finishes in **`447.36s` (`7.46 min`, `1.34x` M6 32GB, `2.37x` M2 Max!)** in `15.30 GB` Wired zero-swap.
+### Apple M6 24GB Historic Cross-Tier Unlock (E-014 · `32 GB -> 24 GB` Zero-Sudo Audio-Video!)
+
+- **3.96-Minute 33B Video + 32 kHz Stereo Audio on 24GB (`m6-24g-draw-things-fasth3-i4x-448p-73f`)**: `Draw Things CLI v26.1128.0 FastH3-Omni i4x` on `macOS 27.3` renders `832x448 x 73f` (3.04s @ 24fps + verified non-empty 32 kHz stereo AAC, `motion_diff=84.38`) in **`237.51s`** (`7.22 GB` Wired, `0` swap — **`+23.4%` faster than M6 32GB `293.2s`**, `1.96x` M2 Max 32GB, `2.61x` M1 Max 64GB!), officially lowering `min_ram_gb: 32 -> 24`.
+- **Full 5.17s 512p Audio-Video Zero-Swap Usable (`m6-24g-draw-things-fasth3-i4x-512p-124f`)**: `832x512 x 124f` (+ 32 kHz stereo AAC) completes in **`524.06s` (`8.73 min`, `+14.2%` faster than M6 32GB!)** in `8.28 GB` Wired zero-swap.

@@ -34,7 +34,7 @@
 <circle cx="46.0" cy="36.0" r="3.2" fill="#0066CC"/>
 <text class="m" x="55.0" y="39.7" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#6E6E73">MODEL2METAL · FIDELITY PARETO &amp; SUSTAINABILITY TELEMETRY</text>
 <text class="s" x="42" y="63.0" font-size="17.0" font-weight="700" fill="#1D1D1F">Inkling-2-Mini — Fidelity Pareto &amp; Context</text>
-<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#515154">Pareto Tier: M6 · 16 GB · 27 Configs · 11 Mac Tier(s) · 7 Quality Card(s)</text>
+<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#515154">Pareto Tier: M6 · 16 GB · 29 Configs · 12 Mac Tier(s) · 7 Quality Card(s)</text>
 <line x1="560.5" y1="114" x2="560.5" y2="530" stroke="#D2D2D7" stroke-width="1"/>
 <text class="m" x="42.0" y="128.0" font-size="11.5" font-weight="700" fill="#1D1D1F">A · FIDELITY vs SPEED PARETO FRONTIER (M6 · 16 GB)</text>
 <line x1="82" y1="496.0" x2="534" y2="496.0" stroke="#E5E5EA" stroke-width="1"/>
