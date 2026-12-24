@@ -32,6 +32,7 @@ from .registry import (
     find_repo_root,
     install_disk_gb,
     load_registry,
+    load_yaml_safe,
     resolve_profile_quant_quality,
 )
 from .roofline import compute_profile_roofline
@@ -575,14 +576,14 @@ def _load_single_model_record(repo: Path, category: str, slug: str) -> ModelReco
     meta_file = mdir / "meta.yaml"
     if not meta_file.is_file():
         return None
-    meta = yaml.safe_load(meta_file.read_text(encoding="utf-8"))
+    meta = load_yaml_safe(meta_file.read_text(encoding="utf-8"))
     if not isinstance(meta, dict):
         return None
     profiles: list[dict[str, Any]] = []
     pdir = mdir / "profiles"
     if pdir.is_dir():
         for pf in sorted(pdir.glob("*.yaml")):
-            p = yaml.safe_load(pf.read_text(encoding="utf-8"))
+            p = load_yaml_safe(pf.read_text(encoding="utf-8"))
             if not isinstance(p, dict):
                 continue
             p["_file"] = str(pf.relative_to(repo))
@@ -677,7 +678,7 @@ def _resolve_profile_context(
         if in_repo_cat and in_repo_slug:
             meta_file = inferred_repo / "models" / in_repo_cat / in_repo_slug / "meta.yaml"
             if meta_file.is_file():
-                loaded_meta = yaml.safe_load(meta_file.read_text(encoding="utf-8"))
+                loaded_meta = load_yaml_safe(meta_file.read_text(encoding="utf-8"))
                 if isinstance(loaded_meta, dict):
                     meta = loaded_meta
 
@@ -767,11 +768,11 @@ def _find_matching_machine_ledger(
         return None
     direct = mdir / f"{chip_family}-{ram_gb}g.yaml"
     if direct.is_file():
-        loaded = yaml.safe_load(direct.read_text(encoding="utf-8"))
+        loaded = load_yaml_safe(direct.read_text(encoding="utf-8"))
         if isinstance(loaded, dict):
             return loaded
     for mf in sorted(mdir.glob("*.yaml")):
-        loaded = yaml.safe_load(mf.read_text(encoding="utf-8"))
+        loaded = load_yaml_safe(mf.read_text(encoding="utf-8"))
         if (
             isinstance(loaded, dict)
             and normalize_chip_family(str(loaded.get("chip") or "")) == chip_family
@@ -1044,7 +1045,7 @@ def certify_profile(
         }
 
     try:
-        cand = yaml.safe_load(p_path.read_text(encoding="utf-8"))
+        cand = load_yaml_safe(p_path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         cand = None
         yaml_err = f"{p_path}: invalid YAML syntax: {exc}"
@@ -1719,7 +1720,7 @@ def certify_machine(
         }
 
     try:
-        ledger = yaml.safe_load(ledger_path.read_text(encoding="utf-8"))
+        ledger = load_yaml_safe(ledger_path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         return {
             "passed": False,
@@ -1803,7 +1804,7 @@ def certify_machine(
                     f"{ledger_path}: admitted profile '{pid}' for model '{mslug}' does not exist at {pfile.relative_to(repo)}"
                 )
                 continue
-            pdoc = yaml.safe_load(pfile.read_text(encoding="utf-8"))
+            pdoc = load_yaml_safe(pfile.read_text(encoding="utf-8"))
             if isinstance(pdoc, dict):
                 if str(pdoc.get("status", "active") or "active") == "superseded":
                     errors.append(
@@ -1932,7 +1933,7 @@ def certify_all_machines(
         mrep = certify_machine(mf, repo_root=repo, machines_dir=mdir)
         machine_reports.append(mrep)
         try:
-            loaded = yaml.safe_load(mf.read_text(encoding="utf-8"))
+            loaded = load_yaml_safe(mf.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 raw_ledgers[mrep["machine_id"]] = loaded
         except Exception:

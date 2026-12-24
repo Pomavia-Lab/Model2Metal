@@ -11,6 +11,13 @@ from typing import Any, Optional
 
 import yaml
 
+_YAML_SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def load_yaml_safe(text: str) -> Any:
+    """Parse YAML with LibYAML CSafeLoader when available (safe semantics, ~7x faster)."""
+    return yaml.load(text, Loader=_YAML_SAFE_LOADER)
+
 from .engines import infer_engine_id, infer_profile_requirements, resolve_profile_weights
 from .hardware import (
     is_chip_at_least,
@@ -1257,7 +1264,7 @@ def load_machine_ledgers(root: Optional[Path] = None) -> dict[str, dict[str, Any
         return {}
     ledgers: dict[str, dict[str, Any]] = {}
     for mf in sorted(machines_dir.glob("*.yaml")):
-        doc = yaml.safe_load(mf.read_text(encoding="utf-8"))
+        doc = load_yaml_safe(mf.read_text(encoding="utf-8"))
         if isinstance(doc, dict):
             mid = str(doc.get("machine_id") or mf.stem).strip()
             if mid:
@@ -1392,12 +1399,12 @@ def load_registry(root: Optional[Path] = None, *, include_superseded: bool = Fal
             meta_file = mdir / "meta.yaml"
             if not meta_file.is_file():
                 continue
-            meta = yaml.safe_load(meta_file.read_text(encoding="utf-8"))
+            meta = load_yaml_safe(meta_file.read_text(encoding="utf-8"))
             profiles: list[dict[str, Any]] = []
             pdir = mdir / "profiles"
             if pdir.is_dir():
                 for pf in sorted(pdir.glob("*.yaml")):
-                    p = yaml.safe_load(pf.read_text(encoding="utf-8"))
+                    p = load_yaml_safe(pf.read_text(encoding="utf-8"))
                     if not isinstance(p, dict):
                         continue
                     if not include_superseded and _is_superseded(p):
@@ -1432,7 +1439,7 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
                 continue
             if not readme_file.is_file():
                 errors.append(f"{mdir}: missing README.md")
-            meta = yaml.safe_load(meta_file.read_text(encoding="utf-8"))
+            meta = load_yaml_safe(meta_file.read_text(encoding="utf-8"))
             errors.extend(validate_meta(meta, meta_file))
             slug = str(meta.get("slug", mdir.name)) if isinstance(meta, dict) else mdir.name
             if slug in seen_slugs:
@@ -1447,7 +1454,7 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
             # Load ALL YAML files (equivalent to include_superseded=True) so superseded files are validated too.
             all_profile_entries: list[tuple[Path, dict[str, Any]]] = []
             for pf in pfiles:
-                prof = yaml.safe_load(pf.read_text(encoding="utf-8"))
+                prof = load_yaml_safe(pf.read_text(encoding="utf-8"))
                 errors.extend(validate_profile(prof, cat_dir.name, pf))
                 if not isinstance(prof, dict):
                     continue
@@ -1545,7 +1552,7 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
     machines_dir = repo / "machines"
     if machines_dir.is_dir():
         for mf in sorted(machines_dir.glob("*.yaml")):
-            ledger = yaml.safe_load(mf.read_text(encoding="utf-8"))
+            ledger = load_yaml_safe(mf.read_text(encoding="utf-8"))
             errors.extend(validate_machine_ledger(ledger, mf, known_model_slugs=seen_slugs))
 
     return records, errors
