@@ -250,6 +250,12 @@ def score_jsonl_predictions(
         total_passed += dim_passed
         total_truncated += dim_truncated
 
+    nt_scored = sum(
+        int(dim_summaries[d]["scored"]) for d in ("tool", "instruct") if d in dim_summaries
+    )
+    nt_truncated = sum(
+        int(dim_summaries[d]["truncated"]) for d in ("tool", "instruct") if d in dim_summaries
+    )
     out: dict[str, Any] = {
         "predictions_jsonl": str(predictions_jsonl),
         "dimensions": dim_summaries,
@@ -259,6 +265,7 @@ def score_jsonl_predictions(
         "total_passed": total_passed,
         "total_truncated": total_truncated,
         "truncation_rate_pct": round((total_truncated / total_scored) * 100.0, 2) if total_scored else 0.0,
+        "non_thinking_truncation_rate_pct": round((nt_truncated / nt_scored) * 100.0, 2) if nt_scored else None,
         "providers_seen": sorted(providers_seen),
         "models_seen": sorted(models_seen),
         "item_results": item_results,

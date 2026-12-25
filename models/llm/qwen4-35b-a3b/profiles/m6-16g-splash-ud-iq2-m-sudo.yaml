@@ -73,16 +73,17 @@ quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.73 GB Wired.
 notes: 'Optional Elevated Wired-Limit Companion (requires sudo sysctl iogpu.wired_limit_mb=13824): boosts 2.7-bit UD-IQ2_M
-  C=1 +40.0% (55.0 -> 77.0 tok/s) and TG@4K +54.0% (44.2 -> 68.1) zero-swap; 32K NVFP4 mode hits 70.8 TG@16K / 66.7 C=4.'
+  C=1 +40.0% (55.0 -> 77.0 tok/s) and TG@4K +54.0% (44.2 -> 68.1) zero-swap; 32K NVFP4 mode hits 70.8 TG@16K / 66.7 C=4. (v2.1
+  Gate 2: uses Splash native --weights original; auto weight downcasting removed after 0.3586 KLD on 25 BF16 PLE/Indexer tensors
+  for ~32.5 MiB savings.)'
 recipe:
   launch_cmd: sudo sysctl iogpu.wired_limit_mb=13824 && splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_M --draft-model
-    incoai/Qwen4-35B-A3B-DFlash2 --language-only --weights auto --kv-format int8 --max-context 16384 --max-memory 12800M --host
-    127.0.0.1 --port 8000
+    incoai/Qwen4-35B-A3B-DFlash2 --language-only --kv-format int8 --max-context 16384 --max-memory 12800M --host 127.0.0.1
+    --port 8000
   flags:
     wired_limit_mb: 13824
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true
-    weights: auto
     kv_format: int8
     max_context: 16384
     max_memory: 12800M

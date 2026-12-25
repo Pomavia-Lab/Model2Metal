@@ -60,11 +60,15 @@ from scripts.quality_eval.apply_and_audit import (  # noqa: E402
 from scripts.quality_eval.kld_engine import (  # noqa: E402
     aggregate_4domain_kld,
     check_cross_format_kld_alignment,
+    collect_api_top_logprobs,
     compute_kld_and_top1_against_compact_ref,
     compute_kld_and_top1_from_logits,
     compute_kld_and_top1_from_logits_files,
     compute_streaming_kld_and_top1,
+    compute_topk_logprobs_kld_and_top1,
+    eval_api_logprobs_kld_delta,
     eval_bf16_to_fp16_numeric_delta,
+    eval_gguf_4domain_kld,
     extract_compact_ref_dist,
     parse_llama_logits_file,
     parse_llama_perplexity_output,
@@ -883,6 +887,70 @@ def test_registry_gguf_file_level_specificity_zero_q2_collision() -> None:
     assert res_native is not None
     assert not any(m["id"] == "splash_weights_auto" for m in (res_native.get("runtime_modifiers") or []))
 
+    # Splash default `--kv-format int8` resolution: matches implicit Splash profiles (incl. --state-format bf16),
+    # skips explicit --kv-format nvfp4 / bf16, and skips non-Splash engines.
+    meta_int8 = deepcopy(meta)
+    meta_int8["quant_quality"]["runtime_modifiers"]["int8_kv"] = {
+        "quality_eval_version": "2.1",
+        "kind": "kv_quant",
+        "match": ["int8 kv", '"kv_format": "int8"', "--kv-format int8"],
+        "logit_kld_delta": 0.004,
+        "needle_16k_pct": 100.0,
+        "needle_32k_pct": 100.0,
+        "passed": True,
+    }
+    res_splash_default = resolve_profile_quant_quality(
+        meta_int8,
+        {
+            "profile_id": "m4-pro-24g-splash-ud-q2-k-xl-ctx16k",
+            "engine": "Splash v1.8.0 (Metal 4 MPP)",
+            "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+            "quantization": "GGUF Q8_0 + DFlash2 (--state-format bf16)",
+            "recipe": {"launch_cmd": "splash serve --model unsloth/Qwen4-35B-A3B-GGUF:Q8_0 --state-format bf16"},
+        },
+    )
+    assert res_splash_default is not None
+    assert "int8_kv" in [m["id"] for m in (res_splash_default.get("runtime_modifiers") or [])]
+
+    res_splash_nvfp4 = resolve_profile_quant_quality(
+        meta_int8,
+        {
+            "profile_id": "m4-pro-24g-splash-nvfp4",
+            "engine": "Splash v1.8.0",
+            "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+            "quantization": "GGUF UD-Q2_K_XL (--kv-format nvfp4)",
+            "recipe": {"launch_cmd": "splash serve --model demo --kv-format nvfp4"},
+        },
+    )
+    assert res_splash_nvfp4 is not None
+    assert "int8_kv" not in [m["id"] for m in (res_splash_nvfp4.get("runtime_modifiers") or [])]
+
+    res_splash_bf16kv = resolve_profile_quant_quality(
+        meta_int8,
+        {
+            "profile_id": "m4-pro-24g-splash-bf16kv",
+            "engine": "Splash v1.8.0",
+            "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+            "quantization": "GGUF UD-Q2_K_XL",
+            "recipe": {"flags": {"kv_format": "bf16"}},
+        },
+    )
+    assert res_splash_bf16kv is not None
+    assert "int8_kv" not in [m["id"] for m in (res_splash_bf16kv.get("runtime_modifiers") or [])]
+
+    res_llama = resolve_profile_quant_quality(
+        meta_int8,
+        {
+            "profile_id": "m4-pro-24g-llamacpp-ud-q2-k-xl",
+            "engine": "llama.cpp b13056",
+            "hf_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+            "quantization": "GGUF UD-Q2_K_XL",
+            "recipe": {"launch_cmd": "llama-server -m model.gguf"},
+        },
+    )
+    assert res_llama is not None
+    assert "int8_kv" not in [m["id"] for m in (res_llama.get("runtime_modifiers") or [])]
+
 
 def test_registry_existing_repo_profiles_regression() -> None:
     recs = load_registry(REPO_ROOT, include_superseded=True)
@@ -1051,6 +1119,18 @@ def test_strip_thinking_and_openrouter_payload_guard() -> None:
     assert fn_def["parameters"]["properties"]["lr"]["type"] == "number"
     assert "type" not in fn_def["parameters"]["properties"]["data"]
 
+    # Verify `disable_thinking_dims` injects `chat_template_kwargs.enable_thinking=False` ONLY on selected dims
+    p_tool_nt = build_chat_payload(item_tool, model="local-model", disable_thinking_dims=["tool", "instruct"])
+    assert p_tool_nt["chat_template_kwargs"] == {"enable_thinking": False}
+    p_reason_nt = build_chat_payload(item_reason, model="local-model", disable_thinking_dims=["tool", "instruct"])
+    assert "chat_template_kwargs" not in p_reason_nt
+    p_inst_nt = build_chat_payload(
+        {"id": "i1", "dimension": "instruct", "prompt": "Say hello."},
+        model="local-model",
+        disable_thinking_dims=["tool", "instruct"],
+    )
+    assert p_inst_nt["chat_template_kwargs"] == {"enable_thinking": False}
+
 
 def test_runner_concurrent_crash_resume_truncation_retry_and_openrouter_stub(tmp_path: Path) -> None:
     lock = threading.Lock()
@@ -1192,6 +1272,93 @@ def test_runner_concurrent_crash_resume_truncation_retry_and_openrouter_stub(tmp
         assert s3["truncation_rate_pct"] == 0.0
         assert calls_by_prompt_tag["trunc_1"] == 2
         assert calls_by_prompt_tag["ok_2"] == 1
+
+        # 3b. Upgrading max_tokens_hard on resume cleanly retries previously attempt=2 truncated items ONLY
+        up_jsonl = tmp_path / "upgrade_cap.jsonl"
+        up_rows = [
+            {
+                "id": "trunc_1",
+                "dimension": "reason",
+                "final_answer": "",
+                "truncated": True,
+                "max_tokens_used": 256,
+                "attempt": 2,
+                "error": None,
+            },
+            {
+                "id": "ok_2",
+                "dimension": "reason",
+                "final_answer": r"\boxed{42}",
+                "truncated": False,
+                "max_tokens_used": 256,
+                "attempt": 1,
+                "error": None,
+            },
+        ]
+        up_jsonl.write_text("\n".join(json.dumps(r) for r in up_rows) + "\n", encoding="utf-8")
+        s3b = run_benchmark_suite(
+            base_url=base_url,
+            model="demo-reasoner",
+            items=trunc_items[:2],
+            output_jsonl=up_jsonl,
+            concurrency=2,
+            max_tokens=256,
+            max_tokens_hard=8192,
+            resume=True,
+            auto_retry_truncated=True,
+        )
+        assert s3b["resumed_skipped"] == 2
+        assert s3b["retried_truncated"] == 1
+        assert s3b["api_calls_made"] == 1
+        assert s3b["truncation_rate_pct"] == 0.0
+
+        # 3c. Low single-bucket truncation (< 2.0%, e.g. 1/60 instruct = 1.67%) STILL retries up to 8192 cap
+        low_rate_items = [
+            {"id": "trunc_1", "dimension": "instruct", "prompt": "TAG:trunc_1"},
+            *[
+                {"id": f"inst_ok_{i}", "dimension": "instruct", "prompt": f"TAG:inst_ok_{i}"}
+                for i in range(59)
+            ],
+        ]
+        low_jsonl = tmp_path / "low_rate_trunc.jsonl"
+        low_rows = [
+            {
+                "id": "trunc_1",
+                "dimension": "instruct",
+                "final_answer": "",
+                "truncated": True,
+                "max_tokens_used": 256,
+                "attempt": 1,
+                "error": None,
+            },
+            *[
+                {
+                    "id": f"inst_ok_{i}",
+                    "dimension": "instruct",
+                    "final_answer": "ok",
+                    "truncated": False,
+                    "max_tokens_used": 4096,
+                    "attempt": 1,
+                    "error": None,
+                }
+                for i in range(59)
+            ],
+        ]
+        low_jsonl.write_text("\n".join(json.dumps(r) for r in low_rows) + "\n", encoding="utf-8")
+        s3c = run_benchmark_suite(
+            base_url=base_url,
+            model="demo-reasoner",
+            items=low_rate_items,
+            output_jsonl=low_jsonl,
+            concurrency=2,
+            max_tokens_hard=32768,
+            disable_thinking_dims=["tool", "instruct"],
+            resume=True,
+            auto_retry_truncated=True,
+        )
+        assert s3c["resumed_skipped"] == 60
+        assert s3c["retried_truncated"] == 1
+        assert s3c["truncation_rate_pct"] == 0.0
 
         # 4. Layer 2 3-Needle + loop-rate probes smoke test against stub server
         l2 = run_layer2_long_context_audit(
@@ -1398,6 +1565,54 @@ def test_bfcl_scorer_all_5_categories_and_strict_schema_checks() -> None:
     calls, err = extract_tool_calls("[foo(a=1, b='hi')]")
     assert err is None and calls == [{"name": "foo", "arguments": {"a": 1, "b": "hi"}}]
 
+    # 6. Qwen3.5/3.8/4 XML `<tool_call><function=NAME><parameter=KEY>VAL</parameter></function></tool_call>` format
+    xml_single = (
+        "<think>I should train the random forest with 100 estimators and depth 5.</think>\n"
+        "<tool_call>\n"
+        "<function=random_forest_train>\n"
+        "<parameter=n_estimators>\n100\n</parameter>\n"
+        "<parameter=max_depth>\n5\n</parameter>\n"
+        "<parameter=lr>\n0.1\n</parameter>\n"
+        "</function>\n"
+        "</tool_call>"
+    )
+    assert score_bfcl_item(simple_item, xml_single)["passed"] is True
+
+    xml_parallel = (
+        "<tool_call>\n<function=weather_get>\n<parameter=city>\nParis\n</parameter>\n</function>\n</tool_call>\n"
+        "<tool_call>\n<function=weather_get>\n<parameter=city>\nTokyo\n</parameter>\n</function>\n</tool_call>"
+    )
+    assert score_bfcl_item(par_item, xml_parallel)["passed"] is True
+
+    # String-typed numeric parameter (e.g. BFCL account_id="987654") stays str under schema-aware XML parsing
+    str_num_item = {
+        "id": "str_num_1",
+        "category": "simple",
+        "expect_no_call": False,
+        "function": [
+            {
+                "name": "banking_service",
+                "parameters": {
+                    "type": "dict",
+                    "properties": {"account_id": {"type": "string"}, "amount": {"type": "integer"}},
+                    "required": ["account_id", "amount"],
+                },
+            }
+        ],
+        "possible_answer": [{"banking_service": {"account_id": ["987654"], "amount": [250]}}],
+    }
+    xml_str_num = (
+        "<tool_call>\n<function=banking_service>\n"
+        "<parameter=account_id>\n987654\n</parameter>\n"
+        "<parameter=amount>\n250\n</parameter>\n"
+        "</function>\n</tool_call>"
+    )
+    assert score_bfcl_item(str_num_item, xml_str_num)["passed"] is True
+
+    # Hallucinated XML tool call on irrelevance item MUST fail
+    xml_irr = "<tool_call>\n<function=stock_quote>\n<parameter=ticker>\nAAPL\n</parameter>\n</function>\n</tool_call>"
+    assert score_bfcl_item(irr_item, xml_irr)["passed"] is False
+
 
 def test_math_gpqa_scorer_boxed_intervals_algebra_and_gpqa() -> None:
     # Nested braces in \boxed{}
@@ -1577,9 +1792,73 @@ def test_kld_exact_compact_cross_backend_equivalence_and_bf16_fp16(tmp_path: Pat
     parsed_half = parse_llama_logits_file(half_ref)
     assert parsed_half["format"] == "llama_perplexity_halfctx"
     assert parsed_half["n_positions"] == 24
+    assert len(parsed_half["chunk_tokens"]) == 2
+    assert len(parsed_half["chunk_tokens"][0]) == n_ctx
     half_res = compute_kld_and_top1_from_logits_files(half_ref, half_cand)
     assert abs(float(half_res["kld"]) - float(r_mild["kld"])) < 1e-3
     assert abs(float(half_res["top1_agreement_pct"]) - float(r_mild["top1_agreement_pct"])) < 1e-3
+
+    # Verify new CLI subcommands (`eval-loop`, `eval-layer2`, `eval-cross-kld`, `--max-tokens-hard`) parse cleanly
+    eqq_cli = _load_script_module("eval_quant_quality", "scripts/eval_quant_quality.py")
+    cli_parser = eqq_cli.build_arg_parser()
+    suite_ns = cli_parser.parse_args(
+        [
+            "eval-suite",
+            "--base-url",
+            "http://127.0.0.1:18081/v1",
+            "--model",
+            "m",
+            "--output-jsonl",
+            "out.jsonl",
+            "--max-tokens-hard",
+            "32768",
+            "--disable-thinking-dims",
+            "tool",
+            "instruct",
+        ]
+    )
+    assert suite_ns.max_tokens_hard == 32768 and suite_ns.disable_thinking_dims == ["tool", "instruct"]
+    assert cli_parser.parse_args(
+        ["eval-loop", "--base-url", "http://127.0.0.1:18081/v1", "--model", "m", "--output-jsonl", "loop.jsonl"]
+    ).cmd == "eval-loop"
+    assert cli_parser.parse_args(
+        ["eval-layer2", "--base-url", "http://127.0.0.1:18081/v1", "--model", "m", "--needle-contexts", "16384", "32768"]
+    ).cmd == "eval-layer2"
+    assert cli_parser.parse_args(
+        ["eval-cross-kld", "--mlx-ref-model", "/tmp/mlx", "--gguf-logits-dir", "/tmp/gguf", "--gguf-logits-prefix", "q8_0"]
+    ).cmd == "eval-cross-kld"
+    akld_ns = cli_parser.parse_args(
+        [
+            "eval-api-kld",
+            "--base-url",
+            "http://127.0.0.1:18081/v1",
+            "--model",
+            "local/ud-q4-k-xl",
+            "--mode",
+            "judgments",
+            "--context-tokens",
+            "16384",
+            "--probes-per-domain",
+            "8",
+        ]
+    )
+    assert akld_ns.cmd == "eval-api-kld" and akld_ns.mode == "judgments" and akld_ns.context_tokens == 16384
+    kld_ns = cli_parser.parse_args(
+        [
+            "eval-kld",
+            "--backend",
+            "gguf",
+            "--model",
+            "/tmp/m.gguf",
+            "--llama-bin-dir",
+            "/tmp/bin",
+            "--chunks",
+            "-1",
+            "--extra-arg=--ple",
+            "--extra-arg=/tmp/engram.gguf",
+        ]
+    )
+    assert kld_ns.chunks == -1 and kld_ns.extra_arg == ["--ple", "/tmp/engram.gguf"]
 
     # Parse llama-perplexity stdout with Top-1 agreement
     ppl_out = "Final estimate: PPL = 5.4321 +/- 0.11\nFinal estimate: KLD = 0.04125 +/- 0.002\nTop-1 agreement: 93.45%\n"
@@ -1618,6 +1897,235 @@ def test_kld_exact_compact_cross_backend_equivalence_and_bf16_fp16(tmp_path: Pat
     assert ov_delta["passed"] is False
     assert "logits" in ov_delta["overflow_tensors"]
     assert "mlp.down_proj" in ov_delta["overflow_tensors"]
+
+
+def test_eval_gguf_4domain_kld_no_alias_collision_and_extra_args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify `eval_gguf_4domain_kld` never passes `--save-all-logits` + `--kl-divergence-base` together and forwards `--ple`."""
+    import scripts.quality_eval.kld_engine as ke
+
+    rng = random.Random(77)
+    ref_mat = [[rng.gauss(0.0, 2.0) for _ in range(32)] for _ in range(8)]
+    cand_mat = [[v + rng.gauss(0.0, 0.2) for v in r] for r in ref_mat]
+    targets = [max(range(32), key=lambda j: r[j]) for r in ref_mat]
+
+    seen_cmds: list[list[str]] = []
+
+    class _DummyProc:
+        returncode = 0
+        stdout = "Final estimate: PPL = 4.25 +/- 0.1\n"
+        stderr = ""
+
+    def _fake_run(cmd: list[str], **kwargs: Any) -> _DummyProc:
+        seen_cmds.append(list(cmd))
+        assert not ("--save-all-logits" in cmd and "--kl-divergence-base" in cmd), f"Alias collision in {cmd}"
+        if "--save-all-logits" in cmd:
+            out_p = Path(cmd[cmd.index("--save-all-logits") + 1])
+            mat = ref_mat if out_p.name.startswith("q8_0_") else cand_mat
+            write_llama_logits_file(out_p, mat, targets=targets, fmt="m2m_bin")
+        return _DummyProc()
+
+    monkeypatch.setattr(ke.subprocess, "run", _fake_run)
+    texts = {d: f"Sample domain {d} text " * 60 for d in ("en", "zh", "code", "tool")}
+    wdir = tmp_path / "kld_work"
+
+    # Reference pass (saves logits)
+    r_ref = eval_gguf_4domain_kld(
+        tmp_path,
+        tmp_path / "q8.gguf",
+        wdir,
+        domain_texts=texts,
+        ctx_size=1024,
+        chunks=-1,
+        save_logits_prefix="q8_0",
+    )
+    assert len(seen_cmds) == 4
+    assert all("--chunks" in c and c[c.index("--chunks") + 1] == "-1" for c in seen_cmds)
+    assert all("--save-all-logits" in c and "--kl-divergence-base" not in c for c in seen_cmds)
+    assert r_ref["ppl_en"] == pytest.approx(4.25)
+
+    # Candidate pass with `--ple` extra_args and exact logits KLD against `q8_0`
+    seen_cmds.clear()
+    r_cand = eval_gguf_4domain_kld(
+        tmp_path,
+        tmp_path / "q2_encode.gguf",
+        wdir,
+        domain_texts=texts,
+        ctx_size=1024,
+        chunks=-1,
+        save_logits_prefix="q2-encode",
+        ref_logits_prefix="q8_0",
+        extra_args=["--ple", "/tmp/engram.gguf"],
+    )
+    assert len(seen_cmds) == 4
+    assert all("--ple" in c and "/tmp/engram.gguf" in c for c in seen_cmds)
+    assert all("--save-all-logits" in c and "--kl-divergence-base" not in c for c in seen_cmds)
+    assert r_cand["kld_4domain"] > 0.0
+    assert 0.0 < float(r_cand["top1_agreement_pct"]) <= 100.0
+
+
+def test_llama_b_logits_streaming_parser_and_clamped_tail_kld_accuracy(tmp_path: Path) -> None:
+    """Verify exact `llama-perplexity b13056` `b"_logits_"` layout, streaming KLD/Top-1/PPL, and zero fake clamped-tail KLD."""
+    from scripts.quality_eval.kld_engine import _compute_ref_logits_vs_cand_logprobs, _read_llama_b_logits_header
+
+    rng = random.Random(2027)
+    n_chunks, n_ctx, vocab = 2, 16, 4096
+    n_scored = n_ctx - (n_ctx // 2) - 1  # 7 scored positions per chunk -> 14 total
+    n_pos = n_chunks * n_scored
+
+    # Peaked logits over large vocab (V=4096) so >95% of entries clamp at -16.0 (u16 == 0)
+    ref_logits: list[list[float]] = []
+    cand_logits: list[list[float]] = []
+    targets: list[int] = []
+    for _ in range(n_pos):
+        r_row = [-22.0 + rng.gauss(0.0, 0.5) for _ in range(vocab)]
+        for k in range(12):
+            r_row[k] = rng.gauss(0.0, 3.0)
+        c_row = [v + (rng.gauss(0.0, 0.25) if j < 16 else 0.0) for j, v in enumerate(r_row)]
+        ref_logits.append(r_row)
+        cand_logits.append(c_row)
+        targets.append(max(range(12), key=lambda j: r_row[j]))
+
+    chunk_tokens = [
+        [1] * (n_ctx - n_scored) + targets[ci * n_scored : (ci + 1) * n_scored]
+        for ci in range(n_chunks)
+    ]
+
+    ref_p = write_llama_logits_file(tmp_path / "q8_en.logits", ref_logits, targets=targets, fmt="llama_b_logits", chunk_tokens=chunk_tokens)
+    cand_p = write_llama_logits_file(tmp_path / "q4_en.logits", cand_logits, targets=targets, fmt="llama_b_logits", chunk_tokens=chunk_tokens)
+
+    # Exact byte size: 20 + n_chunks*n_ctx*4 + n_pos*(8 + vocab*2)
+    expected_bytes = 20 + n_chunks * n_ctx * 4 + n_pos * (8 + vocab * 2)
+    assert ref_p.stat().st_size == expected_bytes
+    meta = _read_llama_b_logits_header(ref_p)
+    assert meta["n_ctx"] == n_ctx and meta["vocab_size"] == vocab and meta["n_chunks"] == n_chunks
+    assert meta["n_scored_per_chunk"] == n_scored and meta["n_positions"] == n_pos
+
+    # 1. Identical b"_logits_" files -> exact KLD == 0.0 and Top-1 == 100.0%
+    ident = compute_kld_and_top1_from_logits_files(ref_p, ref_p)
+    assert ident["kld"] == pytest.approx(0.0, abs=1e-6)
+    assert ident["top1_agreement_pct"] == pytest.approx(100.0)
+
+    # 2. Streaming b"_logits_" vs exact ground-truth KLD/Top-1/PPL (zero +0.028 clamped-tail inflation!)
+    gt = compute_kld_and_top1_from_logits(cand_logits, targets=targets, ref_logits=ref_logits)
+    stream = compute_kld_and_top1_from_logits_files(ref_p, cand_p)
+    assert abs(float(stream["kld"]) - float(gt["kld"])) < 1e-3, f"stream={stream['kld']} vs gt={gt['kld']}"
+    assert abs(float(stream["ppl"]) - float(gt["ppl"])) < 1e-2, f"stream_ppl={stream['ppl']} vs gt_ppl={gt['ppl']}"
+    assert abs(float(stream["top1_agreement_pct"]) - float(gt["top1_agreement_pct"])) < 1e-3
+
+    # 3. Cross-format MLX raw logits vs b"_logits_" normalized log-probs (no fake re-log_softmax)
+    parsed_cand = parse_llama_logits_file(cand_p)
+    assert parsed_cand["format"] == "llama_b_logits" and parsed_cand["is_log_probs"] is True
+    cross = _compute_ref_logits_vs_cand_logprobs(ref_logits, parsed_cand["logits"], targets)
+    assert abs(float(cross["kld"]) - float(gt["kld"])) < 1e-3
+    assert abs(float(cross["top1_agreement_pct"]) - float(gt["top1_agreement_pct"])) < 1e-3
+
+
+def test_eval_api_kld_splash_judgments_and_openai_logprobs_stub() -> None:
+    """Verify Layer 2 API KLD delta via Splash `POST /v1/judgments` (short & 16K ctx) and OpenAI `/v1/completions`."""
+    domain_texts = {
+        "en": "Apple Silicon unified memory architecture enables zero-copy Metal compute across GPU cores. " * 40,
+        "zh": "统一内存架构让苹果芯片在本地大模型推理时实现极低延迟与高带宽协同计算。 " * 40,
+        "code": "def kernel_matmul(a, b, tile_size=32):\n    return sum(x * y for x, y in zip(a, b))\n" * 40,
+        "tool": '{"tool": "search_docs", "arguments": {"query": "metal4 mpp", "limit": 10}}\n' * 40,
+    }
+    noise_scale = {"val": 0.0}
+
+    class _ApiKldHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:  # noqa: N802
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            if self.path.endswith("/judgments"):
+                opts = body["options"]
+                assert isinstance(opts, list) and 2 <= len(opts) <= 16
+                assert all(isinstance(o, dict) and "id" in o and "description" in o for o in opts)
+                pid = str(body.get("id") or "0")
+                seed_i = int(hashlib.sha256(pid.encode("utf-8")).hexdigest()[:8], 16)
+                rng = random.Random(seed_i)
+                logits = [rng.gauss(0.0, 2.5) for _ in opts]
+                if noise_scale["val"] > 0.0:
+                    rng2 = random.Random(seed_i + 999)
+                    logits = [v + rng2.gauss(0.0, noise_scale["val"]) for v in logits]
+                resp = {"id": pid, "option_logits": logits}
+            elif self.path.endswith("/completions"):
+                prompt = str(body.get("prompt") or "")
+                seed_i = int(hashlib.sha256(prompt[:64].encode("utf-8")).hexdigest()[:8], 16)
+                rng = random.Random(seed_i)
+                raw_lps = [rng.gauss(0.0, 2.0) for _ in range(8)]
+                if noise_scale["val"] > 0.0:
+                    rng2 = random.Random(seed_i + 999)
+                    raw_lps = [v + rng2.gauss(0.0, noise_scale["val"]) for v in raw_lps]
+                m_v = max(raw_lps)
+                lz = math.log(sum(math.exp(v - m_v) for v in raw_lps))
+                top_lp = {f"tok_{i}": (v - m_v) - lz for i, v in enumerate(raw_lps)}
+                resp = {"choices": [{"text": "tok_0", "logprobs": {"top_logprobs": [top_lp]}}]}
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            enc = json.dumps(resp).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(enc)))
+            self.end_headers()
+            self.wfile.write(enc)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _ApiKldHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    base_url = f"http://127.0.0.1:{port}/v1"
+    try:
+        # 1. Splash native /v1/judgments (short-ctx & long-ctx)
+        noise_scale["val"] = 0.0
+        ref_j = collect_api_top_logprobs(
+            base_url, "local/ud-q4-k-xl", domain_texts=domain_texts, probes_per_domain=4, mode="auto"
+        )
+        assert ref_j["endpoint_mode"] == "judgments" and ref_j["n_probes"] == 16
+        ident_j = eval_api_logprobs_kld_delta(ref_j, ref_j)
+        assert ident_j["method"] == "splash_judgments_4domain"
+        assert ident_j["logit_kld_delta"] == pytest.approx(0.0, abs=1e-6)
+        assert ident_j["top1_agreement_pct"] == pytest.approx(100.0)
+
+        noise_scale["val"] = 0.35
+        cand_j = collect_api_top_logprobs(
+            base_url, "local/ud-q4-k-xl", domain_texts=domain_texts, probes_per_domain=4, mode="judgments"
+        )
+        diff_j = eval_api_logprobs_kld_delta(ref_j, cand_j)
+        assert diff_j["logit_kld_delta"] > 0.0
+        assert set(diff_j["domains"].keys()) == {"en", "zh", "code", "tool"}
+
+        # Long-context 16K judgments mode
+        noise_scale["val"] = 0.0
+        ref_j16 = collect_api_top_logprobs(
+            base_url,
+            "local/ud-q4-k-xl",
+            domain_texts=domain_texts,
+            probes_per_domain=2,
+            context_tokens=2048,
+            mode="judgments",
+        )
+        assert ref_j16["context_tokens"] == 2048 and ref_j16["n_probes"] == 8
+
+        # 2. OpenAI /v1/completions logprobs fallback
+        noise_scale["val"] = 0.0
+        ref_lp = collect_api_top_logprobs(
+            base_url, "local-model", domain_texts=domain_texts, probes_per_domain=2, mode="logprobs"
+        )
+        assert ref_lp["endpoint_mode"] == "completions" and ref_lp["n_probes"] == 8
+        noise_scale["val"] = 0.4
+        cand_lp = collect_api_top_logprobs(
+            base_url, "local-model", domain_texts=domain_texts, probes_per_domain=2, mode="logprobs"
+        )
+        diff_lp = eval_api_logprobs_kld_delta(ref_lp, cand_lp)
+        assert diff_lp["method"] == "api_topk_logprobs_4domain"
+        assert diff_lp["logit_kld_delta"] > 0.0
+        assert compute_topk_logprobs_kld_and_top1([{"a": -0.1, "b": -2.3}], [{"a": -0.1, "b": -2.3}])["logit_kld_delta"] == 0.0
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 # ===========================================================================
@@ -1908,11 +2416,197 @@ def test_build_leaderboard_v21_rendering_and_v20_unchanged() -> None:
     assert "| Variant | Precision Tier | Quantization | Prompts | SSIM | LPIPS | Grade |" in img_md
     assert "`10`" in img_md and "`0.9312`" in img_md and "🟢 High Fidelity" in img_md
 
-    # Existing v2.0 live repo models retain exact legacy v2.0 headers
+    # Existing v2.0 live repo models retain exact legacy v2.0 headers; Batch 2A models render v2.1 headers
     live_recs = {r.slug: r for r in load_registry(REPO_ROOT)}
+    gemma_md = "\n".join(bl._render_quant_quality_tables(live_recs["gemma-4-26b-a4b"]))
+    assert "| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |" in gemma_md
+    assert "QUALITY_METHODOLOGY.md" not in gemma_md
+
     qwen4_md = "\n".join(bl._render_quant_quality_tables(live_recs["qwen4-35b-a3b"]))
-    assert "| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |" in qwen4_md
-    assert "QUALITY_METHODOLOGY.md" not in qwen4_md
+    assert "| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |" in qwen4_md
+    assert "QUALITY_METHODOLOGY.md" in qwen4_md
+    assert "*(cross-base)*" in qwen4_md and "*(derivative)*" in qwen4_md
+
+    qwen38_md = "\n".join(bl._render_quant_quality_tables(live_recs["qwen3.8-27b"]))
+    assert "| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |" in qwen38_md
+    assert "QUALITY_METHODOLOGY.md" in qwen38_md
+
+
+def test_v21_deep_cot_dual_truncation_gate_and_fine_tune_derivative(tmp_path: Path) -> None:
+    meta_path = Path("models/llm/demo-v21/meta.yaml")
+    think_sampling = "temp=0.0, seed=42, think=code+reason(cap32k), nothink=tool+instruct"
+
+    # 1. Deep-CoT dual truncation gate: passes healthy 32K baselines & 2-bit peers
+    healthy_8bit = _base_v21_llm_variant(
+        precision_tier="8bit",
+        quantization="MLX 8-bit",
+        eval_sampling=think_sampling,
+        recovery_pct=100.0,
+        min_dim_recovery_pct=100.0,
+        kld_4domain=0.0,
+        truncation_rate_pct=3.33,
+        non_thinking_truncation_rate_pct=0.15,
+        fidelity_grade=1,
+    )
+    ev_h = evaluate_v21_fidelity(healthy_8bit, category="llm")
+    assert ev_h["passed"] is True and ev_h["grade"] == 1
+    assert validate_meta(_base_meta(quant_quality={"variants": {"mlx-8bit": healthy_8bit}}), meta_path) == []
+
+    # Boundary pass: non_think=2.0%, overall=6.0%
+    border_pass = _base_v21_llm_variant(
+        eval_sampling=think_sampling,
+        truncation_rate_pct=6.0,
+        non_thinking_truncation_rate_pct=2.0,
+        fidelity_grade=3,
+    )
+    assert evaluate_v21_fidelity(border_pass, category="llm")["passed"] is True
+
+    # Fail on non_think > 2.0% even when overall <= 6.0%
+    bad_nt = _base_v21_llm_variant(
+        eval_sampling=think_sampling,
+        truncation_rate_pct=4.5,
+        non_thinking_truncation_rate_pct=2.01,
+    )
+    ev_nt = evaluate_v21_fidelity(bad_nt, category="llm")
+    assert ev_nt["passed"] is False and any("non_thinking_truncation_rate_pct" in r for r in ev_nt["reasons"])
+
+    # Fail on overall > 6.0% even when non_think <= 2.0%
+    bad_ov = _base_v21_llm_variant(
+        eval_sampling=think_sampling,
+        truncation_rate_pct=6.01,
+        non_thinking_truncation_rate_pct=1.0,
+    )
+    ev_ov = evaluate_v21_fidelity(bad_ov, category="llm")
+    assert ev_ov["passed"] is False and any("6.0%" in r for r in ev_ov["reasons"])
+
+    # Anti-bypass: setting "think=" without non_thinking_truncation_rate_pct is rejected
+    spoof_think = _base_v21_llm_variant(eval_sampling=think_sampling, truncation_rate_pct=3.5)
+    ev_sp = evaluate_v21_fidelity(spoof_think, category="llm")
+    assert ev_sp["passed"] is False and any("non_thinking_truncation_rate_pct" in r for r in ev_sp["reasons"])
+
+    # Non-thinking runs retain strict <= 2.0% ceiling unchanged
+    non_think_run = _base_v21_llm_variant(eval_sampling="temp=0.0, seed=42", truncation_rate_pct=2.01)
+    assert evaluate_v21_fidelity(non_think_run, category="llm")["passed"] is False
+
+    # 2. Community fine-tune derivative rules & conservative Grade >= 3 cap
+    deriv_ok = _base_v21_llm_variant(
+        quantization="GGUF Q2_ENCODE",
+        eval_sampling=think_sampling,
+        recovery_pct=93.38,
+        min_dim_recovery_pct=85.71,
+        kld_4domain=0.3586,
+        ngram_loop_rate=0.0,
+        truncation_rate_pct=2.97,
+        non_thinking_truncation_rate_pct=2.35,
+        fine_tune_derivative=True,
+        derivative_base="Qwen4-35B-A3B-Unbound-v1.4",
+        fidelity_grade=3,
+        summary="Community fine-tune derivative with cross-base KLD disclosure.",
+    )
+    ev_d = evaluate_v21_fidelity(deriv_ok, category="llm")
+    assert ev_d["passed"] is True
+    assert ev_d["grade"] == 3  # Conservatively capped >= 3 despite Track A 93.38% (g_rec=2)
+    assert validate_meta(_base_meta(quant_quality={"variants": {"q2-encode": deriv_ok}}), meta_path) == []
+
+    # Trying to claim Grade 2 on a fine_tune_derivative must be rejected!
+    deriv_inflated = dict(deriv_ok, fidelity_grade=2)
+    errs_inf = validate_meta(_base_meta(quant_quality={"variants": {"q2-encode": deriv_inflated}}), meta_path)
+    assert any("disagrees with bucket-floor" in e for e in errs_inf), errs_inf
+
+    # Derivative with Track A < 83% still drops to Grade 4
+    deriv_g4 = dict(deriv_ok, recovery_pct=79.5, fidelity_grade=4)
+    ev_g4 = evaluate_v21_fidelity(deriv_g4, category="llm")
+    assert ev_g4["passed"] is True and ev_g4["grade"] == 4
+
+    # Derivative with non-zero ngram_loop_rate loses the <= 3.0% relaxation and fails at 2.35%
+    deriv_loop = dict(deriv_ok, ngram_loop_rate=0.5)
+    deriv_loop.pop("fidelity_grade", None)
+    ev_dl = evaluate_v21_fidelity(deriv_loop, category="llm")
+    assert ev_dl["passed"] is False and any("2.0%" in r for r in ev_dl["reasons"])
+
+    # Derivative without derivative_base or summary is rejected
+    deriv_no_base = dict(deriv_ok)
+    deriv_no_base.pop("derivative_base")
+    errs_nb = validate_meta(_base_meta(quant_quality={"variants": {"q2-encode": deriv_no_base}}), meta_path)
+    assert any("derivative_base" in e for e in errs_nb), errs_nb
+
+    # Vanilla variant CANNOT bypass <= 0.350 KLD or <= 2.0% non-think truncation or set derivative_base
+    vanilla_high_kld = dict(deriv_ok, fine_tune_derivative=False)
+    vanilla_high_kld.pop("derivative_base")
+    vanilla_high_kld.pop("fidelity_grade")
+    ev_vk = evaluate_v21_fidelity(vanilla_high_kld, category="llm")
+    assert ev_vk["passed"] is False
+    assert any("0.350" in r for r in ev_vk["reasons"])
+    assert any("2.0%" in r for r in ev_vk["reasons"])
+
+    vanilla_bad_db = _base_v21_llm_variant(derivative_base="should-not-be-allowed")
+    errs_vdb = validate_meta(_base_meta(quant_quality={"variants": {"v1": vanilla_bad_db}}), meta_path)
+    assert any("derivative_base" in e for e in errs_vdb), errs_vdb
+
+
+def test_v21_audit_coverage_active_only_floors_and_superseded_failed_variants(tmp_path: Path) -> None:
+    good_var = _base_v21_llm_variant(quantization="GGUF UD-IQ2_XS", fidelity_grade=3, passed=True)
+    failed_var = _base_v21_llm_variant(
+        precision_tier="3bit",
+        quantization="MLX 3-bit",
+        recovery_pct=43.0,
+        min_dim_recovery_pct=5.71,
+        kld_4domain=1.1308,
+        truncation_rate_pct=30.44,
+        passed=False,
+    )
+    failed_var.pop("fidelity_grade", None)
+    failed_mod = {
+        "quality_eval_version": "2.1",
+        "kind": "splash_weights_auto",
+        "logit_kld_delta": 0.3586,
+        "capability_delta_pp": 2.75,
+        "passed": False,
+        "summary": "Failed Splash --weights auto on Qwen4 MoE.",
+    }
+    repo = _init_v21_certify_repo(
+        tmp_path / "sup_cov",
+        variants={"ud-iq2-xs": good_var, "mlx-3bit": failed_var},
+        runtime_modifiers={"splash_weights_auto": failed_mod},
+    )
+    pdir = repo / "models" / "llm" / "qwen4-35b-a3b" / "profiles"
+    _write_yaml(
+        pdir / "m4-24g-ud-iq2-xs.yaml",
+        _v2_llm_profile(
+            "m4-24g-ud-iq2-xs",
+            quantization="GGUF UD-IQ2_XS",
+            precision_tier="2bit",
+            recipe={"launch_cmd": "splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XS"},
+        ),
+    )
+    _write_yaml(
+        pdir / "m2-max-32g-mlx-3bit.yaml",
+        _v2_llm_profile(
+            "m2-max-32g-mlx-3bit",
+            status="superseded",
+            superseded_by="m4-24g-ud-iq2-xs",
+            quantization="MLX 3-bit",
+            precision_tier="3bit",
+            recipe={"launch_cmd": "omlx serve --model-dir /path/to/Qwen4-35B-A3B-3bit"},
+        ),
+    )
+    cov_ok = audit_repo_quant_quality_coverage(repo, strict_v21=True)
+    assert cov_ok["floor_errors"] == []
+    assert cov_ok["gate2_missing"] == []
+    assert cov_ok["v21_noncompliant"] == []
+
+    # Active profile binding to failed modifier MUST still fail floor_errors!
+    _write_yaml(
+        pdir / "m4-24g-bad-auto.yaml",
+        _v2_llm_profile(
+            "m4-24g-bad-auto",
+            quantization="GGUF UD-IQ2_XS",
+            precision_tier="2bit",
+            recipe={"launch_cmd": "splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XS --weights auto"},
+        ),
+    )
+    cov_bad = audit_repo_quant_quality_coverage(repo, strict_v21=True)
+    assert any("splash_weights_auto" in e for e in cov_bad["floor_errors"]), cov_bad["floor_errors"]
 
 
 def test_quality_methodology_docs_en_zh_and_cli_contract_parity() -> None:

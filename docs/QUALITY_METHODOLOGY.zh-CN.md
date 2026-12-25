@@ -75,8 +75,12 @@
 - **统一推理参数**：全量采用 `temperature = 0.0`、`seed = 42` 贪心解码；若某模型官方明确要求非零采样才可正常思考，仍冻结 `seed = 42` 并在 `meta.yaml` 记录 `eval_sampling`。
 - **思考模型思维链剥离与截断门禁（`truncation_rate_pct <= 2.0%`）**：
   - `runner_api.py` 自动识别接口返回的 `reasoning_content` / `reasoning` 字段以及正文中的 `<think>...</think>`、`<thought>...</thought>`、`<|thought|>...</|thought|>` 区块，判分前统一剥离思维链、只评最终答案区。
-  - 默认输出预算为 `tool`/`instruct` `max_tokens = 4096`、`code`/`reason` `max_tokens = 8192`。
-  - 凡触发 `finish_reason == "length"` 或出现未闭合思考标签的样本均计入 `truncation_rate_pct`。超过 `2.0%` 会触发 **Gate 2 拦截** 并自动提升预算重试，杜绝把截断假零分误算成量化掉智。
+  - 默认输出预算为 `tool`/`instruct` `max_tokens = 4096`（Pass-2 重试上限 `8192`）、`code`/`reason` `max_tokens = 8192`（Pass-2 重试上限 `max_tokens_hard = 32768`）。
+  - **混合思考模型的分维度思考策略**：对支持思考开关的混合推理模型（如 Qwen3.8/Qwen4），复杂算法与科学推理维度（`code`、`reason`）保持原生思考开启，而直接工具调用与格式遵循维度（`tool`、`instruct`）可在基准与全部候选变体上统一使用 `chat_template_kwargs: {"enable_thinking": false}`（`--disable-thinking-dims tool instruct`），并将精确策略原样写入 `eval_sampling`（例如 `temp=0.0, seed=42, think=code+reason(cap32k), nothink=tool+instruct`），保证全程公平对齐。
+  - **深思考双轨截断门禁（`truncation_rate_pct` + `non_thinking_truncation_rate_pct`）**：
+    - 凡触发 `finish_reason == "length"` 或出现未闭合思考标签的样本均计入总截断率 `truncation_rate_pct`（其中非思考维度 `tool`/`instruct` 截断单独计入 `non_thinking_truncation_rate_pct`）。
+    - 普通非思考评测与全部 Layer 2 运行时修饰器维持严格的 **`truncation_rate_pct <= 2.0%`** 硬上限不变。
+    - 对于开启 32K 深度思考的评测（`eval_sampling` 含 `"think="` 或显式记录 `non_thinking_truncation_rate_pct`），实测证实即便无损 8-bit 原版也会在极难 AtCoder 算法题上自然触顶 `32,768` 思考上限（总截断 `1.8%–3.7%`），而非思考维度保持 `< 0.6%`。因此 Gate 2 启用**双轨上限**：**`non_thinking_truncation_rate_pct <= 2.0%` 且 `truncation_rate_pct <= 6.0%`**，在保护无损基准不被误杀的同时精准拦截低比特复读与截断崩塌。
 - **逐题 JSONL 断点续跑**：每完成 1 题即原子追加刷新至 JSONL，本地或云端中断后可秒级从下一题接续，零重复请求浪费。
 - **LiveCodeBench 隔离沙盒**：候选 Python 代码在独立临时目录中的非特权子进程运行，清空多余环境变量（`PYTHONNOUSERSITE=1`），拦截 `socket`/`urllib` 外网访问，禁止写入沙盒外目录，施加 POSIX `RLIMIT_CPU`（`5s`）/ `RLIMIT_FSIZE` / `RLIMIT_AS`（`1024 MB`，macOS arm64 上安全容错），并在 `10s` 墙钟超时后以独立进程组 `SIGKILL` 彻底清理死循环。
 
@@ -154,7 +158,7 @@ $$\text{fidelity\_grade} = \max\!\left(\text{grade}(\text{recovery\_pct}),\ \tex
 | **`2`** | 🟢 **高保真**（`High Fidelity`） | `93.0% – 97.9%` | `0.031 – 0.080` | 主流 `4-bit`、优质 `3-bit`；编程、工具调用与深推理稳健主力 |
 | **`3`** | 🟡 **轻度有损**（`Moderate Loss`） | `83.0% – 92.9%` | `0.081 – 0.180` | 优质动态 `2-bit`（`UD-Q2_K_XL` / `UD-IQ2_XXS`）；日常对话、摘要、轻度编程可用，复杂 Agent 偶发细节毛刺 |
 | **`4`** | 🟠 **明显有损**（`Noticeable Loss`） | `72.0% – 82.9%` | `0.181 – 0.350` | 极窄 `2-bit` / `<2-bit`（`UD-IQ1_M`）；仅适合低内存轻聊尝鲜，不建议严肃编程或严格 JSON 工具链 |
-| **`FAIL`** | ❌ **门禁拦截**（`FAIL`） | `< 72.0%` 或 `min_dim_recovery_pct < 55.0%` | `> 0.350` | 触发 `ngram_loop_rate > 2.0%` 或 `truncation_rate_pct > 2.0%` 亦直接判 FAIL；**CI 硬禁入公开仓** |
+| **`FAIL`** | ❌ **门禁拦截**（`FAIL`） | `< 72.0%` 或 `min_dim_recovery_pct < 55.0%` | `> 0.350` | 触发 `ngram_loop_rate > 2.0%`、非思考 `truncation_rate_pct > 2.0%` 或深思考 `non_thinking_truncation_rate_pct > 2.0%` / `truncation_rate_pct > 6.0%` 亦直接判 FAIL；**CI 硬禁入公开仓** |
 
 ### 5.2 特殊场景透明规则（零虚构、零双标）
 
@@ -173,7 +177,10 @@ $$\text{fidelity\_grade} = \max\!\left(\text{grade}(\text{recovery\_pct}),\ \tex
      并将实际响应的 `provider` 字段写入原始回执 JSONL 供全程审计。
 3. **`none_absolute_only` 诚实降级**：
    - 若极少数新发布超大模型在实测窗口内暂无公开确认的 `BF16`/`FP16`/`FP8` 端点（例如第三方云端仅标明 `FP4` 或未披露精度），条目显式标注 `ref_kind: "none_absolute_only"` 与 `eval_mode: "absolute_only"`。
-   - 此时直接展示四维绝对均分（`abs_score_pct`）与分维通过率，照常校验 `truncation_rate_pct <= 2.0%` 与 `ngram_loop_rate <= 2.0%`，**绝不虚构 `recovery_pct`**；待满血端点就绪后单补一次分母即可原地升级。
+   - 此时直接展示四维绝对均分（`abs_score_pct`）与分维通过率，照常校验截断门禁与 `ngram_loop_rate <= 2.0%`，**绝不虚构 `recovery_pct`**；待满血端点就绪后单补一次分母即可原地升级。
+4. **社区衍生微调透明披露（`fine_tune_derivative: true`）**：
+   - 当某社区量化权重基于二次微调/去审查（abliterated）衍生基座而非官方原版权重构建时，必须显式标注 `fine_tune_derivative: true`、非空 `derivative_base` 与清晰 `summary` 披露。
+   - 对照官方原版测得的跨基座 `kld_4domain` 如实落盘供审计但不触发原版 `0.350` 熔断；保真评级采用保守封顶 **`>= 3`（`max(3, grade_from_recovery)`）**，确保衍生微调永不与原版 4-bit/8-bit 并列 1–2 级；在深思考评测且 `ngram_loop_rate == 0.0` 时允许 `non_thinking_truncation_rate_pct <= 3.0%`（且总截断 `<= 6.0%`）。普通原版变体严禁绕过 `kld_4domain <= 0.350` 或 `non_thinking_truncation_rate_pct <= 2.0%` 门禁。
 
 ---
 

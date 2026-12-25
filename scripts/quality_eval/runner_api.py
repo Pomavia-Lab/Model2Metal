@@ -217,6 +217,7 @@ def build_chat_payload(
     provider_quantizations: Sequence[str] | None = None,
     provider_order: Sequence[str] | None = None,
     extra_body: dict[str, Any] | None = None,
+    disable_thinking_dims: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Build an OpenAI-compatible `/v1/chat/completions` JSON payload for a benchmark item.
 
@@ -352,6 +353,13 @@ def build_chat_payload(
                 payload["provider"] = merged
             else:
                 payload[k] = v
+
+    if disable_thinking_dims:
+        no_think_set = {str(d).strip().lower() for d in disable_thinking_dims if str(d).strip()}
+        if dim in no_think_set:
+            ctk = dict(payload.get("chat_template_kwargs") or {}) if isinstance(payload.get("chat_template_kwargs"), dict) else {}
+            ctk["enable_thinking"] = False
+            payload["chat_template_kwargs"] = ctk
 
     return payload
 
@@ -528,12 +536,13 @@ def run_benchmark_suite(
     retry_backoff_s: float = 1.5,
     resume: bool = True,
     auto_retry_truncated: bool = True,
-    truncation_retry_threshold_pct: float = 2.0,
+    truncation_retry_threshold_pct: float = 0.0,
     is_openrouter: bool | None = None,
     provider_quantizations: Sequence[str] | None = None,
     provider_order: Sequence[str] | None = None,
     extra_headers: dict[str, str] | None = None,
     extra_body: dict[str, Any] | None = None,
+    disable_thinking_dims: Sequence[str] | None = None,
     progress_callback: Callable[[int, int, dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Run concurrent OpenAI-compatible inference with JSONL checkpoint/resume & truncation auto-retry."""
@@ -565,11 +574,18 @@ def run_benchmark_suite(
     dim_budgets = dict(DEFAULT_MAX_TOKENS_BY_DIM)
     if max_tokens_by_dim:
         dim_budgets.update(max_tokens_by_dim)
+    no_think_set = {str(d).strip().lower() for d in (disable_thinking_dims or ()) if str(d).strip()}
 
     api_calls_made = 0
     retried_truncated_count = 0
 
-    def _run_batch(batch: list[dict[str, Any]], *, override_max_tokens: int | None, attempt_num: int) -> None:
+    def _run_batch(
+        batch: list[dict[str, Any]],
+        *,
+        override_max_tokens: int | None,
+        override_max_tokens_by_dim: dict[str, int] | None = None,
+        attempt_num: int,
+    ) -> None:
         nonlocal api_calls_made
         if not batch:
             return
@@ -579,7 +595,9 @@ def run_benchmark_suite(
         def _worker(item: dict[str, Any]) -> dict[str, Any]:
             dim = _infer_item_dimension(item)
             item_id = str(item.get("id"))
-            if override_max_tokens is not None:
+            if override_max_tokens_by_dim and dim in override_max_tokens_by_dim:
+                budget = int(override_max_tokens_by_dim[dim])
+            elif override_max_tokens is not None:
                 budget = int(override_max_tokens)
             elif max_tokens is not None:
                 budget = int(max_tokens)
@@ -596,6 +614,7 @@ def run_benchmark_suite(
                 provider_quantizations=provider_quantizations,
                 provider_order=provider_order,
                 extra_body=extra_body,
+                disable_thinking_dims=disable_thinking_dims,
             )
             try:
                 resp = query_chat_completion(
@@ -673,24 +692,31 @@ def run_benchmark_suite(
             buckets.setdefault(dim, []).append(rec)
 
         retry_items: list[dict[str, Any]] = []
-        retry_target = int(max_tokens_hard)
+        retry_target_default = int(max_tokens_hard)
+        retry_targets_by_dim: dict[str, int] = {}
         for dim, recs in buckets.items():
             if not recs:
                 continue
+            dim_retry_target = min(retry_target_default, 8192) if dim in no_think_set else retry_target_default
+            retry_targets_by_dim[dim] = dim_retry_target
             trunc_recs = [r for r in recs if r.get("truncated")]
             rate_pct = (len(trunc_recs) / len(recs)) * 100.0
-            if rate_pct > float(truncation_retry_threshold_pct):
+            if trunc_recs and rate_pct >= float(truncation_retry_threshold_pct):
                 for r in trunc_recs:
                     used = int(r.get("max_tokens_used") or 0)
-                    attempt_prev = int(r.get("attempt") or 1)
-                    if attempt_prev < 2 and used < retry_target:
+                    if used < dim_retry_target:
                         orig = item_lookup.get(str(r["id"]))
                         if orig is not None:
                             retry_items.append(orig)
 
         if retry_items:
             retried_truncated_count = len(retry_items)
-            _run_batch(retry_items, override_max_tokens=retry_target, attempt_num=2)
+            _run_batch(
+                retry_items,
+                override_max_tokens=retry_target_default,
+                override_max_tokens_by_dim=retry_targets_by_dim,
+                attempt_num=2,
+            )
 
     # Aggregate final summary from latest record per requested item
     per_dim: dict[str, dict[str, Any]] = {}
@@ -871,13 +897,14 @@ def run_layer2_long_context_audit(
     needle_contexts: Sequence[int] = (16384, 32768),
     ifeval_context_tokens: int = 16384,
     chars_per_token: float = 3.85,
-    max_tokens_needle: int = 512,
-    max_tokens_ifeval: int = 2048,
+    max_tokens_needle: int = 1024,
+    max_tokens_ifeval: int = 4096,
     temperature: float = 0.0,
     seed: int = 42,
     concurrency: int = 2,
     timeout_s: float = 300.0,
     baseline_ifeval_16k_pass_pct: float | None = None,
+    extra_body: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run Layer 2 KV-cache long-context audit: 16K/32K 3-Needle + 20-item 16K IFEval."""
     from .manifest import load_benchmark_items
@@ -887,13 +914,15 @@ def run_layer2_long_context_audit(
 
     for ctx_tok in needle_contexts:
         prompt_n, needles = build_three_needle_prompt(int(ctx_tok), chars_per_token=chars_per_token)
-        payload = {
+        payload: dict[str, Any] = {
             "model": model,
             "messages": [{"role": "user", "content": prompt_n}],
             "max_tokens": int(max_tokens_needle),
             "temperature": float(temperature),
             "seed": int(seed),
         }
+        if extra_body:
+            payload.update(extra_body)
         resp = query_chat_completion(
             base_url,
             payload,
@@ -916,38 +945,45 @@ def run_layer2_long_context_audit(
         selected_ifeval = loaded[::step][: int(ifeval_sample_count)]
 
     if selected_ifeval:
-        def _eval_one(item: dict[str, Any]) -> bool:
+        def _eval_one(item: dict[str, Any]) -> tuple[bool, bool]:
             wrapped = wrap_ifeval_prompt_with_haystack(
                 str(item.get("prompt") or ""),
                 target_tokens=int(ifeval_context_tokens),
                 chars_per_token=chars_per_token,
             )
-            payload = {
+            payload_if: dict[str, Any] = {
                 "model": model,
                 "messages": [{"role": "user", "content": wrapped}],
                 "max_tokens": int(max_tokens_ifeval),
                 "temperature": float(temperature),
                 "seed": int(seed),
             }
+            if extra_body:
+                payload_if.update(extra_body)
             resp = query_chat_completion(
                 base_url,
-                payload,
+                payload_if,
                 api_key=api_key,
                 timeout_s=timeout_s,
             )
             sc = score_ifeval_item(item, resp["final_answer"])
-            return bool(sc["passed"])
+            return bool(sc["passed"]), bool(resp.get("truncated"))
 
         hits = 0
+        truncs = 0
         with ThreadPoolExecutor(max_workers=max(1, int(concurrency))) as pool:
             futs = [pool.submit(_eval_one, it) for it in selected_ifeval]
             for fut in as_completed(futs):
-                if fut.result():
+                ok, is_tr = fut.result()
+                if ok:
                     hits += 1
+                if is_tr:
+                    truncs += 1
         pass_pct = round((hits / len(selected_ifeval)) * 100.0, 2)
         result["ifeval_16k_hits"] = hits
         result["ifeval_16k_total"] = len(selected_ifeval)
         result["ifeval_16k_pass_pct"] = pass_pct
+        result["ifeval_16k_truncated"] = truncs
         if baseline_ifeval_16k_pass_pct is not None:
             result["ifeval_16k_delta_pp"] = round(pass_pct - float(baseline_ifeval_16k_pass_pct), 2)
 
@@ -965,18 +1001,23 @@ def run_loop_rate_probes(
     seed: int = 42,
     concurrency: int = 4,
     timeout_s: float = 180.0,
+    extra_body: dict[str, Any] | None = None,
+    output_jsonl: Path | str | None = None,
 ) -> dict[str, Any]:
     """Run 20-prompt long-generation probes and compute `ngram_loop_rate` (`[0.0, 100.0]`)."""
     probe_prompts = list(prompts) if prompts is not None else list(FROZEN_LOOP_PROMPTS)
 
-    def _run_one(prompt_text: str) -> tuple[str, bool]:
-        payload = {
+    def _run_one(idx_prompt: tuple[int, str]) -> dict[str, Any]:
+        idx, prompt_text = idx_prompt
+        payload: dict[str, Any] = {
             "model": model,
             "messages": [{"role": "user", "content": prompt_text}],
             "max_tokens": int(max_tokens),
             "temperature": float(temperature),
             "seed": int(seed),
         }
+        if extra_body:
+            payload.update(extra_body)
         resp = query_chat_completion(
             base_url,
             payload,
@@ -984,21 +1025,37 @@ def run_loop_rate_probes(
             timeout_s=timeout_s,
         )
         ans = resp["final_answer"] or resp["raw_content"]
-        return ans, detect_ngram_loop(ans)
+        is_loop = detect_ngram_loop(ans)
+        return {
+            "id": f"loop_{idx:02d}",
+            "prompt": prompt_text,
+            "final_answer": resp["final_answer"],
+            "raw_content": resp["raw_content"],
+            "finish_reason": resp["finish_reason"],
+            "truncated": resp["truncated"],
+            "elapsed_s": resp["elapsed_s"],
+            "is_loop": is_loop,
+        }
 
-    outputs: list[str] = []
-    flagged = 0
+    records: list[dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=max(1, int(concurrency))) as pool:
-        futs = [pool.submit(_run_one, p) for p in probe_prompts]
+        futs = [pool.submit(_run_one, (i, p)) for i, p in enumerate(probe_prompts)]
         for fut in as_completed(futs):
-            ans, is_loop = fut.result()
-            outputs.append(ans)
-            if is_loop:
-                flagged += 1
+            records.append(fut.result())
 
-    loop_rate = round((flagged / max(1, len(outputs))) * 100.0, 2)
+    records.sort(key=lambda r: r["id"])
+    if output_jsonl is not None:
+        out_p = Path(output_jsonl)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(
+            "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n",
+            encoding="utf-8",
+        )
+
+    flagged = sum(1 for r in records if r["is_loop"])
+    loop_rate = round((flagged / max(1, len(records))) * 100.0, 2)
     return {
-        "loop_prompts_total": len(outputs),
+        "loop_prompts_total": len(records),
         "loop_flagged": flagged,
         "ngram_loop_rate": loop_rate,
     }

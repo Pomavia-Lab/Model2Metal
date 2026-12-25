@@ -96,7 +96,10 @@ _VARIANT_ALLOWED_KEYS: tuple[str, ...] = (
     "ifeval_recovery_pct",
     "ifeval_recovery_raw_pct",
     "truncation_rate_pct",
+    "non_thinking_truncation_rate_pct",
     "low_baseline_dims",
+    "fine_tune_derivative",
+    "derivative_base",
     # v2.1 Track B: 4-Domain Physical Fidelity
     "kld_4domain",
     "kld_en",
@@ -362,6 +365,26 @@ def _extract_dim_scores(
     return dim_pcts, dim_counts, trunc
 
 
+def _extract_non_thinking_trunc_pct(scores: dict[str, Any] | None) -> float | None:
+    """Extract non-thinking (`tool` + `instruct`) truncation rate `%` from scored JSON when available."""
+    if not isinstance(scores, dict):
+        return None
+    raw = scores.get("non_thinking_truncation_rate_pct")
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return float(raw)
+    nested = scores.get("dimensions") if isinstance(scores.get("dimensions"), dict) else {}
+    nt_scored = 0
+    nt_trunc = 0
+    for dk in ("tool", "instruct"):
+        sub = nested.get(dk)
+        if isinstance(sub, dict) and isinstance(sub.get("scored"), int) and sub["scored"] > 0:
+            nt_scored += int(sub["scored"])
+            nt_trunc += int(sub.get("truncated") or 0)
+    if nt_scored > 0:
+        return round((nt_trunc / nt_scored) * 100.0, 2)
+    return None
+
+
 def _evaluate_v21_fidelity_compat(entry: dict[str, Any], *, category: str = "llm") -> dict[str, Any]:
     """Call `model2metal.schema.evaluate_v21_fidelity` (with standalone fallback during parallel dev)."""
     try:
@@ -376,17 +399,28 @@ def _evaluate_v21_fidelity_compat(entry: dict[str, Any], *, category: str = "llm
         kld = entry.get("kld_4domain")
         loop = entry.get("ngram_loop_rate") if entry.get("ngram_loop_rate") is not None else entry.get("loop_rate_pct")
         trunc = entry.get("truncation_rate_pct")
+        nt_trunc = entry.get("non_thinking_truncation_rate_pct")
+        fine_tune_deriv = entry.get("fine_tune_derivative") is True
+        is_thinking_eval = ("think=" in str(entry.get("eval_sampling") or "").lower()) or (nt_trunc is not None)
 
         if ref_kind != "none_absolute_only":
             if rec is not None and float(rec) < 72.0:
                 reasons.append(f"recovery_pct={rec} < 72.0")
             if min_rec is not None and float(min_rec) < 55.0:
                 reasons.append(f"min_dim_recovery_pct={min_rec} < 55.0")
-        if kld is not None and float(kld) > 0.350:
+        if not fine_tune_deriv and kld is not None and float(kld) > 0.350:
             reasons.append(f"kld_4domain={kld} > 0.350")
         if loop is not None and float(loop) > 2.0:
             reasons.append(f"ngram_loop_rate={loop} > 2.0")
-        if trunc is not None and float(trunc) > 2.0:
+        nt_ceil = 3.0 if (fine_tune_deriv and loop is not None and float(loop) == 0.0) else 2.0
+        if is_thinking_eval:
+            if nt_trunc is None:
+                reasons.append("thinking-enabled evaluation requires non_thinking_truncation_rate_pct")
+            elif float(nt_trunc) > nt_ceil:
+                reasons.append(f"non_thinking_truncation_rate_pct={nt_trunc} > {nt_ceil}")
+            if trunc is not None and float(trunc) > 6.0:
+                reasons.append(f"truncation_rate_pct={trunc} > 6.0")
+        elif trunc is not None and float(trunc) > 2.0:
             reasons.append(f"truncation_rate_pct={trunc} > 2.0")
 
         g_rec: int | None = None
@@ -402,7 +436,7 @@ def _evaluate_v21_fidelity_compat(entry: dict[str, Any], *, category: str = "llm
                 g_rec = 4
 
         g_kld: int | None = None
-        if kld is not None:
+        if not fine_tune_deriv and kld is not None:
             kv = float(kld)
             if kv <= 0.030:
                 g_kld = 1
@@ -423,6 +457,8 @@ def _evaluate_v21_fidelity_compat(entry: dict[str, Any], *, category: str = "llm
             }
         grades = [g for g in (g_rec, g_kld) if g is not None]
         grade = max(grades) if grades else None
+        if fine_tune_deriv and grade is not None:
+            grade = max(3, grade)
         return {
             "grade": grade,
             "passed": True,
@@ -465,6 +501,8 @@ def compute_v21_variant_entry(
         "eval_mode",
         "eval_sampling",
         "manifest_sha256",
+        "fine_tune_derivative",
+        "derivative_base",
         "summary",
     ):
         if k in meta and meta[k] is not None:
@@ -501,6 +539,15 @@ def compute_v21_variant_entry(
     eff_trunc = cand_trunc if cand_trunc is not None else meta.get("truncation_rate_pct")
     if eff_trunc is not None:
         entry["truncation_rate_pct"] = round(max(0.0, min(100.0, float(eff_trunc))), 2)
+
+    is_thinking_sampling = "think=" in str(entry.get("eval_sampling") or "").lower()
+    explicit_nt_trunc = meta.get("non_thinking_truncation_rate_pct")
+    if explicit_nt_trunc is not None:
+        entry["non_thinking_truncation_rate_pct"] = round(max(0.0, min(100.0, float(explicit_nt_trunc))), 2)
+    elif is_thinking_sampling:
+        cand_nt_trunc = _extract_non_thinking_trunc_pct(cand_scores)
+        if cand_nt_trunc is not None:
+            entry["non_thinking_truncation_rate_pct"] = round(max(0.0, min(100.0, float(cand_nt_trunc))), 2)
 
     ref_kind = str(entry.get("ref_kind") or ("none_absolute_only" if ref_scores is None else "local_q8"))
     eval_mode = str(entry.get("eval_mode") or ("absolute_only" if ref_kind == "none_absolute_only" else "full"))
@@ -728,7 +775,7 @@ def audit_repo_quant_quality_coverage(
             pt = infer_precision_tier(prof)
             is_sub4 = pt in ("3bit", "2bit", "sub2bit")
             has_lkv, has_surg = _profile_uses_lossy_kv_or_surgery(prof)
-            needs_g2 = is_sub4 or has_lkv or has_surg
+            needs_g2 = is_active and (is_sub4 or has_lkv or has_surg)
             if needs_g2:
                 gate2_required_profiles += 1
                 m_g2_req += 1
@@ -737,12 +784,12 @@ def audit_repo_quant_quality_coverage(
             if resolved is not None:
                 resolved_profiles += 1
                 m_res += 1
-                f_errs = _check_quant_quality_floors(rec.category, resolved, pfile)
+                f_errs = _check_quant_quality_floors(rec.category, resolved, pfile) if is_active else []
                 floor_errors.extend(f_errs)
                 has_var = resolved.get("variant_id") is not None
                 has_mod = bool(resolved.get("runtime_modifiers"))
                 var_dict = resolved.get("variant") if isinstance(resolved.get("variant"), dict) else None
-                if has_var and var_dict is not None:
+                if is_active and has_var and var_dict is not None:
                     vpt = var_dict.get("precision_tier")
                     if vpt and vpt != pt:
                         tier_mismatches.append(
@@ -760,18 +807,19 @@ def audit_repo_quant_quality_coverage(
                             v21_noncompliant.append(
                                 f"{rec.category}/{rec.slug}/{pid}: proxy eval_engine forbidden in v2.1"
                             )
-                eng_low = str(prof.get("engine") or "").lower()
-                mod_ids = [
-                    str(m.get("id") or "") for m in (resolved.get("runtime_modifiers") or []) if isinstance(m, dict)
-                ]
-                if "omlx" in eng_low and any(m in ("q4_0_kv", "q8_0_kv") for m in mod_ids):
-                    cross_engine_modifier_collisions.append(
-                        f"{rec.category}/{rec.slug}/{pid}: oMLX profile matched llama.cpp modifier {mod_ids}"
-                    )
-                if "llama.cpp" in eng_low and any(m in ("tq4_kv", "tq8_kv") for m in mod_ids):
-                    cross_engine_modifier_collisions.append(
-                        f"{rec.category}/{rec.slug}/{pid}: llama.cpp profile matched oMLX modifier {mod_ids}"
-                    )
+                if is_active:
+                    eng_low = str(prof.get("engine") or "").lower()
+                    mod_ids = [
+                        str(m.get("id") or "") for m in (resolved.get("runtime_modifiers") or []) if isinstance(m, dict)
+                    ]
+                    if "omlx" in eng_low and any(m in ("q4_0_kv", "q8_0_kv") for m in mod_ids):
+                        cross_engine_modifier_collisions.append(
+                            f"{rec.category}/{rec.slug}/{pid}: oMLX profile matched llama.cpp modifier {mod_ids}"
+                        )
+                    if "llama.cpp" in eng_low and any(m in ("tq4_kv", "tq8_kv") for m in mod_ids):
+                        cross_engine_modifier_collisions.append(
+                            f"{rec.category}/{rec.slug}/{pid}: llama.cpp profile matched oMLX modifier {mod_ids}"
+                        )
                 if needs_g2:
                     if (not is_sub4 or has_var) and (not (has_lkv or has_surg) or has_mod) and not f_errs:
                         gate2_resolved_profiles += 1

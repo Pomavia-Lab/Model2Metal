@@ -1,7 +1,8 @@
 profile_id: m6-16g-splash-ud-iq2-xxs-ane
 bench_spec_version: '1.1'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m6-16g-splash-ud-iq2-xs-noane
 chip: Apple M6 (12-core GPU)
 gpu_cores: 12
 ram_gb: 16
@@ -72,9 +73,10 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 13.06 GB Wired.
-notes: 'Fast-Prefill 16C ANE Companion: keeping ANE enabled boosts 27B Dense PP@4K +82.3% (311.0 -> 566.9 tok/s, 3.30x M4
-  ANE) at 58.0 tok/s TG@4K with zero swap. Trade-off under zero-sudo 11000M: 16K prompts exceed ANE working-set runway; use
-  the no-ANE daily-best profile (or optional 13.5G wired profile) for 16K context.'
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk GGUF UD-IQ2_XXS weights measured on M5 Ultra 256GB recorded 3.23%
+  non-thinking truncation (22/681 with confirmed tail repetition) and 7.13% overall truncation, exceeding deep-CoT Gate 2
+  ceilings (<=2.0% / <=6.0%). Superseded by passing UD-IQ2_XS (m6-16g-splash-ud-iq2-xs-noane). Historical telemetry: 16C ANE
+  566.9 PP@4K and 58.0 TG@4K zero-swap.'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --weights auto --state-format bf16 --max-cache-disk
     0 --max-memory 11000M --host 127.0.0.1 --port 8000

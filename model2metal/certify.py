@@ -862,6 +862,16 @@ def _check_quant_quality_floors(category: str, resolved_qq: dict[str, Any], path
                     "(v2.1 requires real weight-file evaluation)"
                 )
 
+            if entry.get("fine_tune_derivative") is True:
+                if not isinstance(entry.get("derivative_base"), str) or not str(entry.get("derivative_base")).strip():
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.fine_tune_derivative=true requires non-empty derivative_base"
+                    )
+                if not isinstance(entry.get("summary"), str) or not str(entry.get("summary")).strip():
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.fine_tune_derivative=true requires clear summary disclosure"
+                    )
+
             ev = evaluate_v21_fidelity(entry, category=category)
             if not ev["passed"]:
                 for reason in ev["reasons"]:

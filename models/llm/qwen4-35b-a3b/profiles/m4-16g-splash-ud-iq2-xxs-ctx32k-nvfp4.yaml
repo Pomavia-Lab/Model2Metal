@@ -13,7 +13,7 @@ requires_sudo: false
 precision_tier: 2bit
 max_zero_swap_ctx: 32768
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + NVFP4 KV)
-quantization: GGUF UD-IQ2_XXS + incoai DFlash2 (--weights auto --kv-format nvfp4 --max-context 32768)
+quantization: GGUF UD-IQ2_XXS + incoai DFlash2 (--kv-format nvfp4 --max-context 32768)
 disk_gb: 24.2
 mode: table-offload
 recommended: false
@@ -72,22 +72,22 @@ bottleneck_audit:
   - Ollama 0.40.21
   - oMLX 0.8.6rc1
   root_cause: '32K Long-Context 16GB Flagship: sustains 51.8 tok/s TG@16K (+76.2% vs default auto) and 56.6 C=1 (54.0 GB/s,
-    45.0% DRAM Roofline) in 11.75 GB Wired zero-swap. (35B MoE (QSA + PLE) @ UD-IQ2_XXS + Splash v1.8.0 + incoai DFlash2 +
-    --weights auto --kv-format nvfp4 --max-context 32768; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling
-    verified across all applicable engines on m4-16g).'
+    45.0% DRAM Roofline) in 11.75 GB Wired zero-swap. (35B MoE (QSA + PLE) @ UD-IQ2_XXS + Splash v1.8.0 + incoai DFlash2 --kv-format
+    nvfp4 --max-context 32768; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling verified across all applicable
+    engines on m4-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 11.75 GB Wired.
 notes: '32K Long-Context Flagship Tier on 16GB: sustains 51.8 tok/s at 16K context (+76.2% vs default auto 29.4) and 56.6
   C=1 peak (56.2 median) with zero swap in 11.75 GB Wired. For full unclamped 1M context, drop --max-context and keep --kv-format
-  nvfp4 (64.7 C=4 / 39.4 TG@16K, 11.44 GB Wired).'
+  nvfp4 (64.7 C=4 / 39.4 TG@16K, 11.44 GB Wired). (v2.1 Gate 2: uses Splash native --weights original; auto weight downcasting
+  removed after 0.3586 KLD on 25 BF16 PLE/Indexer tensors for ~32.5 MiB savings.)'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
-    --weights auto --kv-format nvfp4 --max-context 32768 --max-memory 11000M --host 127.0.0.1 --port 8000
+    --kv-format nvfp4 --max-context 32768 --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true
-    weights: auto
     kv_format: nvfp4
     max_context: 32768
     max_memory: 11000M

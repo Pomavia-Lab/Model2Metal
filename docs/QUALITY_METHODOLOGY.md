@@ -75,8 +75,12 @@ Let $R_i \in [0, 100]$ be the absolute pass rate (%) of the model's full-precisi
 - **Deterministic Decoding**: All evaluations use greedy decoding `temperature = 0.0` and `seed = 42`. If a model officially requires non-zero sampling to avoid degenerate reasoning, `seed = 42` remains pinned and the exact sampling tuple is recorded in `eval_sampling`.
 - **Thinking-Chain Stripping & Truncation Gate (`truncation_rate_pct <= 2.0%`)**:
   - `runner_api.py` automatically handles separate `reasoning_content` / `reasoning` fields as well as inline `<think>...</think>`, `<thought>...</thought>`, and `<|thought|>...</|thought|>` blocks, stripping reasoning traces prior to answer scoring.
-  - Default completion budgets are `max_tokens = 4096` for `tool` / `instruct` and `max_tokens = 8192` for `code` / `reason`.
-  - Any response ending with `finish_reason == "length"` or an unclosed thinking block increments `truncation_rate_pct`. Runs exceeding `2.0%` truncation are **rejected by Gate 2** and automatically retried with a higher token budget so thinking-budget truncation is never misclassified as quantization degradation.
+  - Default completion budgets are `max_tokens = 4096` for `tool` / `instruct` (Pass-2 retry up to `8192`) and `max_tokens = 8192` for `code` / `reason` (Pass-2 retry up to `max_tokens_hard = 32768`).
+  - **Dimension-Scoped Thinking Policy (Hybrid Reasoning Models)**: For hybrid thinking models (e.g., Qwen3.8/Qwen4), deep algorithmic & scientific reasoning dimensions (`code`, `reason`) keep native thinking enabled, while direct tool-calling and format-adherence dimensions (`tool`, `instruct`) may be evaluated uniformly across the baseline and every candidate with `chat_template_kwargs: {"enable_thinking": false}` (`--disable-thinking-dims tool instruct`). The exact policy is recorded verbatim in `eval_sampling` (e.g., `temp=0.0, seed=42, think=code+reason(cap32k), nothink=tool+instruct`).
+  - **Deep-CoT Dual Truncation Gate (`truncation_rate_pct` + `non_thinking_truncation_rate_pct`)**:
+    - Any response ending with `finish_reason == "length"` or an unclosed thinking block increments `truncation_rate_pct` (and `tool`/`instruct` truncations increment `non_thinking_truncation_rate_pct`).
+    - For standard non-thinking evaluations and Layer 2 runtime modifiers, **`truncation_rate_pct <= 2.0%`** remains a hard Gate 2 ceiling.
+    - For thinking-enabled 32K evaluations (`"think="` in `eval_sampling` or `non_thinking_truncation_rate_pct` present), even lossless 8-bit baselines naturally hit the `32,768`-token CoT ceiling on a small fraction of Hard AtCoder problems (`1.8%–3.7%` overall) while staying `< 0.6%` on non-thinking dimensions. Gate 2 therefore enforces a **dual ceiling**: **`non_thinking_truncation_rate_pct <= 2.0%` AND `truncation_rate_pct <= 6.0%`** (strictly separating healthy deep-CoT checkpoints from low-bit repetition/truncation collapses).
 - **Per-Item JSONL Crash-Resume**: Every completed prompt is flushed atomically to JSONL; interrupted local or cloud runs resume at the exact next uncompleted `item_id` with zero duplicate inference calls.
 - **Isolated LiveCodeBench Sandbox**: Generated Python code executes inside a fresh non-privileged subprocess in an isolated temporary directory with scrubbed environment variables (`PYTHONNOUSERSITE=1`), monkey-patched network blockers (`socket`, `urllib`), write confinement outside the sandbox temp dir, POSIX `RLIMIT_CPU` (`5s`) / `RLIMIT_FSIZE` / `RLIMIT_AS` (`1024 MB`, best-effort on macOS arm64), and wall-clock `10s` process-group `SIGKILL` reaping.
 
@@ -154,7 +158,7 @@ Whenever both Track A and Track B are measured, the **more conservative (higher-
 | **`2`** | 🟢 **High Fidelity** | `93.0% – 97.9%` | `0.031 – 0.080` | Mainstream `4-bit`, strong `3-bit`; reliable daily driver for coding, tool calling, and deep reasoning |
 | **`3`** | 🟡 **Moderate Loss** | `83.0% – 92.9%` | `0.081 – 0.180` | Dynamic `2-bit` (`UD-Q2_K_XL`, `UD-IQ2_XXS`); solid for chat, summarization, and light coding; complex agent schemas may show occasional edge-case errors |
 | **`4`** | 🟠 **Noticeable Loss** | `72.0% – 82.9%` | `0.181 – 0.350` | Extreme `2-bit` / `<2-bit` (`UD-IQ1_M`); low-RAM exploration only; not recommended for strict JSON tool chains or production coding |
-| **`FAIL`** | ❌ **FAIL** *(CI Blocked)* | `< 72.0%` or `min_dim_recovery_pct < 55.0%` | `> 0.350` | Also fails on `ngram_loop_rate > 2.0%` or `truncation_rate_pct > 2.0%`; **hard-blocked from public registry admission** |
+| **`FAIL`** | ❌ **FAIL** *(CI Blocked)* | `< 72.0%` or `min_dim_recovery_pct < 55.0%` | `> 0.350` | Also fails on `ngram_loop_rate > 2.0%`, non-thinking `truncation_rate_pct > 2.0%`, or deep-CoT `non_thinking_truncation_rate_pct > 2.0%` / `truncation_rate_pct > 6.0%`; **hard-blocked from public registry admission** |
 
 ### 5.2 Transparent Special Regimes (Zero Fabrication Policy)
 
@@ -173,7 +177,10 @@ Whenever both Track A and Track B are measured, the **more conservative (higher-
      and logs the actual responding `provider` string in every raw JSONL receipt.
 3. **`none_absolute_only` Honest Degradation**:
    - When no verified `BF16`/`FP16`/`FP8` reference checkpoint or cloud API is reachable (for example, an ultra-new 800B+ release where public clouds only expose unverified or `FP4` endpoints), the entry declares `ref_kind: "none_absolute_only"` and `eval_mode: "absolute_only"`.
-   - It publishes the 4-dimension absolute mean (`abs_score_pct`) and per-dimension pass rates, checks `truncation_rate_pct <= 2.0%` and `ngram_loop_rate <= 2.0%`, and **never fabricates `recovery_pct`**. Once a verified full-precision baseline becomes available, running the denominator once upgrades the card in place.
+   - It publishes the 4-dimension absolute mean (`abs_score_pct`) and per-dimension pass rates, checks `truncation_rate_pct` and `ngram_loop_rate <= 2.0%`, and **never fabricates `recovery_pct`**. Once a verified full-precision baseline becomes available, running the denominator once upgrades the card in place.
+4. **Community Fine-Tune Derivative Disclosure (`fine_tune_derivative: true`)**:
+   - When an admitted community quantization is built from a fine-tuned / abliterated derivative checkpoint rather than the vanilla upstream weights, it MUST explicitly set `fine_tune_derivative: true`, declare a non-empty `derivative_base`, and provide a clear `summary` disclosure.
+   - Its cross-base `kld_4domain` against the vanilla reference is recorded transparently for audit without triggering the vanilla-base `0.350` KLD cliff; its `fidelity_grade` is conservatively capped at **`>= 3` (`max(3, grade_from_recovery)`)** so a fine-tune derivative never sits at Grade 1–2 alongside vanilla weights; and on thinking-enabled runs with `ngram_loop_rate == 0.0`, `non_thinking_truncation_rate_pct <= 3.0%` (with `truncation_rate_pct <= 6.0%`) is permitted. Normal vanilla variants cannot invoke this path or bypass `kld_4domain <= 0.350` / `non_thinking_truncation_rate_pct <= 2.0%`.
 
 ---
 

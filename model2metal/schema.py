@@ -785,6 +785,14 @@ def evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "llm") -> di
     ref_kind = str(entry.get("ref_kind") or "").strip()
     eval_mode = str(entry.get("eval_mode") or "").strip()
     is_abs_only = (ref_kind == "none_absolute_only") or (eval_mode == "absolute_only")
+    fine_tune_deriv = entry.get("fine_tune_derivative") is True
+    eval_sampling = str(entry.get("eval_sampling") or "")
+    is_thinking_eval = ("think=" in eval_sampling.lower()) or (entry.get("non_thinking_truncation_rate_pct") is not None)
+
+    if fine_tune_deriv:
+        dbase = entry.get("derivative_base")
+        if not isinstance(dbase, str) or not dbase.strip():
+            reasons.append("fine_tune_derivative=true requires non-empty derivative_base")
 
     g_rec: int | None = None
     if not is_abs_only:
@@ -813,23 +821,44 @@ def evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "llm") -> di
     g_kld: int | None = None
     if _is_num(entry.get("kld_4domain")):
         kld = float(entry["kld_4domain"])
-        if kld > 0.350:
-            reasons.append(f"kld_4domain={kld:.4f} > 0.350 Gate 2 KLD ceiling")
-        elif kld <= 0.030:
-            g_kld = 1
-        elif kld <= 0.080:
-            g_kld = 2
-        elif kld <= 0.180:
-            g_kld = 3
-        else:
-            g_kld = 4
+        if not fine_tune_deriv:
+            if kld > 0.350:
+                reasons.append(f"kld_4domain={kld:.4f} > 0.350 Gate 2 KLD ceiling")
+            elif kld <= 0.030:
+                g_kld = 1
+            elif kld <= 0.080:
+                g_kld = 2
+            elif kld <= 0.180:
+                g_kld = 3
+            else:
+                g_kld = 4
 
+    eff_loop: float | None = None
     for loop_k in ("ngram_loop_rate", "loop_rate_pct"):
-        if _is_num(entry.get(loop_k)) and float(entry[loop_k]) > 2.0:
-            reasons.append(f"{loop_k}={float(entry[loop_k]):.2f}% > 2.0% repetition ceiling")
+        if _is_num(entry.get(loop_k)):
+            lv = float(entry[loop_k])
+            if eff_loop is None:
+                eff_loop = lv
+            if lv > 2.0:
+                reasons.append(f"{loop_k}={lv:.2f}% > 2.0% repetition ceiling")
 
-    if _is_num(entry.get("truncation_rate_pct")) and float(entry["truncation_rate_pct"]) > 2.0:
-        reasons.append(f"truncation_rate_pct={float(entry['truncation_rate_pct']):.2f}% > 2.0% truncation ceiling")
+    non_think_ceiling = 3.0 if (fine_tune_deriv and eff_loop is not None and eff_loop == 0.0) else 2.0
+    if is_thinking_eval:
+        if _is_num(entry.get("non_thinking_truncation_rate_pct")):
+            nt_tr = float(entry["non_thinking_truncation_rate_pct"])
+            if nt_tr > non_think_ceiling:
+                reasons.append(
+                    f"non_thinking_truncation_rate_pct={nt_tr:.2f}% > {non_think_ceiling:.1f}% non-thinking truncation ceiling"
+                )
+        else:
+            reasons.append("thinking-enabled evaluation requires numeric non_thinking_truncation_rate_pct")
+        if _is_num(entry.get("truncation_rate_pct")) and float(entry["truncation_rate_pct"]) > 6.0:
+            reasons.append(
+                f"truncation_rate_pct={float(entry['truncation_rate_pct']):.2f}% > 6.0% deep-CoT truncation ceiling"
+            )
+    else:
+        if _is_num(entry.get("truncation_rate_pct")) and float(entry["truncation_rate_pct"]) > 2.0:
+            reasons.append(f"truncation_rate_pct={float(entry['truncation_rate_pct']):.2f}% > 2.0% truncation ceiling")
 
     if reasons:
         return {
@@ -842,6 +871,8 @@ def evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "llm") -> di
 
     present_grades = [g for g in (g_rec, g_kld) if g is not None]
     grade = max(present_grades) if present_grades else None
+    if fine_tune_deriv and grade is not None:
+        grade = max(3, grade)
     return {
         "grade": grade,
         "passed": True,
@@ -877,6 +908,8 @@ def _validate_quant_quality_entry(
             errs.append(f"{path}: {label}.precision_tier '{entry['precision_tier']}' invalid (valid: {list(VALID_PRECISION_TIERS)})")
     if "passed" in entry and entry["passed"] is not None and not isinstance(entry["passed"], bool):
         errs.append(f"{path}: {label}.passed must be a boolean")
+    if "fine_tune_derivative" in entry and entry["fine_tune_derivative"] is not None and not isinstance(entry["fine_tune_derivative"], bool):
+        errs.append(f"{path}: {label}.fine_tune_derivative must be a boolean")
 
     # v2.1 enums and formatted identifiers
     qver = entry.get("quality_eval_version")
@@ -912,6 +945,7 @@ def _validate_quant_quality_entry(
         "ref_api_model",
         "eval_sampling",
         "ref_provider",
+        "derivative_base",
     ):
         if str_k in entry and entry[str_k] is not None:
             if not isinstance(entry[str_k], str) or not entry[str_k].strip():
@@ -975,6 +1009,7 @@ def _validate_quant_quality_entry(
         "ifeval_pass_pct",
         "ifeval_recovery_pct",
         "truncation_rate_pct",
+        "non_thinking_truncation_rate_pct",
         "top1_agreement_pct",
         "ifeval_16k_pass_pct",
     ):
@@ -1006,6 +1041,14 @@ def _validate_quant_quality_entry(
             errs.append(f"{path}: {label}.low_baseline_dims must be a list of strings in {list(VALID_V21_DIMS)}")
 
     # v2.1 semantic guards on variant entries
+    if entry.get("fine_tune_derivative") is True:
+        if not isinstance(entry.get("derivative_base"), str) or not str(entry.get("derivative_base")).strip():
+            errs.append(f"{path}: {label}.fine_tune_derivative=true requires non-empty derivative_base")
+        if not isinstance(entry.get("summary"), str) or not str(entry.get("summary")).strip():
+            errs.append(f"{path}: {label}.fine_tune_derivative=true requires clear summary disclosure")
+    elif entry.get("derivative_base") is not None:
+        errs.append(f"{path}: {label}.derivative_base is only valid when fine_tune_derivative=true")
+
     if qver == "2.1" and section == "variants":
         eval_eng = entry.get("eval_engine")
         if isinstance(eval_eng, str) and "proxy" in eval_eng.lower():

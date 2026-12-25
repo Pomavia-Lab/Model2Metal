@@ -58,12 +58,9 @@ models:
       - m6-16g-splash-ud-q2-k-xl-ctx16k-noane
     qwen3.8-27b:
       profiles:
-      - m6-16g-llamacpp-ud-iq2-xxs
       - m6-16g-splash-ud-iq2-s-noane-sudo
       - m6-16g-splash-ud-iq2-xs-ane-sudo
       - m6-16g-splash-ud-iq2-xs-noane
-      - m6-16g-splash-ud-iq2-xxs-ane
-      - m6-16g-splash-ud-iq2-xxs-noane-16k
     qwen4-35b-a3b:
       profiles:
       - m6-16g-llamacpp-ud-iq1-m

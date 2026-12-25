@@ -85,6 +85,28 @@ _DEFAULT_RUNTIME_MODIFIER_MATCHES: dict[str, tuple[str, ...]] = {
 }
 
 
+_KV_FORMAT_FLAG_RE = re.compile(r"--kv-format(?:=|\s+)([a-z0-9_.-]+)", re.I)
+
+
+def _is_splash_default_int8_kv(profile: dict[str, Any], search_blob: str) -> bool:
+    """Return True iff `profile` runs Splash without overriding Splash's default `--kv-format int8`."""
+    eng_id = infer_engine_id(str(profile.get("engine") or ""), profile.get("recipe"))
+    if eng_id != "splash" and "splash serve" not in search_blob:
+        return False
+    recipe = profile.get("recipe") if isinstance(profile.get("recipe"), dict) else {}
+    flags = recipe.get("flags") if isinstance(recipe.get("flags"), dict) else {}
+    raw_kv = flags.get("kv_format")
+    if isinstance(raw_kv, str) and raw_kv.strip():
+        return raw_kv.strip().lower() == "int8"
+    m_kv = _KV_FORMAT_FLAG_RE.search(search_blob)
+    if m_kv:
+        return m_kv.group(1).strip().lower() == "int8"
+    for other_kv in ("nvfp4", "bf16 kv", "fp16 kv", "f16 kv", "tq4", "tq8", "-ctk q4_0", "-ctk q8_0", "q4_0 kv", "q8_0 kv"):
+        if other_kv in search_blob:
+            return False
+    return True
+
+
 def _extract_specific_quant_tokens(text: str) -> set[str]:
     if not text:
         return set()
@@ -387,6 +409,10 @@ def resolve_profile_quant_quality(meta: dict[str, Any], profile: dict[str, Any])
                     nmid = _norm_qkey(mid)
                     if len(nmid) >= 3 and (mid.lower() in search_blob or nmid in norm_blob):
                         hit = True
+            if not hit:
+                norm_mid_key = re.sub(r"[^a-z0-9]+", "_", mid.strip().lower()).strip("_")
+                if norm_mid_key == "int8_kv" and _is_splash_default_int8_kv(profile, search_blob):
+                    hit = True
         if hit:
             matched_mods.append({"id": mid, **mdict})
 

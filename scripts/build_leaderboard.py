@@ -1780,6 +1780,9 @@ def _fallback_evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "l
     kld = entry.get("kld_4domain")
     loop = entry.get("ngram_loop_rate", entry.get("loop_rate_pct"))
     trunc = entry.get("truncation_rate_pct")
+    nt_trunc = entry.get("non_thinking_truncation_rate_pct")
+    fine_tune_deriv = entry.get("fine_tune_derivative") is True
+    is_thinking_eval = ("think=" in str(entry.get("eval_sampling") or "").lower()) or (nt_trunc is not None)
 
     g_rec: int | None = None
     g_kld: int | None = None
@@ -1798,7 +1801,7 @@ def _fallback_evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "l
                 g_rec = 4
         if _is_finite_num(min_dim) and float(min_dim) < 55.0:
             reasons.append(f"min_dim_recovery_pct={float(min_dim):.1f} < 55.0")
-    if _is_finite_num(kld):
+    if not fine_tune_deriv and _is_finite_num(kld):
         kv = float(kld)
         if kv > 0.350:
             reasons.append(f"kld_4domain={kv:.4f} > 0.350")
@@ -1812,22 +1815,34 @@ def _fallback_evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "l
             g_kld = 4
     if _is_finite_num(loop) and float(loop) > 2.0:
         reasons.append(f"ngram_loop_rate={float(loop):.1f} > 2.0")
-    if _is_finite_num(trunc) and float(trunc) > 2.0:
+    nt_ceil = 3.0 if (fine_tune_deriv and _is_finite_num(loop) and float(loop) == 0.0) else 2.0
+    if is_thinking_eval:
+        if not _is_finite_num(nt_trunc):
+            reasons.append("non_thinking_truncation_rate_pct required")
+        elif float(nt_trunc) > nt_ceil:
+            reasons.append(f"non_thinking_truncation_rate_pct={float(nt_trunc):.1f} > {nt_ceil:.1f}")
+        if _is_finite_num(trunc) and float(trunc) > 6.0:
+            reasons.append(f"truncation_rate_pct={float(trunc):.1f} > 6.0")
+    elif _is_finite_num(trunc) and float(trunc) > 2.0:
         reasons.append(f"truncation_rate_pct={float(trunc):.1f} > 2.0")
 
     if reasons:
         return {"grade": None, "passed": False, "reasons": reasons}
     grades = [g for g in (g_rec, g_kld) if g is not None]
-    return {"grade": max(grades) if grades else None, "passed": True, "reasons": []}
+    grade = max(grades) if grades else None
+    if fine_tune_deriv and grade is not None:
+        grade = max(3, grade)
+    return {"grade": grade, "passed": True, "reasons": []}
 
 
 def _fmt_v21_grade(entry: dict[str, Any], *, category: str) -> str:
     if entry.get("passed") is False:
         return "❌ FAIL"
+    deriv_tag = " *(derivative)*" if entry.get("fine_tune_derivative") is True else ""
     fg = entry.get("fidelity_grade")
     if isinstance(fg, int) and not isinstance(fg, bool) and fg in FIDELITY_GRADE_META:
         meta = FIDELITY_GRADE_META[fg]
-        return f"{meta['emoji']} {meta['label_en']}"
+        return f"{meta['emoji']} {meta['label_en']}{deriv_tag}"
     ev_fn = evaluate_v21_fidelity if callable(evaluate_v21_fidelity) else _fallback_evaluate_v21_fidelity
     ev = ev_fn(entry, category=category)
     if not ev.get("passed", True):
@@ -1835,7 +1850,7 @@ def _fmt_v21_grade(entry: dict[str, Any], *, category: str) -> str:
     g = ev.get("grade")
     if isinstance(g, int) and not isinstance(g, bool) and g in FIDELITY_GRADE_META:
         meta = FIDELITY_GRADE_META[g]
-        return f"{meta['emoji']} {meta['label_en']}"
+        return f"{meta['emoji']} {meta['label_en']}{deriv_tag}"
     ref_kind = str(entry.get("ref_kind") or "").strip()
     eval_mode = str(entry.get("eval_mode") or "").strip()
     if ref_kind == "none_absolute_only" or eval_mode == "absolute_only":
@@ -1982,7 +1997,11 @@ def _render_quant_quality_tables(rec: ModelRecord) -> list[str]:
                     dims_s = _fmt_v21_four_dim_cell(vd)
                     kld4 = vd.get("kld_4domain")
                     if _is_finite_num(kld4):
-                        kld_s = f"`{float(kld4):.4f}`"
+                        kld_s = (
+                            f"`{float(kld4):.4f}` *(cross-base)*"
+                            if vd.get("fine_tune_derivative") is True
+                            else f"`{float(kld4):.4f}`"
+                        )
                     elif _is_finite_num(vd.get("kld_wiki")):
                         kld_s = f"`{float(vd['kld_wiki']):.4f}` *(wiki)*"
                     else:

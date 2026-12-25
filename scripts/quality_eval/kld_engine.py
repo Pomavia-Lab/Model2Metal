@@ -24,6 +24,7 @@ except ImportError:
 KLD_DOMAINS: tuple[str, ...] = ("en", "zh", "code", "tool")
 FP16_MAX: float = 65504.0
 M2M_LOGITS_MAGIC: bytes = b"M2MLOGIT"
+LLAMA_LOGITS_MAGIC: bytes = b"_logits_"
 
 _LLAMA_PPL_RE = re.compile(
     r"(?:Final estimate:\s*PPL\s*=|Mean\s+PPL\(Q\)\s*:)\s*([0-9]+(?:\.[0-9]+)?)",
@@ -475,8 +476,16 @@ def parse_llama_perplexity_output(output_text: str) -> dict[str, float | None]:
     return {"ppl": ppl, "kld": kld, "top1_agreement_pct": top1}
 
 
-def _unpack_f32_matrix(buf: memoryview, n_positions: int, vocab_size: int) -> list[list[float]]:
+def _unpack_f32_matrix(
+    buf: memoryview,
+    n_positions: int,
+    vocab_size: int,
+    *,
+    as_numpy: bool = False,
+) -> Any:
     expected = n_positions * vocab_size
+    if as_numpy and np is not None:
+        return np.frombuffer(buf[: expected * 4], dtype="<f4").reshape(n_positions, vocab_size).copy()
     floats = array("f")
     floats.frombytes(buf[: expected * 4])
     if sys.byteorder != "little":
@@ -485,11 +494,111 @@ def _unpack_f32_matrix(buf: memoryview, n_positions: int, vocab_size: int) -> li
 
 
 def _unpack_i32_list(buf: memoryview, count: int) -> list[int]:
+    if np is not None:
+        return np.frombuffer(buf[: count * 4], dtype="<i4").tolist()
     ints = array("i")
     ints.frombytes(buf[: count * 4])
     if sys.byteorder != "little":
         ints.byteswap()
     return list(ints)
+
+
+def _is_llama_b_logits_file(path: Path | str) -> bool:
+    p = Path(path)
+    if not p.is_file() or p.stat().st_size < 20:
+        return False
+    with p.open("rb") as fh:
+        return fh.read(8) == LLAMA_LOGITS_MAGIC
+
+
+def _read_llama_b_logits_header(path: Path | str) -> dict[str, Any]:
+    """Read 20-byte header + chunk tokens of a `llama-perplexity` `b"_logits_"` quantized log-prob file."""
+    p = Path(path)
+    size = p.stat().st_size
+    if size < 20:
+        raise ValueError(f"Truncated b'_logits_' file: {p} ({size} bytes)")
+    with p.open("rb") as fh:
+        hdr = fh.read(20)
+        if hdr[:8] != LLAMA_LOGITS_MAGIC:
+            raise ValueError(f"Not a llama b'_logits_' file: {p}")
+        n_ctx, n_vocab, n_chunks = struct.unpack("<3I", hdr[8:20])
+        if n_ctx == 0 or n_vocab == 0 or n_chunks == 0:
+            raise ValueError(f"Invalid b'_logits_' header ({n_ctx}, {n_vocab}, {n_chunks}) in {p}")
+        tokens_bytes = n_chunks * n_ctx * 4
+        tok_raw = fh.read(tokens_bytes)
+        if len(tok_raw) != tokens_bytes:
+            raise ValueError(f"Truncated token table in {p}")
+    first = n_ctx // 2
+    row_bytes = 8 + n_vocab * 2
+    rem_bytes = size - 20 - tokens_bytes
+    n_scored: int | None = None
+    for cand_scored in (n_ctx - first - 1, n_ctx - first, n_ctx):
+        if cand_scored > 0 and rem_bytes == n_chunks * cand_scored * row_bytes:
+            n_scored = cand_scored
+            break
+    if n_scored is None:
+        raise ValueError(
+            f"Unrecognized b'_logits_' payload size in {p}: size={size}, n_ctx={n_ctx}, "
+            f"n_vocab={n_vocab}, n_chunks={n_chunks}, rem={rem_bytes}, row_bytes={row_bytes}"
+        )
+    all_toks = _unpack_i32_list(memoryview(tok_raw), n_chunks * n_ctx)
+    chunk_tokens = [all_toks[i * n_ctx : (i + 1) * n_ctx] for i in range(n_chunks)]
+    targets: list[int] = []
+    target_start = n_ctx - n_scored
+    for toks in chunk_tokens:
+        targets.extend(toks[target_start:])
+    return {
+        "path": p,
+        "n_ctx": int(n_ctx),
+        "vocab_size": int(n_vocab),
+        "n_chunks": int(n_chunks),
+        "n_scored_per_chunk": int(n_scored),
+        "n_positions": int(n_chunks * n_scored),
+        "data_offset": 20 + tokens_bytes,
+        "row_bytes": int(row_bytes),
+        "chunk_tokens": chunk_tokens,
+        "targets": targets,
+        "format": "llama_b_logits",
+        "is_log_probs": True,
+    }
+
+
+def _read_llama_b_logits_rows_slice(
+    meta: dict[str, Any],
+    start_row: int,
+    count: int,
+) -> tuple[Any, Any, Any]:
+    """Stream `[start_row : start_row + count]` `(scales, biases, u16_mat)` from a `b"_logits_"` file."""
+    n_vocab = int(meta["vocab_size"])
+    row_bytes = int(meta["row_bytes"])
+    byte_off = int(meta["data_offset"]) + int(start_row) * row_bytes
+    total_bytes = int(count) * row_bytes
+    with Path(meta["path"]).open("rb") as fh:
+        fh.seek(byte_off)
+        raw = fh.read(total_bytes)
+    if len(raw) != total_bytes:
+        raise ValueError(f"Short read on {meta['path']} at row {start_row} (got {len(raw)} != {total_bytes})")
+
+    if np is not None:
+        rec_dt = np.dtype([("scale", "<f4"), ("bias", "<f4"), ("u16", "<u2", (n_vocab,))])
+        arr = np.frombuffer(raw, dtype=rec_dt, count=count)
+        return arr["scale"].copy(), arr["bias"].copy(), arr["u16"].copy()
+
+    mv = memoryview(raw)
+    scales: list[float] = []
+    biases: list[float] = []
+    u16_rows: list[list[int]] = []
+    for r in range(count):
+        off = r * row_bytes
+        sc, bi = struct.unpack_from("<2f", mv, off)
+        scales.append(float(sc))
+        biases.append(float(bi))
+        u_arr = array("H")
+        u_arr.frombytes(mv[off + 8 : off + row_bytes])
+        if sys.byteorder != "little":
+            u_arr.byteswap()
+        u16_rows.append(list(u_arr))
+    return scales, biases, u16_rows
 
 
 def write_llama_logits_file(
@@ -498,8 +607,11 @@ def write_llama_logits_file(
     *,
     targets: Sequence[int] | None = None,
     fmt: str = "m2m_bin",
+    chunk_tokens: Sequence[Sequence[int]] | None = None,
+    n_ctx: int | None = None,
+    clamp_min_logp: float = -16.0,
 ) -> Path:
-    """Serialize 2D `[T, V]` logits (and optional targets) in M2M binary, raw 2-int, llama chunked, or JSON format."""
+    """Serialize 2D `[T, V]` logits (and optional targets) in M2M binary, raw 2-int, llama chunked, `llama_b_logits`, or JSON format."""
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     rows = _to_2d_float_rows(logits)
@@ -514,6 +626,45 @@ def write_llama_logits_file(
         if t_list is not None:
             payload["targets"] = t_list
         out_path.write_text(json.dumps(payload), encoding="utf-8")
+        return out_path
+
+    if fmt == "llama_b_logits":
+        # Serialize exact llama-perplexity b13056 `b"_logits_"` quantized log-prob format
+        if chunk_tokens is not None:
+            ch_list = [[int(x) for x in ch] for ch in chunk_tokens]
+            eff_n_chunks = len(ch_list)
+            eff_n_ctx = len(ch_list[0])
+        else:
+            eff_n_chunks = 1
+            eff_n_ctx = int(n_ctx) if n_ctx is not None else (2 * n_pos + 2)
+            pad_len = eff_n_ctx - n_pos
+            if pad_len < 0:
+                raise ValueError(f"n_ctx={eff_n_ctx} too small for n_pos={n_pos}")
+            ch_list = [[0] * pad_len + (t_list if t_list is not None else [0] * n_pos)]
+
+        with out_path.open("wb") as fh:
+            fh.write(LLAMA_LOGITS_MAGIC)
+            fh.write(struct.pack("<3I", eff_n_ctx, vocab, eff_n_chunks))
+            for ch in ch_list:
+                arr_t = array("i", ch)
+                if sys.byteorder != "little":
+                    arr_t.byteswap()
+                fh.write(arr_t.tobytes())
+            for row in rows:
+                lps = _log_softmax_row(row)
+                clamped = [max(clamp_min_logp, v) for v in lps]
+                lo = min(clamped)
+                hi = max(clamped)
+                scale = (hi - lo) / 65535.0 if hi > lo else 0.0
+                fh.write(struct.pack("<2f", scale, lo))
+                if scale > 0.0:
+                    inv = 1.0 / scale
+                    u16s = array("H", (max(0, min(65535, int(round((v - lo) * inv)))) for v in clamped))
+                else:
+                    u16s = array("H", (0 for _ in clamped))
+                if sys.byteorder != "little":
+                    u16s.byteswap()
+                fh.write(u16s.tobytes())
         return out_path
 
     flat_f = array("f", (v for row in rows for v in row))
@@ -551,15 +702,42 @@ def write_llama_logits_file(
     return out_path
 
 
-def parse_llama_logits_file(path: Path | str) -> dict[str, Any]:
-    """Read saved logits from `llama-perplexity --save-all-logits`, M2M binary, JSON, or NPZ/NPY files."""
+def parse_llama_logits_file(path: Path | str, *, as_numpy: bool = False) -> dict[str, Any]:
+    """Read saved logits from `llama-perplexity --save-all-logits` (`b"_logits_"` or raw), M2M binary, JSON, or NPZ/NPY files."""
     p = Path(path)
     if not p.is_file():
         raise FileNotFoundError(f"Logits file does not exist: {p}")
-    raw = p.read_bytes()
-    size = len(raw)
+    size = p.stat().st_size
     if size == 0:
         raise ValueError(f"Empty logits file: {p}")
+
+    # 0. Native `llama-perplexity` quantized log-prob format (`b"_logits_"`)
+    if _is_llama_b_logits_file(p):
+        meta = _read_llama_b_logits_header(p)
+        n_pos = int(meta["n_positions"])
+        scales, biases, u16_mat = _read_llama_b_logits_rows_slice(meta, 0, n_pos)
+        if np is not None:
+            log_p = biases[:, None].astype(np.float32) + scales[:, None].astype(np.float32) * u16_mat.astype(np.float32)
+            logits_val: Any = log_p if as_numpy else log_p.tolist()
+        else:
+            logits_val = [
+                [biases[i] + scales[i] * float(v) for v in u16_mat[i]]
+                for i in range(n_pos)
+            ]
+        return {
+            "logits": logits_val,
+            "targets": meta["targets"],
+            "chunk_tokens": meta["chunk_tokens"],
+            "n_chunks": meta["n_chunks"],
+            "n_ctx": meta["n_ctx"],
+            "n_scored_per_chunk": meta["n_scored_per_chunk"],
+            "n_positions": n_pos,
+            "vocab_size": meta["vocab_size"],
+            "format": "llama_b_logits",
+            "is_log_probs": True,
+        }
+
+    raw = p.read_bytes()
 
     # 1. NPZ (ZIP) or NPY binary
     if raw[:4] == b"PK\x03\x04" or raw[:6] == b"\x93NUMPY" or p.suffix.lower() in (".npz", ".npy"):
@@ -579,7 +757,7 @@ def parse_llama_logits_file(path: Path | str) -> dict[str, Any]:
         if mat.ndim != 2:
             raise ValueError(f"Expected 2D logits in {p}, got shape {mat.shape}")
         return {
-            "logits": mat.tolist(),
+            "logits": mat if as_numpy else mat.tolist(),
             "targets": targets,
             "n_positions": int(mat.shape[0]),
             "vocab_size": int(mat.shape[1]),
@@ -593,7 +771,7 @@ def parse_llama_logits_file(path: Path | str) -> dict[str, Any]:
         if isinstance(obj, list):
             rows = _to_2d_float_rows(obj)
             return {
-                "logits": rows,
+                "logits": np.asarray(rows, dtype=np.float32) if (as_numpy and np is not None) else rows,
                 "targets": None,
                 "n_positions": len(rows),
                 "vocab_size": len(rows[0]),
@@ -604,7 +782,7 @@ def parse_llama_logits_file(path: Path | str) -> dict[str, Any]:
             raw_t = obj.get("targets") if obj.get("targets") is not None else obj.get("tokens")
             targets = [int(x) for x in raw_t] if raw_t is not None else None
             return {
-                "logits": rows,
+                "logits": np.asarray(rows, dtype=np.float32) if (as_numpy and np is not None) else rows,
                 "targets": targets,
                 "n_positions": len(rows),
                 "vocab_size": len(rows[0]),
@@ -631,7 +809,7 @@ def parse_llama_logits_file(path: Path | str) -> dict[str, Any]:
             expected_size = offset + n_pos * vocab * 4
             if size != expected_size:
                 raise ValueError(f"Truncated M2MLOGIT file {p}: got {size} bytes, expected {expected_size}")
-        rows = _unpack_f32_matrix(mv[offset:], n_pos, vocab)
+        rows = _unpack_f32_matrix(mv[offset:], n_pos, vocab, as_numpy=as_numpy)
         return {
             "logits": rows,
             "targets": targets_out,
@@ -645,7 +823,7 @@ def parse_llama_logits_file(path: Path | str) -> dict[str, Any]:
         n_pos_2, vocab_2 = struct.unpack_from("<II", mv, 0)
         if n_pos_2 > 0 and vocab_2 > 0:
             if size == 8 + n_pos_2 * vocab_2 * 4:
-                rows = _unpack_f32_matrix(mv[8:], n_pos_2, vocab_2)
+                rows = _unpack_f32_matrix(mv[8:], n_pos_2, vocab_2, as_numpy=as_numpy)
                 return {
                     "logits": rows,
                     "targets": None,
@@ -655,7 +833,7 @@ def parse_llama_logits_file(path: Path | str) -> dict[str, Any]:
                 }
             if size == 8 + n_pos_2 * 4 + n_pos_2 * vocab_2 * 4:
                 targets_out = _unpack_i32_list(mv[8 : 8 + n_pos_2 * 4], n_pos_2)
-                rows = _unpack_f32_matrix(mv[8 + n_pos_2 * 4 :], n_pos_2, vocab_2)
+                rows = _unpack_f32_matrix(mv[8 + n_pos_2 * 4 :], n_pos_2, vocab_2, as_numpy=as_numpy)
                 return {
                     "logits": rows,
                     "targets": targets_out,
@@ -671,7 +849,7 @@ def parse_llama_logits_file(path: Path | str) -> dict[str, Any]:
             # 5a. Pure chunked float32 logits (no token IDs)
             if size == 12 + n_chunks * seg_len * vocab_3 * 4:
                 n_pos = n_chunks * seg_len
-                rows = _unpack_f32_matrix(mv[12:], n_pos, vocab_3)
+                rows = _unpack_f32_matrix(mv[12:], n_pos, vocab_3, as_numpy=as_numpy)
                 return {
                     "logits": rows,
                     "targets": None,
@@ -683,43 +861,171 @@ def parse_llama_logits_file(path: Path | str) -> dict[str, Any]:
             chunk_bytes_full = seg_len * 4 + seg_len * vocab_3 * 4
             if size == 12 + n_chunks * chunk_bytes_full:
                 all_targets: list[int] = []
-                all_rows: list[list[float]] = []
-                off = 12
-                for _ in range(n_chunks):
-                    all_targets.extend(_unpack_i32_list(mv[off : off + seg_len * 4], seg_len))
-                    off += seg_len * 4
-                    all_rows.extend(_unpack_f32_matrix(mv[off : off + seg_len * vocab_3 * 4], seg_len, vocab_3))
-                    off += seg_len * vocab_3 * 4
-                return {
-                    "logits": all_rows,
-                    "targets": all_targets,
-                    "n_positions": len(all_rows),
-                    "vocab_size": int(vocab_3),
-                    "format": "llama_chunked_targets",
-                }
-            # 5c. llama.cpp perplexity second-half scoring window (first = n_ctx // 2, n_logits = n_ctx - first)
-            first = seg_len // 2
-            n_scored = seg_len - first
-            chunk_bytes_half = seg_len * 4 + n_scored * vocab_3 * 4
-            if n_scored > 0 and size == 12 + n_chunks * chunk_bytes_half:
-                all_targets = []
-                all_rows = []
+                chunk_tokens_list: list[list[int]] = []
+                chunk_mats: list[Any] = []
                 off = 12
                 for _ in range(n_chunks):
                     toks = _unpack_i32_list(mv[off : off + seg_len * 4], seg_len)
+                    chunk_tokens_list.append(toks)
+                    all_targets.extend(toks)
                     off += seg_len * 4
-                    all_targets.extend(toks[first:])
-                    all_rows.extend(_unpack_f32_matrix(mv[off : off + n_scored * vocab_3 * 4], n_scored, vocab_3))
-                    off += n_scored * vocab_3 * 4
+                    mat = _unpack_f32_matrix(mv[off : off + seg_len * vocab_3 * 4], seg_len, vocab_3, as_numpy=as_numpy)
+                    chunk_mats.append(mat)
+                    off += seg_len * vocab_3 * 4
+                logits_out = (
+                    np.concatenate(chunk_mats, axis=0)
+                    if (as_numpy and np is not None)
+                    else [r for m in chunk_mats for r in m]
+                )
                 return {
-                    "logits": all_rows,
+                    "logits": logits_out,
                     "targets": all_targets,
-                    "n_positions": len(all_rows),
+                    "chunk_tokens": chunk_tokens_list,
+                    "n_chunks": int(n_chunks),
+                    "n_ctx": int(seg_len),
+                    "n_positions": int(n_chunks * seg_len),
                     "vocab_size": int(vocab_3),
-                    "format": "llama_perplexity_halfctx",
+                    "format": "llama_chunked_targets",
                 }
+            # 5c/5d. llama.cpp perplexity second-half scoring window:
+            # first = n_ctx // 2; n_scored = n_ctx - first (standard) or n_ctx - first - 1
+            first = seg_len // 2
+            for n_scored in (seg_len - first, seg_len - first - 1):
+                if n_scored <= 0:
+                    continue
+                chunk_bytes_half = seg_len * 4 + n_scored * vocab_3 * 4
+                if size == 12 + n_chunks * chunk_bytes_half:
+                    all_targets = []
+                    chunk_tokens_list = []
+                    chunk_mats = []
+                    off = 12
+                    for _ in range(n_chunks):
+                        toks = _unpack_i32_list(mv[off : off + seg_len * 4], seg_len)
+                        chunk_tokens_list.append(toks)
+                        off += seg_len * 4
+                        all_targets.extend(toks[seg_len - n_scored :])
+                        mat = _unpack_f32_matrix(
+                            mv[off : off + n_scored * vocab_3 * 4], n_scored, vocab_3, as_numpy=as_numpy
+                        )
+                        chunk_mats.append(mat)
+                        off += n_scored * vocab_3 * 4
+                    logits_out = (
+                        np.concatenate(chunk_mats, axis=0)
+                        if (as_numpy and np is not None)
+                        else [r for m in chunk_mats for r in m]
+                    )
+                    return {
+                        "logits": logits_out,
+                        "targets": all_targets,
+                        "chunk_tokens": chunk_tokens_list,
+                        "n_chunks": int(n_chunks),
+                        "n_ctx": int(seg_len),
+                        "n_scored_per_chunk": int(n_scored),
+                        "n_positions": int(n_chunks * n_scored),
+                        "vocab_size": int(vocab_3),
+                        "format": "llama_perplexity_halfctx",
+                    }
 
     raise ValueError(f"Unrecognized or corrupted binary logits file: {p} ({size} bytes)")
+
+
+def _compute_kld_streaming_llama_b_logits(
+    ref_path: Path,
+    cand_path: Path,
+    *,
+    batch_rows: int = 64,
+) -> dict[str, float | int | None]:
+    """Stream exact PPL, Forward KLD, and Top-1 agreement from two `llama-perplexity` `b"_logits_"` files.
+
+    Avoids multi-GB dense float32 allocations AND avoids re-running full-vocab `log_softmax` on
+    already-normalized `-16.0`-clamped `uint16` log-probabilities (which would inject ~+0.028 fake KLD).
+    Clamped reference tail entries (`u16_ref == 0`) are masked from `P_ref` (renormalized over active
+    entries `u16_ref > 0`) so 248K clamped tail bins contribute zero phantom probability mass.
+    """
+    ref_meta = _read_llama_b_logits_header(ref_path)
+    cand_meta = _read_llama_b_logits_header(cand_path)
+    n_pos = int(ref_meta["n_positions"])
+    if int(cand_meta["n_positions"]) != n_pos:
+        raise ValueError(
+            f"Position count mismatch between {ref_path.name} ({n_pos}) and {cand_path.name} ({cand_meta['n_positions']})"
+        )
+    v_ref = int(ref_meta["vocab_size"])
+    v_cand = int(cand_meta["vocab_size"])
+    min_v = min(v_ref, v_cand)
+    targets = cand_meta["targets"] if cand_meta.get("targets") else ref_meta.get("targets")
+
+    kl_sum = 0.0
+    nll_sum = 0.0
+    top1_hits = 0
+    step = max(1, int(batch_rows))
+
+    for start in range(0, n_pos, step):
+        cnt = min(step, n_pos - start)
+        r_sc, r_bi, r_u16 = _read_llama_b_logits_rows_slice(ref_meta, start, cnt)
+        c_sc, c_bi, c_u16 = _read_llama_b_logits_rows_slice(cand_meta, start, cnt)
+
+        if np is not None:
+            if v_ref != min_v:
+                r_u16 = r_u16[:, :min_v]
+            if v_cand != min_v:
+                c_u16 = c_u16[:, :min_v]
+
+            top1_hits += int(np.sum(np.argmax(r_u16, axis=-1) == np.argmax(c_u16, axis=-1)))
+
+            log_p_ref = r_bi[:, None].astype(np.float64) + r_sc[:, None].astype(np.float64) * r_u16.astype(np.float64)
+            log_p_cand = c_bi[:, None].astype(np.float64) + c_sc[:, None].astype(np.float64) * c_u16.astype(np.float64)
+
+            # Mask clamped tail entries (`u16 == 0`) from P_ref and renormalize active mass cleanly
+            active_mask = r_u16 > 0
+            p_raw = np.where(active_mask, np.exp(log_p_ref), 0.0)
+            p_sum = np.sum(p_raw, axis=-1, keepdims=True)
+            p_ref = np.where(p_sum > 0.0, p_raw / np.maximum(p_sum, 1e-30), 0.0)
+
+            kl_batch = np.sum(p_ref * (log_p_ref - log_p_cand), axis=-1)
+            kl_sum += float(np.sum(kl_batch))
+
+            if targets is not None:
+                bt = np.asarray(targets[start : start + cnt], dtype=np.int64)
+                nll_sum += -float(np.sum(log_p_cand[np.arange(cnt, dtype=np.int64), bt]))
+        else:
+            for i in range(cnt):
+                rr = r_u16[i][:min_v]
+                cc = c_u16[i][:min_v]
+                if _argmax_row(rr) == _argmax_row(cc):
+                    top1_hits += 1
+                rsc, rbi = float(r_sc[i]), float(r_bi[i])
+                csc, cbi = float(c_sc[i]), float(c_bi[i])
+                active_p: list[tuple[float, float, float]] = []
+                p_tot = 0.0
+                for rv, cv in zip(rr, cc):
+                    if rv > 0:
+                        lr = rbi + rsc * rv
+                        lc = cbi + csc * cv
+                        pr = math.exp(lr)
+                        p_tot += pr
+                        active_p.append((pr, lr, lc))
+                if p_tot > 0.0:
+                    inv_p = 1.0 / p_tot
+                    kl_sum += sum((pr * inv_p) * (lr - lc) for pr, lr, lc in active_p)
+                if targets is not None:
+                    t_id = int(targets[start + i])
+                    nll_sum += -(cbi + csc * float(cc[t_id]))
+
+    kld = max(0.0, kl_sum / max(1, n_pos))
+    top1_pct = (top1_hits / max(1, n_pos)) * 100.0
+    nll: float | None = None
+    ppl: float | None = None
+    if targets is not None:
+        nll = nll_sum / max(1, n_pos)
+        ppl = math.exp(min(nll, 50.0))
+
+    return {
+        "nll": round(nll, 6) if nll is not None else None,
+        "ppl": round(ppl, 4) if ppl is not None else None,
+        "kld": round(kld, 6),
+        "top1_agreement_pct": round(top1_pct, 4),
+        "n_positions": n_pos,
+    }
 
 
 def compute_kld_and_top1_from_logits_files(
@@ -727,8 +1033,14 @@ def compute_kld_and_top1_from_logits_files(
     cand_logits_path: Path | str,
 ) -> dict[str, float | int | None]:
     """Load saved reference & candidate logits files and compute exact PPL, KLD, and Top-1 agreement `%`."""
-    ref_obj = parse_llama_logits_file(ref_logits_path)
-    cand_obj = parse_llama_logits_file(cand_logits_path)
+    ref_p = Path(ref_logits_path)
+    cand_p = Path(cand_logits_path)
+    if _is_llama_b_logits_file(ref_p) and _is_llama_b_logits_file(cand_p):
+        return _compute_kld_streaming_llama_b_logits(ref_p, cand_p)
+
+    use_np = np is not None
+    ref_obj = parse_llama_logits_file(ref_p, as_numpy=use_np)
+    cand_obj = parse_llama_logits_file(cand_p, as_numpy=use_np)
     targets = cand_obj["targets"] if cand_obj["targets"] is not None else ref_obj["targets"]
     return compute_kld_and_top1_from_logits(
         cand_obj["logits"],
@@ -980,8 +1292,6 @@ def eval_gguf_4domain_kld(
             str(corpus_path),
             "-c",
             str(ctx_size),
-            "--chunks",
-            str(chunks),
             "-ngl",
             "99",
             "-fa",
@@ -991,11 +1301,15 @@ def eval_gguf_4domain_kld(
             "-ctv",
             kv_type,
         ]
+        if int(chunks) != 0:
+            cmd.extend(["--chunks", str(int(chunks))])
         if extra_args:
             cmd.extend(extra_args)
         if save_logits_file is not None:
+            # In llama-perplexity (e.g. b13056), `--save-all-logits` and `--kl-divergence-base`
+            # are aliases of the same CLI option; never pass both in a single invocation.
             cmd.extend(["--save-all-logits", str(save_logits_file)])
-        if base_file is not None:
+        elif base_file is not None:
             cmd.extend(["--kl-divergence-base", str(base_file)])
             if compute_kld:
                 cmd.append("--kl-divergence")
@@ -1003,7 +1317,13 @@ def eval_gguf_4domain_kld(
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
         combined = f"{proc.stdout}\n{proc.stderr}"
         parsed = parse_llama_perplexity_output(combined)
-        if parsed["ppl"] is None and save_logits_file is None:
+        if save_logits_file is not None:
+            if proc.returncode != 0 or not save_logits_file.is_file() or save_logits_file.stat().st_size == 0:
+                raise RuntimeError(
+                    f"llama-perplexity failed writing logits {save_logits_file.name} on {corpus_path.name} "
+                    f"(rc={proc.returncode}): {combined[-800:]}"
+                )
+        elif parsed["ppl"] is None:
             raise RuntimeError(
                 f"llama-perplexity failed on {corpus_path.name} (rc={proc.returncode}): {combined[-800:]}"
             )
@@ -1012,24 +1332,31 @@ def eval_gguf_4domain_kld(
     eff_kld_base = kld_base_prefix
     eff_ref_logits = ref_logits_prefix
     if ref_model_gguf is not None and not eff_kld_base and not eff_ref_logits:
-        eff_kld_base = "ref_base"
-        for dom in KLD_DOMAINS:
-            base_f = wdir / f"{eff_kld_base}_{dom}.kld"
-            _run_one(Path(ref_model_gguf).resolve(), corpus_files[dom], base_file=base_f, compute_kld=False)
+        if save_logits_prefix:
+            eff_ref_logits = "ref_logits"
+            for dom in KLD_DOMAINS:
+                ref_lf = wdir / f"{eff_ref_logits}_{dom}.logits"
+                _run_one(Path(ref_model_gguf).resolve(), corpus_files[dom], save_logits_file=ref_lf)
+        else:
+            eff_kld_base = "ref_base"
+            for dom in KLD_DOMAINS:
+                base_f = wdir / f"{eff_kld_base}_{dom}.kld"
+                _run_one(Path(ref_model_gguf).resolve(), corpus_files[dom], base_file=base_f, compute_kld=False)
 
     per_domain: dict[str, dict[str, Any]] = {}
     has_kld_all = True
     for dom in KLD_DOMAINS:
+        cand_logits_f = (wdir / f"{save_logits_prefix}_{dom}.logits") if save_logits_prefix else None
         base_f: Path | None = None
         compute_kld = False
-        if save_kld_base_prefix:
-            base_f = wdir / f"{save_kld_base_prefix}_{dom}.kld"
-            compute_kld = False
-        elif eff_kld_base:
-            base_f = wdir / f"{eff_kld_base}_{dom}.kld"
-            compute_kld = True
+        if cand_logits_f is None:
+            if save_kld_base_prefix:
+                base_f = wdir / f"{save_kld_base_prefix}_{dom}.kld"
+                compute_kld = False
+            elif eff_kld_base:
+                base_f = wdir / f"{eff_kld_base}_{dom}.kld"
+                compute_kld = True
 
-        cand_logits_f = (wdir / f"{save_logits_prefix}_{dom}.logits") if save_logits_prefix else None
         parsed = _run_one(
             Path(model_gguf).resolve(),
             corpus_files[dom],
@@ -1071,15 +1398,111 @@ def eval_gguf_4domain_kld(
     return result
 
 
+def _mlx_load_model_and_tokenizer(model_path: str | Path) -> tuple[Any, Any, str]:
+    """Load an MLX LLM or multimodal VLM language backbone (`mlx_lm` first, `mlx_vlm` + oMLX oQH/MTP hooks fallback)."""
+    from contextlib import nullcontext
+
+    path_str = str(model_path)
+    last_err: Exception | None = None
+    try:
+        post_lm = None
+        try:
+            from omlx.utils.model_loading import (  # type: ignore[import-not-found]
+                apply_post_load_transforms,
+                maybe_apply_pre_load_patches,
+            )
+
+            maybe_apply_pre_load_patches(path_str, for_vlm=False)
+            post_lm = apply_post_load_transforms
+        except Exception:
+            pass
+
+        import mlx_lm  # type: ignore[import-not-found]
+
+        try:
+            model, tok = mlx_lm.load(path_str, tokenizer_config={"trust_remote_code": True})
+        except TypeError:
+            model, tok = mlx_lm.load(path_str)
+        if post_lm is not None:
+            try:
+                post_lm(model, path_str)
+            except Exception:
+                pass
+        return model, tok, "mlx-lm"
+    except Exception as exc:
+        last_err = exc
+
+    try:
+        ctx: Any = nullcontext()
+        post_vlm = None
+        try:
+            from omlx.utils.model_loading import (  # type: ignore[import-not-found]
+                apply_post_load_transforms,
+                maybe_apply_pre_load_patches,
+            )
+            from omlx.engine.vlm import _force_qwen4_exp_sanitize_on_load  # type: ignore[import-not-found]
+
+            maybe_apply_pre_load_patches(path_str, for_vlm=True)
+            ctx = _force_qwen4_exp_sanitize_on_load(Path(path_str))
+            post_vlm = apply_post_load_transforms
+        except Exception:
+            try:
+                from omlx.patches.mlx_vlm_qwen4_exp_compat import (  # type: ignore[import-not-found]
+                    apply_mlx_vlm_qwen4_exp_compat_patch,
+                )
+
+                apply_mlx_vlm_qwen4_exp_compat_patch()
+            except Exception:
+                pass
+
+        import mlx_vlm  # type: ignore[import-not-found]
+
+        with ctx:
+            try:
+                model, processor = mlx_vlm.load(path_str, trust_remote_code=True)
+            except TypeError:
+                model, processor = mlx_vlm.load(path_str)
+        if post_vlm is not None:
+            try:
+                post_vlm(model, path_str)
+            except Exception:
+                pass
+        lm = getattr(model, "language_model", None)
+        eff_model = lm if callable(lm) else model
+        eff_tok = getattr(processor, "tokenizer", processor)
+        return eff_model, eff_tok, "mlx-vlm"
+    except Exception as exc2:
+        raise RuntimeError(
+            f"Failed to load MLX model '{path_str}' via mlx_lm ({last_err}) or mlx_vlm ({exc2})"
+        ) from exc2
+
+
+def _mlx_encode_text(tok: Any, text: str) -> list[int]:
+    if hasattr(tok, "encode"):
+        ids = tok.encode(text)
+    elif hasattr(tok, "tokenizer") and hasattr(tok.tokenizer, "encode"):
+        ids = tok.tokenizer.encode(text)
+    else:
+        raise TypeError(f"Unsupported tokenizer object: {type(tok).__name__}")
+    return [int(x) for x in ids]
+
+
 def _mlx_forward_logits_2d(model: Any, token_ids: Sequence[int]) -> Any:
-    """Run a single sliding-window forward pass through an mlx_lm model returning `[T-1, V]` logits."""
+    """Run a single sliding-window forward pass through an MLX model returning float32 `[T-1, V]` logits."""
     import mlx.core as mx  # type: ignore[import-not-found]
 
     x = mx.array([list(token_ids[:-1])], dtype=mx.int32)
     out = model(x)
-    logits = out[0] if isinstance(out, tuple) else out
+    if hasattr(out, "logits"):
+        logits = out.logits
+    elif isinstance(out, tuple):
+        logits = out[0]
+    else:
+        logits = out
     if logits.ndim == 3:
         logits = logits[0]
+    if logits.dtype != mx.float32:
+        logits = logits.astype(mx.float32)
     mx.eval(logits)
     return logits
 
@@ -1126,26 +1549,40 @@ def eval_mlx_4domain_kld(
 ) -> dict[str, Any]:
     """Run streaming 2K sliding-window 4-domain KLD + Top-1 agreement on MLX checkpoints."""
     import mlx.core as mx  # type: ignore[import-not-found]
-    import mlx_lm  # type: ignore[import-not-found]
 
     texts = _load_domain_texts(suite_dir=suite_dir, domain_texts=domain_texts)
     compact_cache: dict[str, list[dict[str, Any]]] = {}
 
+    same_ref_cand = (
+        ref_model_path is not None
+        and Path(cand_model_path).expanduser().resolve() == Path(ref_model_path).expanduser().resolve()
+    )
+
     if ref_model_path is not None:
-        ref_model, ref_tok = mlx_lm.load(str(ref_model_path))
+        ref_model, ref_tok, ref_engine = _mlx_load_model_and_tokenizer(ref_model_path)
         save_dir = Path(save_compact_ref_dir).resolve() if save_compact_ref_dir else None
         if save_dir is not None:
             save_dir.mkdir(parents=True, exist_ok=True)
+        self_domains: dict[str, dict[str, Any]] = {}
         for dom in KLD_DOMAINS:
-            ids = ref_tok.encode(texts[dom])
+            ids = _mlx_encode_text(ref_tok, texts[dom])
             dom_chunks: list[dict[str, Any]] = []
+            tot_n = 0
+            w_nll = 0.0
             for win_ids, score_start in _iter_sliding_windows(ids, window_size=window_size, stride=stride):
                 logits = _mlx_forward_logits_2d(ref_model, win_ids)
+                targets = win_ids[1:]
                 if score_start > 0:
                     logits = logits[score_start:]
+                    targets = targets[score_start:]
                 arr_np = np.asarray(logits) if np is not None else logits.tolist()
                 cref = extract_compact_ref_dist(arr_np, top_k=top_k)
                 dom_chunks.append(cref)
+                if same_ref_cand:
+                    ppl_res = compute_kld_and_top1_from_logits(arr_np, targets=targets)
+                    n = int(ppl_res["n_positions"] or 0)
+                    tot_n += n
+                    w_nll += float(ppl_res["nll"] or 0.0) * n
                 del logits
                 mx.clear_cache()
             compact_cache[dom] = dom_chunks
@@ -1159,8 +1596,23 @@ def eval_mlx_4domain_kld(
                         top1_ids=cref["top1_ids"],
                         vocab_size=np.array([cref["vocab_size"]], dtype=np.int32),
                     )
+            if same_ref_cand:
+                mean_nll = w_nll / max(1, tot_n)
+                self_domains[dom] = {
+                    "ppl": round(math.exp(min(mean_nll, 50.0)), 4),
+                    "kld": 0.0,
+                    "top1_agreement_pct": 100.0,
+                    "n_positions": tot_n,
+                }
         del ref_model
         mx.clear_cache()
+        if same_ref_cand:
+            agg = aggregate_4domain_kld(self_domains)
+            return {
+                "eval_engine": ref_engine,
+                "domains": self_domains,
+                **agg,
+            }
     elif compact_ref_dir is not None:
         cdir = Path(compact_ref_dir).resolve()
         if np is None:
@@ -1185,10 +1637,10 @@ def eval_mlx_4domain_kld(
     else:
         raise ValueError("Either ref_model_path or compact_ref_dir must be provided")
 
-    cand_model, cand_tok = mlx_lm.load(str(cand_model_path))
+    cand_model, cand_tok, cand_engine = _mlx_load_model_and_tokenizer(cand_model_path)
     per_domain: dict[str, dict[str, Any]] = {}
     for dom in KLD_DOMAINS:
-        ids = cand_tok.encode(texts[dom])
+        ids = _mlx_encode_text(cand_tok, texts[dom])
         windows = _iter_sliding_windows(ids, window_size=window_size, stride=stride)
         ref_chunks = compact_cache[dom]
         if len(windows) != len(ref_chunks):
@@ -1230,9 +1682,710 @@ def eval_mlx_4domain_kld(
 
     agg = aggregate_4domain_kld(per_domain)
     return {
-        "eval_engine": "mlx-lm",
+        "eval_engine": cand_engine,
         "domains": per_domain,
         **agg,
+    }
+
+
+def _compute_ref_logits_vs_cand_logprobs(
+    ref_logits: Any,
+    cand_log_probs: Any,
+    targets: Sequence[int],
+    cand_u16: Any | None = None,
+) -> dict[str, float | int]:
+    """Compute exact Forward KLD `D_KL(P_ref || P_cand)`, Top-1 %, and PPLs where `cand_log_probs` are already normalized."""
+    if np is not None:
+        r_arr = np.asarray(_maybe_tolist(ref_logits), dtype=np.float32)
+        c_lp = np.asarray(_maybe_tolist(cand_log_probs), dtype=np.float32)
+        if r_arr.shape[1] != c_lp.shape[1]:
+            min_v = min(r_arr.shape[1], c_lp.shape[1])
+            r_arr = r_arr[:, :min_v]
+            c_lp = c_lp[:, :min_v]
+            if cand_u16 is not None:
+                cand_u16 = cand_u16[:, :min_v]
+        t_len = int(r_arr.shape[0])
+        rm = np.max(r_arr, axis=-1, keepdims=True)
+        rsh = r_arr - rm
+        log_p = rsh.astype(np.float64) - np.log(np.sum(np.exp(rsh, dtype=np.float64), axis=-1, keepdims=True))
+        p_ref = np.exp(log_p)
+        kl_per_tok = np.sum(p_ref * (log_p - c_lp.astype(np.float64)), axis=-1)
+        kld = max(0.0, float(np.mean(kl_per_tok)))
+
+        r_top1 = np.argmax(r_arr, axis=-1)
+        c_top1 = np.argmax(cand_u16, axis=-1) if cand_u16 is not None else np.argmax(c_lp, axis=-1)
+        top1_pct = float(np.mean(r_top1 == c_top1) * 100.0)
+
+        t_arr = np.asarray(list(targets), dtype=np.int64)
+        idx = np.arange(t_len, dtype=np.int64)
+        nll_ref = -float(np.mean(log_p[idx, t_arr]))
+        nll_cand = -float(np.mean(c_lp.astype(np.float64)[idx, t_arr]))
+        return {
+            "kld": round(kld, 6),
+            "top1_agreement_pct": round(top1_pct, 4),
+            "nll_ref": round(nll_ref, 6),
+            "nll_cand": round(nll_cand, 6),
+            "n_positions": t_len,
+        }
+
+    r_rows = _to_2d_float_rows(ref_logits)
+    c_rows = _to_2d_float_rows(cand_log_probs)
+    min_v = min(len(r_rows[0]), len(c_rows[0]))
+    t_len = len(r_rows)
+    kl_sum = 0.0
+    hits = 0
+    nll_ref_sum = 0.0
+    nll_cand_sum = 0.0
+    for i in range(t_len):
+        rr = r_rows[i][:min_v]
+        cc = c_rows[i][:min_v]
+        lp = _log_softmax_row(rr)
+        kl_sum += sum(math.exp(lr) * (lr - lc) for lr, lc in zip(lp, cc))
+        if _argmax_row(rr) == _argmax_row(cc):
+            hits += 1
+        tid = int(targets[i])
+        nll_ref_sum += -lp[tid]
+        nll_cand_sum += -cc[tid]
+    return {
+        "kld": round(max(0.0, kl_sum / max(1, t_len)), 6),
+        "top1_agreement_pct": round((hits / max(1, t_len)) * 100.0, 4),
+        "nll_ref": round(nll_ref_sum / max(1, t_len), 6),
+        "nll_cand": round(nll_cand_sum / max(1, t_len), 6),
+        "n_positions": t_len,
+    }
+
+
+def eval_cross_format_mlx_vs_gguf_logits(
+    mlx_ref_model_path: str | Path,
+    gguf_logits_dir: str | Path,
+    *,
+    gguf_logits_prefix: str = "q8_0",
+    max_delta: float = 0.005,
+) -> dict[str, Any]:
+    """Compute exact 4-domain cross-format Forward KLD `D_KL(P_mlx_ref || P_gguf)` on aligned token chunks."""
+    import mlx.core as mx  # type: ignore[import-not-found]
+
+    gdir = Path(gguf_logits_dir).resolve()
+    ref_model, _ref_tok, ref_engine = _mlx_load_model_and_tokenizer(mlx_ref_model_path)
+    per_domain: dict[str, dict[str, Any]] = {}
+
+    for dom in KLD_DOMAINS:
+        cand_path = None
+        for ext in (".logits", ".kld", ".bin"):
+            p = gdir / f"{gguf_logits_prefix}_{dom}{ext}"
+            if p.is_file():
+                cand_path = p
+                break
+        if cand_path is None:
+            raise FileNotFoundError(
+                f"Missing GGUF logits file for domain '{dom}' with prefix '{gguf_logits_prefix}' in {gdir}"
+            )
+
+        is_b_logits = _is_llama_b_logits_file(cand_path)
+        if is_b_logits:
+            b_meta = _read_llama_b_logits_header(cand_path)
+            chunk_tokens = b_meta["chunk_tokens"]
+            n_scored = int(b_meta["n_scored_per_chunk"])
+            gguf_all = None
+        else:
+            b_meta = None
+            parsed = parse_llama_logits_file(cand_path, as_numpy=(np is not None))
+            chunk_tokens = parsed.get("chunk_tokens")
+            if not chunk_tokens:
+                raise ValueError(
+                    f"GGUF logits file {cand_path} (format={parsed.get('format')}) lacks embedded chunk_tokens for alignment"
+                )
+            n_ctx = int(parsed.get("n_ctx") or len(chunk_tokens[0]))
+            n_scored = int(parsed.get("n_scored_per_chunk") or (n_ctx - n_ctx // 2))
+            gguf_all = parsed["logits"]
+
+        tot_n = 0
+        w_kld = 0.0
+        w_top1 = 0.0
+        w_nll_ref = 0.0
+        w_nll_cand = 0.0
+
+        row_off = 0
+        for toks in chunk_tokens:
+            mlx_full = _mlx_forward_logits_2d(ref_model, toks)
+            # `mlx_full[k]` predicts `toks[k+1]`. Align the last `n_scored` predictions:
+            # predicting `toks[len(toks)-n_scored : len(toks)]` uses `mlx_full[len(toks)-1-n_scored : len(toks)-1]`.
+            start_idx = len(toks) - 1 - n_scored
+            mlx_slice = mlx_full[start_idx : len(toks) - 1]
+            arr_ref = np.asarray(mlx_slice) if np is not None else mlx_slice.tolist()
+            targets = toks[len(toks) - n_scored :]
+
+            if is_b_logits and b_meta is not None:
+                c_sc, c_bi, c_u16 = _read_llama_b_logits_rows_slice(b_meta, row_off, n_scored)
+                row_off += n_scored
+                if np is not None:
+                    cand_lp = c_bi[:, None].astype(np.float32) + c_sc[:, None].astype(np.float32) * c_u16.astype(np.float32)
+                else:
+                    cand_lp = [[c_bi[i] + c_sc[i] * float(v) for v in c_u16[i]] for i in range(n_scored)]
+                res_b = _compute_ref_logits_vs_cand_logprobs(arr_ref, cand_lp, targets, cand_u16=(c_u16 if np is not None else None))
+                n = int(res_b["n_positions"])
+                tot_n += n
+                w_kld += float(res_b["kld"]) * n
+                w_top1 += float(res_b["top1_agreement_pct"]) * n
+                w_nll_cand += float(res_b["nll_cand"]) * n
+                w_nll_ref += float(res_b["nll_ref"]) * n
+                del c_sc, c_bi, c_u16, cand_lp
+            else:
+                gguf_slice = gguf_all[row_off : row_off + n_scored]
+                row_off += n_scored
+                if np is not None:
+                    arr_cand = np.asarray(gguf_slice, dtype=np.float32)
+                    if arr_ref.shape[1] != arr_cand.shape[1]:
+                        min_v = min(arr_ref.shape[1], arr_cand.shape[1])
+                        arr_ref = arr_ref[:, :min_v]
+                        arr_cand = arr_cand[:, :min_v]
+                else:
+                    arr_cand = gguf_slice
+                res = compute_kld_and_top1_from_logits(arr_cand, targets=targets, ref_logits=arr_ref)
+                res_ref = compute_kld_and_top1_from_logits(arr_ref, targets=targets)
+                n = int(res["n_positions"] or 0)
+                tot_n += n
+                w_kld += float(res["kld"] or 0.0) * n
+                w_top1 += float(res["top1_agreement_pct"] or 0.0) * n
+                w_nll_cand += float(res["nll"] or 0.0) * n
+                w_nll_ref += float(res_ref["nll"] or 0.0) * n
+            del mlx_full, mlx_slice
+            mx.clear_cache()
+
+        per_domain[dom] = {
+            "ppl": round(math.exp(min(w_nll_cand / max(1, tot_n), 50.0)), 4),
+            "ref_ppl": round(math.exp(min(w_nll_ref / max(1, tot_n), 50.0)), 4),
+            "kld": round(max(0.0, w_kld / max(1, tot_n)), 6),
+            "top1_agreement_pct": round(w_top1 / max(1, tot_n), 4),
+            "n_positions": tot_n,
+        }
+
+    del ref_model
+    mx.clear_cache()
+
+    agg = aggregate_4domain_kld(per_domain)
+    return {
+        "eval_engine": f"{ref_engine}+llama.cpp",
+        "domains": per_domain,
+        **agg,
+        "cross_format_aligned": check_cross_format_kld_alignment(float(agg["kld_4domain"]), max_delta=max_delta),
+    }
+
+
+def build_4domain_logprob_prefixes(
+    *,
+    suite_dir: Path | str | None = None,
+    domain_texts: dict[str, str] | None = None,
+    probes_per_domain: int = 16,
+    prefix_chars: int = 1200,
+) -> list[dict[str, str]]:
+    """Deterministically slice multi-domain text prefixes from M2M-KLD-16K for API next-token KLD probes."""
+    texts = _load_domain_texts(suite_dir=suite_dir, domain_texts=domain_texts)
+    probes: list[dict[str, str]] = []
+    n_per = max(1, int(probes_per_domain))
+    win = max(128, int(prefix_chars))
+    for dom in KLD_DOMAINS:
+        txt = texts.get(dom) or ""
+        if not txt:
+            continue
+        max_start = max(1, len(txt) - win)
+        step = max(1, max_start // n_per)
+        for idx in range(n_per):
+            start = min(max_start, idx * step)
+            chunk = txt[start : start + win].strip()
+            if chunk:
+                probes.append({"id": f"{dom}_{idx:02d}", "domain": dom, "prefix": chunk})
+    return probes
+
+
+_WORD_TOK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,20}|[\u4e00-\u9fff]{2,6}")
+
+
+def build_4domain_judgment_probes(
+    *,
+    suite_dir: Path | str | None = None,
+    domain_texts: dict[str, str] | None = None,
+    probes_per_domain: int = 16,
+    prefix_chars: int = 1200,
+    context_tokens: int = 0,
+    options_count: int = 16,
+) -> list[dict[str, Any]]:
+    """Build deterministic multi-option probes for Splash `/v1/judgments` across all 4 KLD domains.
+
+    When `context_tokens == 0`, each probe uses a short domain excerpt (~`prefix_chars`) and 16
+    deterministic candidate continuation tokens extracted from the same domain.
+    When `context_tokens > 0` (e.g. `16384` for KV-cache audits), all probes in each domain share
+    one deterministic ~`context_tokens` haystack `state` (enabling KV prefix-cache reuse while
+    probing attention across 10%..90% depth).
+    """
+    texts = _load_domain_texts(suite_dir=suite_dir, domain_texts=domain_texts)
+    n_per = max(1, int(probes_per_domain))
+    n_opts = max(2, min(16, int(options_count)))
+    probes: list[dict[str, Any]] = []
+
+    for dom in KLD_DOMAINS:
+        txt = texts.get(dom) or ""
+        if not txt:
+            continue
+        vocab_words: list[str] = []
+        seen: set[str] = set()
+        for m in _WORD_TOK_RE.finditer(txt):
+            w = m.group(0)
+            wl = w.lower()
+            if wl not in seen:
+                seen.add(wl)
+                vocab_words.append(w)
+        fallback_pool = [f"opt_{i:02d}" for i in range(n_opts * 2)]
+        pool = vocab_words if len(vocab_words) >= n_opts else (vocab_words + fallback_pool)
+
+        if int(context_tokens) > 0:
+            # Build one shared deterministic long-context state per domain (~3.6 chars/token)
+            target_chars = max(4000, int(int(context_tokens) * 3.6))
+            sections: list[str] = []
+            sec_keywords: list[str] = []
+            sec_idx = 0
+            acc = 0
+            seg_len = max(400, min(1200, len(txt) // max(1, n_per)))
+            while acc < target_chars:
+                off = (sec_idx * seg_len) % max(1, len(txt) - seg_len)
+                body = txt[off : off + seg_len].strip()
+                kw = pool[(sec_idx * 7 + 3) % len(pool)]
+                block = f"\n[Section {dom.upper()}-{sec_idx:03d} | Tag: {kw}]\n{body}\n"
+                sections.append(block)
+                sec_keywords.append(kw)
+                acc += len(block)
+                sec_idx += 1
+            shared_state = "".join(sections)
+            total_secs = len(sections)
+            for idx in range(n_per):
+                target_sec = min(total_secs - 1, max(0, int(((idx + 0.5) / n_per) * total_secs)))
+                correct = sec_keywords[target_sec]
+                opts = [correct]
+                start_c = (idx * 5 + 1) % len(pool)
+                for step_i in range(len(pool)):
+                    if len(opts) >= n_opts:
+                        break
+                    cand = pool[(start_c + step_i) % len(pool)]
+                    if cand not in opts:
+                        opts.append(cand)
+                # Deterministic rotation so correct option position varies cleanly across probes
+                rot = (idx * 3) % len(opts)
+                opts = opts[rot:] + opts[:rot]
+                opt_objs = [{"id": chr(ord("a") + i), "description": txt_opt} for i, txt_opt in enumerate(opts)]
+                probes.append(
+                    {
+                        "id": f"{dom}_ctx{int(context_tokens)}_{idx:02d}",
+                        "domain": dom,
+                        "state": shared_state,
+                        "question": (
+                            f"In the document above, what exact Tag value appears in the header of "
+                            f"Section {dom.upper()}-{target_sec:03d}?"
+                        ),
+                        "options": opt_objs,
+                    }
+                )
+        else:
+            win = max(128, int(prefix_chars))
+            max_start = max(1, len(txt) - win - 80)
+            step = max(1, max_start // n_per)
+            for idx in range(n_per):
+                start = min(max_start, idx * step)
+                prefix = txt[start : start + win].strip()
+                after = txt[start + win : start + win + 120]
+                m_next = _WORD_TOK_RE.search(after)
+                correct = m_next.group(0) if m_next else pool[idx % len(pool)]
+                opts = [correct]
+                start_c = (idx * 7 + 5) % len(pool)
+                for step_i in range(len(pool)):
+                    if len(opts) >= n_opts:
+                        break
+                    cand = pool[(start_c + step_i) % len(pool)]
+                    if cand not in opts:
+                        opts.append(cand)
+                rot = (idx * 5) % len(opts)
+                opts = opts[rot:] + opts[:rot]
+                opt_objs = [{"id": chr(ord("a") + i), "description": txt_opt} for i, txt_opt in enumerate(opts)]
+                probes.append(
+                    {
+                        "id": f"{dom}_{idx:02d}",
+                        "domain": dom,
+                        "state": prefix,
+                        "question": "Which option best continues or matches the next term immediately following the excerpt above?",
+                        "options": opt_objs,
+                    }
+                )
+    return probes
+
+
+def _extract_option_logits_from_judgment_body(
+    body: dict[str, Any],
+    options: Sequence[Any],
+) -> list[float] | None:
+    """Extract ordered `option_logits` float vector from a Splash `POST /v1/judgments` response."""
+    containers: list[dict[str, Any]] = [body]
+    for k in ("data", "result"):
+        sub = body.get(k)
+        if isinstance(sub, dict):
+            containers.append(sub)
+    choices = body.get("choices")
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        containers.append(choices[0])
+
+    opt_keys: list[tuple[str, str]] = []
+    for opt in options:
+        if isinstance(opt, dict):
+            opt_keys.append((str(opt.get("id") or ""), str(opt.get("description") or "")))
+        else:
+            s = str(opt)
+            opt_keys.append((s, s))
+
+    for cont in containers:
+        for key in ("option_logits", "logits", "option_logprobs", "scores"):
+            raw = cont.get(key)
+            if isinstance(raw, list) and len(raw) == len(options):
+                if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in raw):
+                    return [float(x) for x in raw]
+            if isinstance(raw, dict):
+                vals: list[float] = []
+                ok = True
+                for oid, odesc in opt_keys:
+                    v = raw.get(oid) if oid in raw else raw.get(odesc)
+                    if isinstance(v, (int, float)) and not isinstance(v, bool):
+                        vals.append(float(v))
+                    else:
+                        ok = False
+                        break
+                if ok and len(vals) == len(options):
+                    return vals
+        # List of {"id": ..., "logit": ...} entries
+        opt_objs = cont.get("options")
+        if isinstance(opt_objs, list) and len(opt_objs) == len(options) and all(isinstance(x, dict) for x in opt_objs):
+            vals = []
+            for entry in opt_objs:
+                lv = entry.get("logit") if entry.get("logit") is not None else entry.get("logprob")
+                if isinstance(lv, (int, float)) and not isinstance(lv, bool):
+                    vals.append(float(lv))
+            if len(vals) == len(options):
+                return vals
+    return None
+
+
+def _extract_top_logprobs_from_oai_body(body: dict[str, Any]) -> dict[str, float] | None:
+    """Extract `{token_str: logprob}` from `/v1/completions` or `/v1/chat/completions` response."""
+    choices = body.get("choices") or []
+    if not choices or not isinstance(choices[0], dict):
+        return None
+    lp_blk = choices[0].get("logprobs")
+    if not isinstance(lp_blk, dict):
+        return None
+    # `/v1/completions`: {"top_logprobs": [{"tok": -0.1, ...}]}
+    tlp = lp_blk.get("top_logprobs")
+    if isinstance(tlp, list) and tlp and isinstance(tlp[0], dict):
+        return {str(k): float(v) for k, v in tlp[0].items() if isinstance(v, (int, float))}
+    # `/v1/chat/completions`: {"content": [{"token": ..., "logprob": ..., "top_logprobs": [{"token": ..., "logprob": ...}]}]}
+    content_lp = lp_blk.get("content")
+    if isinstance(content_lp, list) and content_lp and isinstance(content_lp[0], dict):
+        entries = content_lp[0].get("top_logprobs")
+        if isinstance(entries, list) and entries:
+            out: dict[str, float] = {}
+            for e in entries:
+                if isinstance(e, dict) and e.get("token") is not None and isinstance(e.get("logprob"), (int, float)):
+                    out[str(e["token"])] = float(e["logprob"])
+            if out:
+                return out
+    return None
+
+
+def compute_topk_logprobs_kld_and_top1(
+    ref_dists: Sequence[dict[str, float]],
+    cand_dists: Sequence[dict[str, float]],
+    *,
+    tail_floor_logp: float = -20.0,
+) -> dict[str, float | int]:
+    """Compute approximate Forward KLD `D_KL(P_ref || P_cand)` and Top-1 agreement `%` from Top-K logprob dicts."""
+    if len(ref_dists) != len(cand_dists) or not ref_dists:
+        raise ValueError(f"Mismatched or empty logprob distributions: {len(ref_dists)} vs {len(cand_dists)}")
+    kl_sum = 0.0
+    matches = 0
+    valid = 0
+    for r_map, c_map in zip(ref_dists, cand_dists):
+        if not r_map or not c_map:
+            continue
+        r_top1 = max(r_map.items(), key=lambda kv: kv[1])[0]
+        c_top1 = max(c_map.items(), key=lambda kv: kv[1])[0]
+        if r_top1 == c_top1:
+            matches += 1
+
+        # Normalize ref top-K probabilities and compute tail mass
+        r_probs = {tok: math.exp(lp) for tok, lp in r_map.items() if math.isfinite(lp)}
+        r_mass = sum(r_probs.values())
+        if r_mass <= 0.0:
+            continue
+        if r_mass > 1.0:
+            r_probs = {tok: p / r_mass for tok, p in r_probs.items()}
+            r_mass = 1.0
+        r_tail = max(0.0, 1.0 - r_mass)
+
+        c_probs_all = {tok: math.exp(lp) for tok, lp in c_map.items() if math.isfinite(lp)}
+        c_min_lp = min((lp for lp in c_map.values() if math.isfinite(lp)), default=tail_floor_logp)
+        c_fallback_lp = min(tail_floor_logp, c_min_lp - 2.0)
+
+        kl_pos = 0.0
+        cand_covered_mass = 0.0
+        for tok, p in r_probs.items():
+            if p <= 0.0:
+                continue
+            lp = math.log(p)
+            if tok in c_map and math.isfinite(c_map[tok]):
+                lq = float(c_map[tok])
+                cand_covered_mass += c_probs_all.get(tok, 0.0)
+            else:
+                lq = c_fallback_lp
+            kl_pos += p * (lp - lq)
+
+        if r_tail > 1e-6:
+            c_tail = max(1e-9, min(1.0, 1.0 - cand_covered_mass))
+            kl_pos += r_tail * (math.log(r_tail) - math.log(c_tail))
+
+        kl_sum += max(0.0, kl_pos)
+        valid += 1
+
+    if valid == 0:
+        raise ValueError("No valid logprob distributions available for KLD computation")
+    return {
+        "logit_kld_delta": round(kl_sum / valid, 6),
+        "top1_agreement_pct": round((matches / valid) * 100.0, 4),
+        "n_probes": valid,
+    }
+
+
+def collect_api_top_logprobs(
+    base_url: str,
+    model: str,
+    *,
+    suite_dir: Path | str | None = None,
+    domain_texts: dict[str, str] | None = None,
+    probes_per_domain: int = 16,
+    prefix_chars: int = 1200,
+    context_tokens: int = 0,
+    options_count: int = 16,
+    top_logprobs: int = 20,
+    mode: str = "auto",
+    api_key: str = "m2m-local-bench",
+    timeout_s: float = 180.0,
+) -> dict[str, Any]:
+    """Query an OpenAI/Splash server for deterministic 4-domain logits (`/v1/judgments` or Top-K `logprobs`)."""
+    import urllib.request
+
+    base = str(base_url).rstrip("/")
+    if base.endswith("/chat/completions"):
+        base = base[: -len("/chat/completions")]
+    elif not (base.endswith("/v1") or base.endswith("/v4")):
+        base = base + "/v1"
+
+    judgments_url = base + "/judgments"
+    comp_url = base + "/completions"
+    chat_url = base + "/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+
+    def _post(url: str, payload: dict[str, Any]) -> dict[str, Any]:
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+    eff_mode = str(mode or "auto").strip().lower()
+
+    # 1. Splash native `POST /v1/judgments` (exact raw final-position `option_logits`, zero generation overhead)
+    if eff_mode in ("auto", "judgments"):
+        j_probes = build_4domain_judgment_probes(
+            suite_dir=suite_dir,
+            domain_texts=domain_texts,
+            probes_per_domain=probes_per_domain,
+            prefix_chars=prefix_chars,
+            context_tokens=context_tokens,
+            options_count=options_count,
+        )
+        j_records: list[dict[str, Any]] = []
+        judgments_ok = True
+        for idx, pr in enumerate(j_probes):
+            try:
+                body = _post(
+                    judgments_url,
+                    {
+                        "model": model,
+                        "id": pr["id"],
+                        "state": pr["state"],
+                        "question": pr["question"],
+                        "options": pr["options"],
+                    },
+                )
+                opt_logits = _extract_option_logits_from_judgment_body(body, pr["options"])
+                if opt_logits is None:
+                    raise RuntimeError(f"POST /v1/judgments returned no parseable option_logits: {list(body.keys())}")
+                j_records.append(
+                    {
+                        "id": pr["id"],
+                        "domain": pr["domain"],
+                        "options": pr["options"],
+                        "option_logits": opt_logits,
+                    }
+                )
+            except Exception:
+                if eff_mode == "judgments" or idx > 0:
+                    raise
+                judgments_ok = False
+                break
+        if judgments_ok and j_records:
+            return {
+                "endpoint_mode": "judgments",
+                "options_count": int(options_count),
+                "context_tokens": int(context_tokens),
+                "n_probes": len(j_records),
+                "probes": j_records,
+            }
+
+    # 2. OpenAI `/v1/completions` or `/v1/chat/completions` Top-K logprobs fallback
+    probes = build_4domain_logprob_prefixes(
+        suite_dir=suite_dir,
+        domain_texts=domain_texts,
+        probes_per_domain=probes_per_domain,
+        prefix_chars=max(prefix_chars, int(context_tokens * 3.6)) if int(context_tokens) > 0 else prefix_chars,
+    )
+    lp_mode: str | None = None
+    records: list[dict[str, Any]] = []
+    for pr in probes:
+        lp_dict: dict[str, float] | None = None
+        if lp_mode in (None, "completions"):
+            try:
+                body = _post(
+                    comp_url,
+                    {
+                        "model": model,
+                        "prompt": pr["prefix"],
+                        "max_tokens": 1,
+                        "temperature": 0.0,
+                        "logprobs": int(top_logprobs),
+                    },
+                )
+                lp_dict = _extract_top_logprobs_from_oai_body(body)
+                if lp_dict:
+                    lp_mode = "completions"
+            except Exception:
+                if lp_mode == "completions":
+                    raise
+        if lp_dict is None and lp_mode in (None, "chat"):
+            body = _post(
+                chat_url,
+                {
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": "Continue the text verbatim without commentary."},
+                        {"role": "user", "content": pr["prefix"]},
+                    ],
+                    "max_tokens": 1,
+                    "temperature": 0.0,
+                    "logprobs": True,
+                    "top_logprobs": int(top_logprobs),
+                },
+            )
+            lp_dict = _extract_top_logprobs_from_oai_body(body)
+            if lp_dict:
+                lp_mode = "chat"
+        if not lp_dict:
+            raise RuntimeError(
+                f"Endpoint {base} did not return logits/top_logprobs on probe {pr['id']} "
+                "(judgments, completions, and chat all returned None)"
+            )
+        records.append({"id": pr["id"], "domain": pr["domain"], "top_logprobs": lp_dict})
+
+    return {
+        "endpoint_mode": lp_mode or "unknown",
+        "top_logprobs_k": int(top_logprobs),
+        "context_tokens": int(context_tokens),
+        "n_probes": len(records),
+        "probes": records,
+    }
+
+
+def eval_api_logprobs_kld_delta(
+    ref_snapshot: dict[str, Any],
+    cand_snapshot: dict[str, Any],
+) -> dict[str, Any]:
+    """Compare baseline and candidate API logit/logprob snapshots to compute 4-domain `logit_kld_delta`."""
+    ref_map = {str(p["id"]): p for p in (ref_snapshot.get("probes") or [])}
+    cand_map = {str(p["id"]): p for p in (cand_snapshot.get("probes") or [])}
+    common_ids = [pid for pid in ref_map if pid in cand_map]
+    if not common_ids:
+        raise ValueError("No overlapping probe IDs between ref_snapshot and cand_snapshot")
+
+    is_judgments = (
+        ref_snapshot.get("endpoint_mode") == "judgments"
+        or "option_logits" in ref_map[common_ids[0]]
+    )
+    if is_judgments:
+        by_dom_vec: dict[str, tuple[list[list[float]], list[list[float]]]] = {}
+        all_r_vec: list[list[float]] = []
+        all_c_vec: list[list[float]] = []
+        for pid in common_ids:
+            dom = str(ref_map[pid].get("domain") or "en")
+            rv = [float(x) for x in ref_map[pid]["option_logits"]]
+            cv = [float(x) for x in cand_map[pid]["option_logits"]]
+            if len(rv) != len(cv):
+                raise ValueError(f"Probe {pid} option_logits length mismatch: {len(rv)} vs {len(cv)}")
+            all_r_vec.append(rv)
+            all_c_vec.append(cv)
+            rl, cl = by_dom_vec.setdefault(dom, ([], []))
+            rl.append(rv)
+            cl.append(cv)
+        overall_j = compute_kld_and_top1_from_logits(all_c_vec, ref_logits=all_r_vec)
+        dom_out_j: dict[str, Any] = {}
+        for dom, (rl, cl) in sorted(by_dom_vec.items()):
+            dj = compute_kld_and_top1_from_logits(cl, ref_logits=rl)
+            dom_out_j[dom] = {
+                "logit_kld_delta": dj["kld"],
+                "top1_agreement_pct": dj["top1_agreement_pct"],
+                "n_probes": dj["n_positions"],
+            }
+        return {
+            "method": "splash_judgments_4domain",
+            "endpoint_mode": "judgments",
+            "context_tokens": int(cand_snapshot.get("context_tokens") or ref_snapshot.get("context_tokens") or 0),
+            "logit_kld_delta": overall_j["kld"],
+            "top1_agreement_pct": overall_j["top1_agreement_pct"],
+            "n_probes": overall_j["n_positions"],
+            "domains": dom_out_j,
+        }
+
+    by_dom: dict[str, tuple[list[dict[str, float]], list[dict[str, float]]]] = {}
+    all_ref: list[dict[str, float]] = []
+    all_cand: list[dict[str, float]] = []
+    for pid in common_ids:
+        dom = str(ref_map[pid].get("domain") or "en")
+        r_lp = ref_map[pid]["top_logprobs"]
+        c_lp = cand_map[pid]["top_logprobs"]
+        all_ref.append(r_lp)
+        all_cand.append(c_lp)
+        r_list, c_list = by_dom.setdefault(dom, ([], []))
+        r_list.append(r_lp)
+        c_list.append(c_lp)
+
+    overall = compute_topk_logprobs_kld_and_top1(all_ref, all_cand)
+    dom_out: dict[str, Any] = {}
+    for dom, (rl, cl) in sorted(by_dom.items()):
+        dom_out[dom] = compute_topk_logprobs_kld_and_top1(rl, cl)
+
+    return {
+        "method": "api_topk_logprobs_4domain",
+        "endpoint_mode": cand_snapshot.get("endpoint_mode") or ref_snapshot.get("endpoint_mode"),
+        "context_tokens": int(cand_snapshot.get("context_tokens") or ref_snapshot.get("context_tokens") or 0),
+        "logit_kld_delta": overall["logit_kld_delta"],
+        "top1_agreement_pct": overall["top1_agreement_pct"],
+        "n_probes": overall["n_probes"],
+        "domains": dom_out,
     }
 
 

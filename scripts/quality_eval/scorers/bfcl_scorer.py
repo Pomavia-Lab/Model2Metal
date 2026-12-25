@@ -22,6 +22,8 @@ from typing import Any
 from ..runner_api import strip_thinking
 
 _TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", flags=re.S | re.I)
+_XML_FUNCTION_RE = re.compile(r"<function=([^>\s]+)\s*>(.*?)</function>", flags=re.S | re.I)
+_XML_PARAM_RE = re.compile(r"<parameter=([^>\s]+)\s*>(.*?)</parameter>", flags=re.S | re.I)
 _FENCED_BLOCK_RE = re.compile(r"```(?:json|python|py)?\s*\n(.*?)```", flags=re.S | re.I)
 
 
@@ -191,9 +193,87 @@ def _try_parse_json_calls(text: str) -> list[dict[str, Any]]:
     return _normalize_json_call_obj(parsed)
 
 
+def _coerce_xml_param_value(raw_val: str, expected_type: str = "") -> Any:
+    """Parse a Qwen3.5/3.8/4 XML `<parameter=k>v</parameter>` payload using optional schema type."""
+    text = raw_val
+    if text.startswith("\r\n"):
+        text = text[2:]
+    elif text.startswith("\n"):
+        text = text[1:]
+    if text.endswith("\r\n"):
+        text = text[:-2]
+    elif text.endswith("\n"):
+        text = text[:-1]
+    stripped = text.strip()
+    etype = str(expected_type or "").strip().lower()
+
+    if etype == "string":
+        if len(stripped) >= 2 and stripped[0] == '"' and stripped[-1] == '"':
+            try:
+                parsed_s = json.loads(stripped)
+                if isinstance(parsed_s, str):
+                    return parsed_s
+            except json.JSONDecodeError:
+                pass
+        return stripped
+
+    if not stripped:
+        return ""
+    try:
+        return json.loads(stripped)
+    except json.JSONDecodeError:
+        pass
+    if stripped == "True":
+        return True
+    if stripped == "False":
+        return False
+    if stripped == "None":
+        return None
+    if (stripped.startswith("[") and stripped.endswith("]")) or (stripped.startswith("{") and stripped.endswith("}")):
+        try:
+            return ast.literal_eval(stripped)
+        except Exception:
+            pass
+    return stripped
+
+
+def _try_parse_xml_function_calls(
+    text: str,
+    func_schemas: dict[str, dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Parse Qwen3.5/3.8/4 XML `<function=name><parameter=k>v</parameter></function>` blocks."""
+    matches = list(_XML_FUNCTION_RE.finditer(text))
+    if not matches:
+        return []
+    calls: list[dict[str, Any]] = []
+    for m_fn in matches:
+        fname = m_fn.group(1).strip()
+        if not fname:
+            return []
+        body = m_fn.group(2)
+        props: dict[str, Any] = {}
+        if isinstance(func_schemas, dict):
+            fn_schema = func_schemas.get(_norm_func_name(fname)) or func_schemas.get(fname) or {}
+            params_schema = fn_schema.get("parameters") or {}
+            if isinstance(params_schema, dict) and isinstance(params_schema.get("properties"), dict):
+                props = params_schema["properties"]
+        args: dict[str, Any] = {}
+        for m_p in _XML_PARAM_RE.finditer(body):
+            pname = m_p.group(1).strip()
+            if not pname:
+                continue
+            p_spec = props.get(pname) if isinstance(props, dict) else None
+            etype = str(p_spec.get("type") or "") if isinstance(p_spec, dict) else ""
+            args[pname] = _coerce_xml_param_value(m_p.group(2), expected_type=etype)
+        calls.append({"name": fname, "arguments": args})
+    return calls
+
+
 def extract_tool_calls(
     response_text: str,
     tool_calls: list[dict[str, Any]] | None = None,
+    *,
+    func_schemas: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Extract normalized tool calls from OpenAI `tool_calls` or text fallback.
 
@@ -232,16 +312,25 @@ def extract_tool_calls(
     if not cleaned:
         return [], None
 
-    # 2. `<tool_call>...</tool_call>` blocks
+    # 2. `<tool_call>...</tool_call>` blocks (JSON, Python AST, or Qwen3.5/3.8/4 XML `<function=...>`)
     tag_matches = _TOOL_CALL_TAG_RE.findall(cleaned)
     if tag_matches:
         calls: list[dict[str, Any]] = []
         for block in tag_matches:
-            sub = _try_parse_json_calls(block) or _try_parse_python_calls(block)
+            sub = (
+                _try_parse_json_calls(block)
+                or _try_parse_xml_function_calls(block, func_schemas=func_schemas)
+                or _try_parse_python_calls(block)
+            )
             if not sub:
                 return [], "invalid_tool_call_tag_payload"
             calls.extend(sub)
         return calls, None
+
+    # 2b. Bare Qwen3.5/3.8/4 `<function=...><parameter=...>...</function>` without outer `<tool_call>` wrapper
+    xml_calls = _try_parse_xml_function_calls(cleaned, func_schemas=func_schemas)
+    if xml_calls:
+        return xml_calls, None
 
     # 3. Direct JSON or Python AST in full cleaned text
     direct = _try_parse_json_calls(cleaned)
@@ -254,7 +343,11 @@ def extract_tool_calls(
     # 4. Fenced code blocks inside text
     fenced_blocks = [m.group(1).strip() for m in _FENCED_BLOCK_RE.finditer(cleaned) if m.group(1).strip()]
     for blk in fenced_blocks:
-        sub = _try_parse_json_calls(blk) or _try_parse_python_calls(blk)
+        sub = (
+            _try_parse_json_calls(blk)
+            or _try_parse_xml_function_calls(blk, func_schemas=func_schemas)
+            or _try_parse_python_calls(blk)
+        )
         if sub:
             return sub, None
 
@@ -459,7 +552,12 @@ def score_bfcl_item(
     category = str(item.get("category") or "").strip().lower()
     expect_no_call = bool(item.get("expect_no_call")) or category == "irrelevance"
 
-    extracted, parse_err = extract_tool_calls(response_text, tool_calls=tool_calls)
+    func_schemas: dict[str, dict[str, Any]] = {}
+    for fn in item.get("function") or []:
+        if isinstance(fn, dict) and fn.get("name"):
+            func_schemas[_norm_func_name(str(fn["name"]))] = fn
+
+    extracted, parse_err = extract_tool_calls(response_text, tool_calls=tool_calls, func_schemas=func_schemas)
 
     if expect_no_call:
         passed = (parse_err is None) and (len(extracted) == 0)
@@ -502,11 +600,6 @@ def score_bfcl_item(
             "actual_calls": len(extracted),
             "reason": f"call_count_mismatch:{len(extracted)}!={len(possible_answer)}",
         }
-
-    func_schemas: dict[str, dict[str, Any]] = {}
-    for fn in item.get("function") or []:
-        if isinstance(fn, dict) and fn.get("name"):
-            func_schemas[_norm_func_name(str(fn["name"]))] = fn
 
     # Fast path for single call with concrete failure reason
     if len(possible_answer) == 1:

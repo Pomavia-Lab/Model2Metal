@@ -57,8 +57,6 @@ models:
     qwen3.8-27b:
       profiles:
       - m4-16g-splash-ud-iq2-xs-noane
-      - m4-16g-splash-ud-iq2-xxs-ane-bf16state
-      - m4-16g-splash-ud-iq2-xxs-noane-16k
     qwen4-35b-a3b:
       profiles:
       - m4-16g-llamacpp-ud-iq1-m

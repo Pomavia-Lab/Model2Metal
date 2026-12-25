@@ -117,16 +117,17 @@ quality_check:
   passed: true
   summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0, swapouts_delta=0 in 27.15 GB Wired
     across 1K-64K + C=4.
-notes: Apple M6 32GB Flagship 64K Daily Champion! 100% resident routed experts (20.52 GB trunk) + 6.28 GB/s NVMe PLE streaming
+notes: 'Apple M6 32GB Flagship 64K Daily Champion! 100% resident routed experts (20.52 GB trunk) + 6.28 GB/s NVMe PLE streaming
   + INT8 KV beats NVFP4 KV on decode (124.8 vs 120.8 screening) and sustains 118.57 avg / 155.59 peak / 1,922.85 PP@4K (+25%
-  over M4 Max 36GB!) / 105.07 TG@64K / 217.43 C=4 (2.73x llama.cpp, 1.88x M2 Max 32GB) strictly zero-swap.
+  over M4 Max 36GB!) / 105.07 TG@64K / 217.43 C=4 (2.73x llama.cpp, 1.88x M2 Max 32GB) strictly zero-swap. (v2.1 Gate 2: uses
+  Splash native --weights original; auto weight downcasting removed after 0.3586 KLD on 25 BF16 PLE/Indexer tensors for ~32.5
+  MiB savings.)'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
-    --weights auto --kv-format int8 --ple-memory 256M --max-context 73728 --max-memory 24500M --host 127.0.0.1 --port 8000
+    --kv-format int8 --ple-memory 256M --max-context 73728 --max-memory 24500M --host 127.0.0.1 --port 8000
   flags:
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true
-    weights: auto
     kv_format: int8
     ple_memory: 256M
     max_context: 73728

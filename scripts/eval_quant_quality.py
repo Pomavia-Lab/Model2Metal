@@ -45,13 +45,17 @@ from scripts.quality_eval.apply_and_audit import (  # noqa: E402
 from scripts.quality_eval.kld_engine import (  # noqa: E402
     aggregate_4domain_kld,
     check_cross_format_kld_alignment,
+    collect_api_top_logprobs,
     compute_kld_against_compact_ref,
     compute_kld_and_top1_against_compact_ref,
     compute_kld_and_top1_from_logits,
     compute_kld_and_top1_from_logits_files,
     compute_ppl_and_kld_from_logits,
     compute_streaming_kld_and_top1,
+    compute_topk_logprobs_kld_and_top1,
+    eval_api_logprobs_kld_delta,
     eval_bf16_to_fp16_numeric_delta,
+    eval_cross_format_mlx_vs_gguf_logits,
     eval_gguf_4domain_kld,
     eval_mlx_4domain_kld,
     extract_compact_ref_dist,
@@ -926,6 +930,7 @@ def _cmd_eval_suite(args: argparse.Namespace) -> int:
     )
     sig = inspect.signature(run_benchmark_suite)
     params = sig.parameters
+    extra_body = json.loads(args.extra_body_json) if getattr(args, "extra_body_json", "") else None
     candidate_kwargs: dict[str, Any] = {
         "suite_dir": sdir,
         "items": items,
@@ -938,16 +943,117 @@ def _cmd_eval_suite(args: argparse.Namespace) -> int:
         "dimensions": args.dimensions or None,
         "concurrency": args.concurrency,
         "max_tokens": args.max_tokens,
+        "max_tokens_hard": args.max_tokens_hard,
         "temperature": args.temperature,
         "seed": args.seed,
         "resume": not args.no_resume,
         "auto_retry_truncated": not args.no_auto_retry_truncated,
         "is_openrouter": args.openrouter or ("openrouter.ai" in str(args.base_url).lower()),
         "provider_quantizations": args.provider_quantizations or None,
+        "extra_body": extra_body,
+        "disable_thinking_dims": args.disable_thinking_dims or None,
         "timeout_s": args.timeout_s,
     }
     call_kwargs = {k: v for k, v in candidate_kwargs.items() if k in params}
     res = run_benchmark_suite(**call_kwargs)
+    clean = sanitize_telemetry_obj(res)
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_eval_loop(args: argparse.Namespace) -> int:
+    from scripts.quality_eval.runner_api import run_loop_rate_probes  # type: ignore[import-not-found]
+
+    api_key = args.api_key or os.environ.get("OPENAI_API_KEY") or "m2m-local-bench"
+    extra_body = json.loads(args.extra_body_json) if args.extra_body_json else None
+    res = run_loop_rate_probes(
+        base_url=args.base_url,
+        model=args.model,
+        api_key=api_key,
+        max_tokens=args.max_tokens,
+        temperature=args.temperature,
+        seed=args.seed,
+        concurrency=args.concurrency,
+        timeout_s=args.timeout_s,
+        extra_body=extra_body,
+        output_jsonl=Path(args.output_jsonl).resolve() if args.output_jsonl else None,
+    )
+    clean = sanitize_telemetry_obj(res)
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_eval_layer2(args: argparse.Namespace) -> int:
+    from scripts.quality_eval.runner_api import run_layer2_long_context_audit  # type: ignore[import-not-found]
+
+    sdir = _resolve_suite_dir(args.suite_dir) if args.suite_dir or args.ifeval_sample_count > 0 else None
+    api_key = args.api_key or os.environ.get("OPENAI_API_KEY") or "m2m-local-bench"
+    extra_body = json.loads(args.extra_body_json) if args.extra_body_json else None
+    res = run_layer2_long_context_audit(
+        base_url=args.base_url,
+        model=args.model,
+        api_key=api_key,
+        suite_dir=sdir,
+        ifeval_sample_count=args.ifeval_sample_count,
+        needle_contexts=tuple(args.needle_contexts),
+        ifeval_context_tokens=args.ifeval_context_tokens,
+        max_tokens_needle=args.max_tokens_needle,
+        max_tokens_ifeval=args.max_tokens_ifeval,
+        temperature=args.temperature,
+        seed=args.seed,
+        concurrency=args.concurrency,
+        timeout_s=args.timeout_s,
+        baseline_ifeval_16k_pass_pct=args.baseline_ifeval_16k_pass_pct,
+        extra_body=extra_body,
+    )
+    clean = sanitize_telemetry_obj(res)
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_eval_cross_kld(args: argparse.Namespace) -> int:
+    res = eval_cross_format_mlx_vs_gguf_logits(
+        args.mlx_ref_model,
+        args.gguf_logits_dir,
+        gguf_logits_prefix=args.gguf_logits_prefix,
+        max_delta=args.max_delta,
+    )
+    clean = sanitize_telemetry_obj(res)
+    _write_out_json(args.out_json, clean)
+    print(json.dumps(clean, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _cmd_eval_api_kld(args: argparse.Namespace) -> int:
+    sdir = _resolve_suite_dir(args.suite_dir) if args.suite_dir else None
+    api_key = args.api_key or os.environ.get("OPENAI_API_KEY") or "m2m-local-bench"
+    snap = collect_api_top_logprobs(
+        args.base_url,
+        args.model,
+        suite_dir=sdir,
+        probes_per_domain=args.probes_per_domain,
+        prefix_chars=args.prefix_chars,
+        context_tokens=args.context_tokens,
+        options_count=args.options_count,
+        top_logprobs=args.top_logprobs,
+        mode=args.mode,
+        api_key=api_key,
+        timeout_s=args.timeout_s,
+    )
+    if args.save_snapshot_json:
+        _write_out_json(args.save_snapshot_json, sanitize_telemetry_obj(snap))
+    if args.ref_snapshot_json:
+        ref_snap = json.loads(Path(args.ref_snapshot_json).read_text(encoding="utf-8"))
+        res = eval_api_logprobs_kld_delta(ref_snap, snap)
+    else:
+        res = {
+            "endpoint_mode": snap["endpoint_mode"],
+            "n_probes": snap["n_probes"],
+            "saved_snapshot": bool(args.save_snapshot_json),
+        }
     clean = sanitize_telemetry_obj(res)
     _write_out_json(args.out_json, clean)
     print(json.dumps(clean, ensure_ascii=False, indent=2))
@@ -988,6 +1094,7 @@ def _cmd_eval_kld(args: argparse.Namespace) -> int:
             kld_base_prefix=args.kld_base_prefix,
             save_logits_prefix=args.save_logits_prefix,
             ref_logits_prefix=args.ref_logits_prefix,
+            extra_args=args.extra_arg or None,
         )
     elif args.backend == "mlx":
         res = eval_mlx_4domain_kld(
@@ -1044,6 +1151,8 @@ def _cmd_summarize_v21(args: argparse.Namespace) -> int:
         "eval_mode": args.eval_mode or None,
         "eval_sampling": args.eval_sampling or None,
         "manifest_sha256": args.manifest_sha256 or None,
+        "fine_tune_derivative": True if getattr(args, "fine_tune_derivative", False) else None,
+        "derivative_base": getattr(args, "derivative_base", "") or None,
         "summary": args.summary or None,
     }
     variant_meta = {k: v for k, v in variant_meta.items() if v is not None}
@@ -1193,6 +1302,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_suite.add_argument("--api-key", default="")
     p_suite.add_argument("--concurrency", type=int, default=4)
     p_suite.add_argument("--max-tokens", type=int, default=None)
+    p_suite.add_argument("--max-tokens-hard", type=int, default=32768)
+    p_suite.add_argument("--disable-thinking-dims", nargs="*", choices=["code", "tool", "reason", "instruct"], default=[])
     p_suite.add_argument("--temperature", type=float, default=0.0)
     p_suite.add_argument("--seed", type=int, default=42)
     p_suite.add_argument("--timeout-s", type=float, default=300.0)
@@ -1200,8 +1311,79 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_suite.add_argument("--no-auto-retry-truncated", action="store_true")
     p_suite.add_argument("--openrouter", action="store_true")
     p_suite.add_argument("--provider-quantizations", nargs="+", default=[])
+    p_suite.add_argument("--extra-body-json", default="")
     p_suite.add_argument("--out-json", default="")
     p_suite.set_defaults(func=_cmd_eval_suite)
+
+    p_loop = sub.add_parser(
+        "eval-loop",
+        help="Run 20-prompt long-generation n-gram repetition loop probes against an OpenAI endpoint.",
+    )
+    p_loop.add_argument("--base-url", "--api-url", dest="base_url", required=True)
+    p_loop.add_argument("--model", "--model-id", dest="model", required=True)
+    p_loop.add_argument("--api-key", default="")
+    p_loop.add_argument("--max-tokens", type=int, default=512)
+    p_loop.add_argument("--temperature", type=float, default=0.0)
+    p_loop.add_argument("--seed", type=int, default=42)
+    p_loop.add_argument("--concurrency", type=int, default=4)
+    p_loop.add_argument("--timeout-s", type=float, default=180.0)
+    p_loop.add_argument("--extra-body-json", default="")
+    p_loop.add_argument("--output-jsonl", default="")
+    p_loop.add_argument("--out-json", default="")
+    p_loop.set_defaults(func=_cmd_eval_loop)
+
+    p_l2 = sub.add_parser(
+        "eval-layer2",
+        help="Run Layer 2 long-context audit: 16K/32K 3-Needle + 20-item 16K IFEval.",
+    )
+    p_l2.add_argument("--base-url", "--api-url", dest="base_url", required=True)
+    p_l2.add_argument("--model", "--model-id", dest="model", required=True)
+    p_l2.add_argument("--api-key", default="")
+    p_l2.add_argument("--suite-dir", default="")
+    p_l2.add_argument("--ifeval-sample-count", type=int, default=20)
+    p_l2.add_argument("--needle-contexts", type=int, nargs="+", default=[16384, 32768])
+    p_l2.add_argument("--ifeval-context-tokens", type=int, default=16384)
+    p_l2.add_argument("--max-tokens-needle", type=int, default=1024)
+    p_l2.add_argument("--max-tokens-ifeval", type=int, default=4096)
+    p_l2.add_argument("--temperature", type=float, default=0.0)
+    p_l2.add_argument("--seed", type=int, default=42)
+    p_l2.add_argument("--concurrency", type=int, default=2)
+    p_l2.add_argument("--timeout-s", type=float, default=300.0)
+    p_l2.add_argument("--baseline-ifeval-16k-pass-pct", type=float, default=None)
+    p_l2.add_argument("--extra-body-json", default="")
+    p_l2.add_argument("--out-json", default="")
+    p_l2.set_defaults(func=_cmd_eval_layer2)
+
+    p_xkld = sub.add_parser(
+        "eval-cross-kld",
+        help="Verify exact 4-domain cross-format Forward KLD between an MLX reference and saved GGUF logits.",
+    )
+    p_xkld.add_argument("--mlx-ref-model", required=True)
+    p_xkld.add_argument("--gguf-logits-dir", required=True)
+    p_xkld.add_argument("--gguf-logits-prefix", default="q8_0")
+    p_xkld.add_argument("--max-delta", type=float, default=0.005)
+    p_xkld.add_argument("--out-json", default="")
+    p_xkld.set_defaults(func=_cmd_eval_cross_kld)
+
+    p_akld = sub.add_parser(
+        "eval-api-kld",
+        help="Collect or compare OpenAI API Top-K logprobs across 4-domain frozen prefixes for Layer 2 KLD delta.",
+    )
+    p_akld.add_argument("--base-url", "--api-url", dest="base_url", required=True)
+    p_akld.add_argument("--model", "--model-id", dest="model", required=True)
+    p_akld.add_argument("--api-key", default="")
+    p_akld.add_argument("--suite-dir", default="")
+    p_akld.add_argument("--probes-per-domain", type=int, default=16)
+    p_akld.add_argument("--prefix-chars", type=int, default=1200)
+    p_akld.add_argument("--context-tokens", type=int, default=0)
+    p_akld.add_argument("--options-count", type=int, default=16)
+    p_akld.add_argument("--top-logprobs", type=int, default=20)
+    p_akld.add_argument("--mode", choices=["auto", "judgments", "logprobs"], default="auto")
+    p_akld.add_argument("--timeout-s", type=float, default=180.0)
+    p_akld.add_argument("--save-snapshot-json", default="")
+    p_akld.add_argument("--ref-snapshot-json", default="")
+    p_akld.add_argument("--out-json", default="")
+    p_akld.set_defaults(func=_cmd_eval_api_kld)
 
     p_score = sub.add_parser(
         "score-suite",
@@ -1237,6 +1419,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_kld.add_argument("--kld-base-prefix", default="")
     p_kld.add_argument("--save-logits-prefix", default="")
     p_kld.add_argument("--ref-logits-prefix", default="")
+    p_kld.add_argument("--extra-arg", action="append", default=[], help="Extra flag passed to llama-perplexity (repeatable, e.g. --extra-arg=--ple)")
     p_kld.add_argument("--compact-ref-dir", default="")
     p_kld.add_argument("--save-compact-ref-dir", default="")
     p_kld.add_argument("--window-size", type=int, default=2048)
@@ -1282,6 +1465,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_sum.add_argument("--eval-mode", default="")
     p_sum.add_argument("--eval-sampling", default="")
     p_sum.add_argument("--manifest-sha256", default="")
+    p_sum.add_argument("--fine-tune-derivative", action="store_true")
+    p_sum.add_argument("--derivative-base", default="")
     p_sum.add_argument("--summary", default="")
     p_sum.add_argument("--merge", action="store_true", help="Merge into existing --out-json models map")
     p_sum.add_argument("--out-json", default="")

@@ -13,7 +13,7 @@ requires_sudo: false
 precision_tier: 2bit
 max_zero_swap_ctx: 16384
 engine: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + PLE256)
-quantization: GGUF UD-IQ2_XXS + incoai DFlash2 (--weights auto --ple-memory 256M --kv-format nvfp4 --max-context 16384)
+quantization: GGUF UD-IQ2_XXS + incoai DFlash2 (--ple-memory 256M --kv-format nvfp4 --max-context 16384)
 disk_gb: 24.2
 mode: table-offload
 recommended: false
@@ -82,8 +82,8 @@ ablation_steps:
 - step: 3. Model2Metal Optimal (m4-16g-splash-ud-iq2-xxs-ple256-ctx16k)
   layer: speculative
   public_stage_key: speculative_decoding
-  summary: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + PLE256) · GGUF UD-IQ2_XXS + incoai DFlash2 (--weights auto --ple-memory
-    256M --kv-format nvfp4 --max-context 16384) (zero-swap verified)
+  summary: Splash v1.8.0 (Metal 4 MPP + incoai DFlash2 + PLE256) · GGUF UD-IQ2_XXS + incoai DFlash2 (--ple-memory 256M --kv-format
+    nvfp4 --max-context 16384) (zero-swap verified)
   tg_avg_tok_s: 55.7
   swapouts: 0
   pp_4k_tok_s: 465.4
@@ -96,24 +96,24 @@ bottleneck_audit:
   - llama.cpp b13067
   - Ollama 0.40.21
   - oMLX 0.8.6rc1
-  root_cause: 'Flagship 48G->16G Unlock: --weights auto + --ple-memory 256M + nvfp4 + ctx16K lifts C=1 +59.6% to 58.3 tok/s
-    (1.82x llama.cpp; 55.6 GB/s, 46.3% DRAM Roofline; 72.7 C=4 w/ int8 KV) zero-swap. (35B MoE (QSA + PLE256M) @ UD-IQ2_XXS
-    + Splash v1.8.0 + incoai DFlash2 + --weights auto --kv-format nvfp4 --max-context 16384; M=1 sparse gather / low-bit dequantization
-    ALU dispatch ceiling verified across all applicable engines on m4-16g).'
+  root_cause: 'Flagship 48G->16G Unlock: --ple-memory 256M + nvfp4 + ctx16K lifts C=1 +59.6% to 58.3 tok/s (1.82x llama.cpp;
+    55.6 GB/s, 46.3% DRAM Roofline; 72.7 C=4 w/ int8 KV) zero-swap. (35B MoE (QSA + PLE256M) @ UD-IQ2_XXS + Splash v1.8.0
+    + incoai DFlash2 --kv-format nvfp4 --max-context 16384; M=1 sparse gather / low-bit dequantization ALU dispatch ceiling
+    verified across all applicable engines on m4-16g).'
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 11.66 GB Wired.
-notes: FLAGSHIP 48G->16G TRIPLE CROSS-TIER UNLOCK! Splash v1.8.0 + incoai/Qwen4-35B-A3B-DFlash2 + --weights auto + --ple-memory
-  256M + --kv-format nvfp4 + --max-context 16384 runs 35B MoE + 11.51 GB PLE on a base 16GB Mac at 58.3 tok/s peak C=1 (55.7
-  median, +59.6% over default Splash auto 36.5, 1.82x llama.cpp) and 65.5 C=4 with zero swap. Use --kv-format int8 without
-  --ple-memory cap to lift C=4 to 72.7 tok/s (2.27x llama.cpp).
+notes: 'FLAGSHIP 48G->16G TRIPLE CROSS-TIER UNLOCK! Splash v1.8.0 + incoai/Qwen4-35B-A3B-DFlash2 + --ple-memory 256M + --kv-format
+  nvfp4 + --max-context 16384 runs 35B MoE + 11.51 GB PLE on a base 16GB Mac at 58.3 tok/s peak C=1 (55.7 median, +59.6% over
+  default Splash auto 36.5, 1.82x llama.cpp) and 65.5 C=4 with zero swap. Use --kv-format int8 without --ple-memory cap to
+  lift C=4 to 72.7 tok/s (2.27x llama.cpp). (v2.1 Gate 2: uses Splash native --weights original; auto weight downcasting removed
+  after 0.3586 KLD on 25 BF16 PLE/Indexer tensors for ~32.5 MiB savings.)'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
-    --weights auto --ple-memory 256M --kv-format nvfp4 --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port 8000
+    --ple-memory 256M --kv-format nvfp4 --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true
-    weights: auto
     ple_memory: 256M
     kv_format: nvfp4
     max_context: 16384

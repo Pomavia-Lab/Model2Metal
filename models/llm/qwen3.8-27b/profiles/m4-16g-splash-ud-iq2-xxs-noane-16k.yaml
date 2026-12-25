@@ -1,7 +1,8 @@
 profile_id: m4-16g-splash-ud-iq2-xxs-noane-16k
 bench_spec_version: '1.1'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m4-16g-splash-ud-iq2-xs-noane
 chip: Apple M4 (10-core GPU)
 gpu_cores: 10
 ram_gb: 16
@@ -17,8 +18,8 @@ quantization: GGUF UD-IQ2_XXS + DFlash2 (--disable-ane --weights auto --state-fo
 disk_gb: 9.4
 mode: pure-ram
 recommended: false
-tier_recommended: true
-role_tag: daily-best
+tier_recommended: false
+role_tag: long-ctx
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-11'
@@ -88,9 +89,10 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.14 GB Wired.
-notes: '16K Long-Context + Concurrency Companion: disabling ANE frees working-set runway to unlock full 16K context (PP@16K
-  64.3, TG@16K 21.1) and lift C=4 concurrency +29.5% (18.3 -> 23.6 tok/s) at 26.8 tok/s TG@1K with zero swap. Trade-off: PP@4K
-  drops from 171.8 to 67.7 without 16C ANE.'
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk GGUF UD-IQ2_XXS weights measured on M5 Ultra 256GB recorded 3.23%
+  non-thinking truncation (22/681 with confirmed tail repetition) and 7.13% overall truncation, exceeding deep-CoT Gate 2
+  ceilings (<=2.0% / <=6.0%). Superseded by passing UD-IQ2_XS (m4-16g-splash-ud-iq2-xs-noane, 1.76% non-think / 5.71% overall).
+  Historical telemetry: 16K context (PP@16K 64.3, TG@16K 21.1) and 23.6 tok/s C=4 zero-swap.'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --disable-ane --weights auto --state-format bf16 --max-cache-disk
     0 --max-memory 11000M --host 127.0.0.1 --port 8000
