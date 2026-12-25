@@ -1,0 +1,148 @@
+profile_id: m6-24g-splash-mlx-4bit-noane-32k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 24
+min_ram_gb: 24
+macos: '27.3'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 32768
+hf_repo: mlx-community/Qwen3.6-35B-A3B-4bit
+engine: Splash 1.9.1 (Metal 4 MPP + DFlash2, MLX 4-bit)
+quantization: MLX 4-bit + incoai DFlash2 (32K, Lossless BF16 KV/State, no-ANE)
+disk_gb: 21.2
+mode: table-offload
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-24'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.76
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e014/e014_q36_full_splash_mlx4_bf16_32k.sanitized.jsonl
+  evidence_sha256: 7f70f6914ffc66e7cb1243455b89f960d53e6202f19df7b74a670412aa2b431a
+metrics:
+  tg_avg_tok_s: 122.54
+  tg_median_tok_s: 128.97
+  tg_peak_tok_s: 142.01
+  peak_wired_gb: 19.42
+  speedup_vs_baseline: 2.04
+  speedup_vs_stock: 2.04
+  tg_by_task:
+    code_py: 135.96
+    code_rust: 114.51
+    math_reason: 142.01
+    structured_json: 128.97
+    prose_en: 91.27
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 1306.39
+  pp_4k_tok_s: 2499.56
+  pp_16k_tok_s: 2237.82
+  pp_32k_tok_s: 1904.57
+  tg_1k_tok_s: 140.08
+  tg_4k_tok_s: 117.62
+  tg_16k_tok_s: 118.58
+  tg_32k_tok_s: 114.17
+  ttft_1k_s: 0.8
+  ttft_4k_s: 1.64
+  ttft_16k_s: 7.33
+  ttft_32k_s: 17.31
+  tg_batch4_tok_s: 142.52
+  ttft_warm_reuse_ms: 461.8
+  speedup_vs_controlled: 1.12
+baselines:
+  stock:
+    tg_avg_tok_s: 60.18
+    pp_4k_tok_s: 1102.53
+    peak_wired_gb: 14.93
+    source: llama.cpp b13597 stock GGUF UD-Q2_K_XL on same M6 24GB (60.18 avg, 1,102.5
+      PP@4K; UD-IQ3_XXS 52.64)
+  controlled:
+    tg_avg_tok_s: 108.99
+    pp_4k_tok_s: 2003.74
+    peak_wired_gb: 18.57
+    source: Splash 1.9.1 GGUF UD-IQ4_XS no-ANE same-machine (108.99 avg; native MLX
+      4-bit +12.4%)
+baseline:
+  tg_tok_s: 60.18
+  pp_tok_s: 1102.53
+  pp_context: 4K
+  peak_wired_gb: 14.93
+  source: llama.cpp b13597 stock GGUF UD-Q2_K_XL on same M6 24GB (60.18 avg, 1,102.5
+    PP@4K; UD-IQ3_XXS 52.64)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13597 stock GGUF UD-Q2_K_XL on same M6 24GB (60.18 avg, 1,102.5
+    PP@4K; UD-IQ3_XXS 52.64)
+  tg_avg_tok_s: 60.18
+  swapouts: 0
+  pp_4k_tok_s: 1102.53
+  peak_wired_gb: 14.93
+- step: 2. Controlled Engine / Precision Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Splash 1.9.1 GGUF UD-IQ4_XS no-ANE same-machine (108.99 avg; native MLX
+    4-bit +12.4%)
+  tg_avg_tok_s: 108.99
+  swapouts: 0
+  pp_4k_tok_s: 2003.74
+  peak_wired_gb: 18.57
+- step: 3. Model2Metal Optimal (m6-24g-splash-mlx-4bit-noane-32k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Splash 1.9.1 (Metal 4 MPP + DFlash2, MLX 4-bit) · MLX 4-bit + incoai DFlash2
+    (32K, Lossless BF16 KV/State, no-ANE) (zero-swap verified)
+  tg_avg_tok_s: 122.54
+  swapouts: 0
+  pp_4k_tok_s: 2499.56
+  peak_wired_gb: 19.42
+  max_zero_swap_ctx: 32768
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, 100% lossless BF16
+    KV/State, cold_cache_violations=0, swapouts_delta=0 in 19.42 GB Wired across 1K-32K
+    + C=4.
+notes: 'Apple M6 24GB 4-Bit Lossless-KV Daily Champion! Splash 1.9.1 serving native
+  MLX 4-bit (--weights auto --disable-ane) unlocks 4-bit Qwen3.6 zero-swap on 24GB
+  (+12.4% faster than GGUF UD-IQ4_XS, while oMLX swaps 178.5K pages): 122.54 avg /
+  142.01 peak / 2,499.6 PP@4K / 114.17 TG@32K / 142.52 C=4 zero-swap.'
+recipe:
+  launch_cmd: splash serve --model mlx-community/Qwen3.6-35B-A3B-4bit --draft-model
+    incoai/Qwen3.6-35B-A3B-DFlash2 --language-only --disable-ane --weights auto --state-format
+    bf16 --kv-format bf16 --max-context 40960 --max-memory 16800M --host 127.0.0.1
+    --port 8000
+  flags:
+    draft_model: incoai/Qwen3.6-35B-A3B-DFlash2
+    language_only: true
+    disable_ane: true
+    weights: auto
+    state_format: bf16
+    kv_format: bf16
+    max_context: 40960
+    max_memory: 16800M
+bottleneck_audit:
+  roofline_pct: 63.7
+  engines_compared:
+  - Splash 1.9.1 (MLX 4-bit & GGUF)
+  - oMLX 0.8.8 (swaps 178.5K pages)
+  - llama.cpp b13597
+  root_cause: 'M6 24GB 4-bit Lossless-KV Daily Champion: Splash 1.9.1 MLX 4-bit hits
+    122.5 avg / 2,500 PP@4K / 114.2 TG@32K (+12.4% vs GGUF Q4) zero-swap (near_roofline;
+    measured DRAM BW 149.47 GB/s / 170.0 GB/s theoretical on m6-24g).'

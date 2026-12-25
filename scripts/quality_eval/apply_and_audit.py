@@ -401,7 +401,9 @@ def _evaluate_v21_fidelity_compat(entry: dict[str, Any], *, category: str = "llm
         trunc = entry.get("truncation_rate_pct")
         nt_trunc = entry.get("non_thinking_truncation_rate_pct")
         fine_tune_deriv = entry.get("fine_tune_derivative") is True
-        is_thinking_eval = ("think=" in str(entry.get("eval_sampling") or "").lower()) or (nt_trunc is not None)
+        is_thinking_eval = bool(re.search(r"\bthink=", str(entry.get("eval_sampling") or ""), flags=re.IGNORECASE)) or (
+            nt_trunc is not None
+        )
 
         if ref_kind != "none_absolute_only":
             if rec is not None and float(rec) < 72.0:
@@ -540,7 +542,7 @@ def compute_v21_variant_entry(
     if eff_trunc is not None:
         entry["truncation_rate_pct"] = round(max(0.0, min(100.0, float(eff_trunc))), 2)
 
-    is_thinking_sampling = "think=" in str(entry.get("eval_sampling") or "").lower()
+    is_thinking_sampling = bool(re.search(r"\bthink=", str(entry.get("eval_sampling") or ""), flags=re.IGNORECASE))
     explicit_nt_trunc = meta.get("non_thinking_truncation_rate_pct")
     if explicit_nt_trunc is not None:
         entry["non_thinking_truncation_rate_pct"] = round(max(0.0, min(100.0, float(explicit_nt_trunc))), 2)

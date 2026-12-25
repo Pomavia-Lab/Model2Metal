@@ -1,15 +1,15 @@
 # MiniMax H3-Image — Apple Silicon Battle-Report Datasheet
 
-> **Slug**: `minimax-h3-image` · **Modality**: Image Generation · **Architecture**: `68.7 GB DiT + 66.7 GB Qwen3-VL Text Encoder (6-step no-CFG)` · **Upstream**: `MiniMaxAI/MiniMax-H3-Image` · **License**: `MiniMax Community` · **Min Unified Memory**: **`32 GB`**
+> **Slug**: `minimax-h3-image` · **Modality**: Image Generation · **Architecture**: `68.7 GB DiT + 66.7 GB Qwen3-VL Text Encoder (6-step no-CFG)` · **Upstream**: `MiniMaxAI/MiniMax-H3-Image` · **License**: `MiniMax Community` · **Min Unified Memory**: **`24 GB`**
 > **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme)
 
 ---
 
 ## 1. 30-Second Quickstart
 
-- **Hardware Minimum & Coverage**: **`32 GB` Unified Memory** minimum · `9` verified profiles across `4` Mac tiers (`M2 Max (30-core GPU) / 32GB`, `M4 Max (32-core GPU) / 36GB`, `M1 Max (24-core GPU) / 64GB`, `M5 Ultra / 256GB`)
+- **Hardware Minimum & Coverage**: **`24 GB` Unified Memory** minimum · `18` verified profiles across `7` Mac tiers (`M6 (12-core GPU) / 24GB`, `M6 (12-core GPU) / 32GB`, `M2 Max (30-core GPU) / 32GB`, `M4 Max (32-core GPU) / 36GB`, `M1 Max (24-core GPU) / 64GB`, `M4 Max (40-core GPU) / 128GB`, `M5 Ultra / 256GB`)
 - **Compatibility & Safety Baseline**: `macOS 15.0+` · Apple `M1+` · Zero-`sudo` out-of-box tier defaults with audited `vm_stat` zero-swap (`swapouts_delta == 0`)
-- **Verified Performance Span**: M2 Max (30-core GPU) / 32GB [**64.91s**](profiles/m2-max-32g-draw-things-i4x-1k.yaml) → M5 Ultra / 256GB [**13.18s**](profiles/m5-ultra-256g-mps-bf16-2k.yaml)
+- **Verified Performance Span**: M6 (12-core GPU) / 24GB [**36.04s**](profiles/m6-24g-draw-things-i4x-1k.yaml) → M5 Ultra / 256GB [**13.18s**](profiles/m5-ultra-256g-mps-bf16-2k.yaml)
 
 ```bash
 # Option A: Interactive terminal wizard (auto-detects your Mac chip & Unified Memory)
@@ -50,12 +50,16 @@ m2m run minimax-h3-image
 <!-- M2M:MODEL_MATRIX:START -->
 ### 3.1 Cross-Silicon Verified Hardware Profiles
 
-> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`11` active verified profiles** across **`5` Apple Silicon tiers** · Min Unified Memory: **`32 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`18` active verified profiles** across **`7` Apple Silicon tiers** · Min Unified Memory: **`24 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
 
 | Hardware | Precision Tier | Engine & Quant | Target Spec | Latency | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | :--- | ---: | ---: | :--- | ---: | :--- |
 | M5 Ultra / 256GB `sudo` | `BF16/FP16` | diffusers 0.43.0 + torch 2.15.0 · `BF16` | `2048x2048` · 6 steps | **13.18s** `warm · v1.0` | 145.7 GB | **1.19× vs Stock** · `+11% Pure Opt` | `84.6%` | <a id="result-feabf4409c43b9257753d825"></a>⭐ [`m5-ultra-256g-mps-bf16-2k`](profiles/m5-ultra-256g-mps-bf16-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-feabf4409c43b9257753d825) |
 | M5 Ultra / 256GB `sudo` | `BF16/FP16` | diffusers 0.43.0 + torch 2.15.0 · `BF16` | `2048x2048` · 6 steps | **31.31s** `2-stage e2e · v1.0` | 82.9 GB | **0.50× vs Stock** | `68.6%` | <a id="result-cb17174da2c8c20fc2fa59bf"></a>[`m5-ultra-256g-mps-bf16-2k-te-offload`](profiles/m5-ultra-256g-mps-bf16-2k-te-offload.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-cb17174da2c8c20fc2fa59bf) |
+| M4 Max (40-core GPU) / 128GB | `8-bit` | Draw Things CLI v26.1128.0 · `i8x` | `1024x1024` · 6 steps | **32.13s** `warm · v2.0` | 19.5 GB | **6.48× vs Stock** | `32.8%` | <a id="result-1caa785930ec1afe43ce6024"></a>⭐ [`m4-max-128g-draw-things-i8x-1k`](profiles/m4-max-128g-draw-things-i8x-1k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-1caa785930ec1afe43ce6024) |
+| M4 Max (40-core GPU) / 128GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `1024x1024` · 6 steps | **30.98s** `warm · v2.0` | 14.4 GB | **6.72× vs Stock** | `33.9%` | <a id="result-70555bf052d9cb53d708f97b"></a>[`m4-max-128g-draw-things-i4x-1k`](profiles/m4-max-128g-draw-things-i4x-1k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-70555bf052d9cb53d708f97b) |
+| M4 Max (40-core GPU) / 128GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **60.81s** `warm · v2.0` | 14.1 GB | **3.38× vs Stock** | `66.7%` | <a id="result-64b0f49c69ea30a902db9e75"></a>[`m4-max-128g-draw-things-i4x-2k`](profiles/m4-max-128g-draw-things-i4x-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-64b0f49c69ea30a902db9e75) |
+| M4 Max (40-core GPU) / 128GB | `8-bit` | Draw Things CLI v26.1128.0 · `i8x` | `2048x2048` · 6 steps | **62.22s** `warm · v2.0` | 13.8 GB | **3.30× vs Stock** · `-2% Pure Opt` | `65.0%` | <a id="result-6781c93b822d25da70c5d834"></a>[`m4-max-128g-draw-things-i8x-2k`](profiles/m4-max-128g-draw-things-i8x-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-6781c93b822d25da70c5d834) |
 | M1 Max (24-core GPU) / 64GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `1024x1024` · 6 steps | **56.51s** `warm · v1.1` | 12.0 GB | **1.08× vs Stock** | `43.6%` | <a id="result-20e581cd9fcdf5854b0b688f"></a>⭐ [`m1-max-64g-draw-things-i4x-1k`](profiles/m1-max-64g-draw-things-i4x-1k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-20e581cd9fcdf5854b0b688f) |
 | M1 Max (24-core GPU) / 64GB | `8-bit` | Draw Things CLI v26.1128.0 · `i8x` | `1024x1024` · 6 steps | **60.79s** `warm · v1.1` | 12.3 GB | **1.00× vs Stock** | `40.4%` | <a id="result-7ad3697a86eaf50116db816e"></a>[`m1-max-64g-draw-things-i8x-1k`](profiles/m1-max-64g-draw-things-i8x-1k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-7ad3697a86eaf50116db816e) |
 | M1 Max (24-core GPU) / 64GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **195.41s** `warm · v1.1` | 13.0 GB | **1.03× vs Stock** | `48.7%` | <a id="result-07679b13a44a0dfab4d3e622"></a>🟠 [`m1-max-64g-draw-things-i4x-2k`](profiles/m1-max-64g-draw-things-i4x-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-07679b13a44a0dfab4d3e622) |
@@ -65,6 +69,9 @@ m2m run minimax-h3-image
 | M2 Max (30-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **165.00s** `warm · v1.1` | 10.3 GB | **1.00× vs Stock** | `41.9%` | <a id="result-d3022d5ac500e93a0019adf8"></a>[`m2-max-32g-draw-things-i4x-2k`](profiles/m2-max-32g-draw-things-i4x-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-d3022d5ac500e93a0019adf8) |
 | M6 (12-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `1024x1024` · 6 steps | **45.93s** `warm · v2.0` | 11.9 GB | **1.00× vs Stock** | `41.0%` | <a id="result-8f2aa456372f6f1dec010118"></a>⭐ [`m6-32g-draw-things-i4x-1k`](profiles/m6-32g-draw-things-i4x-1k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-8f2aa456372f6f1dec010118) |
 | M6 (12-core GPU) / 32GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **106.83s** `warm · v2.0` | 12.4 GB | **1.00× vs Stock** | `67.8%` | <a id="result-f6925bdff70edb76fb56eeb3"></a>[`m6-32g-draw-things-i4x-2k`](profiles/m6-32g-draw-things-i4x-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-f6925bdff70edb76fb56eeb3) |
+| M6 (12-core GPU) / 24GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `1024x1024` · 6 steps | **36.04s** `warm · v2.0` | 3.9 GB | **1.00× vs Stock** | `72.2%` | <a id="result-036932711043478da1854624"></a>⭐ [`m6-24g-draw-things-i4x-1k`](profiles/m6-24g-draw-things-i4x-1k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-036932711043478da1854624) |
+| M6 (12-core GPU) / 24GB | `8-bit` | Draw Things CLI v26.1128.0 · `i8x` | `1024x1024` · 6 steps | **54.41s** `warm · v2.0` | 3.5 GB | **1.00× vs Stock** | `72.2%` | <a id="result-c98c8f6284f027bbb86d2924"></a>[`m6-24g-draw-things-i8x-1k`](profiles/m6-24g-draw-things-i8x-1k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-c98c8f6284f027bbb86d2924) |
+| M6 (12-core GPU) / 24GB | `4-bit` | Draw Things CLI v26.1128.0 · `i4x` | `2048x2048` · 6 steps | **85.43s** `warm · v2.0` | 3.4 GB | **1.00× vs Stock** | `72.2%` | <a id="result-c770a8b61599afe63cd65383"></a>[`m6-24g-draw-things-i4x-2k`](profiles/m6-24g-draw-things-i4x-2k.yaml) · [Result](https://model2metal.dev/models/minimax-h3-image/?utm_source=github&utm_medium=model_readme#result-c770a8b61599afe63cd65383) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 
@@ -111,3 +118,12 @@ Undisputed #1 open-weights image model on 256 GB M5 Ultra — **fastest AND high
 ### Apple M6 32GB Bare-Metal Verification (E-012 · 12-core NAX Apple11 GPU, Zero-Sudo)
 
 - **1K & 2K Both Zero-Swap Usable (`m6-32g-draw-things-i4x-1k.yaml` / `2k.yaml`)**: `Draw Things CLI v26.1128.0 i4x` renders **1K (`1024x1024`) in `45.93s`** (`11.90 GB` Wired, `0` swap, **`1.41x` faster than 30C M2 Max 32GB's `64.91s`**) and **2K (`2048x2048`) in `106.83s`** (`12.45 GB` Wired, `0` swap, **`1.54x` faster than M2 Max 32GB**, solidly Usable `<=180s`).
+
+### Apple M4 Max 128GB Bare-Metal Verification (E-013 · 40-core Apple9 GPU, Zero-Sudo)
+
+- **8-Bit Smooth 1K & 1-Minute 2K Champions**: `Draw Things CLI i8x` renders 1K in **Smooth `32.14s`** (`19.54 GB` Wired, `0` swap; `i4x` `30.98s`) and native 2K (`2048x2048`) in **`62.22s`** (`13.81 GB`, `0` swap; `i4x` `60.81s`, `-27%` faster than 32C M4 Max 36GB `84.16s`).
+- **128 GB Unified-RAM Negative Ablation**: Keeping both 66.7 GB Qwen3-VL TE and 66.3 GB BF16 DiT resident via PyTorch `.to('cpu')` exceeds 128 GB physical memory (~140 GB total), triggering **`4.02M–4.07M` swapouts** (`205–208s`), confirming why quantized Draw Things (`i8x/i4x`) or strict process-evict loading is required for zero-swap on 128 GB Macs.
+### Apple M6 24GB Historic Cross-Tier Unlock (E-014 · `32 GB -> 24 GB` Zero-Sudo Smooth!)
+
+- **34B Flagship Unlocked Smooth Zero-Swap on 24GB (`m6-24g-draw-things-i4x-1k`)**: Leveraging `Draw Things CLI v26.1128.0` layer-wise Metal streaming on `macOS 27.3`, `1024x1024 i4x` renders in **`36.04s warm <=45s Smooth`** (`44.04s` cold, `3.86 GB` Wired, `0` swap — bit-for-bit identical PNG SHA-256 to M6 32GB E-012 while **`+27.5%` faster** and `1.80x` faster than M2 Max 32GB!), officially lowering `min_ram_gb: 32 -> 24`.
+- **First-Ever 24GB 8-Bit & Native 2K Unlocks**: `i8x` 8-bit 1K finishes zero-swap in **`54.41s warm`** (`3.51 GB` Wired, visually cleaner typography than `i4x`), and native `2048x2048` 2K `i4x` finishes in **`85.43s warm`** (`3.42 GB` Wired, `+25.0%` faster than M6 32GB!).

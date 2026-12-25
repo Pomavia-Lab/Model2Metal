@@ -34,7 +34,7 @@
 <circle cx="46.0" cy="36.0" r="3.2" fill="#0066CC"/>
 <text class="m" x="55.0" y="39.7" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#8E8E93">MODEL2METAL · FIDELITY PARETO &amp; SUSTAINABILITY TELEMETRY</text>
 <text class="s" x="42" y="63.0" font-size="17.0" font-weight="700" fill="#F5F5F7">Z-Image-Turbo — Fidelity Pareto &amp; Latency</text>
-<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#AEAEB2">Pareto Tier: M4 Pro · 24 GB · 19 Configs · 10 Mac Tier(s) · 1 Quality Card(s)</text>
+<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#AEAEB2">Pareto Tier: M4 Pro · 24 GB · 24 Configs · 12 Mac Tier(s) · 1 Quality Card(s)</text>
 <line x1="560.5" y1="114" x2="560.5" y2="530" stroke="#2C2C2E" stroke-width="1"/>
 <text class="m" x="42.0" y="128.0" font-size="11.5" font-weight="700" fill="#F5F5F7">A · FIDELITY vs SPEED PARETO FRONTIER (M4 PRO · 24 GB)</text>
 <line x1="82" y1="496.0" x2="534" y2="496.0" stroke="#252529" stroke-width="1"/>
@@ -89,21 +89,21 @@
 <rect x="686.0" y="218.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
 <rect x="686.0" y="218.0" width="287.4" height="16.0" rx="3" fill="#0066CC"/>
 <text class="m" x="980.4" y="230.0" font-size="9.5" font-weight="700" fill="#F5F5F7">113.4s · 1.6x</text>
-<text class="m" x="678.0" y="288.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M4 24G</text>
+<text class="m" x="678.0" y="288.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M4 Pro 24G</text>
 <text class="m" x="678.0" y="300.0" text-anchor="end" font-size="8.5" fill="#8E8E93">i8x</text>
 <rect x="686.0" y="280.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
-<rect x="686.0" y="280.0" width="162.3" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="855.3" y="292.0" font-size="9.5" font-weight="700" fill="#F5F5F7">64.05s · 3.2x · 6.9G</text>
-<text class="m" x="678.0" y="350.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M6 32G</text>
-<text class="m" x="678.0" y="362.0" text-anchor="end" font-size="8.5" fill="#8E8E93">MLX 8-bit</text>
+<rect x="686.0" y="280.0" width="126.2" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="819.2" y="292.0" font-size="9.5" font-weight="700" fill="#F5F5F7">49.83s · 3.0x · 7.5G</text>
+<text class="m" x="678.0" y="350.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M2 Max 32G</text>
+<text class="m" x="678.0" y="362.0" text-anchor="end" font-size="8.5" fill="#8E8E93">BF16</text>
 <rect x="686.0" y="342.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
-<rect x="686.0" y="342.0" width="72.9" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="765.9" y="354.0" font-size="9.5" font-weight="700" fill="#F5F5F7">28.79s · 2.2x · 7.8G</text>
-<text class="m" x="678.0" y="412.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M4 Max 36G</text>
-<text class="m" x="678.0" y="424.0" text-anchor="end" font-size="8.5" fill="#8E8E93">i8x</text>
+<rect x="686.0" y="342.0" width="134.6" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="827.6" y="354.0" font-size="9.5" font-weight="700" fill="#F5F5F7">53.14s · 4.1x · 7.9G</text>
+<text class="m" x="678.0" y="412.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M1 Max 64G</text>
+<text class="m" x="678.0" y="424.0" text-anchor="end" font-size="8.5" fill="#8E8E93">BF16</text>
 <rect x="686.0" y="404.0" width="388.0" height="16.0" rx="3" fill="#232327"/>
-<rect x="686.0" y="404.0" width="65.6" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="758.6" y="416.0" font-size="9.5" font-weight="700" fill="#F5F5F7">25.89s · 2.4x · 10.1G</text>
+<rect x="686.0" y="404.0" width="179.3" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="872.3" y="416.0" font-size="9.5" font-weight="700" fill="#F5F5F7">70.77s · 1.9x · 9.5G</text>
 <text class="m" x="678.0" y="474.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#F5F5F7">M5 Ultra 256G</text>
 <text class="m" x="678.0" y="486.0" text-anchor="end" font-size="8.5" fill="#8E8E93">MLX 8-bit</text>
 <rect x="686.0" y="466.0" width="388.0" height="16.0" rx="3" fill="#232327"/>

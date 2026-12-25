@@ -27,6 +27,8 @@ CANONICAL_ENGINE_IDS: tuple[str, ...] = (
     "diffusers-mps",
 )
 
+DEFAULT_CN_PYPI_MIRROR = "https://pypi.tuna.tsinghua.edu.cn/simple"
+
 
 @dataclass(frozen=True)
 class EngineSpec:
@@ -287,6 +289,7 @@ def resolve_install_guide(
     profile: dict[str, Any] | None = None,
     macos_version: str = "",
     chip_family: str = "",
+    use_cn: bool = False,
 ) -> dict[str, Any]:
     """Return structured 1-line install command and macOS/chip compatibility caveats for an engine + profile."""
     spec = ENGINE_SPECS.get(engine_id, ENGINE_SPECS["omlx"])
@@ -322,20 +325,21 @@ def resolve_install_guide(
         venv_dir = f'"$HOME/.model2metal/engines/{runtime}"'
         python = f'"$HOME/.model2metal/engines/{runtime}/bin/python"'
         pkgs = install_cmd.removeprefix("pip install ")
+        index_flag = f' -i "${{M2M_PYPI_MIRROR:-{DEFAULT_CN_PYPI_MIRROR}}}"' if use_cn else ""
         h3_extra_uv = (
-            f' && uv pip install --python {python} --no-deps '
+            f' && uv pip install --python {python}{index_flag} --no-deps '
             'https://github.com/Lakonik/LakonLab/archive/c379a26a5748feea5d709bdff00b75662c72a9ae.zip'
             if h3 else ""
         )
         h3_extra_pip = (
-            f' && {python} -m pip install --no-deps '
+            f' && {python} -m pip install{index_flag} --no-deps '
             'https://github.com/Lakonik/LakonLab/archive/c379a26a5748feea5d709bdff00b75662c72a9ae.zip'
             if h3 else ""
         )
         install_cmd = (
             f'if command -v uv >/dev/null 2>&1; then '
-            f'([ -x {python} ] || uv venv --python 3.12 {venv_dir}) && uv pip install --python {python} {pkgs}{h3_extra_uv}; '
-            f'else ([ -x {python} ] || python3 -m venv {venv_dir}) && {python} -m pip install -U pip && {python} -m pip install {pkgs}{h3_extra_pip}; fi'
+            f'([ -x {python} ] || uv venv --python 3.12 {venv_dir}) && uv pip install --python {python}{index_flag} {pkgs}{h3_extra_uv}; '
+            f'else ([ -x {python} ] || python3 -m venv {venv_dir}) && {python} -m pip install{index_flag} -U pip && {python} -m pip install{index_flag} {pkgs}{h3_extra_pip}; fi'
         )
 
     os_ok = is_macos_at_least(macos_version, reqs["min_macos"]) if macos_version else None
@@ -685,6 +689,11 @@ def _shell_arg(value: str) -> str:
     return '"$HOME"/' + shlex.quote(value[2:]) if value.startswith("~/") else shlex.quote(value)
 
 
+def _shell_env_assign(token: str) -> str:
+    key, val = token.split("=", 1)
+    return f"{key}={_shell_arg(val)}"
+
+
 def _gguf_path(model_dir: Path, name: str, slug: str) -> Path:
     """Prefer an existing exact file. HF preserves the quant directory for split GGUFs."""
     basename = Path(name).name
@@ -790,10 +799,19 @@ def build_personalized_launch_cmd(
 
     # System changes are a separate prerequisite, never an implicit part of launch.
     cmd = re.sub(r"^sudo\s+sysctl\s+(?:-w\s+)?iogpu\.wired_limit_mb=\d+\s*&&\s*", "", cmd)
-    if not cmd.startswith(("python ", "python3 ", "llama-server ", "draw-things-cli ", "mflux-")):
+    raw_args = shlex.split(cmd)
+    env_prefix: list[str] = []
+    idx = 0
+    while idx < len(raw_args) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=.*", raw_args[idx]):
+        env_prefix.append(raw_args[idx])
+        idx += 1
+    args = raw_args[idx:]
+    if not args or not (
+        args[0] in ("python", "python3", "omlx", "draw-things-cli")
+        or args[0].startswith(("llama-server", "mflux-"))
+    ):
         return cmd
 
-    args = shlex.split(cmd)
     if args[0] == "python":
         args[0] = "python3"
     for i, arg in enumerate(args):
@@ -805,9 +823,12 @@ def build_personalized_launch_cmd(
             if str(model_dir).startswith("~/"):
                 path = "str(__import__('pathlib').Path.home() / " + repr(str(model_dir)[2:]) + ")"
             args[i] = re.sub(r"'/path/to/[^']+'", lambda _: path, arg)
-        elif arg.startswith("/path/to/"):
-            if args[i - 1] in ("--lora-dir", "--adapter-dir") and weights["extra_repos"]:
-                args[i] = str(model_dir.parent / weights["extra_repos"][0].split("/")[-1])
+        elif arg.startswith(("/path/to/", "~/Models/")):
+            if i and args[i - 1] == "--cache-dir":
+                continue
+            if i and args[i - 1] in ("--lora-dir", "--adapter-dir"):
+                sibling = weights["extra_repos"][0].split("/")[-1] if weights["extra_repos"] else Path(arg).name
+                args[i] = str(model_dir.parent / sibling)
             else:
                 args[i] = str(model_dir)
 
@@ -818,7 +839,9 @@ def build_personalized_launch_cmd(
             args.extend(["--host", "127.0.0.1"])
         if "--port" not in args:
             args.extend(["--port", "8000"])
-    return " ".join(_shell_arg(arg) for arg in args)
+    prefix_str = " ".join(_shell_env_assign(tok) for tok in env_prefix)
+    body_str = " ".join(_shell_arg(arg) for arg in args)
+    return f"{prefix_str} {body_str}" if prefix_str else body_str
 
 
 def extract_port_from_cmd(cmd: str, default_port: int = 8000) -> int:

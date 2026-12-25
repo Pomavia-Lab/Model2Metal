@@ -2667,3 +2667,36 @@ def test_quality_methodology_docs_en_zh_and_cli_contract_parity() -> None:
                         cli_cmds += 1
                     buf = ""
         assert cli_cmds >= 8, f"Expected >= 8 eval_quant_quality.py CLI examples in {doc_path.name}, got {cli_cmds}"
+
+
+def test_thinking_eval_regex_word_boundary_does_not_match_nothink() -> None:
+    """`nothink=all` must NOT match `\\bthink=` and relax the 2.0% truncation ceiling to 6.0%."""
+    from model2metal.schema import evaluate_v21_fidelity
+
+    base_entry = {
+        "quality_eval_version": "2.1",
+        "precision_tier": "4bit",
+        "quantization": "GGUF UD-Q4_K_XL",
+        "eval_engine": "llama.cpp",
+        "ref_kind": "local_q8",
+        "recovery_pct": 98.5,
+        "min_dim_recovery_pct": 96.0,
+        "kld_4domain": 0.025,
+        "top1_agreement_pct": 95.0,
+        "ngram_loop_rate": 0.0,
+        "truncation_rate_pct": 3.5,
+        "eval_sampling": "temp=0.0, seed=42, nothink=all",
+    }
+    res_nothink = evaluate_v21_fidelity(base_entry, category="llm")
+    assert res_nothink["passed"] is False
+    assert any("truncation_rate_pct" in r and "2.0%" in r for r in res_nothink["reasons"]), res_nothink
+
+    thinking_entry = {
+        **base_entry,
+        "eval_sampling": "temp=0.0, seed=42, think=code+reason(cap32k), nothink=tool+instruct",
+        "non_thinking_truncation_rate_pct": 0.15,
+    }
+    res_think = evaluate_v21_fidelity(thinking_entry, category="llm")
+    assert res_think["passed"] is True
+    assert res_think["grade"] == 1
+

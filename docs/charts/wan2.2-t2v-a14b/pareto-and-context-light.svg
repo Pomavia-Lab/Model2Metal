@@ -34,7 +34,7 @@
 <circle cx="46.0" cy="36.0" r="3.2" fill="#0066CC"/>
 <text class="m" x="55.0" y="39.7" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#6E6E73">MODEL2METAL · FIDELITY PARETO &amp; SUSTAINABILITY TELEMETRY</text>
 <text class="s" x="42" y="63.0" font-size="17.0" font-weight="700" fill="#1D1D1F">Wan2.2-T2V-A14B — Fidelity Pareto &amp; Latency</text>
-<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#515154">Pareto Tier: M1 Max · 64 GB · 31 Configs · 10 Mac Tier(s) · 6 Quality Card(s)</text>
+<text class="m" x="42" y="85.0" font-size="10.5" font-weight="500" fill="#515154">Pareto Tier: M1 Max · 64 GB · 43 Configs · 12 Mac Tier(s) · 6 Quality Card(s)</text>
 <line x1="560.5" y1="114" x2="560.5" y2="530" stroke="#D2D2D7" stroke-width="1"/>
 <text class="m" x="42.0" y="128.0" font-size="11.5" font-weight="700" fill="#1D1D1F">A · FIDELITY vs SPEED PARETO FRONTIER (M1 MAX · 64 GB)</text>
 <line x1="82" y1="496.0" x2="534" y2="496.0" stroke="#E5E5EA" stroke-width="1"/>
@@ -81,33 +81,33 @@
 <text class="m" x="678.0" y="164.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M6 16G</text>
 <text class="m" x="678.0" y="176.0" text-anchor="end" font-size="8.5" fill="#6E6E73">MLX 3-bit</text>
 <rect x="686.0" y="156.0" width="388.0" height="16.0" rx="3" fill="#E8E8ED"/>
-<rect x="686.0" y="156.0" width="85.8" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="778.8" y="168.0" font-size="9.5" font-weight="700" fill="#1D1D1F">378.6s · 1.0x · 6.6G</text>
+<rect x="686.0" y="156.0" width="86.9" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="779.9" y="168.0" font-size="9.5" font-weight="700" fill="#1D1D1F">378.6s · 1.0x · 6.6G</text>
 <text class="m" x="678.0" y="226.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M4 16G</text>
 <text class="m" x="678.0" y="238.0" text-anchor="end" font-size="8.5" fill="#6E6E73">MLX 3-bit</text>
 <rect x="686.0" y="218.0" width="388.0" height="16.0" rx="3" fill="#E8E8ED"/>
-<rect x="686.0" y="218.0" width="283.7" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="976.7" y="230.0" font-size="9.5" font-weight="700" fill="#1D1D1F">1252.2s · 1.0x</text>
-<text class="m" x="678.0" y="288.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M4 24G</text>
+<rect x="686.0" y="218.0" width="287.4" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="980.4" y="230.0" font-size="9.5" font-weight="700" fill="#1D1D1F">1252.2s · 1.0x</text>
+<text class="m" x="678.0" y="288.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M4 Pro 24G</text>
 <text class="m" x="678.0" y="300.0" text-anchor="end" font-size="8.5" fill="#6E6E73">MLX 4-bit</text>
 <rect x="686.0" y="280.0" width="388.0" height="16.0" rx="3" fill="#E8E8ED"/>
-<rect x="686.0" y="280.0" width="287.4" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="980.4" y="292.0" font-size="9.5" font-weight="700" fill="#1D1D1F">1268.5s · 1.9x</text>
-<text class="m" x="678.0" y="350.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M6 32G</text>
+<rect x="686.0" y="280.0" width="167.6" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="860.6" y="292.0" font-size="9.5" font-weight="700" fill="#1D1D1F">730.2s · 2.6x · 13.4G</text>
+<text class="m" x="678.0" y="350.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M2 Max 32G</text>
 <text class="m" x="678.0" y="362.0" text-anchor="end" font-size="8.5" fill="#6E6E73">i8x</text>
 <rect x="686.0" y="342.0" width="388.0" height="16.0" rx="3" fill="#E8E8ED"/>
-<rect x="686.0" y="342.0" width="59.2" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="752.2" y="354.0" font-size="9.5" font-weight="700" fill="#1D1D1F">261.3s · 1.5x · 7.7G</text>
-<text class="m" x="678.0" y="412.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M4 Max 36G</text>
+<rect x="686.0" y="342.0" width="99.5" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="792.5" y="354.0" font-size="9.5" font-weight="700" fill="#1D1D1F">433.6s · 3.2x · 9.0G</text>
+<text class="m" x="678.0" y="412.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M1 Max 64G</text>
 <text class="m" x="678.0" y="424.0" text-anchor="end" font-size="8.5" fill="#6E6E73">i8x</text>
 <rect x="686.0" y="404.0" width="388.0" height="16.0" rx="3" fill="#E8E8ED"/>
-<rect x="686.0" y="404.0" width="66.2" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="759.2" y="416.0" font-size="9.5" font-weight="700" fill="#1D1D1F">292.2s · 2.2x · 11.6G</text>
+<rect x="686.0" y="404.0" width="134.9" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="827.9" y="416.0" font-size="9.5" font-weight="700" fill="#1D1D1F">587.5s · 2.5x · 7.9G</text>
 <text class="m" x="678.0" y="474.0" text-anchor="end" font-size="9.5" font-weight="700" fill="#1D1D1F">M5 Ultra 256G</text>
 <text class="m" x="678.0" y="486.0" text-anchor="end" font-size="8.5" fill="#6E6E73">BF16</text>
 <rect x="686.0" y="466.0" width="388.0" height="16.0" rx="3" fill="#E8E8ED"/>
-<rect x="686.0" y="466.0" width="18.7" height="16.0" rx="3" fill="#0066CC"/>
-<text class="m" x="711.7" y="478.0" font-size="9.5" font-weight="700" fill="#1D1D1F">82.50s · 21.4x · 90.0G</text>
+<rect x="686.0" y="466.0" width="18.9" height="16.0" rx="3" fill="#0066CC"/>
+<text class="m" x="711.9" y="478.0" font-size="9.5" font-weight="700" fill="#1D1D1F">82.50s · 21.4x · 90.0G</text>
 <rect x="21" y="541" width="1078" height="62" rx="7" fill="#F8F8FA"/>
 <line x1="20" y1="540.5" x2="1100" y2="540.5" stroke="#D2D2D7" stroke-width="1"/>
 <text class="m" x="32.0" y="562.0" font-size="9.2" font-weight="600" letter-spacing="0.4" fill="#6E6E73">PARETO TIER</text>

@@ -1,0 +1,111 @@
+profile_id: m4-max-128g-draw-things-i8x-448p-49f
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M4 Max (40-core GPU)
+gpu_cores: 40
+ram_gb: 128
+min_ram_gb: 32
+macos: '26.5'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S) + Verified Lightning v1.1 4-step
+disk_gb: 37.2
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-23'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e013/e013_vid_wan22_dt_i8x_448p_49f.sanitized.jsonl
+  evidence_sha256: 78545acc189c71aafc8321faa02ccef9806756ed82ffe4e49208a439de1f8edd
+metrics:
+  resolution: 832x448
+  steps: 4
+  gen_s: 228.05
+  cold_e2e_s: 228.05
+  warm_gen_s: 228.05
+  peak_wired_gb: 12.88
+  speedup_vs_baseline: 1.54
+  speedup_vs_stock: 1.54
+  total_s: 228.05
+  frames: 49
+  fps: 16.0
+  duration_s: 3.06
+  speedup_vs_controlled: 1.33
+baselines:
+  stock:
+    gen_s: 350.85
+    timing_mode: cold_e2e
+    peak_wired_gb: 63.27
+    source: PyTorch 2.16.0 MPS BF16 LightX2V 4-step + BF16 VAE 480p 49f on same M4
+      Max 128GB (350.85s, 63.27 GB Wired, 3,072 swaps)
+  controlled:
+    gen_s: 303.8
+    timing_mode: cold_e2e
+    peak_wired_gb: 22.7
+    source: Native MLX 0.33.0 Video Dual-Resident 8-bit 480p 49f on same M4 Max 128GB
+      (303.80s, 22.70 GB Wired)
+baseline:
+  gen_s: 350.85
+  peak_wired_gb: 63.27
+  source: PyTorch 2.16.0 MPS BF16 LightX2V 4-step + BF16 VAE 480p 49f on same M4 Max
+    128GB (350.85s, 63.27 GB Wired, 3,072 swaps)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.16.0 MPS BF16 LightX2V 4-step + BF16 VAE 480p 49f on same M4
+    Max 128GB (350.85s, 63.27 GB Wired, 3,072 swaps)
+  gen_s: 350.85
+  swapouts: 3072
+  peak_wired_gb: 63.27
+- step: 2. Controlled Engine / Quant Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Native MLX 0.33.0 Video Dual-Resident 8-bit 480p 49f on same M4 Max 128GB
+    (303.80s, 22.70 GB Wired)
+  gen_s: 303.8
+  swapouts: 0
+  peak_wired_gb: 22.7
+- step: 3. Model2Metal Optimal (m4-max-128g-draw-things-i8x-448p-49f)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i8x (8-bit
+    S) + Verified Lightning v1.1 4-step (zero-swap verified)
+  gen_s: 228.05
+  swapouts: 0
+  peak_wired_gb: 12.88
+quality_check:
+  passed: true
+  summary: Valid MP4 49f @ 832x448 (3.06s @ 16fps), motion_diff=85.49 (LoRA version='wan_v2.1_14b'
+    verified), strictly zero swap in 12.88 GB Wired.
+notes: Apple M4 Max 128GB Wan2.2 Speed Champion (3.80 min, 1.54x faster than same-machine
+  PyTorch MPS BF16 350.85s, 1.33x faster than Native MLX Dual-Resident 303.80s, and
+  -12.7% faster than M6 32GB 261.3s!) in just 12.88 GB Wired zero-swap.
+recipe:
+  launch_cmd: draw-things-cli generate --local --model wan_v2.2_a14b_hne_t2v_i8x.ckpt
+    --config-json '{"sampler":17,"shift":5,"refinerModel":"wan_v2.2_a14b_lne_t2v_i8x.ckpt","refinerStart":0.125,"loras":[{"mode":"base","file":"wan_v2.2_a14b_hne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"},{"mode":"refiner","file":"wan_v2.2_a14b_lne_t2v_lightning_v1.1_lora_f16.ckpt","weight":1,"version":"wan_v2.1_14b"}]}'
+    --prompt '...' --steps 4 --cfg 1 --width 832 --height 448 --frames 49 --seed 42
+    --output out.mp4
+hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+hf_revision: 5be7df9619b54f4e2667b2755bc6a756675b5cd7
+bottleneck_audit:
+  roofline_pct: 47.3
+  engines_compared:
+  - Draw Things CLI v26.1128.0 (i8x + Verified Lightning v1.1)
+  - Native MLX 0.33.0 Video (Dual-Resident 8-bit)
+  - PyTorch 2.16.0 MPS (BF16 LightX2V 4-step + BF16 VAE, 2K-3K swaps)
+  root_cause: 'M4 Max 128GB Wan2.2 Speed Champion: 228.05s (3.80 min, 1.54x MPS BF16,
+    1.33x MLX Dual-Resident) in 12.88 GB Wired zero-swap (near_roofline; bare-metal
+    GEMM 15.20 TFLOPS BF16 / 18.4 theoretical on m4-max-128g).'

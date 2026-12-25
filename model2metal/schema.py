@@ -787,7 +787,9 @@ def evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "llm") -> di
     is_abs_only = (ref_kind == "none_absolute_only") or (eval_mode == "absolute_only")
     fine_tune_deriv = entry.get("fine_tune_derivative") is True
     eval_sampling = str(entry.get("eval_sampling") or "")
-    is_thinking_eval = ("think=" in eval_sampling.lower()) or (entry.get("non_thinking_truncation_rate_pct") is not None)
+    is_thinking_eval = bool(re.search(r"\bthink=", eval_sampling, flags=re.IGNORECASE)) or (
+        entry.get("non_thinking_truncation_rate_pct") is not None
+    )
 
     if fine_tune_deriv:
         dbase = entry.get("derivative_base")

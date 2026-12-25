@@ -1,0 +1,89 @@
+profile_id: m6-24g-draw-things-i4x-2k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M6 (12-core GPU)
+gpu_cores: 12
+ram_gb: 24
+min_ram_gb: 24
+macos: '27.3'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 4bit
+timing_mode: resident_warm
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i4x (4-bit S) + Qwen3-VL-32B-50 i8x TE
+disk_gb: 53.7
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-24'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e014/e014_img_minimax_h3_image_dt_i4x_2k.sanitized.jsonl
+  evidence_sha256: 1c9c74fbf9c9cb77b0524236a371d7c225b4524a3a4fef39ea7293bc99bbb541
+metrics:
+  resolution: 2048x2048
+  steps: 6
+  gen_s: 85.43
+  cold_e2e_s: 88.37
+  warm_gen_s: 85.43
+  peak_wired_gb: 3.42
+  speedup_vs_baseline: 1.0
+  speedup_vs_stock: 1.0
+  cold_total_s: 88.37
+baselines:
+  stock:
+    gen_s: 85.43
+    timing_mode: resident_warm
+    peak_wired_gb: 145.7
+    source: Official PyTorch BF16 MPS requires 82.9-145.7 GB Wired (OOM on 24GB Macs;
+      M6 32GB DT i4x 2K=106.83s)
+baseline:
+  gen_s: 85.43
+  peak_wired_gb: 145.7
+  source: Official PyTorch BF16 MPS requires 82.9-145.7 GB Wired (OOM on 24GB Macs;
+    M6 32GB DT i4x 2K=106.83s)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Official PyTorch BF16 MPS requires 82.9-145.7 GB Wired (OOM on 24GB Macs;
+    M6 32GB DT i4x 2K=106.83s)
+  gen_s: 85.43
+  swapouts: null
+  peak_wired_gb: 145.7
+- step: 2. Model2Metal Optimal (m6-24g-draw-things-i4x-2k)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i4x (4-bit
+    S) + Qwen3-VL-32B-50 i8x TE (zero-swap verified)
+  gen_s: 85.43
+  swapouts: 0
+  peak_wired_gb: 3.42
+quality_check:
+  passed: true
+  summary: Zero NaN, native 2048x2048 6-step visually verified photorealistic espresso
+    render ('M2M LAB'), strictly zero swap in 3.42 GB Wired.
+notes: Historic 24GB Native 2K (2048x2048) Usable Unlock! Renders 4MP MiniMax H3-Image
+  in 85.43s warm / 88.37s cold (+25.0% faster than M6 32GB 106.83s & 1.93x faster
+  than M2 Max 32GB 165.0s!) with zero swap in 3.42 GB Wired.
+recipe:
+  launch_cmd: draw-things-cli generate --local --model minimax_h3_image_i4x.ckpt --prompt
+    '...' --steps 6 --cfg 1 --width 2048 --height 2048 --output out.png
+hf_repo: MiniMaxAI/MiniMax-H3-Image
+bottleneck_audit:
+  roofline_pct: 72.2
+  engines_compared:
+  - Draw Things CLI v26.1128.0 (macOS 27.3 Metal 4)
+  - PyTorch 2.16.0 MPS (OOM >82 GB)
+  root_cause: 'Historic 24GB Native 2K Unlock: 85.43s warm (+25.0% vs M6 32GB) in
+    3.42 GB Wired zero-swap (near_roofline; bare-metal GEMM 18.85 BF16 / 25.27 Q4
+    NAX TFLOPS on m6-24g).'

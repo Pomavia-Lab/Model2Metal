@@ -1,0 +1,91 @@
+profile_id: m4-max-128g-draw-things-fasth3-i4x-512p-124f
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M4 Max (40-core GPU)
+gpu_cores: 40
+ram_gb: 128
+min_ram_gb: 32
+macos: '26.5'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 4bit
+timing_mode: cold_e2e
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i4x (4-bit S) FastH3-Omni 8-Step + 32 kHz Stereo Audio
+disk_gb: 59.1
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-23'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e013/e013_vid_minimax_h3_dt_fasth3_i4x_512p_124f.sanitized.jsonl
+  evidence_sha256: db1b6d05e2ef2e33ccd4aebbb67e98cf232055d56edbe66b491a22521dd7ae0c
+metrics:
+  resolution: 832x512
+  steps: 8
+  gen_s: 447.36
+  cold_e2e_s: 447.36
+  warm_gen_s: 447.36
+  peak_wired_gb: 15.3
+  speedup_vs_baseline: 4.99
+  speedup_vs_stock: 4.99
+  total_s: 447.36
+  frames: 124
+  fps: 24.0
+  duration_s: 5.17
+baselines:
+  stock:
+    gen_s: 2232.0
+    timing_mode: cold_e2e
+    peak_wired_gb: 147.3
+    source: Official 50-step MiniMax H3 BF16 PyTorch MPS (147.3 GB Wired > 128 GB
+      zero-sudo)
+baseline:
+  gen_s: 2232.0
+  peak_wired_gb: 147.3
+  source: Official 50-step MiniMax H3 BF16 PyTorch MPS (147.3 GB Wired > 128 GB zero-sudo)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Official 50-step MiniMax H3 BF16 PyTorch MPS (147.3 GB Wired > 128 GB zero-sudo)
+  gen_s: 2232.0
+  swapouts: null
+  peak_wired_gb: 147.3
+- step: 2. Model2Metal Optimal (m4-max-128g-draw-things-fasth3-i4x-512p-124f)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i4x (4-bit
+    S) FastH3-Omni 8-Step + 32 kHz Stereo Audio (zero-swap verified)
+  gen_s: 447.36
+  swapouts: 0
+  peak_wired_gb: 15.3
+quality_check:
+  passed: true
+  summary: Valid MP4 124f @ 832x512 24fps (5.17s) + verified 32 kHz stereo AAC audio
+    (non-empty), motion_diff=84.30, strictly zero swap in 15.30 GB Wired.
+notes: 'Full 5.17-second (124f) 512p Audio-Video Champion: renders 124f + 32 kHz stereo
+  AAC in 447.36s (7.46 min, 1.34x faster than M6 32GB 598.3s, 2.37x faster than M2
+  Max 32GB 1,060.4s!) in 15.30 GB Wired zero-swap.'
+recipe:
+  launch_cmd: draw-things-cli generate --local --model fasth3_omni_i4x.ckpt --prompt
+    '...' --width 832 --height 512 --frames 124 --steps 8 --seed 42 --output out.mp4
+hf_repo: MiniMaxAI/MiniMax-H3
+hf_revision: 12253298adb81e36757eabebb81d2ba1c0cc70cc
+bottleneck_audit:
+  roofline_pct: 63.7
+  engines_compared:
+  - Draw Things CLI v26.1128.0 (FastH3-Omni i4x)
+  - PyTorch 2.16.0 MPS 50-step BF16 (>147 GB Wired)
+  root_cause: 'Full 5.17s 512p Audio-Video Champion: 447.36s (7.46 min) + stereo AAC
+    in 15.30 GB Wired zero-swap (near_roofline; bare-metal GEMM 15.20 TFLOPS BF16
+    / 18.4 theoretical on m4-max-128g).'

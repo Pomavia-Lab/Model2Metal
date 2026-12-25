@@ -1782,7 +1782,9 @@ def _fallback_evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "l
     trunc = entry.get("truncation_rate_pct")
     nt_trunc = entry.get("non_thinking_truncation_rate_pct")
     fine_tune_deriv = entry.get("fine_tune_derivative") is True
-    is_thinking_eval = ("think=" in str(entry.get("eval_sampling") or "").lower()) or (nt_trunc is not None)
+    is_thinking_eval = bool(re.search(r"\bthink=", str(entry.get("eval_sampling") or ""), flags=re.IGNORECASE)) or (
+        nt_trunc is not None
+    )
 
     g_rec: int | None = None
     g_kld: int | None = None

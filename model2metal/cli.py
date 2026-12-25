@@ -488,64 +488,115 @@ def cmd_charts(args: argparse.Namespace) -> int:
 
 
 def cmd_deploy(args: argparse.Namespace) -> int:
-    from .mcp_server import call_tool_impl
+    from .mcp_server import call_tool_impl, parse_profile_override
 
-    dl_args: dict = {
-        "slug": args.slug,
-        "dest_dir": args.dest,
-        "use_cn_mirror": args.cn,
-        "execute": not args.dry_run,
-    }
-    if getattr(args, "macos", ""):
-        dl_args["macos_version"] = args.macos
-    if args.ram:
-        dl_args["ram_gb"] = args.ram
-    if args.chip:
-        dl_args["chip"] = args.chip
-    if args.profile:
-        dl_args["profile_id"] = args.profile
+    profile_override = None
+    recipe_file = str(getattr(args, "recipe_file", "") or "").strip()
+    recipe_stdin = bool(getattr(args, "recipe_stdin", False))
+    if recipe_file and recipe_stdin:
+        raise ValueError("Cannot pass both --recipe-file and --recipe-stdin.")
+    if recipe_file:
+        rpath = Path(os.path.expanduser(recipe_file)).resolve()
+        if not rpath.is_file():
+            raise ValueError(f"Recipe file not found: {rpath}")
+        profile_override = parse_profile_override(
+            rpath.read_text(encoding="utf-8"),
+            args.slug,
+            args.profile or None,
+        )
+    elif recipe_stdin:
+        raw_stdin = sys.stdin.read(1024 * 1024 + 1)
+        if not raw_stdin.strip():
+            raise RecipeError("invalid_response", "stdin 未提供配方 JSON，已停止操作。")
+        profile_override = parse_profile_override(raw_stdin, args.slug, args.profile or None)
 
-    # Check engine installation before execution; only install when explicitly authorized via --install-engine
-    if not args.dry_run and args.install_engine:
-        preview = call_tool_impl("m2m_download_model", {**dl_args, "execute": False})
-        if preview.get("error"):
-            print(json.dumps(preview, indent=2, ensure_ascii=False))
-            return 2
-        if (preview.get("disk_check") or {}).get("status") == "insufficient":
-            raise ValueError(preview["disk_check"]["warning"])
-        dl_args["profile_id"] = preview["profile_id"]
-        if not preview.get("engine_installed"):
-            icmd = (preview.get("install_guide") or {}).get("install_cmd")
-            if icmd:
-                print(f"[Model2Metal] Installing required engine: {icmd}", file=sys.stderr)
-                subprocess.check_call(icmd, shell=True, env=child_env())
+    temp_key_set = False
+    if profile_override is None and not os.environ.get(KEY_ENV) and sys.stdin.isatty():
+        env_lang = (os.environ.get("LC_ALL") or os.environ.get("LANG") or "").lower()
+        is_zh = bool(args.cn) or env_lang.startswith("zh")
+        print(
+            f"\n获取具体部署配方需个人 API Key（打开 {ACCOUNT_URL} 登录即可复制，输入隐藏不落盘）："
+            if is_zh
+            else f"\nSign in at {ACCOUNT_URL} to copy your personal API key (input is hidden and not saved):",
+            file=sys.stderr,
+        )
+        entered = getpass.getpass("Model2Metal API Key [Enter to cancel]: ").strip()
+        if not entered:
+            return 0
+        os.environ[KEY_ENV] = entered
+        temp_key_set = True
 
-    dl_res = call_tool_impl("m2m_download_model", dl_args)
-    print(json.dumps(dl_res, indent=2, ensure_ascii=False))
-    if dl_res.get("error"):
-        return 2
-    if not args.dry_run and (dl_res.get("disk_check") or {}).get("status") == "insufficient":
-        raise ValueError(dl_res["disk_check"]["warning"])
-
-    dest_dir = dl_res.get("dest_dir") or args.dest or f"~/Models/{args.slug}"
-    if not args.dry_run:
-        setup_args: dict = {
+    local_weights = bool(getattr(args, "local_weights", False))
+    runner_script = ""
+    try:
+        dl_args: dict = {
             "slug": args.slug,
-            "model_dir": dest_dir,
+            "dest_dir": args.dest,
             "use_cn_mirror": args.cn,
+            "execute": not args.dry_run,
+            "skip_main_download": local_weights,
         }
+        if profile_override is not None:
+            dl_args["profile_override"] = profile_override
         if getattr(args, "macos", ""):
-            setup_args["macos_version"] = args.macos
-        if dl_res.get("profile_id"):
-            setup_args["profile_id"] = dl_res["profile_id"]
+            dl_args["macos_version"] = args.macos
         if args.ram:
-            setup_args["ram_gb"] = args.ram
+            dl_args["ram_gb"] = args.ram
         if args.chip:
-            setup_args["chip"] = args.chip
-        setup_res = call_tool_impl("m2m_setup_optimized_runner", setup_args)
-        print(json.dumps(setup_res, indent=2, ensure_ascii=False))
-        if setup_res.get("error"):
+            dl_args["chip"] = args.chip
+        if args.profile:
+            dl_args["profile_id"] = args.profile
+
+        # Check engine installation before execution; only install when explicitly authorized via --install-engine
+        if not args.dry_run and args.install_engine:
+            preview = call_tool_impl("m2m_download_model", {**dl_args, "execute": False})
+            if preview.get("error"):
+                print(json.dumps(preview, indent=2, ensure_ascii=False))
+                return 2
+            if not local_weights and (preview.get("disk_check") or {}).get("status") == "insufficient":
+                raise ValueError(preview["disk_check"]["warning"])
+            dl_args["profile_id"] = preview["profile_id"]
+            if not preview.get("engine_installed"):
+                icmd = (preview.get("install_guide") or {}).get("install_cmd")
+                if icmd:
+                    print(f"[Model2Metal] Installing required engine: {icmd}", file=sys.stderr)
+                    subprocess.check_call(icmd, shell=True, env=child_env(), stdin=subprocess.DEVNULL)
+
+        dl_res = call_tool_impl("m2m_download_model", dl_args)
+        print(json.dumps(dl_res, indent=2, ensure_ascii=False))
+        if dl_res.get("error"):
             return 2
+        if not args.dry_run and not local_weights and (dl_res.get("disk_check") or {}).get("status") == "insufficient":
+            raise ValueError(dl_res["disk_check"]["warning"])
+
+        dest_dir = dl_res.get("dest_dir") or args.dest or f"~/Models/{args.slug}"
+        if not args.dry_run:
+            setup_args: dict = {
+                "slug": args.slug,
+                "model_dir": dest_dir,
+                "use_cn_mirror": args.cn,
+            }
+            if profile_override is not None:
+                setup_args["profile_override"] = profile_override
+            if getattr(args, "macos", ""):
+                setup_args["macos_version"] = args.macos
+            if dl_res.get("profile_id"):
+                setup_args["profile_id"] = dl_res["profile_id"]
+            if args.ram:
+                setup_args["ram_gb"] = args.ram
+            if args.chip:
+                setup_args["chip"] = args.chip
+            setup_res = call_tool_impl("m2m_setup_optimized_runner", setup_args)
+            print(json.dumps(setup_res, indent=2, ensure_ascii=False))
+            if setup_res.get("error"):
+                return 2
+            runner_script = str(setup_res.get("run_script") or "")
+    finally:
+        if temp_key_set:
+            os.environ.pop(KEY_ENV, None)
+
+    if not args.dry_run and getattr(args, "start", False) and runner_script:
+        return subprocess.call(["bash", runner_script], env=child_env())
     return 0
 
 
@@ -599,8 +650,11 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
     if getattr(args, "profile", None) and not getattr(args, "slug", None):
         raise ValueError("--profile requires --slug.")
 
-    dest_root = Path(os.path.expanduser(args.dest_root)).resolve()
-    free_disk = _free_disk_gb_for_path(dest_root) if not ctx["simulating_other_host"] else ctx["free_disk_gb"]
+    use_local_weights = bool(getattr(args, "local_weights", False))
+    explicit_dest = Path(os.path.expanduser(str(args.dest))).resolve() if getattr(args, "dest", "") else None
+    dest_root = explicit_dest.parent if explicit_dest else Path(os.path.expanduser(args.dest_root)).resolve()
+    free_disk = _free_disk_gb_for_path(explicit_dest or dest_root) if not ctx["simulating_other_host"] else ctx["free_disk_gb"]
+    eff_free_disk_for_filter = None if use_local_weights else free_disk
     engines = detect_installed_engines()
     records = load_registry()
 
@@ -634,13 +688,13 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
             prof = next((p for p in rec.profiles if p["profile_id"] == args.profile), None)
             if not prof:
                 raise ValueError(f"Unknown profile '{args.profile}' for {rec.slug}.")
-            chk = check_profile_compatibility(prof, ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos, free_disk_gb=free_disk)
+            chk = check_profile_compatibility(prof, ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos, free_disk_gb=eff_free_disk_for_filter)
             if not chk["compatible"]:
                 raise ValueError(" ".join(chk["incompatible_reasons"]))
-            if chk["disk_status"] == "insufficient":
+            if not use_local_weights and chk["disk_status"] == "insufficient":
                 raise ValueError(chk["disk_warning"])
         else:
-            cands = rec.recommended_profiles(ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos, free_disk_gb=free_disk, priority=getattr(args, "priority", "balanced"))
+            cands = rec.recommended_profiles(ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos, free_disk_gb=eff_free_disk_for_filter, priority=getattr(args, "priority", "balanced"))
             if not cands:
                 raise ValueError("No compatible daily profile for this Mac / macOS. Try m2m recommend.")
             prof = cands[0]
@@ -648,7 +702,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
     else:
         picks = recommend_top_picks_for_host(
             records, ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos,
-            free_disk_gb=free_disk, priority=getattr(args, "priority", "balanced"),
+            free_disk_gb=eff_free_disk_for_filter, priority=getattr(args, "priority", "balanced"),
         )
         print("  👑 为这台 Mac 精选的抄作业首选（直接输入编号开始）：" if is_zh else "  👑 Curated Best Picks for Your Mac:")
         if not picks:
@@ -685,7 +739,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         selected = picks[idx - 1]
 
     slug = selected["slug"]
-    model_dir = dest_root / slug
+    model_dir = explicit_dest if explicit_dest is not None else (dest_root / slug)
 
     temp_key_set = False
     if not os.environ.get(KEY_ENV) and sys.stdin.isatty():
@@ -709,7 +763,8 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
             "profile_id": selected["profile_id"],
             "use_cn_mirror": args.cn,
         }
-        preview = call_tool_impl("m2m_download_model", {**common_args, "dest_dir": str(model_dir), "execute": False})
+        dl_common_args = {**common_args, "skip_main_download": use_local_weights}
+        preview = call_tool_impl("m2m_download_model", {**dl_common_args, "dest_dir": str(model_dir), "execute": False})
         if preview.get("error"):
             raise ValueError(preview["error"])
         guide = preview.get("install_guide") or {}
@@ -728,7 +783,10 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
                 print(f"  说明     : {guide.get('notes_zh')}")
             if preview.get("weight_access") == "gated":
                 print(f"  上游协议 : 请先在 Hugging Face 同意该模型许可协议并在本地登录 ({preview.get('huggingface_url')})")
-            print(f"  权重策略 : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
+            if use_local_weights:
+                print(f"  权重策略 : local-weights (复用本地权重) -> {model_dir}")
+            else:
+                print(f"  权重策略 : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
         else:
             print(f"--- Selected: {selected['name']} / {selected['profile_id']} ---")
             print(f"  Engine   : {preview.get('engine')} ({'installed' if preview.get('engine_installed') else 'not installed'})")
@@ -739,7 +797,10 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
                 print(f"  Notes    : {guide.get('notes_en')}")
             if preview.get("weight_access") == "gated":
                 print(f"  License  : Accept the upstream license on Hugging Face first ({preview.get('huggingface_url')})")
-            print(f"  Weights  : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
+            if use_local_weights:
+                print(f"  Weights  : local-weights (reusing existing files) -> {model_dir}")
+            else:
+                print(f"  Weights  : {preview.get('weight_strategy')} -> {preview.get('splash_model_spec') or preview.get('ckpt_file') or preview.get('hf_repo')}")
 
         if preview.get("disk_check"):
             check = preview["disk_check"]
@@ -755,7 +816,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
             print(f"[Dry-Run] Verify: {usage.get('verify_cmd')}")
             return 0
 
-        if (preview.get("disk_check") or {}).get("status") == "insufficient":
+        if not use_local_weights and (preview.get("disk_check") or {}).get("status") == "insufficient":
             raise ValueError(preview["disk_check"]["warning"])
 
         if not preview.get("engine_installed"):
@@ -781,7 +842,11 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         if ans_setup.lower() in ("n", "no"):
             return 0
 
-        if preview.get("weight_strategy") == "hf-profile-repo":
+        if use_local_weights:
+            dl_res = call_tool_impl("m2m_download_model", {**dl_common_args, "dest_dir": str(model_dir), "execute": True})
+            if dl_res.get("error"):
+                raise ValueError(dl_res["error"])
+        elif preview.get("weight_strategy") == "hf-profile-repo":
             ans_dl = _prompt_input(
                 f"是否立即拉取权重 ({preview.get('hf_repo')})？[y/N]: "
                 if is_zh
@@ -789,11 +854,11 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
                 default="n",
             )
             if ans_dl.lower() in ("y", "yes"):
-                dl_res = call_tool_impl("m2m_download_model", {**common_args, "dest_dir": str(model_dir), "execute": True})
+                dl_res = call_tool_impl("m2m_download_model", {**dl_common_args, "dest_dir": str(model_dir), "execute": True})
                 if dl_res.get("error"):
                     raise ValueError(dl_res["error"])
         else:
-            dl_res = call_tool_impl("m2m_download_model", {**common_args, "dest_dir": str(model_dir), "execute": True})
+            dl_res = call_tool_impl("m2m_download_model", {**dl_common_args, "dest_dir": str(model_dir), "execute": True})
             if dl_res.get("error"):
                 raise ValueError(dl_res["error"])
 
@@ -1055,20 +1120,39 @@ def main(argv: Optional[list[str]] = None) -> int:
     dp.add_argument("--ram", type=int, default=0, help="Target Unified Memory in GB (defaults to detected RAM).")
     dp.add_argument("--macos", default="", help="Target macOS version (e.g. 15.6, 26.4).")
     dp.add_argument("--profile", default="", help="Optional specific profile_id override.")
+    dp.add_argument(
+        "--local-weights",
+        "--skip-download",
+        dest="local_weights",
+        action="store_true",
+        help="Reuse pre-downloaded local weights in --dest; skip main weight download and disk-size block.",
+    )
+    dp_recipe = dp.add_mutually_exclusive_group()
+    dp_recipe.add_argument("--recipe-file", default="", help="Path to a pre-authenticated single-model recipe JSON file (no API key required).")
+    dp_recipe.add_argument("--recipe-stdin", action="store_true", help="Read a pre-authenticated single-model recipe JSON from stdin (no API key required).")
     dp.add_argument("--install-engine", action="store_true", help="Explicitly install missing inference engine before setup.")
-    dp.add_argument("--cn", action="store_true", help="Use Mainland China high-speed Hugging Face mirror (hf-mirror.com).")
+    dp.add_argument("--cn", action="store_true", help="Use Mainland China high-speed Hugging Face & PyPI mirrors.")
+    dp.add_argument("--start", action="store_true", help="Start the generated runner immediately after setup.")
     dp.add_argument("--dry-run", action="store_true", help="Preview hardware-matched plan without downloading weights or writing files.")
 
     qs = sub.add_parser("quickstart", help="Zero-config interactive Mac deployment wizard (no Cursor/Claude needed).")
     qs.add_argument("--slug", default="", help="Target model slug to deploy directly.")
     qs.add_argument("--profile", default="", help="Target profile_id to keep exact selection.")
     qs.add_argument("--priority", choices=["balanced", "quality", "speed", "long-context"], default="balanced")
-    qs.add_argument("--cn", action="store_true", help="Enable Mainland China hf-mirror.com acceleration & Chinese UI.")
+    qs.add_argument("--cn", action="store_true", help="Enable Mainland China hf-mirror.com & PyPI mirror acceleration & Chinese UI.")
     qs.add_argument("--chip", default="", help="Override Apple Silicon chip family (e.g. m4-pro, m4, m5-ultra).")
     qs.add_argument("--ram", type=int, default=0, help="Override Unified Memory in GB.")
     qs.add_argument("--macos", default="", help="Override target macOS version.")
     qs.add_argument("--lang", choices=["auto", "zh", "en"], default="auto", help="Wizard language (auto/zh/en).")
+    qs.add_argument("--dest", default="", help="Explicit destination directory for the selected model (overrides --dest-root/<slug>).")
     qs.add_argument("--dest-root", default="~/Models", help="Base directory for generated model runners (default: ~/Models).")
+    qs.add_argument(
+        "--local-weights",
+        "--skip-download",
+        dest="local_weights",
+        action="store_true",
+        help="Reuse pre-downloaded local weights in --dest / --dest-root/<slug>; skip main weight download.",
+    )
     qs.add_argument("--start", action="store_true", help="Offer to start the prepared runner and verify a first reply or sample.")
     qs.add_argument("--dry-run", action="store_true", help="Preview recommended setup without installing or writing scripts.")
 

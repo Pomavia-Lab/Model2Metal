@@ -1,0 +1,106 @@
+profile_id: m4-max-128g-mflux-bf16
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M4 Max (40-core GPU)
+gpu_cores: 40
+ram_gb: 128
+min_ram_gb: 32
+macos: '26.5'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
+engine: mflux 0.25.0 (MLX 0.33.0 Resident Lossless BF16)
+quantization: BF16 100% Lossless (Resident)
+disk_gb: 15.8
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-23'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e013/e013_img_flux2_4b_mflux_bf16.sanitized.jsonl
+  evidence_sha256: e9cbe64df64ede1b1d476215a025f7d7b59384472baf17819b5881b72037ab17
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 11.31
+  cold_e2e_s: 17.0
+  warm_gen_s: 11.31
+  peak_wired_gb: 18.47
+  speedup_vs_baseline: 1.01
+  speedup_vs_stock: 1.01
+  cold_total_s: 17.0
+  speedup_vs_controlled: 1.4
+baselines:
+  stock:
+    gen_s: 11.44
+    timing_mode: resident_warm
+    peak_wired_gb: 25.47
+    source: PyTorch 2.16.0 MPS Diffusers BF16 on same M4 Max 128GB (11.44s warm /
+      38.39s cold, 25.47 GB Wired)
+  controlled:
+    gen_s: 15.84
+    timing_mode: resident_warm
+    peak_wired_gb: 10.21
+    source: Draw Things CLI v26.1128.0 i8x on same M4 Max 128GB (15.84s)
+baseline:
+  gen_s: 11.44
+  peak_wired_gb: 25.47
+  source: PyTorch 2.16.0 MPS Diffusers BF16 on same M4 Max 128GB (11.44s warm / 38.39s
+    cold, 25.47 GB Wired)
+ablation_steps:
+- step: 1. Stock Out-of-Box Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: PyTorch 2.16.0 MPS Diffusers BF16 on same M4 Max 128GB (11.44s warm / 38.39s
+    cold, 25.47 GB Wired)
+  gen_s: 11.44
+  swapouts: 0
+  peak_wired_gb: 25.47
+- step: 2. Controlled Engine / Quant Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Draw Things CLI v26.1128.0 i8x on same M4 Max 128GB (15.84s)
+  gen_s: 15.84
+  swapouts: 0
+  peak_wired_gb: 10.21
+- step: 3. Model2Metal Optimal (m4-max-128g-mflux-bf16)
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: mflux 0.25.0 (MLX 0.33.0 Resident Lossless BF16) · BF16 100% Lossless (Resident)
+    (zero-swap verified)
+  gen_s: 11.31
+  swapouts: 0
+  peak_wired_gb: 18.47
+quality_check:
+  passed: true
+  summary: 100% Lossless BF16 reference (SSIM=1.0, LPIPS=0.0), zero NaN, valid 1024x1024
+    PNG (pixel_std=60.29), strictly zero swap in 18.47 GB Wired (-7.00 GB vs Stock
+    MPS).
+notes: Apple M4 Max 128GB Lossless Speed Champion! On 40-core Apple9 M4 Max (native
+  BF16, no NAX INT8), 100% lossless BF16 in mflux 0.25.0 runs in 11.31s warm / 17.00s
+  cold (2.26x faster cold than Stock MPS 38.39s, 1.40x faster than Draw Things i8x
+  15.84s, and +9.2% faster than mflux Q8 12.36s!) while saving -7.0 GB Wired zero-swap.
+recipe:
+  launch_cmd: mflux-generate-flux2 --model flux2-klein-4b --steps 4 --width 1024 --height
+    1024 --prompt '...' --output out.png
+hf_repo: black-forest-labs/FLUX.2-klein-4B
+hf_revision: e7b7dc27f91deacad38e78976d1f2b499d76a294
+bottleneck_audit:
+  roofline_pct: 50.5
+  engines_compared:
+  - mflux 0.25.0 + MLX 0.33.0 (Lossless BF16 vs Q8)
+  - Draw Things CLI v26.1128.0 (i8x / i4x)
+  - PyTorch 2.16.0 MPS (Stock BF16)
+  root_cause: 'M4 Max 128GB Apple9 BF16 Champion: 11.31s warm (1.40x faster than Draw
+    Things i8x, +9.2% faster than Q8, -7.0 GB Wired vs MPS) zero-swap (near_roofline;
+    bare-metal GEMM 15.20 TFLOPS BF16 / 18.4 theoretical on m4-max-128g).'
