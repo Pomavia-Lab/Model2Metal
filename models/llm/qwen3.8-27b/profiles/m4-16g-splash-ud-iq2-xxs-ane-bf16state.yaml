@@ -1,7 +1,8 @@
 profile_id: m4-16g-splash-ud-iq2-xxs-ane-bf16state
 bench_spec_version: '1.1'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m4-16g-splash-ud-iq2-xs-noane
 chip: Apple M4 (10-core GPU)
 gpu_cores: 10
 ram_gb: 16
@@ -67,9 +68,10 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.38 GB Wired.
-notes: '24G->16G 27B Dense Breakthrough! Splash v1.8.0 + DFlash2 + --state-format bf16 + 16C ANE hits 27.0 tok/s TG@4K (3.27x
-  Ollama, 3.32x llama.cpp) and 171.8 tok/s PP@4K (2.91x llama.cpp) with zero swap. Exact 16GB boundary verified: UD-IQ3_XXS
-  (14.47 GB), UD-Q2_K_XL (13.33 GB), and UD-IQ2_S (11.94 GB, 288 MiB over cap) cleanly exceed Splash''s 10.84 GiB 16GB limit.'
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk GGUF UD-IQ2_XXS weights measured on M5 Ultra 256GB recorded 3.23%
+  non-thinking truncation (22/681 with confirmed tail repetition) and 7.13% overall truncation, exceeding deep-CoT Gate 2
+  ceilings (<=2.0% / <=6.0%). Superseded by passing UD-IQ2_XS (m4-16g-splash-ud-iq2-xs-noane, 1.76% non-think / 5.71% overall).
+  Historical telemetry: 27.0 tok/s TG@4K and 171.8 tok/s PP@4K with 16C ANE.'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-IQ2_XXS --state-format bf16 --host 127.0.0.1 --port 8000
   flags:

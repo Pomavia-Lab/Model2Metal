@@ -22,6 +22,29 @@ VALID_USABILITY_TIERS = ("smooth", "usable", "experimental", "unusable")
 
 # === v2 Core Contract Enumerations & Badges ===
 VALID_BENCH_SPEC_VERSIONS = ("1.0", "1.1", "2.0")
+VALID_QUALITY_EVAL_VERSIONS = ("2.0", "2.1")
+VALID_REF_KINDS = ("local_bf16", "local_q8", "official_api", "none_absolute_only")
+VALID_EVAL_MODES = ("full", "kld_fastpass", "absolute_only")
+VALID_FIDELITY_GRADES = (1, 2, 3, 4)
+VALID_V21_DIMS = ("code", "tool", "reason", "instruct")
+
+FIDELITY_GRADE_META: dict[int, dict[str, str]] = {
+    1: {"emoji": "🟢", "label_en": "Near-Lossless", "label_zh": "近无损"},
+    2: {"emoji": "🟢", "label_en": "High Fidelity", "label_zh": "高保真"},
+    3: {"emoji": "🟡", "label_en": "Moderate Loss", "label_zh": "轻度有损"},
+    4: {"emoji": "🟠", "label_en": "Noticeable Loss", "label_zh": "明显有损"},
+}
+
+V21_MODIFIER_FLOORS: dict[str, dict[str, Any]] = {
+    "splash_weights_auto": {"max_kld_delta": 0.05, "max_capability_drop_pp": 1.5},
+    "nvfp4_kv": {"max_kld_delta": 0.15, "min_needle_16k_pct": 90.0, "min_needle_32k_pct": 85.0},
+    "tq4_kv": {"max_kld_delta": 0.15, "min_needle_16k_pct": 85.0, "min_needle_32k_pct": 75.0},
+    "q4_0_kv": {"max_kld_delta": 0.15, "min_needle_16k_pct": 85.0, "min_needle_32k_pct": 75.0},
+    "int8_kv": {"max_kld_delta": 0.03, "min_needle_16k_pct": 95.0, "min_needle_32k_pct": 95.0},
+    "q8_0_kv": {"max_kld_delta": 0.03, "min_needle_16k_pct": 95.0, "min_needle_32k_pct": 95.0},
+    "tq8_kv": {"max_kld_delta": 0.03, "min_needle_16k_pct": 95.0, "min_needle_32k_pct": 95.0},
+    "bf16_to_fp16": {"max_kld_delta": 0.03, "require_zero_clamped": True},
+}
 VALID_EVIDENCE_TIERS = ("standard", "lab-audited")
 VALID_PROFILE_STATUSES = ("active", "superseded")
 VALID_PRECISION_TIERS = ("lossless", "8bit", "6bit", "5bit", "4bit", "3bit", "2bit", "sub2bit")
@@ -686,7 +709,195 @@ def classify_usability_tier(category: str, profile: dict[str, Any]) -> dict[str,
     }
 
 
-def _validate_quant_quality_entry(entry: Any, label: str, path: Path, errs: list[str]) -> None:
+def evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "llm") -> dict[str, Any]:
+    """Evaluate a v2.1 `quant_quality` variant entry under conservative bucket-floor grading (§2.5 / §2.6).
+
+    Returns:
+      {
+        "grade": int | None,               # 1..4 when passed and gradable, else None
+        "passed": bool,                    # True iff no Gate 2 hard floor was violated
+        "reasons": list[str],              # Failure reasons (empty when passed=True)
+        "grade_from_recovery": int | None, # Track A Recovery % bucket grade (LLM/VLM)
+        "grade_from_kld": int | None,      # Track B 4-domain KLD bucket grade (LLM/VLM)
+      }
+    """
+    if not isinstance(entry, dict):
+        return {
+            "grade": None,
+            "passed": False,
+            "reasons": ["quant_quality entry must be a mapping"],
+            "grade_from_recovery": None,
+            "grade_from_kld": None,
+        }
+
+    cat = str(category or "llm").strip().lower()
+    reasons: list[str] = []
+
+    if cat in ("image", "video"):
+        g_ssim: int | None = None
+        if _is_num(entry.get("ssim")):
+            s = float(entry["ssim"])
+            if s < 0.80:
+                reasons.append(f"ssim={s:.4f} < 0.80 structural similarity floor")
+            elif s >= 0.97:
+                g_ssim = 1
+            elif s >= 0.90:
+                g_ssim = 2
+            elif s >= 0.84:
+                g_ssim = 3
+            else:
+                g_ssim = 4
+
+        g_lpips: int | None = None
+        if _is_num(entry.get("lpips")):
+            lp = float(entry["lpips"])
+            if lp > 0.25:
+                reasons.append(f"lpips={lp:.4f} > 0.25 perceptual distance ceiling")
+            elif lp <= 0.04:
+                g_lpips = 1
+            elif lp <= 0.10:
+                g_lpips = 2
+            elif lp <= 0.18:
+                g_lpips = 3
+            else:
+                g_lpips = 4
+
+        if reasons:
+            return {
+                "grade": None,
+                "passed": False,
+                "reasons": reasons,
+                "grade_from_recovery": None,
+                "grade_from_kld": None,
+            }
+
+        media_grades = [g for g in (g_ssim, g_lpips) if g is not None]
+        grade = max(media_grades) if media_grades else None
+        return {
+            "grade": grade,
+            "passed": True,
+            "reasons": [],
+            "grade_from_recovery": None,
+            "grade_from_kld": None,
+        }
+
+    # LLM / VLM dual-track bucket-floor evaluation (§2.5)
+    ref_kind = str(entry.get("ref_kind") or "").strip()
+    eval_mode = str(entry.get("eval_mode") or "").strip()
+    is_abs_only = (ref_kind == "none_absolute_only") or (eval_mode == "absolute_only")
+    fine_tune_deriv = entry.get("fine_tune_derivative") is True
+    eval_sampling = str(entry.get("eval_sampling") or "")
+    is_thinking_eval = bool(re.search(r"\bthink=", eval_sampling, flags=re.IGNORECASE)) or (
+        entry.get("non_thinking_truncation_rate_pct") is not None
+    )
+
+    if fine_tune_deriv:
+        dbase = entry.get("derivative_base")
+        if not isinstance(dbase, str) or not dbase.strip():
+            reasons.append("fine_tune_derivative=true requires non-empty derivative_base")
+
+    g_rec: int | None = None
+    if not is_abs_only:
+        if _is_num(entry.get("recovery_pct")):
+            rec = float(entry["recovery_pct"])
+            if rec < 72.0:
+                reasons.append(f"recovery_pct={rec:.2f}% < 72.0% Gate 2 floor")
+            elif rec >= 98.0:
+                g_rec = 1
+            elif rec >= 93.0:
+                g_rec = 2
+            elif rec >= 83.0:
+                g_rec = 3
+            else:
+                g_rec = 4
+
+        if _is_num(entry.get("min_dim_recovery_pct")):
+            mdr = float(entry["min_dim_recovery_pct"])
+            if mdr < 55.0:
+                reasons.append(f"min_dim_recovery_pct={mdr:.2f}% < 55.0% single-dimension floor")
+        else:
+            for dim_k in ("lcb_recovery_pct", "bfcl_recovery_pct", "reason_recovery_pct", "ifeval_recovery_pct"):
+                if _is_num(entry.get(dim_k)) and float(entry[dim_k]) < 55.0:
+                    reasons.append(f"{dim_k}={float(entry[dim_k]):.2f}% < 55.0% single-dimension floor")
+
+    g_kld: int | None = None
+    if _is_num(entry.get("kld_4domain")):
+        kld = float(entry["kld_4domain"])
+        if not fine_tune_deriv:
+            if kld > 0.350:
+                reasons.append(f"kld_4domain={kld:.4f} > 0.350 Gate 2 KLD ceiling")
+            elif kld <= 0.030:
+                g_kld = 1
+            elif kld <= 0.080:
+                g_kld = 2
+            elif kld <= 0.180:
+                g_kld = 3
+            else:
+                g_kld = 4
+
+    eff_loop: float | None = None
+    for loop_k in ("ngram_loop_rate", "loop_rate_pct"):
+        if _is_num(entry.get(loop_k)):
+            lv = float(entry[loop_k])
+            if eff_loop is None:
+                eff_loop = lv
+            if lv > 2.0:
+                reasons.append(f"{loop_k}={lv:.2f}% > 2.0% repetition ceiling")
+
+    non_think_ceiling = 3.0 if (fine_tune_deriv and eff_loop is not None and eff_loop == 0.0) else 2.0
+    if is_thinking_eval:
+        if _is_num(entry.get("non_thinking_truncation_rate_pct")):
+            nt_tr = float(entry["non_thinking_truncation_rate_pct"])
+            if nt_tr > non_think_ceiling:
+                reasons.append(
+                    f"non_thinking_truncation_rate_pct={nt_tr:.2f}% > {non_think_ceiling:.1f}% non-thinking truncation ceiling"
+                )
+        else:
+            reasons.append("thinking-enabled evaluation requires numeric non_thinking_truncation_rate_pct")
+        if _is_num(entry.get("truncation_rate_pct")) and float(entry["truncation_rate_pct"]) > 6.0:
+            reasons.append(
+                f"truncation_rate_pct={float(entry['truncation_rate_pct']):.2f}% > 6.0% deep-CoT truncation ceiling"
+            )
+    else:
+        if _is_num(entry.get("truncation_rate_pct")) and float(entry["truncation_rate_pct"]) > 2.0:
+            reasons.append(f"truncation_rate_pct={float(entry['truncation_rate_pct']):.2f}% > 2.0% truncation ceiling")
+
+    if reasons:
+        return {
+            "grade": None,
+            "passed": False,
+            "reasons": reasons,
+            "grade_from_recovery": g_rec,
+            "grade_from_kld": g_kld,
+        }
+
+    present_grades = [g for g in (g_rec, g_kld) if g is not None]
+    grade = max(present_grades) if present_grades else None
+    if fine_tune_deriv and grade is not None:
+        grade = max(3, grade)
+    return {
+        "grade": grade,
+        "passed": True,
+        "reasons": [],
+        "grade_from_recovery": g_rec,
+        "grade_from_kld": g_kld,
+    }
+
+
+def compute_fidelity_grade(entry: dict[str, Any], *, category: str = "llm") -> int | None:
+    """Return the conservative bucket-floor v2.1 fidelity grade (1..4), or None if failed/ungradable."""
+    return evaluate_v21_fidelity(entry, category=category)["grade"]
+
+
+def _validate_quant_quality_entry(
+    entry: Any,
+    label: str,
+    path: Path,
+    errs: list[str],
+    *,
+    section: str = "variants",
+    category: str = "llm",
+) -> None:
     if not isinstance(entry, dict):
         errs.append(f"{path}: {label} must be a mapping")
         return
@@ -699,21 +910,83 @@ def _validate_quant_quality_entry(entry: Any, label: str, path: Path, errs: list
             errs.append(f"{path}: {label}.precision_tier '{entry['precision_tier']}' invalid (valid: {list(VALID_PRECISION_TIERS)})")
     if "passed" in entry and entry["passed"] is not None and not isinstance(entry["passed"], bool):
         errs.append(f"{path}: {label}.passed must be a boolean")
-    for str_k in ("hf_repo", "quantization", "summary", "kind", "id", "variant_id"):
+    if "fine_tune_derivative" in entry and entry["fine_tune_derivative"] is not None and not isinstance(entry["fine_tune_derivative"], bool):
+        errs.append(f"{path}: {label}.fine_tune_derivative must be a boolean")
+
+    # v2.1 enums and formatted identifiers
+    qver = entry.get("quality_eval_version")
+    if "quality_eval_version" in entry and qver is not None:
+        if not isinstance(qver, str) or qver not in VALID_QUALITY_EVAL_VERSIONS:
+            errs.append(
+                f"{path}: {label}.quality_eval_version '{qver}' invalid (must be string in {list(VALID_QUALITY_EVAL_VERSIONS)})"
+            )
+    if "ref_kind" in entry and entry["ref_kind"] is not None:
+        if not isinstance(entry["ref_kind"], str) or entry["ref_kind"] not in VALID_REF_KINDS:
+            errs.append(f"{path}: {label}.ref_kind '{entry['ref_kind']}' invalid (valid: {list(VALID_REF_KINDS)})")
+    if "eval_mode" in entry and entry["eval_mode"] is not None:
+        if not isinstance(entry["eval_mode"], str) or entry["eval_mode"] not in VALID_EVAL_MODES:
+            errs.append(f"{path}: {label}.eval_mode '{entry['eval_mode']}' invalid (valid: {list(VALID_EVAL_MODES)})")
+    if "ref_date" in entry and entry["ref_date"] is not None:
+        rd_raw = entry["ref_date"]
+        if isinstance(rd_raw, (bool, int, float, list, dict)) or not DATE_RE.match(str(rd_raw).strip()):
+            errs.append(f"{path}: {label}.ref_date '{rd_raw}' must be YYYY-MM-DD")
+    if "manifest_sha256" in entry and entry["manifest_sha256"] is not None:
+        msha = entry["manifest_sha256"]
+        if not isinstance(msha, str) or not HEX_SHA256_RE.match(msha.strip()):
+            errs.append(f"{path}: {label}.manifest_sha256 must be a 64-char hex SHA256 digest")
+
+    for str_k in (
+        "hf_repo",
+        "quantization",
+        "summary",
+        "kind",
+        "id",
+        "variant_id",
+        "eval_engine",
+        "ref_label",
+        "ref_api_model",
+        "eval_sampling",
+        "ref_provider",
+        "derivative_base",
+    ):
         if str_k in entry and entry[str_k] is not None:
             if not isinstance(entry[str_k], str) or not entry[str_k].strip():
                 errs.append(f"{path}: {label}.{str_k} must be a non-empty string")
-    for non_neg_k in ("kld", "kld_wiki", "kld_code", "logit_kld_delta", "lpips"):
+
+    for non_neg_k in (
+        "kld",
+        "kld_wiki",
+        "kld_code",
+        "kld_4domain",
+        "kld_en",
+        "kld_zh",
+        "kld_tool",
+        "logit_kld_delta",
+        "kld_delta",
+        "lpips",
+        "lcb_recovery_raw_pct",
+        "bfcl_recovery_raw_pct",
+        "reason_recovery_raw_pct",
+        "ifeval_recovery_raw_pct",
+    ):
         if non_neg_k in entry and entry[non_neg_k] is not None:
             if not _is_num(entry[non_neg_k]) or float(entry[non_neg_k]) < 0.0:
                 errs.append(f"{path}: {label}.{non_neg_k} must be a number >= 0.0")
+
+    for signed_k in ("capability_delta_pp", "ifeval_16k_delta_pp"):
+        if signed_k in entry and entry[signed_k] is not None:
+            if not _is_num(entry[signed_k]):
+                errs.append(f"{path}: {label}.{signed_k} must be a finite number")
+
     for pos_k in ("ppl", "ppl_wiki", "ppl_code"):
         if pos_k in entry and entry[pos_k] is not None:
             if not _is_pos_num(entry[pos_k]):
                 errs.append(f"{path}: {label}.{pos_k} must be a positive number")
+
     if "ssim" in entry and entry["ssim"] is not None:
         if not _is_num(entry["ssim"]) or not (0.0 <= float(entry["ssim"]) <= 1.0):
             errs.append(f"{path}: {label}.ssim must be between 0.0 and 1.0")
+
     for pct_k in (
         "humaneval_pass_pct",
         "humaneval_retention_pct",
@@ -725,13 +998,91 @@ def _validate_quant_quality_entry(entry: Any, label: str, path: Path, errs: list
         "needle_pass_pct",
         "ngram_loop_rate",
         "loop_rate_pct",
+        "recovery_pct",
+        "min_dim_recovery_pct",
+        "recovery_ci95_pct",
+        "abs_score_pct",
+        "lcb_pass_pct",
+        "lcb_recovery_pct",
+        "bfcl_pass_pct",
+        "bfcl_recovery_pct",
+        "reason_pass_pct",
+        "reason_recovery_pct",
+        "ifeval_pass_pct",
+        "ifeval_recovery_pct",
+        "truncation_rate_pct",
+        "non_thinking_truncation_rate_pct",
+        "top1_agreement_pct",
+        "ifeval_16k_pass_pct",
     ):
         if pct_k in entry and entry[pct_k] is not None:
             if not _is_num(entry[pct_k]) or not (0.0 <= float(entry[pct_k]) <= 100.0):
                 errs.append(f"{path}: {label}.{pct_k} must be between 0.0 and 100.0")
 
+    fg_valid = False
+    if "fidelity_grade" in entry and entry["fidelity_grade"] is not None:
+        fg = entry["fidelity_grade"]
+        if not isinstance(fg, int) or isinstance(fg, bool) or fg not in VALID_FIDELITY_GRADES:
+            errs.append(f"{path}: {label}.fidelity_grade must be an int in {list(VALID_FIDELITY_GRADES)}")
+        else:
+            fg_valid = True
 
-def _validate_quant_quality(qq: Any, path: Path, errs: list[str]) -> None:
+    if "clamped_count" in entry and entry["clamped_count"] is not None:
+        cc = entry["clamped_count"]
+        if not isinstance(cc, int) or isinstance(cc, bool) or cc < 0:
+            errs.append(f"{path}: {label}.clamped_count must be an int >= 0")
+
+    if "prompt_count" in entry and entry["prompt_count"] is not None:
+        pc = entry["prompt_count"]
+        if not isinstance(pc, int) or isinstance(pc, bool) or pc < 1:
+            errs.append(f"{path}: {label}.prompt_count must be an int >= 1")
+
+    if "low_baseline_dims" in entry and entry["low_baseline_dims"] is not None:
+        lbd = entry["low_baseline_dims"]
+        if not isinstance(lbd, list) or not all(isinstance(d, str) and d in VALID_V21_DIMS for d in lbd):
+            errs.append(f"{path}: {label}.low_baseline_dims must be a list of strings in {list(VALID_V21_DIMS)}")
+
+    # v2.1 semantic guards on variant entries
+    if entry.get("fine_tune_derivative") is True:
+        if not isinstance(entry.get("derivative_base"), str) or not str(entry.get("derivative_base")).strip():
+            errs.append(f"{path}: {label}.fine_tune_derivative=true requires non-empty derivative_base")
+        if not isinstance(entry.get("summary"), str) or not str(entry.get("summary")).strip():
+            errs.append(f"{path}: {label}.fine_tune_derivative=true requires clear summary disclosure")
+    elif entry.get("derivative_base") is not None:
+        errs.append(f"{path}: {label}.derivative_base is only valid when fine_tune_derivative=true")
+
+    if qver == "2.1" and section == "variants":
+        eval_eng = entry.get("eval_engine")
+        if isinstance(eval_eng, str) and "proxy" in eval_eng.lower():
+            errs.append(
+                f"{path}: {label}.eval_engine '{eval_eng}' cannot use a proxy approximation under quality_eval_version '2.1'"
+            )
+
+        ev = evaluate_v21_fidelity(entry, category=category)
+        if not ev["passed"]:
+            if fg_valid:
+                errs.append(
+                    f"{path}: {label}.fidelity_grade={entry['fidelity_grade']} invalid — v2.1 metrics fail Gate 2 "
+                    f"({'; '.join(ev['reasons'])})"
+                )
+            elif entry.get("passed") is not False:
+                errs.append(
+                    f"{path}: {label} fails v2.1 Gate 2 fidelity floor ({'; '.join(ev['reasons'])})"
+                )
+        elif fg_valid:
+            if ev["grade"] is not None and entry["fidelity_grade"] != ev["grade"]:
+                errs.append(
+                    f"{path}: {label}.fidelity_grade={entry['fidelity_grade']} disagrees with bucket-floor computed "
+                    f"grade {ev['grade']} (recovery_grade={ev['grade_from_recovery']}, kld_grade={ev['grade_from_kld']})"
+                )
+            elif ev["grade"] is None and str(entry.get("ref_kind") or "").strip() == "none_absolute_only":
+                errs.append(
+                    f"{path}: {label}.fidelity_grade={entry['fidelity_grade']} cannot be set under "
+                    "ref_kind='none_absolute_only' without kld_4domain"
+                )
+
+
+def _validate_quant_quality(qq: Any, path: Path, errs: list[str], *, category: str = "llm") -> None:
     if not isinstance(qq, dict):
         errs.append(f"{path}: quant_quality must be a mapping")
         return
@@ -753,13 +1104,27 @@ def _validate_quant_quality(qq: Any, path: Path, errs: list[str]) -> None:
                 if not isinstance(k, str) or not k.strip():
                     errs.append(f"{path}: quant_quality.{section} keys must be non-empty strings")
                     continue
-                _validate_quant_quality_entry(entry, f"quant_quality.{section}['{k}']", path, errs)
+                _validate_quant_quality_entry(
+                    entry,
+                    f"quant_quality.{section}['{k}']",
+                    path,
+                    errs,
+                    section=section,
+                    category=category,
+                )
         elif isinstance(blk, list):
             if not blk:
                 errs.append(f"{path}: quant_quality.{section} cannot be empty")
                 continue
             for idx, entry in enumerate(blk):
-                _validate_quant_quality_entry(entry, f"quant_quality.{section}[{idx}]", path, errs)
+                _validate_quant_quality_entry(
+                    entry,
+                    f"quant_quality.{section}[{idx}]",
+                    path,
+                    errs,
+                    section=section,
+                    category=category,
+                )
         else:
             errs.append(f"{path}: quant_quality.{section} must be a mapping or list")
 
@@ -787,7 +1152,7 @@ def validate_meta(meta: dict[str, Any], path: Path) -> list[str]:
     if "aa_score" in meta and (not isinstance(meta["aa_score"], (int, float)) or isinstance(meta["aa_score"], bool)):
         errs.append(f"{path}: aa_score must be numeric")
     if "quant_quality" in meta and meta["quant_quality"] is not None:
-        _validate_quant_quality(meta["quant_quality"], path, errs)
+        _validate_quant_quality(meta["quant_quality"], path, errs, category=cat or "llm")
     raw = str(meta).lower()
     for term in FORBIDDEN_INTERNAL_TERMS:
         if term in raw:

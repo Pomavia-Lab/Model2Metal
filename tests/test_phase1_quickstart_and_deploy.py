@@ -25,7 +25,13 @@ from model2metal.registry import (
     recommend_top_picks_for_host,
 )
 from model2metal.roofline import compute_profile_roofline, compute_three_point_ruler, extract_baseline_short_label
-from model2metal.schema import FORBIDDEN_INTERNAL_TERMS, VALID_ROLE_TAGS, classify_usability_tier, validate_profile
+from model2metal.schema import (
+    FORBIDDEN_INTERNAL_TERMS,
+    VALID_ROLE_TAGS,
+    classify_usability_tier,
+    extract_max_context_tokens,
+    validate_profile,
+)
 
 
 def test_normalize_chip_family_and_baseline_short_label() -> None:
@@ -88,8 +94,10 @@ def test_schema_validates_tier_recommended_and_role_tag() -> None:
             for p in p24:
                 assert p.get("role_tag") in VALID_ROLE_TAGS, (rec.slug, p["profile_id"])
 
-    # All 16GB M4 and M6 tiers: every chip tier with at least one non-experimental profile has
-    # exactly 1 tier_recommended (zero-sudo) profile; experimental-only slots (e.g. M4 16GB qwen-image-2.1 / wan2.2) have 0.
+    # All 16GB M4 and M6 tiers: every chip tier with at least one Gate 4-eligible zero-sudo profile
+    # (smooth/usable, and >=8192 zero-swap context for LLM/VLM) has exactly 1 tier_recommended profile;
+    # experimental-only or 4K-only slots (e.g. M4 16GB qwen-image-2.1 / wan2.2, or 4K UD-IQ2_XS after
+    # v2.1 Gate 2 superseded 16K UD-IQ2_XXS) have 0.
     for rec in records:
         for chip_tag in ("m4", "m6"):
             p16 = [
@@ -100,8 +108,17 @@ def test_schema_validates_tier_recommended_and_role_tag() -> None:
                 continue
             for p in p16:
                 assert p.get("role_tag") in VALID_ROLE_TAGS, (rec.slug, p["profile_id"])
-            has_usable = any(classify_usability_tier(rec.category, p)["is_recommendable"] for p in p16)
-            expected_rec_cnt = 1 if has_usable else 0
+            has_gate4_daily_eligible = any(
+                classify_usability_tier(rec.category, p)["is_recommendable"]
+                and not p.get("requires_sudo")
+                and (
+                    rec.category not in ("llm", "vlm")
+                    or str(p.get("bench_spec_version") or "1.0") == "1.0"
+                    or (extract_max_context_tokens(p) or 0) >= 8192
+                )
+                for p in p16
+            )
+            expected_rec_cnt = 1 if has_gate4_daily_eligible else 0
             assert sum(1 for p in p16 if p.get("tier_recommended") is True) == expected_rec_cnt, (rec.slug, f"{chip_tag}-16g")
             for p in p16:
                 if p.get("tier_recommended") is True:

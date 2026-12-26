@@ -455,13 +455,14 @@ def test_audit_data_integrity_live_repo_clean_and_exact_counts() -> None:
     c = rep["counts"]
     assert c["active_profiles"] >= 245
     assert c["v1_0_profiles"] == 90
-    assert c["v1_1_profiles"] == 155
+    # 149 active v1.1 profiles (6 v1.1 profiles superseded under Batch 2A v2.1 Gate 2: 5 qwen3.8 ud-iq2-xxs + 1 qwen4 mlx-3bit)
+    assert c["v1_1_profiles"] == 149
     assert c["v1_0_profiles"] + c["v1_1_profiles"] + c["v2_0_profiles"] == c["active_profiles"]
     assert c["missing_bench_env_profiles"] == 90
     assert c["v1_0_recommendations_preserved"] == 37
     assert c["v1_0_recommendations_by_machine"] == {"m4-24g": 9, "m4-pro-24g": 10, "m5-ultra-256g": 18}
     assert c["v1_0_forged_zero_swap"] == 0
-    assert c["swap_states"]["zero_swap"] == 153 + c["v2_0_profiles"]
+    assert c["swap_states"]["zero_swap"] == 147 + c["v2_0_profiles"]
     assert c["swap_states"]["scoped_init_swap"] == 1
     assert c["swap_states"]["scoped_experimental_swap"] == 1
     assert c["swap_states"]["legacy_unstructured"] == 90

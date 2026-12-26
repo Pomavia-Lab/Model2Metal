@@ -39,10 +39,13 @@ from .schema import (
     GIT_REV_RE,
     HEX_SHA256_RE,
     SLUG_RE,
+    V21_MODIFIER_FLOORS,
     VALID_CATEGORIES,
+    VALID_FIDELITY_GRADES,
     VALID_MACHINE_MODEL_STATES,
     VALID_PRECISION_TIERS,
     classify_usability_tier,
+    evaluate_v21_fidelity,
     extract_headline_perf,
     extract_max_context_tokens,
     infer_precision_tier,
@@ -799,23 +802,166 @@ def _profile_uses_lossy_kv_or_surgery(cand: dict[str, Any]) -> tuple[bool, bool]
     return has_lossy_kv, has_surgery
 
 
+def _match_v21_modifier_floor_key(entry: dict[str, Any]) -> str | None:
+    """Resolve a runtime_modifier entry's `id`/`modifier_id`/`kind` to a canonical `V21_MODIFIER_FLOORS` key."""
+    candidates: list[str] = []
+    for k in ("id", "modifier_id", "kind"):
+        raw = entry.get(k)
+        if isinstance(raw, str) and raw.strip():
+            norm = re.sub(r"[^a-z0-9]+", "_", raw.strip().lower()).strip("_")
+            if norm:
+                candidates.append(norm)
+    for norm in candidates:
+        if norm in V21_MODIFIER_FLOORS:
+            return norm
+    for norm in candidates:
+        if "weights_auto" in norm or "splash_weights" in norm:
+            return "splash_weights_auto"
+        if "nvfp4" in norm:
+            return "nvfp4_kv"
+        if "tq4" in norm:
+            return "tq4_kv"
+        if "q4_0" in norm or "q4kv" in norm:
+            return "q4_0_kv"
+        if "tq8" in norm:
+            return "tq8_kv"
+        if "q8_0" in norm or "q8kv" in norm:
+            return "q8_0_kv"
+        if "int8" in norm:
+            return "int8_kv"
+        if "bf16_to_fp16" in norm or "fp16_cast" in norm or "fp16_surgery" in norm or norm == "weight_surgery":
+            return "bf16_to_fp16"
+    return None
+
+
 def _check_quant_quality_floors(category: str, resolved_qq: dict[str, Any], path: Path) -> list[str]:
-    """Verify two-layer `quant_quality` (`variants` + `runtime_modifiers`) fidelity floors."""
+    """Verify two-layer `quant_quality` (`variants` + `runtime_modifiers`) fidelity floors (v2.0 & v2.1)."""
     errs: list[str] = []
-    entries: list[tuple[str, dict[str, Any]]] = []
+    entries: list[tuple[str, str, dict[str, Any]]] = []
     if isinstance(resolved_qq.get("variant"), dict):
-        entries.append((f"quant_quality.variant['{resolved_qq.get('variant_id')}']", resolved_qq["variant"]))
+        entries.append(("variant", f"quant_quality.variant['{resolved_qq.get('variant_id')}']", resolved_qq["variant"]))
     elif resolved_qq.get("variant_id"):
-        entries.append((f"quant_quality['{resolved_qq.get('variant_id')}']", resolved_qq))
+        entries.append(("variant", f"quant_quality['{resolved_qq.get('variant_id')}']", resolved_qq))
     for mod in resolved_qq.get("runtime_modifiers") or []:
         if isinstance(mod, dict):
-            entries.append((f"quant_quality.runtime_modifiers['{mod.get('id', 'mod')}']", mod))
+            entries.append(("runtime_modifier", f"quant_quality.runtime_modifiers['{mod.get('id', 'mod')}']", mod))
     if not entries:
-        entries.append(("quant_quality", resolved_qq))
+        entries.append(("variant", "quant_quality", resolved_qq))
 
-    for label, entry in entries:
+    for kind, label, entry in entries:
         if entry.get("passed") is False:
             errs.append(f"{path}: Gate 2 fidelity failure — {label}.passed is false")
+
+        is_v21 = str(entry.get("quality_eval_version") or "").strip() == "2.1"
+
+        if is_v21 and kind == "variant":
+            eval_eng = entry.get("eval_engine")
+            if isinstance(eval_eng, str) and "proxy" in eval_eng.lower():
+                errs.append(
+                    f"{path}: Gate 2 fidelity failure — {label}.eval_engine='{eval_eng}' is a proxy approximation "
+                    "(v2.1 requires real weight-file evaluation)"
+                )
+
+            if entry.get("fine_tune_derivative") is True:
+                if not isinstance(entry.get("derivative_base"), str) or not str(entry.get("derivative_base")).strip():
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.fine_tune_derivative=true requires non-empty derivative_base"
+                    )
+                if not isinstance(entry.get("summary"), str) or not str(entry.get("summary")).strip():
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.fine_tune_derivative=true requires clear summary disclosure"
+                    )
+
+            ev = evaluate_v21_fidelity(entry, category=category)
+            if not ev["passed"]:
+                for reason in ev["reasons"]:
+                    errs.append(f"{path}: Gate 2 fidelity failure — {label} fails v2.1 floor: {reason}")
+
+            decl_grade = entry.get("fidelity_grade")
+            if decl_grade is not None:
+                if not isinstance(decl_grade, int) or isinstance(decl_grade, bool) or decl_grade not in VALID_FIDELITY_GRADES:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.fidelity_grade={decl_grade!r} must be an int in 1..4"
+                    )
+                elif not ev["passed"]:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.fidelity_grade={decl_grade} invalid when v2.1 metrics fail Gate 2"
+                    )
+                elif ev["grade"] is not None and decl_grade != ev["grade"]:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.fidelity_grade={decl_grade} disagrees with computed "
+                        f"bucket-floor grade {ev['grade']} (recovery_grade={ev['grade_from_recovery']}, kld_grade={ev['grade_from_kld']})"
+                    )
+                elif ev["grade"] is None and str(entry.get("ref_kind") or "").strip() == "none_absolute_only":
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.fidelity_grade={decl_grade} cannot be set under "
+                        "ref_kind='none_absolute_only' without kld_4domain"
+                    )
+            continue
+
+        if is_v21 and kind == "runtime_modifier":
+            floor_key = _match_v21_modifier_floor_key(entry)
+            limits = V21_MODIFIER_FLOORS.get(floor_key, {}) if floor_key else {}
+            max_kld_delta = float(limits.get("max_kld_delta", 0.15))
+            for dk in ("logit_kld_delta", "kld_delta"):
+                if _is_num(entry.get(dk)) and float(entry[dk]) > max_kld_delta:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.{dk}={entry[dk]} exceeds {max_kld_delta} "
+                        f"v2.1 runtime KLD delta ceiling ({floor_key or 'default'})"
+                    )
+
+            max_drop = limits.get("max_capability_drop_pp")
+            if max_drop is not None:
+                max_drop_f = float(max_drop)
+                if _is_num(entry.get("capability_delta_pp")) and float(entry["capability_delta_pp"]) < -max_drop_f:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.capability_delta_pp={entry['capability_delta_pp']} pp "
+                        f"exceeds -{max_drop_f:g} pp capability drop ceiling ({floor_key})"
+                    )
+                if _is_num(entry.get("capability_drop_pp")) and float(entry["capability_drop_pp"]) > max_drop_f:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.capability_drop_pp={entry['capability_drop_pp']} pp "
+                        f"exceeds {max_drop_f:g} pp capability drop ceiling ({floor_key})"
+                    )
+
+            min_16k = float(limits.get("min_needle_16k_pct", 80.0))
+            min_32k = float(limits.get("min_needle_32k_pct", 70.0))
+            for ndl_k, floor in (("needle_16k_pct", min_16k), ("needle_pass_pct", min_16k), ("needle_32k_pct", min_32k)):
+                if _is_num(entry.get(ndl_k)) and float(entry[ndl_k]) < floor:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.{ndl_k}={entry[ndl_k]}% falls below "
+                        f"{floor:g}% v2.1 retrieval floor ({floor_key or 'default'})"
+                    )
+
+            if limits.get("require_zero_clamped"):
+                if "clamped_count" in entry and entry["clamped_count"] is not None:
+                    cc = entry["clamped_count"]
+                    if not isinstance(cc, int) or isinstance(cc, bool) or cc != 0:
+                        errs.append(
+                            f"{path}: Gate 2 fidelity failure — {label}.clamped_count={cc} violates zero-clamped floor ({floor_key})"
+                        )
+
+            for loop_k in ("ngram_loop_rate", "loop_rate_pct"):
+                if _is_num(entry.get(loop_k)) and float(entry[loop_k]) > 2.0:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.{loop_k}={entry[loop_k]}% exceeds 2.0% repetition ceiling"
+                    )
+            if _is_num(entry.get("truncation_rate_pct")) and float(entry["truncation_rate_pct"]) > 2.0:
+                errs.append(
+                    f"{path}: Gate 2 fidelity failure — {label}.truncation_rate_pct={entry['truncation_rate_pct']}% exceeds 2.0% truncation ceiling"
+                )
+            if category in ("image", "video"):
+                if _is_num(entry.get("lpips")) and float(entry["lpips"]) > 0.25:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.lpips={entry['lpips']} exceeds 0.25 perceptual distance ceiling"
+                    )
+                if _is_num(entry.get("ssim")) and float(entry["ssim"]) < 0.80:
+                    errs.append(
+                        f"{path}: Gate 2 fidelity failure — {label}.ssim={entry['ssim']} falls below 0.80 structural similarity floor"
+                    )
+            continue
+
+        # === Legacy v2.0 Gate 2 fidelity floors (100% preserved for existing v2.0 entries) ===
         for kld_k in ("kld", "kld_wiki", "kld_code"):
             if _is_num(entry.get(kld_k)) and float(entry[kld_k]) > 0.35:
                 errs.append(

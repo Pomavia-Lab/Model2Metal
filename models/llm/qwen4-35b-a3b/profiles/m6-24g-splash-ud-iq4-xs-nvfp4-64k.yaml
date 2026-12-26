@@ -122,19 +122,19 @@ quality_check:
   passed: true
   summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0,
     swapouts_delta=0 in 19.13 GB Wired across 1K-64K + C=4.
-notes: Apple M6 24GB Zero-Sudo 4-Bit 64K Champion! Unlike 32GB (where INT8 KV wins),
+notes: 'Apple M6 24GB Zero-Sudo 4-Bit 64K Champion! Unlike 32GB (where INT8 KV wins),
   on 24GB NVFP4 KV frees resident MoE weight cache inside 16800M (+5.0% vs INT8 KV),
   sustaining 95.75 avg / 135.30 peak / 1,576.3 PP@4K / 107.63 TG@64K / 125.63 C=4
-  (2.18x Stock llama.cpp) strictly zero-swap.
+  (2.18x Stock llama.cpp) strictly zero-swap. (v2.1 Gate 2: uses Splash native --weights
+  original; auto weight downcasting removed after 0.3586 KLD on 25 BF16 PLE/Indexer
+  tensors for ~32.5 MiB savings.)'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS --draft-model
-    incoai/Qwen4-35B-A3B-DFlash2 --language-only --weights auto --kv-format nvfp4
-    --ple-memory 256M --max-context 73728 --max-memory 16800M --host 127.0.0.1 --port
-    8000
+    incoai/Qwen4-35B-A3B-DFlash2 --language-only --kv-format nvfp4 --ple-memory 256M
+    --max-context 73728 --max-memory 16800M --host 127.0.0.1 --port 8000
   flags:
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true
-    weights: auto
     kv_format: nvfp4
     ple_memory: 256M
     max_context: 73728

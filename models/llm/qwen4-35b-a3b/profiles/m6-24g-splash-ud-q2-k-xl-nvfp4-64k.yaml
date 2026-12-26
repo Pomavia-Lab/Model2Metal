@@ -122,16 +122,16 @@ quality_check:
     swapouts_delta=0 in 19.13 GB Wired across 1K-64K + C=4.
 notes: '24GB Qwen4 Speed-Max & Concurrency King (2.73x Stock): NVFP4 KV boosts decode
   +15.1% over INT8 KV to 119.51 avg / 159.64 peak (32K mode hits 122.46 avg / 171.42
-  peak) / 1,656.5 PP@4K / 116.93 TG@64K / 211.86 C=4 zero-swap.'
+  peak) / 1,656.5 PP@4K / 116.93 TG@64K / 211.86 C=4 zero-swap. (v2.1 Gate 2: uses
+  Splash native --weights original; auto weight downcasting removed after 0.3586 KLD
+  on 25 BF16 PLE/Indexer tensors for ~32.5 MiB savings.)'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q2_K_XL --draft-model
-    incoai/Qwen4-35B-A3B-DFlash2 --language-only --weights auto --kv-format nvfp4
-    --ple-memory 256M --max-context 73728 --max-memory 16800M --host 127.0.0.1 --port
-    8000
+    incoai/Qwen4-35B-A3B-DFlash2 --language-only --kv-format nvfp4 --ple-memory 256M
+    --max-context 73728 --max-memory 16800M --host 127.0.0.1 --port 8000
   flags:
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true
-    weights: auto
     kv_format: nvfp4
     ple_memory: 256M
     max_context: 73728

@@ -57,14 +57,90 @@ def _norm_qkey(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(text or "").lower())
 
 
+_QUANT_FORMAT_PREFIX_RE = re.compile(r"^(?:gguf|unsloth|mlx|omlx|draw[\s_-]*things)\s+", re.I)
+_SPECIFIC_QUANT_TOKEN_RE = re.compile(
+    r"(?:"
+    r"\b(?:ud[-_])?iq[1-8](?:[_-][a-z0-9]+)+\b"
+    r"|\b(?:ud[-_])?q[1-8](?:[_-](?:k(?:[_-](?:xl|l|m|s|xs))?|encode|0|1|[a-z0-9]+))+\b"
+    r"|\bmxfp4(?:[_-][a-z0-9]+)*\b"
+    r"|\boq\d+(?:\.\d+)?[a-z]+(?:[-_]mtp)?\b"
+    r"|\boq\d+(?:\.\d+)?\b"
+    r"|\b(?:ud[-_])?mlx[-_\s]*[1-8][-_\s]*bit\b"
+    r"|\bi[2468]x\b"
+    r")",
+    re.I,
+)
+_COARSE_VARIANT_KEY_RE = re.compile(
+    r"^(?:q[1-8]|iq[1-8]|ud[-_]?q[1-8]|ud[-_]?iq[1-8]|[1-8][-_\s]*bit)$",
+    re.I,
+)
+_DEFAULT_RUNTIME_MODIFIER_MATCHES: dict[str, tuple[str, ...]] = {
+    "splash_weights_auto": (
+        "--weights auto",
+        "'weights': 'auto'",
+        '"weights": "auto"',
+        "weights: auto",
+        "weights=auto",
+    ),
+}
+
+
+_KV_FORMAT_FLAG_RE = re.compile(r"--kv-format(?:=|\s+)([a-z0-9_.-]+)", re.I)
+
+
+def _is_splash_default_int8_kv(profile: dict[str, Any], search_blob: str) -> bool:
+    """Return True iff `profile` runs Splash without overriding Splash's default `--kv-format int8`."""
+    eng_id = infer_engine_id(str(profile.get("engine") or ""), profile.get("recipe"))
+    if eng_id != "splash" and "splash serve" not in search_blob:
+        return False
+    recipe = profile.get("recipe") if isinstance(profile.get("recipe"), dict) else {}
+    flags = recipe.get("flags") if isinstance(recipe.get("flags"), dict) else {}
+    raw_kv = flags.get("kv_format")
+    if isinstance(raw_kv, str) and raw_kv.strip():
+        return raw_kv.strip().lower() == "int8"
+    m_kv = _KV_FORMAT_FLAG_RE.search(search_blob)
+    if m_kv:
+        return m_kv.group(1).strip().lower() == "int8"
+    for other_kv in ("nvfp4", "bf16 kv", "fp16 kv", "f16 kv", "tq4", "tq8", "-ctk q4_0", "-ctk q8_0", "q4_0 kv", "q8_0 kv"):
+        if other_kv in search_blob:
+            return False
+    return True
+
+
+def _extract_specific_quant_tokens(text: str) -> set[str]:
+    if not text:
+        return set()
+    tokens: set[str] = set()
+    for m in _SPECIFIC_QUANT_TOKEN_RE.finditer(text):
+        tok = _norm_qkey(m.group(0))
+        if tok:
+            tokens.add(tok)
+    return tokens
+
+
+def _strip_mtp_suffix(tok: str) -> str:
+    if tok.startswith("oq") and tok.endswith("mtp") and len(tok) > 5:
+        return tok[:-3]
+    return tok
+
+
+def _is_coarse_qlabel(text: str) -> bool:
+    s = str(text or "").strip()
+    if not s:
+        return False
+    return bool(_COARSE_VARIANT_KEY_RE.match(s))
+
+
 def resolve_profile_quant_quality(meta: dict[str, Any], profile: dict[str, Any]) -> Optional[dict[str, Any]]:
     """Automatically link a profile to `meta.yaml -> quant_quality` (`variants` & `runtime_modifiers`).
 
     Resolution priority:
     1. Explicit `profile["quant_quality_ref"]` matching a variant or runtime modifier ID.
-    2. Exact/normalized `(hf_repo, quantization)` match against `quant_quality.variants`.
-    3. Single-variant `hf_repo` match, else normalized variant key / quantization match.
-    4. Additive `runtime_modifiers` matching (`nvfp4`, `tq4`, `bf16_to_fp16`, etc.).
+    2. Specificity-ranked variant matching preferring exact file-level quant tokens
+       (`UD-Q2_K_XL`, `UD-IQ2_M`, `UD-IQ2_XXS`, `Q2_ENCODE`, `UD-IQ1_M`, `UD-Q4_K_XL`, `oQ4h-mtp`, etc.)
+       over legacy coarse buckets (`q2`, `q3`, `q4`), with `hf_repo` bonus and zero cross-variant collision.
+    3. Single-variant `hf_repo` fallback when no conflicting specific quant tokens exist.
+    4. Additive `runtime_modifiers` matching (`nvfp4`, `tq4`, `bf16_to_fp16`, `splash_weights_auto`, etc.).
     """
     if not isinstance(meta, dict) or not isinstance(profile, dict):
         return None
@@ -126,63 +202,172 @@ def resolve_profile_quant_quality(meta: dict[str, Any], profile: dict[str, Any])
             except Exception:
                 weights_info = {}
         eff_hf_repo = explicit_hf or str(weights_info.get("hf_repo") or meta.get("source_repo") or "").strip()
+        repo_low = eff_hf_repo.lower()
+        explicit_hf_low = explicit_hf.lower()
+
         prof_quant_full = str(profile.get("quantization") or "").strip()
         prof_quant_head = prof_quant_full.split("+", 1)[0].split("(", 1)[0].strip()
-        prof_quant_tag = str(weights_info.get("quant_tag") or "").strip()
+        prof_quant_head_stripped = _QUANT_FORMAT_PREFIX_RE.sub("", prof_quant_head).strip()
+        prof_quant_tag_raw = str(weights_info.get("quant_tag") or "").strip()
+        prof_quant_tag_head = prof_quant_tag_raw.split("+", 1)[0].split("(", 1)[0].strip()
+
+        raw_targets = {
+            s.lower()
+            for s in (prof_quant_full, prof_quant_head, prof_quant_head_stripped, prof_quant_tag_raw, prof_quant_tag_head)
+            if s
+        }
         n_full = _norm_qkey(prof_quant_full)
         n_head = _norm_qkey(prof_quant_head)
-        n_tag = _norm_qkey(prof_quant_tag)
+        n_head_s = _norm_qkey(prof_quant_head_stripped)
+        n_tag = _norm_qkey(prof_quant_tag_raw)
+        n_tag_head = _norm_qkey(prof_quant_tag_head)
+        exact_norm_targets = {s for s in (n_full, n_head, n_head_s, n_tag, n_tag_head) if s}
 
-        def _score_quant(v_q: str) -> int:
-            nq = _norm_qkey(v_q)
+        head_specific = _extract_specific_quant_tokens(prof_quant_head)
+        tag_specific = _extract_specific_quant_tokens(prof_quant_tag_head)
+        prof_specific = head_specific if head_specific else tag_specific
+        prof_specific_base = {_strip_mtp_suffix(t) for t in prof_specific}
+
+        def _score_candidate_str(cand_str: str, *, is_coarse_allowed: bool) -> int:
+            raw = str(cand_str or "").strip()
+            if not raw:
+                return 0
+            stripped = _QUANT_FORMAT_PREFIX_RE.sub("", raw).strip()
+            nq = _norm_qkey(raw)
+            nq_s = _norm_qkey(stripped)
             if not nq:
                 return 0
-            raw_low = v_q.strip().lower()
-            if raw_low in {s.lower() for s in (prof_quant_full, prof_quant_head, prof_quant_tag) if s}:
-                return 1000 + len(nq)
-            if nq in {s for s in (n_full, n_head, n_tag) if s}:
-                return 900 + len(nq)
-            if (n_head and nq in n_head) or (n_tag and nq in n_tag):
-                return 500 + len(nq)
-            if n_full and nq in n_full:
-                return 100 + len(nq)
+
+            # If this label is a coarse bucket (e.g. 'q2', 'q3', 'q4', 'UD-Q4'), give it low fallback score
+            # so any exact/specific file-level variant always wins over it.
+            if _is_coarse_qlabel(raw) or _is_coarse_qlabel(stripped):
+                if not is_coarse_allowed:
+                    return 0
+                if raw.lower() in raw_targets or (stripped and stripped.lower() in raw_targets):
+                    return 350 + len(nq)
+                if nq in exact_norm_targets or (nq_s and nq_s in exact_norm_targets):
+                    return 320 + len(nq)
+                if (n_head and nq in n_head) or (n_tag_head and nq in n_tag_head):
+                    return 180 + len(nq)
+                if n_full and nq in n_full:
+                    return 100 + len(nq)
+                return 0
+
+            cand_tokens = _extract_specific_quant_tokens(raw)
+            if not cand_tokens and stripped and stripped != raw:
+                cand_tokens = _extract_specific_quant_tokens(stripped)
+            cand_tokens_base = {_strip_mtp_suffix(t) for t in cand_tokens}
+
+            # When both profile and candidate carry specific file-level quant tokens, enforce strict token match
+            # to prevent false collisions (e.g. UD-Q2_K vs UD-Q2_K_XL, UD-IQ2_M vs UD-IQ2_XXS, oQ4h vs oQ4e).
+            if prof_specific and cand_tokens:
+                exact_tok_overlap = prof_specific & cand_tokens
+                if exact_tok_overlap:
+                    best_len = max(len(t) for t in exact_tok_overlap)
+                    bonus = 50 if (raw.lower() in raw_targets or nq in exact_norm_targets) else 0
+                    return 3000 + best_len + bonus
+                base_overlap = prof_specific_base & cand_tokens_base
+                if base_overlap:
+                    # Only allow base match when one side is the bare oQ* token and the other has -mtp suffix
+                    # (never match oQ4h against oQ4e or UD-IQ2_M against UD-IQ2_XXS).
+                    best_len = max(len(t) for t in base_overlap)
+                    return 2400 + best_len
+                # Disjoint specific quant tokens -> hard mismatch!
+                return 0
+
+            if raw.lower() in raw_targets or (stripped and stripped.lower() in raw_targets):
+                return 2200 + len(nq)
+            if nq in exact_norm_targets or (nq_s and nq_s in exact_norm_targets):
+                return 2000 + len(nq)
+            if (n_head and nq in n_head) or (n_head_s and nq_s and nq_s in n_head_s) or (n_tag_head and nq in n_tag_head):
+                return 1200 + len(nq)
+            if n_full and (nq in n_full or (nq_s and nq_s in n_full)):
+                return 600 + len(nq)
             return 0
 
-        if eff_hf_repo:
-            repo_low = eff_hf_repo.lower()
-            best_score = 0
-            for vid, vdict in norm_variants:
-                v_repo = str(vdict.get("hf_repo") or "").strip().lower()
-                if v_repo != repo_low:
+        def _score_variant(vid: str, vdict: dict[str, Any]) -> tuple[int, bool]:
+            v_repo = str(vdict.get("hf_repo") or "").strip().lower()
+            repo_matched = bool(repo_low and v_repo and v_repo == repo_low)
+            if explicit_hf_low and v_repo and v_repo != explicit_hf_low:
+                return 0, False
+
+            v_q = str(vdict.get("quantization") or vdict.get("quant_tag") or "").strip()
+            v_tag = str(vdict.get("quant_tag") or "").strip()
+            v_alt = str(vdict.get("id") or vdict.get("variant_id") or "").strip()
+            is_v21_entry = str(vdict.get("quality_eval_version") or "").strip() == "2.1"
+
+            # Check if the variant itself declares a specific token that conflicts with profile's specific token.
+            # Legacy v2.0 coarse-bucket keys (vid in {'q2','q3','q4','q8','iq1'}) remain eligible for low-priority fallback.
+            vid_is_coarse = _is_coarse_qlabel(vid)
+            vq_is_coarse = _is_coarse_qlabel(v_q)
+            allow_coarse = (not is_v21_entry) or vid_is_coarse or vq_is_coarse
+
+            var_specific = _extract_specific_quant_tokens(v_q) | _extract_specific_quant_tokens(v_tag)
+            if not var_specific and not vq_is_coarse:
+                var_specific = _extract_specific_quant_tokens(vid)
+            var_specific_base = {_strip_mtp_suffix(t) for t in var_specific}
+
+            has_specific_conflict = bool(
+                prof_specific
+                and var_specific
+                and not (prof_specific & var_specific)
+                and not (prof_specific_base & var_specific_base)
+            )
+            if has_specific_conflict and not vid_is_coarse:
+                return 0, False
+
+            best = 0
+            for cand_s in (v_q, v_tag, vid, v_alt):
+                if not cand_s:
                     continue
-                v_q = str(vdict.get("quantization") or vdict.get("quant_tag") or "").strip()
-                sc = _score_quant(v_q) if v_q else _score_quant(vid)
-                if sc > best_score:
-                    best_score = sc
-                    matched_var = (vid, vdict)
-                    match_source = "hf_repo+quantization"
-            if matched_var is None:
-                same_repo = [
-                    (vid, vdict)
-                    for vid, vdict in norm_variants
-                    if str(vdict.get("hf_repo") or "").strip().lower() == repo_low
-                ]
-                if len(same_repo) == 1:
+                if has_specific_conflict and not _is_coarse_qlabel(cand_s):
+                    continue
+                sc = _score_candidate_str(cand_s, is_coarse_allowed=allow_coarse)
+                if sc > best:
+                    best = sc
+
+            if best == 0:
+                return 0, False
+
+            if not vid_is_coarse:
+                best += 20
+            if is_v21_entry:
+                best += 5
+            if repo_matched:
+                best += 200
+            return best, repo_matched
+
+        best_score = 0
+        best_repo_matched = False
+        for vid, vdict in norm_variants:
+            sc, repo_hit = _score_variant(vid, vdict)
+            if sc > best_score:
+                best_score = sc
+                best_repo_matched = repo_hit
+                matched_var = (vid, vdict)
+                match_source = "hf_repo+quantization" if repo_hit else "quantization"
+
+        if matched_var is None and repo_low:
+            same_repo = [
+                (vid, vdict)
+                for vid, vdict in norm_variants
+                if str(vdict.get("hf_repo") or "").strip().lower() == repo_low
+            ]
+            if len(same_repo) == 1:
+                svid, svdict = same_repo[0]
+                sv_q = str(svdict.get("quantization") or svdict.get("quant_tag") or "").strip()
+                sv_tokens = _extract_specific_quant_tokens(sv_q) or _extract_specific_quant_tokens(svid)
+                sv_base = {_strip_mtp_suffix(t) for t in sv_tokens}
+                token_conflict = bool(
+                    prof_specific
+                    and sv_tokens
+                    and not (prof_specific & sv_tokens)
+                    and not (prof_specific_base & sv_base)
+                )
+                is_multi_quant_gguf_repo = "gguf" in repo_low and bool(prof_specific) and bool(sv_tokens) and token_conflict
+                if not token_conflict and not is_multi_quant_gguf_repo:
                     matched_var = same_repo[0]
                     match_source = "hf_repo"
-
-        if matched_var is None:
-            best_score = 0
-            for vid, vdict in norm_variants:
-                v_repo = str(vdict.get("hf_repo") or "").strip().lower()
-                if explicit_hf and v_repo and v_repo != explicit_hf.lower():
-                    continue
-                v_q = str(vdict.get("quantization") or vdict.get("quant_tag") or "").strip()
-                sc = max(_score_quant(v_q) if v_q else 0, _score_quant(vid))
-                if sc > best_score:
-                    best_score = sc
-                    matched_var = (vid, vdict)
-                    match_source = "quantization"
 
     matched_mods: list[dict[str, Any]] = []
     explicit_mod_refs = profile.get("runtime_modifier_refs") or profile.get("quant_quality_modifiers") or []
@@ -212,8 +397,21 @@ def resolve_profile_quant_quality(meta: dict[str, Any], profile: dict[str, Any])
                 if any(str(tok).strip().lower() in search_blob for tok in pat if str(tok).strip()):
                     hit = True
             else:
-                nmid = _norm_qkey(mid)
-                if len(nmid) >= 3 and (mid.lower() in search_blob or nmid in norm_blob):
+                norm_mid_key = re.sub(r"[^a-z0-9]+", "_", mid.strip().lower()).strip("_")
+                norm_kind_key = re.sub(r"[^a-z0-9]+", "_", str(mdict.get("kind") or "").strip().lower()).strip("_")
+                default_pats = (
+                    _DEFAULT_RUNTIME_MODIFIER_MATCHES.get(norm_mid_key)
+                    or _DEFAULT_RUNTIME_MODIFIER_MATCHES.get(norm_kind_key)
+                )
+                if default_pats and any(tok.lower() in search_blob for tok in default_pats):
+                    hit = True
+                else:
+                    nmid = _norm_qkey(mid)
+                    if len(nmid) >= 3 and (mid.lower() in search_blob or nmid in norm_blob):
+                        hit = True
+            if not hit:
+                norm_mid_key = re.sub(r"[^a-z0-9]+", "_", mid.strip().lower()).strip("_")
+                if norm_mid_key == "int8_kv" and _is_splash_default_int8_kv(profile, search_blob):
                     hit = True
         if hit:
             matched_mods.append({"id": mid, **mdict})

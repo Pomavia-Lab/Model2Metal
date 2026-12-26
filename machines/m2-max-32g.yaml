@@ -70,7 +70,6 @@ models:
       - m2-max-32g-oq6-fp16-ss-sudo
     qwen4-35b-a3b:
       profiles:
-      - m2-max-32g-3bit-fp16-ple-dflash2
       - m2-max-32g-oq4h-bf16-ple-ss
       - m2-max-32g-oq4h-fp16-ple-mtp5-sudo
       - m2-max-32g-oq4h-fp16-ple-ss-sudo

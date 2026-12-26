@@ -74,14 +74,15 @@ quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.25 GB Wired.
 notes: '16GB 120 tok/s Extreme-Speed Flagship Record (surpasses 24GB M4 Pro 119.5 C=1!): hits 120.2 tok/s C=1 peak (2.29x
-  llama.cpp) and 111.7 C=4 zero-swap. Unclamped 1M NVFP4 mode hits 151.7 C=4 / 82.2 TG@16K; 32K NVFP4 holds 97.5 TG@16K.'
+  llama.cpp) and 111.7 C=4 zero-swap. Unclamped 1M NVFP4 mode hits 151.7 C=4 / 82.2 TG@16K; 32K NVFP4 holds 97.5 TG@16K. (v2.1
+  Gate 2: uses Splash native --weights original; auto weight downcasting removed after 0.3586 KLD on 25 BF16 PLE/Indexer tensors
+  for ~32.5 MiB savings.)'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-IQ1_M --draft-model incoai/Qwen4-35B-A3B-DFlash2 --language-only
-    --weights auto --ple-memory 256M --kv-format nvfp4 --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port 8000
+    --ple-memory 256M --kv-format nvfp4 --max-context 16384 --max-memory 11000M --host 127.0.0.1 --port 8000
   flags:
     draft_model: incoai/Qwen4-35B-A3B-DFlash2
     language_only: true
-    weights: auto
     ple_memory: 256M
     kv_format: nvfp4
     max_context: 16384

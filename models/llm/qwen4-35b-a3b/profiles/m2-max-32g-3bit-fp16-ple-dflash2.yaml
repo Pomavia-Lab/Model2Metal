@@ -1,7 +1,8 @@
 profile_id: m2-max-32g-3bit-fp16-ple-dflash2
 bench_spec_version: '1.1'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m2-max-32g-oq4h-bf16-ple-ss
 chip: Apple M2 Max (30-core GPU)
 gpu_cores: 30
 ram_gb: 32
@@ -78,8 +79,10 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-64K cold contexts, strictly zero swap in only 24.58 GB Wired.
-notes: 'Zero-Sudo 64K Low-RAM Qwen4 Companion: saves 3.72 GB Wired RAM (24.58 GB zero-swap), enables Apple8 FP16 prefill (794.8
-  PP@4K / 805.8 PP@64K), and sustains 52.7 tok/s at full 64K without sudo.'
+notes: 'Superseded (v2.1 Gate 2 HARD FAIL): Real on-disk MLX 3-bit weights measured on M5 Ultra 256GB scored 43.00% recovery
+  (Code 5.71%), kld_4domain=1.1308, Top-1 65.62%, and 30.44% overall / 23.35% non-thinking truncation with widespread tail
+  looping (replacing earlier v2.0 proxy check). Use active oQ4h-MTP profiles instead. Historical telemetry: Zero-Sudo 64K
+  Low-RAM Qwen4 Companion saved 3.72 GB Wired RAM (24.58 GB zero-swap).'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import main; main()" serve --model-dir /path/to/Qwen4-35B-A3B-3bit --memory-guard aggressive --hot-cache-max-size

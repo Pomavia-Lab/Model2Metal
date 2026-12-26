@@ -13,7 +13,7 @@ requires_sudo: false
 precision_tier: 4bit
 max_zero_swap_ctx: 65536
 hf_repo: mlx-community/Qwen4-35B-A3B-oQ4h-mtp
-quant_quality_ref: q4
+quant_quality_ref: oq4h-mtp
 engine: oMLX 0.8.8 (Native DFlash2 Q8 b=8 + Lossless BF16 KV)
 quantization: oQ4h-MTP + incoai DFlash2 Q8 (64K, BF16 KV)
 disk_gb: 39.8
