@@ -751,7 +751,7 @@ def run_benchmark_suite(
         for dim, recs in buckets.items():
             if not recs:
                 continue
-            no_think_cap = 16384 if dim in ("code", "reason") else 8192
+            no_think_cap = 24576 if dim == "code" else (16384 if dim == "reason" else 8192)
             dim_retry_target = min(retry_target_default, no_think_cap) if dim in no_think_set else retry_target_default
             retry_targets_by_dim[dim] = dim_retry_target
             trunc_recs = [r for r in recs if r.get("truncated")]

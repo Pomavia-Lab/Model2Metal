@@ -1888,6 +1888,31 @@ def build_4domain_logprob_prefixes(
         txt = texts.get(dom) or ""
         if not txt:
             continue
+        if win > len(txt):
+            # Build a true long-context deterministic haystack (~win chars) with distinct depth queries
+            sections: list[str] = []
+            seg_len = max(400, min(1200, len(txt) // max(1, n_per)))
+            acc = 0
+            sec_idx = 0
+            while acc < win:
+                off = (sec_idx * seg_len) % max(1, len(txt) - seg_len)
+                body = txt[off : off + seg_len].strip()
+                blk = f"\n[Section {dom.upper()}-{sec_idx:03d}]\n{body}\n"
+                sections.append(blk)
+                acc += len(blk)
+                sec_idx += 1
+            haystack = "".join(sections)
+            total_secs = len(sections)
+            for idx in range(n_per):
+                target_sec = min(total_secs - 1, max(0, int(((idx + 0.5) / n_per) * total_secs)))
+                cue = sections[target_sec].splitlines()[2][:120] if len(sections[target_sec].splitlines()) > 2 else ""
+                prompt_txt = (
+                    f"{haystack}\n"
+                    f"Refer back to Section {dom.upper()}-{target_sec:03d} starting with \"{cue}\" "
+                    f"and continue the next sentence verbatim:"
+                )
+                probes.append({"id": f"{dom}_{idx:02d}", "domain": dom, "prefix": prompt_txt})
+            continue
         max_start = max(1, len(txt) - win)
         step = max(1, max_start // n_per)
         for idx in range(n_per):
@@ -2290,6 +2315,7 @@ def collect_api_top_logprobs(
                     "temperature": 0.0,
                     "logprobs": True,
                     "top_logprobs": int(top_logprobs),
+                    "chat_template_kwargs": {"enable_thinking": False},
                 },
             )
             lp_dict = _extract_top_logprobs_from_oai_body(body)
