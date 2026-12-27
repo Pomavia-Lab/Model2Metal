@@ -18,9 +18,9 @@ engine: oMLX 0.8.8 (Native DFlash Q8 b=6 Adaptive + Lossless BF16 KV)
 quantization: MLX 8-bit + Native Online Q8 DFlash (64K, Lossless BF16 KV)
 disk_gb: 29.2
 mode: pure-ram
-recommended: false
-tier_recommended: false
-role_tag: high-precision
+recommended: true
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-23'
@@ -106,8 +106,8 @@ ablation_steps:
 - step: 3. Model2Metal Optimal (m4-max-128g-omlx-8bit-dflash-q8-bf16-64k)
   layer: speculative
   public_stage_key: speculative_and_longctx_kv_fix
-  summary: oMLX 0.8.8 (Native DFlash Q8 b=6 Adaptive + Lossless BF16 KV) · MLX 8-bit
-    + Native Online Q8 DFlash (64K, Lossless BF16 KV) (zero-swap verified)
+  summary: oMLX 0.8.8 (Native DFlash Q8 b=6 Adaptive + Lossless BF16 KV) · MLX 8-bit + Native Online Q8 DFlash (64K, Lossless
+    BF16 KV) (zero-swap verified)
   tg_avg_tok_s: 124.66
   swapouts: 0
   pp_4k_tok_s: 1440.94
@@ -115,15 +115,14 @@ ablation_steps:
   max_zero_swap_ctx: 65536
 quality_check:
   passed: true
-  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0,
-    swapouts_delta=0 in 36.14 GB Wired across 1K-64K + C=4.
-notes: 'Near-Lossless 8-Bit 64K Champion (beats 4-bit AR!): 124.66 avg / 149.34 peak
-  / 1,440.9 PP@4K / 63.74 TG@64K / 166.45 C=4 in 36.14 GB Wired zero-swap.'
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0, swapouts_delta=0 in 36.14 GB Wired
+    across 1K-64K + C=4.
+notes: 'Near-Lossless 8-Bit 64K Champion (beats 4-bit AR!): 124.66 avg / 149.34 peak / 1,440.9 PP@4K / 63.74 TG@64K / 166.45
+  C=4 in 36.14 GB Wired zero-swap.'
 recipe:
-  launch_cmd: 'omlx serve --model-dir ~/Models/gemma-4-26b-a4b-it-8bit --paged-ssd-cache-max-size
-    1GB --host 127.0.0.1 --port 8000 # model_settings: dflash_enabled=true, dflash_draft_model=z-lab/gemma-4-26b-a4b-it-dflash,
-    dflash_draft_quant_weight_bits=8, dflash_block_size=6, dflash_verify_mode=adaptive,
-    thinking_budget_enabled=true, thinking_budget_tokens=512'
+  launch_cmd: 'omlx serve --model-dir ~/Models/gemma-4-26b-a4b-it-8bit --paged-ssd-cache-max-size 1GB --host 127.0.0.1 --port
+    8000 # model_settings: dflash_enabled=true, dflash_draft_model=z-lab/gemma-4-26b-a4b-it-dflash, dflash_draft_quant_weight_bits=8,
+    dflash_block_size=6, dflash_verify_mode=adaptive, thinking_budget_enabled=true, thinking_budget_tokens=512'
   flags:
     dflash_enabled: true
     dflash_draft_model: z-lab/gemma-4-26b-a4b-it-dflash
@@ -138,6 +137,5 @@ bottleneck_audit:
   - oMLX 0.8.8 (Native DFlash Q8/Q4 b=6 + BF16 KV)
   - llama.cpp b13597
   - Splash 1.9.1 (unsupported arch)
-  root_cause: 'Near-lossless 8-bit Gemma-4 64K champion: 124.7 avg / 149.3 peak /
-    166.5 C=4 zero-swap (kernel_bottleneck; measured DRAM BW 478.0 GB/s / 546.0 GB/s
-    theoretical on m4-max-128g).'
+  root_cause: 'Near-lossless 8-bit Gemma-4 64K champion: 124.7 avg / 149.3 peak / 166.5 C=4 zero-swap (kernel_bottleneck;
+    measured DRAM BW 478.0 GB/s / 546.0 GB/s theoretical on m4-max-128g).'

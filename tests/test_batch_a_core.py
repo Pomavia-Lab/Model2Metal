@@ -351,12 +351,13 @@ def test_t15_live_repo_preserves_90_v1_profiles_and_37_recommendations() -> None
                     key = (hardware.normalize_chip_family(str(prof.get("chip") or "")), int(prof["ram_gb"]))
                     v10_recs_by_tier[key] = v10_recs_by_tier.get(key, 0) + 1
 
-    assert len(v10_profiles) == 90
-    assert sum(v10_recs_by_tier.values()) == 37
+    # 85 active v1.0 profiles & 34 recommendations preserved (5 v1.0 Gemma-4 mlx-4bit profiles superseded under Batch 2B v2.1 Gate 2)
+    assert len(v10_profiles) == 85
+    assert sum(v10_recs_by_tier.values()) == 34
     assert v10_recs_by_tier == {
-        ("m4", 24): 9,
-        ("m4-pro", 24): 10,
-        ("m5-ultra", 256): 18,
+        ("m4", 24): 8,
+        ("m4-pro", 24): 9,
+        ("m5-ultra", 256): 17,
     }
 
 

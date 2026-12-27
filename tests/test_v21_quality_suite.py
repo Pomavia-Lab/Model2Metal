@@ -2416,20 +2416,18 @@ def test_build_leaderboard_v21_rendering_and_v20_unchanged() -> None:
     assert "| Variant | Precision Tier | Quantization | Prompts | SSIM | LPIPS | Grade |" in img_md
     assert "`10`" in img_md and "`0.9312`" in img_md and "🟢 High Fidelity" in img_md
 
-    # Existing v2.0 live repo models retain exact legacy v2.0 headers; Batch 2A models render v2.1 headers
+    # Existing v2.0 live repo models retain exact legacy v2.0 headers; Batch 2A & 2B models render v2.1 headers
     live_recs = {r.slug: r for r in load_registry(REPO_ROOT)}
-    gemma_md = "\n".join(bl._render_quant_quality_tables(live_recs["gemma-4-26b-a4b"]))
-    assert "| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |" in gemma_md
-    assert "QUALITY_METHODOLOGY.md" not in gemma_md
+    glm53_md = "\n".join(bl._render_quant_quality_tables(live_recs["glm-5.3"]))
+    assert "| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |" in glm53_md
+    assert "QUALITY_METHODOLOGY.md" not in glm53_md
 
-    qwen4_md = "\n".join(bl._render_quant_quality_tables(live_recs["qwen4-35b-a3b"]))
-    assert "| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |" in qwen4_md
-    assert "QUALITY_METHODOLOGY.md" in qwen4_md
-    assert "*(cross-base)*" in qwen4_md and "*(derivative)*" in qwen4_md
-
-    qwen38_md = "\n".join(bl._render_quant_quality_tables(live_recs["qwen3.8-27b"]))
-    assert "| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |" in qwen38_md
-    assert "QUALITY_METHODOLOGY.md" in qwen38_md
+    for v21_slug in ("qwen4-35b-a3b", "qwen3.8-27b", "qwen3.6-35b-a3b", "inkling-2-mini", "gemma-4-26b-a4b"):
+        md_txt = "\n".join(bl._render_quant_quality_tables(live_recs[v21_slug]))
+        assert "| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |" in md_txt
+        assert "QUALITY_METHODOLOGY.md" in md_txt
+        if v21_slug == "qwen4-35b-a3b":
+            assert "*(cross-base)*" in md_txt and "*(derivative)*" in md_txt
 
 
 def test_v21_deep_cot_dual_truncation_gate_and_fine_tune_derivative(tmp_path: Path) -> None:

@@ -18,8 +18,8 @@ quantization: GGUF UD-Q4_K_XL (FP16 KV, -np 4)
 disk_gb: 16.5
 mode: pure-ram
 recommended: false
-tier_recommended: false
-role_tag: speed-max
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-16'

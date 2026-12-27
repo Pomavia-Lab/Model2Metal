@@ -1,7 +1,8 @@
 profile_id: m6-16g-splash-ud-iq1-m-ctx16k-noane
 bench_spec_version: '1.1'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m6-16g-splash-ud-iq2-xxs-ctx32k-noane
 chip: Apple M6 (12-core GPU)
 gpu_cores: 12
 ram_gb: 16
@@ -72,8 +73,12 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.22 GB Wired.
-notes: 16GB 188 tok/s Extreme-Speed MoE Record! Hits 188.4 tok/s TG@4K (3.04x Ollama, 1.67x M4 16GB) and 220.6 C=4 (273.7
-  C=4 with ANE ON; 32K context holds 182.8 TG@16K / 2,001 PP@4K) in 12.22 GB Wired zero-swap.
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk GGUF UD-IQ1_M weights measured on M5 Ultra 256GB recorded 2.50% non-thinking
+  truncation (21/841, including an 8192-token repetition loop on ifeval_1880 and poem collapse on ifeval_331), exceeding the
+  <=2.0% non-thinking Gate 2 ceiling (kld_4domain=0.2122). Use passing 16GB UD-IQ2_XXS (m6-16g-splash-ud-iq2-xxs-ctx32k-noane)
+  or UD-Q2_K_XL (m6-16g-splash-ud-q2-k-xl-ctx16k-noane) instead. Historical telemetry: 16GB 188 tok/s Extreme-Speed MoE Record!
+  Hits 188.4 tok/s TG@4K (3.04x Ollama, 1.67x M4 16GB) and 220.6 C=4 (273.7 C=4 with ANE ON; 32K context holds 182.8 TG@16K
+  / 2,001 PP@4K) in 12.22 GB Wired zero-swap.'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ1_M --weights auto --state-format bf16 --max-context
     16384 --disable-ane --max-memory 11000M --host 127.0.0.1 --port 8000

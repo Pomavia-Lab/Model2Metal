@@ -3,133 +3,528 @@ name: Gemma-4-26B-A4B
 category: llm
 family: Gemma
 params: 26B MoE (4B active, GQA)
-source_repo: mlx-community/gemma-4-26b-a4b-it-4bit
+source_repo: mlx-community/gemma-4-26b-a4b-it-8bit
 alt_repos:
+- google/gemma-4-26B-A4B-it
+- mlx-community/gemma-4-26b-a4b-it-6bit
+- unsloth/gemma-4-26B-A4B-it-GGUF
 - z-lab/gemma-4-26B-A4B-it-DFlash
 - google/gemma-4-26B-A4B-it-qat-q4_0-unquantized-assistant
 license: Gemma License
 min_ram_gb: 16
-summary: '16.3 GB sparse MoE + DFlash adaptive drafter on oMLX 0.8.5: 6,482.8 tok/s PP@16K, 328.9 tok/s speculative
-  decode (+19.6% vs 0.8.3, 4.19 tok/cycle @ 85.6% accept), and 122.3 tok/s @ 64K in 32.6 GB Wired.'
+summary: '26B sparse MoE (4B active, GQA): Grade 1 MLX 8-bit + DFlash hits 124.7 tok/s avg (166.5 C=4, 64K lossless BF16 KV)
+  on M4 Max 128GB, Grade 1 GGUF UD-Q4_K_XL runs 32GB+ Macs at 50–64 tok/s, and 2-bit UD-IQ2_XXS unlocks 16GB Macs zero-swap.'
 aa_score: 4
 aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
 quant_quality:
   variants:
-    mlx-4bit:
-      precision_tier: 4bit
-      quantization: MLX 4-bit
-      ppl_code: 8.2506
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 100.0
-      gsm8k_retention_pct: 100.0
+    bf16:
+      quality_eval_version: '2.1'
+      precision_tier: lossless
+      hf_repo: google/gemma-4-26B-A4B-it
+      quantization: BF16
+      eval_engine: mlx-vlm
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 100.0
+      min_dim_recovery_pct: 100.0
+      recovery_ci95_pct: 4.24
+      lcb_pass_pct: 75.0
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 90.0
+      bfcl_recovery_pct: 100.0
+      reason_pass_pct: 90.0
+      reason_recovery_pct: 100.0
+      ifeval_pass_pct: 89.83
+      ifeval_recovery_pct: 100.0
+      truncation_rate_pct: 0.48
+      kld_4domain: 0.0
+      kld_en: 0.0
+      kld_zh: 0.0
+      kld_code: 0.0
+      kld_tool: 0.0
+      top1_agreement_pct: 100.0
       ngram_loop_rate: 0.0
+      fidelity_grade: 1
       passed: true
-      summary: MLX 4-bit reference checkpoint (mlx-community/gemma-4-26b-a4b-it-4bit) measured on M5 Ultra 256GB.
-    ud-iq4-nl:
+      summary: Real BF16 measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
+    q8-0:
+      quality_eval_version: '2.1'
+      precision_tier: 8bit
+      hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      quantization: GGUF Q8_0
+      eval_engine: llama.cpp
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 97.95
+      min_dim_recovery_pct: 95.56
+      recovery_ci95_pct: 4.41
+      lcb_pass_pct: 71.67
+      lcb_recovery_pct: 95.56
+      bfcl_pass_pct: 90.71
+      bfcl_recovery_pct: 100.0
+      bfcl_recovery_raw_pct: 100.79
+      reason_pass_pct: 87.0
+      reason_recovery_pct: 96.67
+      ifeval_pass_pct: 89.46
+      ifeval_recovery_pct: 99.59
+      truncation_rate_pct: 1.19
+      kld_4domain: 0.005335
+      kld_en: 0.005842
+      kld_zh: 0.008145
+      kld_code: 0.003492
+      kld_tool: 0.00386
+      top1_agreement_pct: 97.49
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
+      passed: true
+      summary: Real GGUF Q8_0 measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD; cross-format KLD 0.005335, Top-1 97.49%; intra-family GGUF KLD anchor).
+    mlx-8bit:
+      quality_eval_version: '2.1'
+      precision_tier: 8bit
+      hf_repo: mlx-community/gemma-4-26b-a4b-it-8bit
+      quantization: MLX 8-bit
+      eval_engine: mlx-vlm
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 99.44
+      min_dim_recovery_pct: 97.78
+      recovery_ci95_pct: 4.26
+      lcb_pass_pct: 75.0
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 91.43
+      bfcl_recovery_pct: 100.0
+      bfcl_recovery_raw_pct: 101.59
+      reason_pass_pct: 88.0
+      reason_recovery_pct: 97.78
+      ifeval_pass_pct: 90.2
+      ifeval_recovery_pct: 100.0
+      ifeval_recovery_raw_pct: 100.41
+      truncation_rate_pct: 0.48
+      kld_4domain: 0.007751
+      kld_en: 0.007503
+      kld_zh: 0.008456
+      kld_code: 0.010101
+      kld_tool: 0.005022
+      top1_agreement_pct: 97.72
+      ngram_loop_rate: 0.0
+      fidelity_grade: 1
+      passed: true
+      summary: Real MLX 8-bit measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
+    mlx-6bit:
+      quality_eval_version: '2.1'
+      precision_tier: 6bit
+      hf_repo: mlx-community/gemma-4-26b-a4b-it-6bit
+      quantization: MLX 6-bit
+      eval_engine: mlx-vlm
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.61
+      min_dim_recovery_pct: 94.44
+      recovery_ci95_pct: 4.33
+      lcb_pass_pct: 75.0
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 91.43
+      bfcl_recovery_pct: 100.0
+      bfcl_recovery_raw_pct: 101.59
+      reason_pass_pct: 85.0
+      reason_recovery_pct: 94.44
+      ifeval_pass_pct: 90.02
+      ifeval_recovery_pct: 100.0
+      ifeval_recovery_raw_pct: 100.21
+      truncation_rate_pct: 0.95
+      kld_4domain: 0.020339
+      kld_en: 0.022803
+      kld_zh: 0.021409
+      kld_code: 0.024143
+      kld_tool: 0.013537
+      top1_agreement_pct: 95.89
+      ngram_loop_rate: 0.0
+      fidelity_grade: 1
+      passed: true
+      summary: Real MLX 6-bit measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
+    mlx-4bit:
+      quality_eval_version: '2.1'
+      precision_tier: 4bit
+      hf_repo: mlx-community/gemma-4-26b-a4b-it-4bit
+      quantization: MLX 4-bit
+      eval_engine: mlx-vlm
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 91.58
+      min_dim_recovery_pct: 75.56
+      recovery_ci95_pct: 4.78
+      lcb_pass_pct: 56.67
+      lcb_recovery_pct: 75.56
+      bfcl_pass_pct: 89.29
+      bfcl_recovery_pct: 99.21
+      reason_pass_pct: 85.0
+      reason_recovery_pct: 94.44
+      ifeval_pass_pct: 87.25
+      ifeval_recovery_pct: 97.13
+      truncation_rate_pct: 2.85
+      kld_4domain: 0.199847
+      kld_en: 0.249087
+      kld_zh: 0.229512
+      kld_code: 0.202569
+      kld_tool: 0.132687
+      top1_agreement_pct: 87.04
+      ngram_loop_rate: 0.0
+      passed: false
+      summary: 'Gate 2 FAIL (real MLX 4-bit on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it, M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD): truncation_rate_pct=2.85% (24/841) exceeds <=2.0% ceiling, LCB Code drops to 56.67% (-18.33
+        pp / 75.56% recovery), and kld_4domain=0.199847 (17x worse than GGUF UD-Q4_K_XL 0.011753 and worse than 2-bit UD-IQ2_XXS
+        0.176478) due to uniform 4-bit quantization of tied 262K embed_tokens/lm_head, 30 shared dense MLPs, and 30 attention
+        projections. All 15 active MLX 4-bit profiles superseded.'
+    ud-q6-k-xl:
+      quality_eval_version: '2.1'
+      precision_tier: 6bit
+      hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      quantization: GGUF UD-Q6_K_XL
+      eval_engine: llama.cpp
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 97.78
+      min_dim_recovery_pct: 91.11
+      recovery_ci95_pct: 4.43
+      lcb_pass_pct: 68.33
+      lcb_recovery_pct: 91.11
+      bfcl_pass_pct: 90.71
+      bfcl_recovery_pct: 100.0
+      bfcl_recovery_raw_pct: 100.79
+      reason_pass_pct: 90.0
+      reason_recovery_pct: 100.0
+      ifeval_pass_pct: 90.02
+      ifeval_recovery_pct: 100.0
+      ifeval_recovery_raw_pct: 100.21
+      truncation_rate_pct: 0.48
+      kld_4domain: 0.003074
+      kld_en: 0.003225
+      kld_zh: 0.004199
+      kld_code: 0.002676
+      kld_tool: 0.002197
+      top1_agreement_pct: 98.65
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
+      passed: true
+      summary: Real GGUF UD-Q6_K_XL measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
+    ud-q5-k-xl:
+      quality_eval_version: '2.1'
+      precision_tier: 5bit
+      hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      quantization: GGUF UD-Q5_K_XL
+      eval_engine: llama.cpp
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.89
+      min_dim_recovery_pct: 95.56
+      recovery_ci95_pct: 4.34
+      lcb_pass_pct: 75.0
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 90.0
+      bfcl_recovery_pct: 100.0
+      reason_pass_pct: 86.0
+      reason_recovery_pct: 95.56
+      ifeval_pass_pct: 89.83
+      ifeval_recovery_pct: 100.0
+      truncation_rate_pct: 0.36
+      kld_4domain: 0.006705
+      kld_en: 0.010376
+      kld_zh: 0.006416
+      kld_code: 0.004008
+      kld_tool: 0.006021
+      top1_agreement_pct: 97.63
+      ngram_loop_rate: 0.0
+      fidelity_grade: 1
+      passed: true
+      summary: Real GGUF UD-Q5_K_XL measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
+    ud-q4-k-xl:
+      quality_eval_version: '2.1'
       precision_tier: 4bit
       hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
-      quantization: UD-Q4
-      ppl_code: 4.8896
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 100.0
-      gsm8k_retention_pct: 100.0
+      quantization: GGUF UD-Q4_K_XL
+      eval_engine: llama.cpp
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.61
+      min_dim_recovery_pct: 95.56
+      recovery_ci95_pct: 4.37
+      lcb_pass_pct: 71.67
+      lcb_recovery_pct: 95.56
+      bfcl_pass_pct: 90.0
+      bfcl_recovery_pct: 100.0
+      reason_pass_pct: 89.0
+      reason_recovery_pct: 98.89
+      ifeval_pass_pct: 90.94
+      ifeval_recovery_pct: 100.0
+      ifeval_recovery_raw_pct: 101.24
+      truncation_rate_pct: 0.59
+      kld_4domain: 0.011753
+      kld_en: 0.014522
+      kld_zh: 0.012965
+      kld_code: 0.013511
+      kld_tool: 0.006014
+      top1_agreement_pct: 96.75
       ngram_loop_rate: 0.0
+      fidelity_grade: 1
       passed: true
-      summary: Measured on M5 Ultra 256GB vs unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ4_NL reference (Code PPL 4.8896,
-        HumanEval retention 100.0%, GSM8K retention 100.0%, 0.0% loop; raw unformatted llama-perplexity n_seq=10
-        shared-KV artifact preserved in raw JSON).
+      summary: Real GGUF UD-Q4_K_XL measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
+    ud-iq4-nl:
+      quality_eval_version: '2.1'
+      precision_tier: 4bit
+      hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      quantization: GGUF UD-IQ4_NL
+      eval_engine: llama.cpp
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 97.62
+      min_dim_recovery_pct: 93.33
+      recovery_ci95_pct: 4.46
+      lcb_pass_pct: 70.0
+      lcb_recovery_pct: 93.33
+      bfcl_pass_pct: 90.0
+      bfcl_recovery_pct: 100.0
+      reason_pass_pct: 88.0
+      reason_recovery_pct: 97.78
+      ifeval_pass_pct: 89.28
+      ifeval_recovery_pct: 99.39
+      truncation_rate_pct: 0.71
+      kld_4domain: 0.041162
+      kld_en: 0.057313
+      kld_zh: 0.039148
+      kld_code: 0.047599
+      kld_tool: 0.02059
+      top1_agreement_pct: 94.47
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
+      passed: true
+      summary: Real GGUF UD-IQ4_NL measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
     ud-iq3-s:
+      quality_eval_version: '2.1'
       precision_tier: 3bit
       hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
-      quantization: UD-IQ3_S
-      ppl_code: 5.445
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 100.0
-      gsm8k_retention_pct: 100.0
+      quantization: GGUF UD-IQ3_S
+      eval_engine: llama.cpp
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.63
+      min_dim_recovery_pct: 97.77
+      recovery_ci95_pct: 4.34
+      lcb_pass_pct: 73.33
+      lcb_recovery_pct: 97.77
+      bfcl_pass_pct: 90.71
+      bfcl_recovery_pct: 100.0
+      bfcl_recovery_raw_pct: 100.79
+      reason_pass_pct: 88.0
+      reason_recovery_pct: 97.78
+      ifeval_pass_pct: 88.91
+      ifeval_recovery_pct: 98.98
+      truncation_rate_pct: 0.59
+      kld_4domain: 0.092129
+      kld_en: 0.116239
+      kld_zh: 0.098661
+      kld_code: 0.101646
+      kld_tool: 0.051969
+      top1_agreement_pct: 90.52
       ngram_loop_rate: 0.0
+      fidelity_grade: 3
       passed: true
-      summary: Measured on M5 Ultra 256GB vs unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ4_NL reference (Code PPL 5.4450,
-        HumanEval retention 100.0%, GSM8K retention 100.0%, 0.0% loop; raw unformatted llama-perplexity n_seq=10
-        shared-KV artifact preserved in raw JSON).
+      summary: Real GGUF UD-IQ3_S measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
     ud-q2-k-xl:
+      quality_eval_version: '2.1'
       precision_tier: 2bit
       hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
-      quantization: UD-Q2_K_XL
-      ppl_code: 5.1647
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 100.0
-      gsm8k_retention_pct: 100.0
+      quantization: GGUF UD-Q2_K_XL
+      eval_engine: llama.cpp
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 97.63
+      min_dim_recovery_pct: 95.56
+      recovery_ci95_pct: 4.43
+      lcb_pass_pct: 71.67
+      lcb_recovery_pct: 95.56
+      bfcl_pass_pct: 91.43
+      bfcl_recovery_pct: 100.0
+      bfcl_recovery_raw_pct: 101.59
+      reason_pass_pct: 86.0
+      reason_recovery_pct: 95.56
+      ifeval_pass_pct: 89.28
+      ifeval_recovery_pct: 99.39
+      truncation_rate_pct: 1.78
+      kld_4domain: 0.130078
+      kld_en: 0.176117
+      kld_zh: 0.135639
+      kld_code: 0.1365
+      kld_tool: 0.072054
+      top1_agreement_pct: 89.22
       ngram_loop_rate: 0.0
+      fidelity_grade: 3
       passed: true
-      summary: Measured on M5 Ultra 256GB vs unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ4_NL reference (Code PPL 5.1647,
-        HumanEval retention 100.0%, GSM8K retention 100.0%, 0.0% loop; raw unformatted llama-perplexity n_seq=10
-        shared-KV artifact preserved in raw JSON).
+      summary: Real GGUF UD-Q2_K_XL measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
     ud-iq2-xxs:
+      quality_eval_version: '2.1'
       precision_tier: 2bit
       hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
-      quantization: UD-IQ2_XXS
-      ppl_code: 4.9401
-      humaneval_pass_pct: 93.8
-      humaneval_retention_pct: 93.8
-      gsm8k_pass_pct: 100.0
-      gsm8k_retention_pct: 100.0
+      quantization: GGUF UD-IQ2_XXS
+      eval_engine: llama.cpp
+      ref_kind: local_bf16
+      ref_label: google/gemma-4-26B-A4B-it
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all, code(pp=1.0,fp=0.2,cap24k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 94.64
+      min_dim_recovery_pct: 84.44
+      recovery_ci95_pct: 4.64
+      lcb_pass_pct: 63.33
+      lcb_recovery_pct: 84.44
+      bfcl_pass_pct: 90.71
+      bfcl_recovery_pct: 100.0
+      bfcl_recovery_raw_pct: 100.79
+      reason_pass_pct: 86.0
+      reason_recovery_pct: 95.56
+      ifeval_pass_pct: 88.54
+      ifeval_recovery_pct: 98.56
+      truncation_rate_pct: 1.9
+      kld_4domain: 0.176478
+      kld_en: 0.231102
+      kld_zh: 0.198978
+      kld_code: 0.180398
+      kld_tool: 0.095435
+      top1_agreement_pct: 87.12
       ngram_loop_rate: 0.0
+      fidelity_grade: 3
       passed: true
-      summary: Measured on M5 Ultra 256GB vs unsloth/gemma-4-26B-A4B-it-GGUF:UD-IQ4_NL reference (Code PPL 4.9401,
-        HumanEval retention 93.8%, GSM8K retention 100.0%, 0.0% loop; raw unformatted llama-perplexity n_seq=10
-        shared-KV artifact preserved in raw JSON).
+      summary: Real GGUF UD-IQ2_XXS measured on M5 Ultra 256GB vs google/gemma-4-26B-A4B-it (M2M-QSuite v2.1, mode=full, chat-prefixed
+        n_seq=1 4-domain KLD).
   runtime_modifiers:
     tq4_kv:
+      quality_eval_version: '2.1'
       kind: kv_quant
       match:
       - tq4
       - omlx_m1_tq_fix
       - '"turboquant_kv_bits": 4'
-      logit_kld_delta: 0.098846
+      - turboquant_kv_bits=4
+      eval_engine: oMLX 0.8.9
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.019766
       needle_16k_pct: 100.0
       needle_32k_pct: 100.0
+      ifeval_16k_pass_pct: 95.0
+      ifeval_16k_delta_pp: 5.0
       passed: true
-      summary: oMLX TurboQuant 4-bit Hadamard-rotated global KV + patch_omlx_m1_turboquant 2-pass decode kernel
-        verified on M5 Ultra 256GB (KLD delta 0.0988 + 100%/100% 16K/32K 3-Needle).
+      summary: 'tq4_kv on M5 Ultra 256GB (mlx-4bit, oMLX 0.8.9): 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval 95.0% (5.0 pp),
+        logit_kld_delta=0.019766.'
     tq8_kv:
+      quality_eval_version: '2.1'
       kind: kv_quant
       match:
       - tq8
       - '"turboquant_kv_bits": 8'
-      logit_kld_delta: 0.092468
+      - turboquant_kv_bits=8
+      eval_engine: oMLX 0.8.9
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.014045
       needle_16k_pct: 100.0
       needle_32k_pct: 100.0
+      ifeval_16k_pass_pct: 90.0
+      ifeval_16k_delta_pp: 0.0
       passed: true
-      summary: oMLX TurboQuant 8-bit global KV verified on M5 Ultra 256GB (KLD delta 0.0925 + 100%/100% 16K/32K
-        3-Needle).
+      summary: 'tq8_kv on M5 Ultra 256GB (mlx-4bit, oMLX 0.8.9): 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval 90.0% (0.0 pp),
+        logit_kld_delta=0.014045.'
     q8_0_kv:
+      quality_eval_version: '2.1'
       kind: kv_quant
       match:
       - (q8 kv
       - -ctk q8_0
+      - '"ctk": "q8_0"'
       - q8_0
       - q8kv
-      logit_kld_delta: 0.036961
+      eval_engine: llama.cpp
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.001846
       needle_16k_pct: 100.0
       needle_32k_pct: 100.0
+      ifeval_16k_pass_pct: 90.0
       passed: true
-      summary: llama.cpp 8-bit KV cache (-ctk q8_0 -ctv q8_0) vs FP16 KV on M5 Ultra 256GB (n_seq=1 chat-formatted
-        mean KLD delta 0.0370; 100%/100% 16K/32K 3-Needle).
+      summary: 'llama.cpp Q8_0 KV vs F16 KV on ud-q4-k-xl: KLD delta 0.001846, 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval
+        90.0%.'
     q4_0_kv:
+      quality_eval_version: '2.1'
       kind: kv_quant
       match:
       - (q4 kv
       - -ctk q4_0
+      - '"ctk": "q4_0"'
       - q4_0
       - q4kv
+      eval_engine: llama.cpp
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.028776
       needle_16k_pct: 100.0
       needle_32k_pct: 100.0
+      ifeval_16k_pass_pct: 90.0
       passed: true
-      summary: llama.cpp 4-bit KV cache (-ctk q4_0 -ctv q4_0) verified on M5 Ultra 256GB with 100%/100% 16K/32K
-        3-Needle retrieval (used only on C=4 concurrency profiles; unrotated q4_0 softcapped code KLD 0.317 vs Hadamard
-        tq4 0.099 & q8_0 0.037).
+      summary: 'llama.cpp Q4_0 KV vs F16 KV on ud-q4-k-xl: KLD delta 0.028776, 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval
+        90.0%.'
+    bf16_to_fp16:
+      quality_eval_version: '2.1'
+      kind: weight_surgery
+      match:
+      - fp16 cast
+      - fp16 recast
+      - convert_mlx_bf16_to_fp16
+      - activation_fp16_enabled
+      eval_engine: mlx-vlm
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.006005
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      clamped_count: 0
+      passed: true
+      summary: 'Apple7/8 BF16->FP16 cast (1370 tensors, 0 clamped): KLD delta 0.006005, 16K/32K 3-Needle 100.0%/100.0%.'

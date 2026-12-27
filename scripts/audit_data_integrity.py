@@ -367,9 +367,10 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
         errors.append(f"Machine ledger(s) missing chassis/mac_slug: {machine_missing_chassis}")
 
     # Repo-level preservation invariants (active on full Model2Metal repository)
+    # 34 active v1.0 recommendations preserved (3 v1.0 Gemma-4 mlx-4bit profiles superseded under Batch 2B v2.1 Gate 2)
     if active_profiles >= 200:
-        if v1_0_recs_count < 37:
-            errors.append(f"v1.0 recommendation regression: expected >=37 preserved, got {v1_0_recs_count}")
+        if v1_0_recs_count < 34:
+            errors.append(f"v1.0 recommendation regression: expected >=34 preserved, got {v1_0_recs_count}")
         if m4_pro_24g_os_split_count < 14:
             errors.append(
                 f"M4 Pro 24GB OS split regression: expected 14 profiles with macos=26.3.1 / min_macos=26.4, got {m4_pro_24g_os_split_count}"

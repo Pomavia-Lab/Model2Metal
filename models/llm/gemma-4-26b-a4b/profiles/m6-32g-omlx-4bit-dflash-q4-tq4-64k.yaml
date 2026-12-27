@@ -1,7 +1,8 @@
 profile_id: m6-32g-omlx-4bit-dflash-q4-tq4-64k
 bench_spec_version: '2.0'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m6-32g-llamacpp-ud-q4-k-xl-mtp
 chip: Apple M6 (12-core GPU)
 gpu_cores: 12
 ram_gb: 32
@@ -18,8 +19,8 @@ quantization: MLX 4-bit + Native Online Q4 DFlash (64K, TQ4 KV)
 disk_gb: 16.5
 mode: pure-ram
 recommended: false
-tier_recommended: true
-role_tag: daily-best
+tier_recommended: false
+role_tag: long-ctx
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-21'
@@ -116,9 +117,14 @@ quality_check:
   passed: true
   summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0, swapouts_delta=0 in 23.76 GB Wired
     across 1K-64K + C=4.
-notes: Apple M6 32GB Gemma-4 64K Champion! Native online Q4 DFlash (b=6 adaptive) + TurboQuant 4-bit KV + --memory-guard aggressive
-  hits 65.48 avg / 78.11 peak / 1,383 PP@4K / 38.21 TG@64K (Smooth at 64K!) / 88.30 C=4 / 1.31s Turn-2 reuse in 23.76 GB Wired
-  zero-swap (1.72x Stock llama.cpp).
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk uniform MLX 4-bit weights (mlx-community/gemma-4-26b-a4b-it-4bit) measured
+  on M5 Ultra 256GB vs lossless BF16 recorded 2.85% truncation (24/841 > 2.0% ceiling), LCB Code collapse to 56.67% (-18.33
+  pp / 75.56% recovery), and kld_4domain=0.1998 (17x worse than GGUF UD-Q4_K_XL 0.0118 and worse than 2-bit UD-IQ2_XXS 0.1765)
+  due to uniform 4-bit quantization of tied 262K embed_tokens/lm_head, 30 shared dense MLPs, and 30 attention projections.
+  Use passing Grade 1 GGUF UD-Q4_K_XL + MTP (m6-32g-llamacpp-ud-q4-k-xl-mtp) or Grade 1 UD-Q5_K_XL (m6-32g-llamacpp-ud-q5-k-xl-mtp)
+  instead. Historical telemetry: Apple M6 32GB Gemma-4 64K Champion! Native online Q4 DFlash (b=6 adaptive) + TurboQuant 4-bit
+  KV + --memory-guard aggressive hits 65.48 avg / 78.11 peak / 1,383 PP@4K / 38.21 TG@64K (Smooth at 64K!) / 88.30 C=4 / 1.31s
+  Turn-2 reuse in 23.76 GB Wired zero-swap (1.72x Stock llama.cpp).'
 recipe:
   launch_cmd: 'omlx serve --model-dir ~/Models/gemma-4-26b-a4b-it-4bit --memory-guard aggressive --hot-cache-max-size 2GB
     --paged-ssd-cache-max-size 0 # model_settings: dflash_draft_quant_weight_bits=4, dflash_block_size=6, dflash_verify_mode=adaptive,

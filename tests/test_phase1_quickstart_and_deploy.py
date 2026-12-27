@@ -196,7 +196,7 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
             top = profs[0]
             assert is_profile_safe_for_ram(top, 24)
             assert int(top["ram_gb"]) == 24
-            if r.slug not in ("minimax-h3-image", "minimax-h3"):
+            if r.slug not in ("minimax-h3-image", "minimax-h3", "gemma-4-26b-a4b"):
                 assert normalize_chip_family(top["chip"]) == "m4-pro"
             assert top.get("tier_recommended") is True, (r.slug, top["profile_id"])
             assert "m5-ultra" not in top["profile_id"]
@@ -256,7 +256,7 @@ def test_hardware_aware_recommendations_zero_oom_across_tiers() -> None:
     # 3. Generic --ram 24 (no chip): prefers M4 Pro 24G over alphabetical M4 24G, zero OOM
     by_slug = {r.slug: r for r in records}
     assert by_slug["qwen4-35b-a3b"].recommended_profiles(ram_gb=24)[0]["profile_id"].startswith("m4-pro-24g-")
-    assert by_slug["gemma-4-26b-a4b"].recommended_profiles(ram_gb=24)[0]["profile_id"] == "m4-pro-24g-4bit-dflash-q4-tq4"
+    assert by_slug["gemma-4-26b-a4b"].recommended_profiles(ram_gb=24)[0]["profile_id"] == "m6-24g-llamacpp-ud-iq4-nl-mtp-16k"
     assert by_slug["minimax-h3-image"].recommended_profiles(ram_gb=32, chip_family="m2-max")[0]["profile_id"] == "m2-max-32g-draw-things-i4x-1k"
     assert by_slug["minimax-h3-image"].recommended_profiles(ram_gb=36, chip_family="m4-max")[0]["profile_id"] == "m4-max-36g-draw-things-i4x-2k"
     assert by_slug["qwen3.8-flash-next"].recommended_profiles(ram_gb=64, chip_family="m1-max")[0]["profile_id"] == "m1-max-64g-llamacpp-ud-q2-k-xl-ple-dflash2"
@@ -297,19 +297,19 @@ def test_deploy_and_setup_runner_for_splash_omlx_and_mflux_2stage(tmp_path: Path
     assert "hf-mirror.com" in dp_data["download_command"]
     assert "oQ4e-mtp" not in json.dumps(dp_data)
 
-    # 2. Gemma-4 24GB setup runner injects flags into m2m_omlx_settings.json + m2m_omlx_recipe.txt + kv_roll fix, zero /path/to/
+    # 2. Gemma-4 36GB (Grade 1 MLX 6-bit) setup runner injects flags into m2m_omlx_settings.json + m2m_omlx_recipe.txt + kv_roll fix, zero /path/to/
     gemma_dir = tmp_path / "gemma-4-26b-a4b"
     setup_gemma = call_tool_impl(
         "m2m_setup_optimized_runner",
         {
             "slug": "gemma-4-26b-a4b",
             "model_dir": str(gemma_dir),
-            "chip": "m4-pro",
-            "ram_gb": 24,
+            "chip": "m4-max",
+            "ram_gb": 36,
             "use_cn_mirror": True,
         },
     )
-    assert setup_gemma["profile_id"] == "m4-pro-24g-4bit-dflash-q4-tq4"
+    assert setup_gemma["profile_id"] == "m4-max-36g-6bit-dflash-q4-b5-bf16kv"
     assert setup_gemma["zero_sudo"] is True
     settings_file = gemma_dir / "m2m_omlx_settings.json"
     recipe_file = gemma_dir / "m2m_omlx_recipe.txt"
@@ -317,8 +317,7 @@ def test_deploy_and_setup_runner_for_splash_omlx_and_mflux_2stage(tmp_path: Path
     assert settings_file.is_file() and recipe_file.is_file() and runner_sh.is_file()
     settings_json = json.loads(settings_file.read_text(encoding="utf-8"))
     assert settings_json["dflash_draft_quant_bits"] == 4
-    assert settings_json["turboquant_kv_enabled"] is True
-    assert settings_json["turboquant_kv_bits"] == 4.0
+    assert settings_json["dflash_block_size"] == 5
     assert recipe_file.read_text(encoding="utf-8").startswith("omlx-recipe:1:")
     sh_txt = runner_sh.read_text(encoding="utf-8")
     assert "patch_omlx_kv_roll_reserve_room" in sh_txt

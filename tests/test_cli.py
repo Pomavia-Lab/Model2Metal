@@ -239,7 +239,7 @@ def test_deploy_prompts_hidden_key_in_tty_and_is_safe_non_tty(tmp_path: Path, mo
 
 
 def test_quickstart_local_weights_and_explicit_dest(tmp_path: Path, monkeypatch, capsys, recipe_service) -> None:
-    hw = _fake_hw(free_disk_gb=5.0)
+    hw = _fake_hw(ram_gb=36, free_disk_gb=5.0)
     monkeypatch.setattr(cli, "detect_hardware", lambda: hw)
     monkeypatch.setattr(mcp_server, "detect_hardware", lambda: hw)
     monkeypatch.setattr(mcp_server, "_free_disk_gb_for_path", lambda _p: 5.0)
@@ -261,7 +261,7 @@ def test_quickstart_local_weights_and_explicit_dest(tmp_path: Path, monkeypatch,
     rc = cli.main([
         "quickstart",
         "--slug", "gemma-4-26b-a4b",
-        "--profile", "m4-pro-24g-4bit-dflash-q4-tq4",
+        "--profile", "m4-max-36g-6bit-dflash-q4-b5-bf16kv",
         "--dest", str(custom_dest),
         "--local-weights",
         "--cn",
@@ -280,7 +280,7 @@ def test_quickstart_local_weights_and_explicit_dest(tmp_path: Path, monkeypatch,
     rc_fail = cli.main([
         "quickstart",
         "--slug", "gemma-4-26b-a4b",
-        "--profile", "m4-pro-24g-4bit-dflash-q4-tq4",
+        "--profile", "m4-max-36g-6bit-dflash-q4-b5-bf16kv",
         "--dest", str(empty_dest),
         "--local-weights",
         "--dry-run",

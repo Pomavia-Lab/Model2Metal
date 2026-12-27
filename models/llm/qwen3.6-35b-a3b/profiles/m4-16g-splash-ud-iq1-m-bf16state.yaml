@@ -1,7 +1,8 @@
 profile_id: m4-16g-splash-ud-iq1-m-bf16state
 bench_spec_version: '1.1'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m4-16g-splash-ud-iq2-xxs-bf16state
 chip: Apple M4 (10-core GPU)
 gpu_cores: 10
 ram_gb: 16
@@ -77,9 +78,12 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap (swapouts_delta=0) in 12.04 GB Wired.
-notes: 'Extreme-speed 1.75-bit 35B MoE record on 16GB Mac: 112.9 tok/s TG@4K (2.73x Ollama), 109.7 TG@16K, 95.3 C=1 median
-  (96.5 peak) with zero swap. Adding --weights auto --max-context 16384 --max-memory 11000M pushes C=4 concurrency to 132.5
-  tok/s (3.20x Ollama).'
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk GGUF UD-IQ1_M weights measured on M5 Ultra 256GB recorded 2.50% non-thinking
+  truncation (21/841, including an 8192-token repetition loop on ifeval_1880 and poem collapse on ifeval_331), exceeding the
+  <=2.0% non-thinking Gate 2 ceiling (kld_4domain=0.2122). Use passing 16GB UD-IQ2_XXS (m4-16g-splash-ud-iq2-xxs-bf16state)
+  or UD-IQ2_M (m4-16g-splash-ud-iq2-m-bf16state) instead. Historical telemetry: Extreme-speed 1.75-bit 35B MoE record on 16GB
+  Mac: 112.9 tok/s TG@4K (2.73x Ollama), 109.7 TG@16K, 95.3 C=1 median (96.5 peak) with zero swap. Adding --weights auto --max-context
+  16384 --max-memory 11000M pushes C=4 concurrency to 132.5 tok/s (3.20x Ollama).'
 recipe:
   launch_cmd: splash serve --model unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ1_M --state-format bf16 --host 127.0.0.1 --port 8000
   flags:

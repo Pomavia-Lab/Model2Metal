@@ -78,7 +78,7 @@ def test_macos15_and_m2_filter_out_splash_and_select_compat_profiles() -> None:
     assert by_slug["qwen4-35b-a3b"]["min_macos"] == "14.0"
     assert "splash" not in by_slug["qwen4-35b-a3b"]["profile_id"]
     assert by_slug["qwen3.6-35b-a3b"]["profile_id"] == "m4-24g-llamacpp-ud-q2-k-xl"
-    assert by_slug["gemma-4-26b-a4b"]["min_macos"] == "15.0"
+    assert by_slug["gemma-4-26b-a4b"]["min_macos"] == "14.0"
     # No returned profile anywhere may require macOS > 15.5
     for m in res15["models"]:
         assert is_macos_at_least("15.5", m["min_macos"]) is True, m

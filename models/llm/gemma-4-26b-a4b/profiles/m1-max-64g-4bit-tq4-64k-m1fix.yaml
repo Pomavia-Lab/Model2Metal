@@ -1,7 +1,8 @@
 profile_id: m1-max-64g-4bit-tq4-64k-m1fix
 bench_spec_version: '1.1'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m1-max-64g-8bit-tq4-64k-m1fix
 chip: Apple M1 Max (24-core GPU)
 gpu_cores: 24
 ram_gb: 64
@@ -18,8 +19,8 @@ quantization: MLX 4-bit (single-step) + TQ4 KV (64K)
 disk_gb: 14.9
 mode: pure-ram
 recommended: false
-tier_recommended: true
-role_tag: daily-best
+tier_recommended: false
+role_tag: long-ctx
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'
@@ -102,10 +103,15 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-64K cold contexts (cached_tokens=0), zero swap in 22.63 GB Wired.
-notes: M1 Max 64GB Daily Best & Upstream Bug Fix! Stock oMLX 0.8.6rc2 / mlx_vlm TurboQuant launches threadgroup=(1024,1,1)
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk uniform MLX 4-bit weights (mlx-community/gemma-4-26b-a4b-it-4bit) measured
+  on M5 Ultra 256GB vs lossless BF16 recorded 2.85% truncation (24/841 > 2.0% ceiling), LCB Code collapse to 56.67% (-18.33
+  pp / 75.56% recovery), and kld_4domain=0.1998 (17x worse than GGUF UD-Q4_K_XL 0.0118 and worse than 2-bit UD-IQ2_XXS 0.1765)
+  due to uniform 4-bit quantization of tied 262K embed_tokens/lm_head, 30 shared dense MLPs, and 30 attention projections.
+  Use passing Grade 1 MLX 8-bit (m1-max-64g-8bit-tq4-64k-m1fix) or GGUF UD-Q4_K_XL (m1-max-64g-llamacpp-ud-q4-k-xl-c4) instead.
+  Historical telemetry: M1 Max 64GB Daily Best & Upstream Bug Fix! Stock oMLX 0.8.6rc2 / mlx_vlm TurboQuant launches threadgroup=(1024,1,1)
   for <=2K tokens, crashing 100% on Apple7 (g13 max=640 for head_dim=256). Our 5-line omlx_m1_tq_fix routes dim>=256 to the
   2-pass kernel, unlocking +35.0% TG@32K (36.6 -> 49.4) and +41.5% TG@64K (28.4 -> 40.2) with zero swap. On Apple7, single-step
-  outperforms DFlash (61.1 vs 55-58 tok/s).
+  outperforms DFlash (61.1 vs 55-58 tok/s).'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; from model2metal.patches.omlx_m1_tq_fix
     import patch_omlx_m1_turboquant; patch_omlx_kv_roll_reserve_room(); patch_omlx_m1_turboquant(); from omlx.cli import main;

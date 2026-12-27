@@ -38,7 +38,6 @@ models:
       - m2-max-32g-mflux-2stage-bf16-fp16
     gemma-4-26b-a4b:
       profiles:
-      - m2-max-32g-4bit-fp16-tq4-64k
       - m2-max-32g-llamacpp-ud-q4-k-xl-c4
       - m2-max-32g-llamacpp-ud-q6-k-xl-sudo
     inkling-2-mini:

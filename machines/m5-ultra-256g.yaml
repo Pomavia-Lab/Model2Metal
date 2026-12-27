@@ -39,10 +39,6 @@ models:
       profiles:
       - m5-ultra-256g-mflux-8bit
       - m5-ultra-256g-mps-warm-bf16
-    gemma-4-26b-a4b:
-      profiles:
-      - m5-ultra-256g-4bit-dflash-tq4
-      - m5-ultra-256g-4bit-tq4
     glm-5.3:
       profiles:
       - m5-ultra-256g-ud-iq2-m-mtp-llamacpp
@@ -101,5 +97,13 @@ models:
       profiles:
       - m5-ultra-256g-mflux-8bit
       - m5-ultra-256g-mflux-warm-8bit
-  measured_rejected: {}
+  measured_rejected:
+    gemma-4-26b-a4b:
+      reason: All prior M5 Ultra 256GB Gemma-4 profiles (m5-ultra-256g-4bit-dflash-tq4, m5-ultra-256g-4bit-tq4) relied on
+        uniform MLX 4-bit (mlx-community/gemma-4-26b-a4b-it-4bit), which failed M2M-QSuite v2.1 Gate 2 (2.85% truncation >
+        2.0%, LCB Code 56.67% [-18.33 pp], 4-domain KLD 0.1998 vs GGUF UD-Q4_K_XL 0.0118). Superseded pending follow-up bare-metal
+        M5 Ultra admission of passing Grade 1 MLX 8-bit / BF16 / MLX 6-bit (oMLX 0.8.9 + DFlash) or GGUF UD-Q4_K_XL.
+      superseded_profiles:
+      - m5-ultra-256g-4bit-dflash-tq4
+      - m5-ultra-256g-4bit-tq4
   physically_infeasible: {}

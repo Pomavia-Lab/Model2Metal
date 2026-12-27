@@ -19,8 +19,8 @@ quantization: GGUF UD-Q4_K_XL + MTP Draft (32K)
 disk_gb: 18.2
 mode: pure-ram
 recommended: false
-tier_recommended: false
-role_tag: compat
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-21'
