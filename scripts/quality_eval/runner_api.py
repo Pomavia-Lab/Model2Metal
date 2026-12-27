@@ -63,11 +63,21 @@ _CLOSED_THINK_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"<thought>.*?</thought>", flags=re.S | re.I),
     re.compile(r"<\|thought\|>.*?<\|/thought\|>", flags=re.S | re.I),
     re.compile(r"<\|thought\|>.*?<\|answer\|>", flags=re.S | re.I),
+    re.compile(r"<\|channel>thought\b.*?<channel\|>", flags=re.S | re.I),
+    re.compile(r"<\|content_thinking\|>.*?<\|end_message\|>", flags=re.S | re.I),
+    re.compile(r"<\|content_thinking\|>.*?<\|content_text\|>", flags=re.S | re.I),
 )
 
-_OPEN_THINK_RE = re.compile(r"(?:<think>|<thought>|<\|thought\|>)", flags=re.I)
+_OPEN_THINK_RE = re.compile(
+    r"(?:<think>|<thought>|<\|thought\|>|<\|channel>thought\b|<\|content_thinking\|>)",
+    flags=re.I,
+)
 _STRAY_CLOSE_THINK_RE = re.compile(
-    r"(?:</think>|</thought>|<\|/thought\|>|<\|answer\|>)", flags=re.I
+    r"(?:</think>|</thought>|<\|/thought\|>|<\|answer\|>|<channel\|>)", flags=re.I
+)
+_INKLING_WRAPPER_TOKEN_RE = re.compile(
+    r"(?:<\|message_model\|>|<\|content_text\|>|<\|end_message\|>|<\|content_model_end_sampling\|>)",
+    flags=re.I,
 )
 
 
@@ -106,6 +116,9 @@ def strip_thinking(
         close_matches = list(_STRAY_CLOSE_THINK_RE.finditer(cleaned))
         if close_matches:
             cleaned = cleaned[close_matches[-1].end() :]
+
+    # Strip leaked Inkling message wrapper tokens without touching regular text
+    cleaned = _INKLING_WRAPPER_TOKEN_RE.sub("", cleaned)
 
     final_text = cleaned.strip()
 
@@ -205,6 +218,27 @@ def _infer_item_dimension(item: dict[str, Any]) -> str:
     return "instruct"
 
 
+def _deep_merge_payload(target: dict[str, Any], patch: dict[str, Any]) -> None:
+    """Merge `patch` into `target`, preserving nested `provider` guardrail and `chat_template_kwargs`."""
+    for k, v in patch.items():
+        if k == "provider" and "provider" in target and isinstance(v, dict) and isinstance(target["provider"], dict):
+            merged = dict(target["provider"])
+            merged.update(v)
+            if "allow_fallbacks" not in v:
+                merged["allow_fallbacks"] = False
+            target["provider"] = merged
+        elif (
+            k == "chat_template_kwargs"
+            and isinstance(v, dict)
+            and isinstance(target.get("chat_template_kwargs"), dict)
+        ):
+            merged_ctk = dict(target["chat_template_kwargs"])
+            merged_ctk.update(v)
+            target["chat_template_kwargs"] = merged_ctk
+        else:
+            target[k] = dict(v) if isinstance(v, dict) else v
+
+
 def build_chat_payload(
     item: dict[str, Any],
     *,
@@ -218,6 +252,8 @@ def build_chat_payload(
     provider_order: Sequence[str] | None = None,
     extra_body: dict[str, Any] | None = None,
     disable_thinking_dims: Sequence[str] | None = None,
+    enable_thinking_dims: Sequence[str] | None = None,
+    dim_extra_body: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build an OpenAI-compatible `/v1/chat/completions` JSON payload for a benchmark item.
 
@@ -343,16 +379,19 @@ def build_chat_payload(
         payload["provider"] = provider_cfg
 
     if extra_body:
-        for k, v in extra_body.items():
-            if k == "provider" and "provider" in payload and isinstance(v, dict):
-                merged = dict(payload["provider"])
-                merged.update(v)
-                # Preserve non-fallback precision guardrail if caller didn't explicitly disable it
-                if "allow_fallbacks" not in v:
-                    merged["allow_fallbacks"] = False
-                payload["provider"] = merged
-            else:
-                payload[k] = v
+        _deep_merge_payload(payload, extra_body)
+
+    if dim_extra_body and isinstance(dim_extra_body, dict):
+        dim_patch = dim_extra_body.get(dim)
+        if isinstance(dim_patch, dict) and dim_patch:
+            _deep_merge_payload(payload, dim_patch)
+
+    if enable_thinking_dims:
+        think_set = {str(d).strip().lower() for d in enable_thinking_dims if str(d).strip()}
+        if dim in think_set:
+            ctk = dict(payload.get("chat_template_kwargs") or {}) if isinstance(payload.get("chat_template_kwargs"), dict) else {}
+            ctk["enable_thinking"] = True
+            payload["chat_template_kwargs"] = ctk
 
     if disable_thinking_dims:
         no_think_set = {str(d).strip().lower() for d in disable_thinking_dims if str(d).strip()}
@@ -543,6 +582,8 @@ def run_benchmark_suite(
     extra_headers: dict[str, str] | None = None,
     extra_body: dict[str, Any] | None = None,
     disable_thinking_dims: Sequence[str] | None = None,
+    enable_thinking_dims: Sequence[str] | None = None,
+    dim_extra_body: dict[str, dict[str, Any]] | None = None,
     progress_callback: Callable[[int, int, dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Run concurrent OpenAI-compatible inference with JSONL checkpoint/resume & truncation auto-retry."""
@@ -575,6 +616,17 @@ def run_benchmark_suite(
     if max_tokens_by_dim:
         dim_budgets.update(max_tokens_by_dim)
     no_think_set = {str(d).strip().lower() for d in (disable_thinking_dims or ()) if str(d).strip()}
+    if isinstance(dim_extra_body, dict):
+        for dk, dpatch in dim_extra_body.items():
+            if not isinstance(dpatch, dict):
+                continue
+            eff = dpatch.get("reasoning_effort")
+            if eff is None and isinstance(dpatch.get("chat_template_kwargs"), dict):
+                eff = dpatch["chat_template_kwargs"].get("reasoning_effort")
+            if isinstance(eff, str) and eff.strip().lower() in ("none", "minimal", "low"):
+                no_think_set.add(str(dk).strip().lower())
+            elif isinstance(eff, (int, float)) and not isinstance(eff, bool) and float(eff) <= 0.25:
+                no_think_set.add(str(dk).strip().lower())
 
     api_calls_made = 0
     retried_truncated_count = 0
@@ -615,6 +667,8 @@ def run_benchmark_suite(
                 provider_order=provider_order,
                 extra_body=extra_body,
                 disable_thinking_dims=disable_thinking_dims,
+                enable_thinking_dims=enable_thinking_dims,
+                dim_extra_body=dim_extra_body,
             )
             try:
                 resp = query_chat_completion(
@@ -697,7 +751,8 @@ def run_benchmark_suite(
         for dim, recs in buckets.items():
             if not recs:
                 continue
-            dim_retry_target = min(retry_target_default, 8192) if dim in no_think_set else retry_target_default
+            no_think_cap = 16384 if dim in ("code", "reason") else 8192
+            dim_retry_target = min(retry_target_default, no_think_cap) if dim in no_think_set else retry_target_default
             retry_targets_by_dim[dim] = dim_retry_target
             trunc_recs = [r for r in recs if r.get("truncated")]
             rate_pct = (len(trunc_recs) / len(recs)) * 100.0
@@ -784,19 +839,17 @@ def detect_ngram_loop(text: str, n: int = 5, min_repeats: int = 4) -> bool:
         return False
     tokens = re.findall(r"[A-Za-z0-9_]+|[\u4e00-\u9fff]", cleaned.lower())
     if len(tokens) >= n * min_repeats:
-        counts: dict[tuple[str, ...], int] = {}
+        non_overlap_pos: dict[tuple[str, ...], list[int]] = {}
         for idx in range(len(tokens) - n + 1):
             gram = tuple(tokens[idx : idx + n])
-            c = counts.get(gram, 0) + 1
-            counts[gram] = c
-            if c >= min_repeats + 3:
-                positions = [
-                    j for j in range(len(tokens) - n + 1) if tuple(tokens[j : j + n]) == gram
-                ]
-                for w in range(len(positions) - min_repeats + 1):
-                    span = positions[w + min_repeats - 1] - positions[w]
-                    if span <= n * min_repeats * 3:
-                        return True
+            pos_list = non_overlap_pos.setdefault(gram, [])
+            if not pos_list or idx - pos_list[-1] >= n:
+                pos_list.append(idx)
+                if len(pos_list) >= min_repeats + 3:
+                    for w in range(len(pos_list) - min_repeats + 1):
+                        span = pos_list[w + min_repeats - 1] - pos_list[w]
+                        if span <= n * min_repeats * 3:
+                            return True
     for m_rep in re.finditer(r"(.{20,140}?)\1{3,}", cleaned, flags=re.S):
         blk = m_rep.group(1)
         if len(re.findall(r"[A-Za-z0-9\u4e00-\u9fff]{2,}", blk)) >= 2:

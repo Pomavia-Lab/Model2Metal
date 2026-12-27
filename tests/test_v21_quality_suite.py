@@ -2700,3 +2700,111 @@ def test_thinking_eval_regex_word_boundary_does_not_match_nothink() -> None:
     assert res_think["passed"] is True
     assert res_think["grade"] == 1
 
+
+def test_gemma4_and_inkling_thinking_stripping_and_tool_call_parsing() -> None:
+    # 1. Gemma 4 closed & unclosed `<|channel>thought...<channel|>` blocks
+    ans_g4, unc_g4 = strip_thinking("<|channel>thought\nStep 1: 2+2=4\n<channel|>\\boxed{4}")
+    assert ans_g4 == "\\boxed{4}" and unc_g4 is False
+
+    ans_g4_u, unc_g4_u = strip_thinking("<|channel>thought\nStill reasoning forever...")
+    assert ans_g4_u == "" and unc_g4_u is True
+
+    ans_g4_stray, unc_g4_stray = strip_thinking("reasoning text<channel|>Final answer")
+    assert ans_g4_stray == "Final answer" and unc_g4_stray is False
+
+    # 2. Inkling-2-Mini `<|content_thinking|>...<|end_message|>` & wrapper tokens
+    ans_ink, unc_ink = strip_thinking(
+        "<|message_model|><|content_thinking|>Analyze request<|end_message|>"
+        "<|message_model|><|content_text|>42<|end_message|><|content_model_end_sampling|>"
+    )
+    assert ans_ink == "42" and unc_ink is False
+
+    ans_ink_u, unc_ink_u = strip_thinking("<|message_model|><|content_thinking|>Cut off mid-thought")
+    assert ans_ink_u == "" and unc_ink_u is True
+
+    # 3. Gemma 4 native `<|tool_call>call:name{...}<tool_call|>` parser (parallel + nested + commas inside strings)
+    g4_raw = (
+        '<|channel>thought\nNeed two calls<channel|>'
+        '<|tool_call>call:weather_get{city:<|"|>San Francisco, CA<|"|>,days:3,meta:{unit:<|"|>metric<|"|>,flags:[true,false,null]}}<tool_call|>'
+        '<|tool_call>call:time_now{tz:<|"|>America/Los_Angeles<|"|>}<tool_call|>'
+    )
+    g4_calls, g4_err = extract_tool_calls(g4_raw)
+    assert g4_err is None
+    assert g4_calls == [
+        {
+            "name": "weather_get",
+            "arguments": {"city": "San Francisco, CA", "days": 3, "meta": {"unit": "metric", "flags": [True, False, None]}},
+        },
+        {"name": "time_now", "arguments": {"tz": "America/Los_Angeles"}},
+    ]
+
+    # 4. Inkling native `<|content_invoke_tool_json|>{"name":...,"args":{...}}<|end_message|>` parser
+    ink_raw = (
+        '<|message_model|><|content_thinking|>Call calc<|end_message|>'
+        '<|message_model|>calc_sum<|content_invoke_tool_json|>{"name":"calc_sum","args":{"a":10,"b":20}}<|end_message|>'
+        '<|content_model_end_sampling|>'
+    )
+    ink_calls, ink_err = extract_tool_calls(ink_raw)
+    assert ink_err is None
+    assert ink_calls == [{"name": "calc_sum", "arguments": {"a": 10, "b": 20}}]
+
+    # 5. Per-dimension `enable_thinking_dims` & `dim_extra_body` payload wiring
+    p_code = build_chat_payload(
+        {"id": "c1", "dimension": "code", "question_content": "solve"},
+        model="gemma4",
+        enable_thinking_dims=["code", "reason"],
+        disable_thinking_dims=["tool", "instruct"],
+    )
+    assert p_code["chat_template_kwargs"] == {"enable_thinking": True}
+
+    p_tool = build_chat_payload(
+        {"id": "t1", "dimension": "tool", "question": "hi"},
+        model="gemma4",
+        enable_thinking_dims=["code", "reason"],
+        disable_thinking_dims=["tool", "instruct"],
+    )
+    assert p_tool["chat_template_kwargs"] == {"enable_thinking": False}
+
+    p_ink = build_chat_payload(
+        {"id": "r1", "dimension": "reason", "problem": "1+1"},
+        model="inkling",
+        dim_extra_body={"reason": {"chat_template_kwargs": {"reasoning_effort": "high"}}},
+    )
+    assert p_ink["chat_template_kwargs"] == {"reasoning_effort": "high"}
+
+    # 6. Non-overlapping n-gram loop check: ASCII float bit diagram must not false-positive
+    from scripts.quality_eval.apply_and_audit import detect_ngram_loop as audit_detect_loop
+    from scripts.quality_eval.runner_api import detect_ngram_loop as runner_detect_loop
+
+    bit_diagram = (
+        "IEEE 754 Float16 Layout:\n"
+        "Bit: 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0\n"
+        "     S  E  E  E  E  E  M M M M M M M M M M\n"
+        "BFloat16 Layout:\n"
+        "Bit: 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0\n"
+        "     S  E  E  E  E  E  E E E M M M M M M M\n"
+    )
+    assert audit_detect_loop(bit_diagram) is False
+    assert runner_detect_loop(bit_diagram) is False
+    real_loop = "the server failed to allocate memory cleanly " * 10
+    assert audit_detect_loop(real_loop) is True
+    assert runner_detect_loop(real_loop) is True
+
+    # 7. Mandatory always-thinking FSM (`think=all`) gate: requires `ngram_loop_rate <= 2.0%` & `trunc <= 6.0%`
+    at_ok = _base_v21_llm_variant(
+        eval_sampling="temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)",
+        truncation_rate_pct=4.5,
+        ngram_loop_rate=0.0,
+    )
+    res_at_ok = evaluate_v21_fidelity(at_ok)
+    assert res_at_ok["passed"] is True and res_at_ok["grade"] == 3
+
+    at_fail_trunc = dict(at_ok, truncation_rate_pct=6.1)
+    assert evaluate_v21_fidelity(at_fail_trunc)["passed"] is False
+
+    at_fail_noloop = {k: v for k, v in at_ok.items() if k != "ngram_loop_rate"}
+    assert evaluate_v21_fidelity(at_fail_noloop)["passed"] is False
+
+
+
+

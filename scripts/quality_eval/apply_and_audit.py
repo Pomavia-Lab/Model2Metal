@@ -202,17 +202,17 @@ def detect_ngram_loop(text: str, n: int = 5, min_repeats: int = 4) -> bool:
         return False
     tokens = re.findall(r"[A-Za-z0-9_]+|[\u4e00-\u9fff]", cleaned.lower())
     if len(tokens) >= n * min_repeats:
-        counts: dict[tuple[str, ...], int] = {}
+        non_overlap_pos: dict[tuple[str, ...], list[int]] = {}
         for idx in range(len(tokens) - n + 1):
             gram = tuple(tokens[idx : idx + n])
-            c = counts.get(gram, 0) + 1
-            counts[gram] = c
-            if c >= min_repeats + 3:
-                positions = [j for j in range(len(tokens) - n + 1) if tuple(tokens[j : j + n]) == gram]
-                for w in range(len(positions) - min_repeats + 1):
-                    span = positions[w + min_repeats - 1] - positions[w]
-                    if span <= n * min_repeats * 3:
-                        return True
+            pos_list = non_overlap_pos.setdefault(gram, [])
+            if not pos_list or idx - pos_list[-1] >= n:
+                pos_list.append(idx)
+                if len(pos_list) >= min_repeats + 3:
+                    for w in range(len(pos_list) - min_repeats + 1):
+                        span = pos_list[w + min_repeats - 1] - pos_list[w]
+                        if span <= n * min_repeats * 3:
+                            return True
     for m_rep in re.finditer(r"(.{20,140}?)\1{3,}", cleaned, flags=re.S):
         blk = m_rep.group(1)
         if len(re.findall(r"[A-Za-z0-9\u4e00-\u9fff]{2,}", blk)) >= 2:
@@ -542,7 +542,11 @@ def compute_v21_variant_entry(
     if eff_trunc is not None:
         entry["truncation_rate_pct"] = round(max(0.0, min(100.0, float(eff_trunc))), 2)
 
-    is_thinking_sampling = bool(re.search(r"\bthink=", str(entry.get("eval_sampling") or ""), flags=re.IGNORECASE))
+    esamp_str = str(entry.get("eval_sampling") or "")
+    is_always_thinking_sampling = bool(re.search(r"\bthink=all\b", esamp_str, flags=re.IGNORECASE))
+    is_thinking_sampling = (not is_always_thinking_sampling) and bool(
+        re.search(r"\bthink=", esamp_str, flags=re.IGNORECASE)
+    )
     explicit_nt_trunc = meta.get("non_thinking_truncation_rate_pct")
     if explicit_nt_trunc is not None:
         entry["non_thinking_truncation_rate_pct"] = round(max(0.0, min(100.0, float(explicit_nt_trunc))), 2)

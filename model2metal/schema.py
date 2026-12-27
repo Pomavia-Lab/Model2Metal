@@ -787,8 +787,10 @@ def evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "llm") -> di
     is_abs_only = (ref_kind == "none_absolute_only") or (eval_mode == "absolute_only")
     fine_tune_deriv = entry.get("fine_tune_derivative") is True
     eval_sampling = str(entry.get("eval_sampling") or "")
-    is_thinking_eval = bool(re.search(r"\bthink=", eval_sampling, flags=re.IGNORECASE)) or (
-        entry.get("non_thinking_truncation_rate_pct") is not None
+    is_always_thinking_eval = bool(re.search(r"\bthink=all\b", eval_sampling, flags=re.IGNORECASE))
+    is_thinking_eval = (not is_always_thinking_eval) and (
+        bool(re.search(r"\bthink=", eval_sampling, flags=re.IGNORECASE))
+        or (entry.get("non_thinking_truncation_rate_pct") is not None)
     )
 
     if fine_tune_deriv:
@@ -845,7 +847,14 @@ def evaluate_v21_fidelity(entry: dict[str, Any], *, category: str = "llm") -> di
                 reasons.append(f"{loop_k}={lv:.2f}% > 2.0% repetition ceiling")
 
     non_think_ceiling = 3.0 if (fine_tune_deriv and eff_loop is not None and eff_loop == 0.0) else 2.0
-    if is_thinking_eval:
+    if is_always_thinking_eval:
+        if eff_loop is None:
+            reasons.append("mandatory always-thinking evaluation (think=all) requires numeric ngram_loop_rate")
+        if _is_num(entry.get("truncation_rate_pct")) and float(entry["truncation_rate_pct"]) > 6.0:
+            reasons.append(
+                f"truncation_rate_pct={float(entry['truncation_rate_pct']):.2f}% > 6.0% mandatory-thinking truncation ceiling"
+            )
+    elif is_thinking_eval:
         if _is_num(entry.get("non_thinking_truncation_rate_pct")):
             nt_tr = float(entry["non_thinking_truncation_rate_pct"])
             if nt_tr > non_think_ceiling:

@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -931,6 +932,21 @@ def _cmd_eval_suite(args: argparse.Namespace) -> int:
     sig = inspect.signature(run_benchmark_suite)
     params = sig.parameters
     extra_body = json.loads(args.extra_body_json) if getattr(args, "extra_body_json", "") else None
+    dim_extra_body = json.loads(args.dim_extra_body_json) if getattr(args, "dim_extra_body_json", "") else None
+    _last_prog_t = [time.monotonic()]
+
+    def _progress_cb(done: int, total: int, rec: dict[str, Any]) -> None:
+        now = time.monotonic()
+        if done == 1 or done == total or done % 15 == 0 or (now - _last_prog_t[0]) >= 30.0:
+            _last_prog_t[0] = now
+            print(
+                f"[eval-suite] {done}/{total} dim={rec.get('dimension')} "
+                f"id={rec.get('id')} trunc={bool(rec.get('truncated'))} "
+                f"err={bool(rec.get('error'))}",
+                file=sys.stderr,
+                flush=True,
+            )
+
     candidate_kwargs: dict[str, Any] = {
         "suite_dir": sdir,
         "items": items,
@@ -952,7 +968,10 @@ def _cmd_eval_suite(args: argparse.Namespace) -> int:
         "provider_quantizations": args.provider_quantizations or None,
         "extra_body": extra_body,
         "disable_thinking_dims": args.disable_thinking_dims or None,
+        "enable_thinking_dims": getattr(args, "enable_thinking_dims", None) or None,
+        "dim_extra_body": dim_extra_body,
         "timeout_s": args.timeout_s,
+        "progress_callback": _progress_cb,
     }
     call_kwargs = {k: v for k, v in candidate_kwargs.items() if k in params}
     res = run_benchmark_suite(**call_kwargs)
@@ -1304,6 +1323,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_suite.add_argument("--max-tokens", type=int, default=None)
     p_suite.add_argument("--max-tokens-hard", type=int, default=32768)
     p_suite.add_argument("--disable-thinking-dims", nargs="*", choices=["code", "tool", "reason", "instruct"], default=[])
+    p_suite.add_argument("--enable-thinking-dims", nargs="*", choices=["code", "tool", "reason", "instruct"], default=[])
+    p_suite.add_argument("--dim-extra-body-json", default="")
     p_suite.add_argument("--temperature", type=float, default=0.0)
     p_suite.add_argument("--seed", type=int, default=42)
     p_suite.add_argument("--timeout-s", type=float, default=300.0)
