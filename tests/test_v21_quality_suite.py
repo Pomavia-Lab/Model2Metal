@@ -2806,5 +2806,134 @@ def test_gemma4_and_inkling_thinking_stripping_and_tool_call_parsing() -> None:
     assert evaluate_v21_fidelity(at_fail_noloop)["passed"] is False
 
 
+def test_kld_opt_in_chat_prefix_and_nseq1_batch_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify opt-in `--chat-prefix` & `-b <ctx_size>` (`n_seq=1`) across MLX windowing, GGUF merging, and CLI."""
+    import scripts.quality_eval.kld_engine as ke
+
+    # 1. MLX prefixed sliding window excludes prefix tokens from scored positions
+    prefix_ids = [2, 105, 2364, 106, 105, 4368]
+    body_ids = list(range(1000, 1025))
+    wins = ke._iter_prefixed_sliding_windows(body_ids, prefix_ids, window_size=16, stride=16)
+    assert len(wins) >= 2
+    scored_targets: list[int] = []
+    for win_ids, score_start in wins:
+        assert win_ids[: len(prefix_ids)] == prefix_ids
+        assert score_start >= len(prefix_ids)
+        targets = win_ids[1:]
+        scored_targets.extend(targets[score_start:])
+    assert scored_targets and all(t >= 1000 for t in scored_targets), "Prefix tokens must never be scored"
+
+    # Empty prefix preserves identical `_iter_sliding_windows` output
+    assert ke._iter_prefixed_sliding_windows(body_ids, [], window_size=16, stride=16) == ke._iter_sliding_windows(
+        body_ids, window_size=16, stride=16
+    )
+
+    # 2. GGUF chat-prefixed per-window `--chunks 1`, `-b <ctx>`, leading `<bos>` strip, and `b"_logits_"` merge
+    rng = random.Random(2028)
+    n_ctx, vocab = 16, 64
+    n_scored = n_ctx - (n_ctx // 2) - 1  # 7 per window
+    ref_rows = [[rng.gauss(0.0, 2.0) for _ in range(vocab)] for _ in range(n_scored)]
+    cand_rows = [[v + rng.gauss(0.0, 0.15) for v in r] for r in ref_rows]
+    targets = [max(range(vocab), key=lambda j: r[j]) for r in ref_rows]
+    chunk_tok = [[2] + [10] * (n_ctx - 1 - n_scored) + targets]
+
+    seen_cmds: list[list[str]] = []
+    seen_texts: list[str] = []
+
+    class _DummyProc:
+        returncode = 0
+        stdout = "Final estimate: PPL = 3.50 +/- 0.1\n"
+        stderr = ""
+
+    def _fake_run(cmd: list[str], **kwargs: Any) -> _DummyProc:
+        seen_cmds.append(list(cmd))
+        corpus_p = Path(cmd[cmd.index("-f") + 1])
+        seen_texts.append(corpus_p.read_text(encoding="utf-8"))
+        out_p = Path(cmd[cmd.index("--save-all-logits") + 1])
+        rows = ref_rows if out_p.name.startswith("q8_0_") else cand_rows
+        write_llama_logits_file(out_p, rows, targets=targets, fmt="llama_b_logits", chunk_tokens=chunk_tok)
+        return _DummyProc()
+
+    monkeypatch.setattr(ke.subprocess, "run", _fake_run)
+    texts = {d: ("\n".join(f"Line {i} of {d} technical corpus." for i in range(40))) for d in ("en", "zh", "code", "tool")}
+    prefix = "<bos><|turn>user\nContinue.<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+    wdir = tmp_path / "g4_chat_kld"
+
+    r_ref = eval_gguf_4domain_kld(
+        tmp_path,
+        tmp_path / "q8.gguf",
+        wdir,
+        domain_texts=texts,
+        ctx_size=n_ctx,
+        chunks=-1,
+        batch_size=n_ctx,
+        chat_prefix=prefix,
+        chat_prefix_windows=2,
+        save_logits_prefix="q8_0",
+    )
+    assert len(seen_cmds) == 8  # 4 domains x 2 windows
+    assert all(c[c.index("-b") + 1] == str(n_ctx) for c in seen_cmds)
+    assert all(c[c.index("--chunks") + 1] == "1" for c in seen_cmds)
+    assert all(t.startswith("<|turn>user\n") and not t.startswith("<bos>") for t in seen_texts)
+    assert r_ref["chat_prefix_applied"] is True and r_ref["batch_size"] == n_ctx
+    merged_meta = ke._read_llama_b_logits_header(wdir / "q8_0_en.logits")
+    assert merged_meta["n_chunks"] == 2 and merged_meta["n_positions"] == 2 * n_scored
+
+    seen_cmds.clear()
+    r_cand = eval_gguf_4domain_kld(
+        tmp_path,
+        tmp_path / "q4.gguf",
+        wdir,
+        domain_texts=texts,
+        ctx_size=n_ctx,
+        chunks=-1,
+        batch_size=n_ctx,
+        chat_prefix=prefix,
+        chat_prefix_windows=2,
+        save_logits_prefix="q4",
+        ref_logits_prefix="q8_0",
+    )
+    assert r_cand["kld_4domain"] > 0.0
+    assert r_cand["total_positions"] == 4 * 2 * n_scored
+    assert 0.0 < float(r_cand["top1_agreement_pct"]) <= 100.0
+
+    # 3. CLI flag parsing on `eval-kld` and `eval-cross-kld`
+    eqq_cli = _load_script_module("eval_quant_quality", "scripts/eval_quant_quality.py")
+    cli_parser = eqq_cli.build_arg_parser()
+    ns_kld = cli_parser.parse_args(
+        [
+            "eval-kld",
+            "--backend",
+            "gguf",
+            "--model",
+            "/tmp/m.gguf",
+            "--llama-bin-dir",
+            "/tmp/bin",
+            "--ctx-size",
+            "1024",
+            "--batch-size",
+            "1024",
+            "--chat-prefix",
+            prefix,
+            "--chat-prefix-windows",
+            "4",
+        ]
+    )
+    assert ns_kld.batch_size == 1024 and ns_kld.chat_prefix == prefix and ns_kld.chat_prefix_windows == 4
+    ns_xkld = cli_parser.parse_args(
+        [
+            "eval-cross-kld",
+            "--mlx-ref-model",
+            "/tmp/bf16",
+            "--gguf-logits-dir",
+            "/tmp/g",
+            "--kld-chat-prefix",
+            prefix,
+        ]
+    )
+    assert ns_xkld.chat_prefix == prefix
+
+
+
 
 
