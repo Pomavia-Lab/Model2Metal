@@ -1,7 +1,8 @@
 profile_id: m4-24g-4bit-dflash-q4-tq8
 bench_spec_version: '1.0'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m6-24g-llamacpp-ud-iq4-nl-mtp-16k
 chip: Apple M4 (10-core GPU)
 gpu_cores: 10
 ram_gb: 24
@@ -17,8 +18,8 @@ quantization: MLX 4-bit + Q4 DFlash (gs=64, b=8) + TQ8 KV
 disk_gb: 16.3
 mode: pure-ram
 recommended: false
-tier_recommended: true
-role_tag: daily-best
+tier_recommended: false
+role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-09'
@@ -80,9 +81,15 @@ ablation_steps:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass (max_tokens=1536), zero swap (swapouts_delta=0) in 19.92 GB Wired.
-notes: Base M4 24GB (120 GB/s) Speed Champion! Quantizing z-lab/gemma-4-26B-A4B-it-DFlash to Q4 (gs=64, b=8) with TQ8 KV and
-  M2M kv_roll O(1) fix hits 45.6 tok/s C=1 (1.71x Ollama, 81.6% DRAM Roofline!) and 54.1 tok/s C=4 with zero swap (blocking
-  BF16/Q8 drafters which trigger 4,268-44,944 swapouts and naive 4bit->3bit re-quantization which collapses to 1/3 quality).
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk uniform MLX 4-bit weights (mlx-community/gemma-4-26b-a4b-it-4bit) measured
+  on M5 Ultra 256GB vs lossless BF16 recorded 2.85% truncation (24/841 > 2.0% ceiling), LCB Code collapse to 56.67% (-18.33
+  pp / 75.56% recovery), and kld_4domain=0.1998 (17x worse than GGUF UD-Q4_K_XL 0.0118 and worse than 2-bit UD-IQ2_XXS 0.1765)
+  due to uniform 4-bit quantization of tied 262K embed_tokens/lm_head, 30 shared dense MLPs, and 30 attention projections.
+  M4 24GB awaits follow-up bare-metal benchmark of passing GGUF UD-IQ4_NL / UD-Q4_K_XL (see 24GB passing reference m6-24g-llamacpp-ud-iq4-nl-mtp-16k).
+  Historical telemetry: Base M4 24GB (120 GB/s) Speed Champion! Quantizing z-lab/gemma-4-26B-A4B-it-DFlash to Q4 (gs=64, b=8)
+  with TQ8 KV and M2M kv_roll O(1) fix hits 45.6 tok/s C=1 (1.71x Ollama, 81.6% DRAM Roofline!) and 54.1 tok/s C=4 with zero
+  swap (blocking BF16/Q8 drafters which trigger 4,268-44,944 swapouts and naive 4bit->3bit re-quantization which collapses
+  to 1/3 quality).'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import cli_main; cli_main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB

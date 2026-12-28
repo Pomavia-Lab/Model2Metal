@@ -1,7 +1,8 @@
 profile_id: m5-ultra-256g-4bit-tq4
 bench_spec_version: '1.0'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m4-max-128g-omlx-8bit-dflash-q8-bf16-64k
 chip: Apple M5 Ultra (80-core GPU)
 gpu_cores: 80
 ram_gb: 256
@@ -61,7 +62,13 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 2/3 no-CoT deterministic checks (mental-math off by 38 without CoT; code & logic pass)
-notes: Because Gemma-4 uses standard GQA, enabling TurboQuant 4-bit KV boosts 64K decode by +56.3% (75.9 -> 118.6 tok/s).
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk uniform MLX 4-bit weights (mlx-community/gemma-4-26b-a4b-it-4bit) measured
+  on M5 Ultra 256GB vs lossless BF16 recorded 2.85% truncation (24/841 > 2.0% ceiling), LCB Code collapse to 56.67% (-18.33
+  pp / 75.56% recovery), and kld_4domain=0.1998 (17x worse than GGUF UD-Q4_K_XL 0.0118 and worse than 2-bit UD-IQ2_XXS 0.1765)
+  due to uniform 4-bit quantization of tied 262K embed_tokens/lm_head, 30 shared dense MLPs, and 30 attention projections.
+  M5 Ultra 256GB awaits follow-up MLX 8-bit / BF16 / GGUF UD-Q4_K_XL benchmark (see global Grade 1 champion m4-max-128g-omlx-8bit-dflash-q8-bf16-64k).
+  Historical telemetry: Because Gemma-4 uses standard GQA, enabling TurboQuant 4-bit KV boosts 64K decode by +56.3% (75.9
+  -> 118.6 tok/s).'
 recipe:
   omlx_recipe: omlx-recipe:1:eNqNU-1uwjAMfJf8nibKCmJ9Gcs0Ds2aJiEfwDTt3ecCY3RtEf8i-3w5n-0vgRvwgZQ2BjptIbmWbBRVsdy8CKyTPmDSzoLyxRrI4taQFJVCE-lFSCIfiVo4lAUndwE7iFGCU8o4vMMpg7EZlSsXaoKInTfa7m7h5rN8RNY5Ajp5Cuk3NSKegASKWpJNoELflbOiWrwuV4xNflS_P5J9WwFaunlT-wzSHe2gfjELfZLxnqx4W83idvLZj2ODgc7tuszuiiqFPP9_agKh5HFvJiEyo-kDD1ieaFTlyIp68x6huMUH3_w3YDWL6vAEBj8pcFfldFv3kHU5CYm0z2R5Ow1vYmpEtVzMkF0N_xNXzEwnoTbgUUre9cGpXeHlWb6k2kmCIy8rV7qPgWUleEOTRxE91XMjSdTxKWDKga7qUqNt28vYZrmjNK5wHtqLN_3T946_s-VMsXX7jHxG7QG2OvUenwkHiRvdZZzDZKwb6ljIXVgMMLHVnscT02_9wXQwvtLvH0TkvI4
   flags:

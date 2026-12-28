@@ -1,7 +1,8 @@
 profile_id: m4-24g-4bit-dflash-q4-tq4-32k
 bench_spec_version: '1.0'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m6-24g-llamacpp-ud-iq4-nl-mtp-16k
 chip: Apple M4 (10-core GPU)
 gpu_cores: 10
 ram_gb: 24
@@ -51,8 +52,13 @@ baseline:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass, zero swap through 32K context (PP@32K=277.7, TG@32K=20.5).
-notes: 32K Zero-Swap Long-Context Companion on macOS 27.2.1! TurboQuant 4-bit KV unlocks full 32,768-token context in 19.88
-  GB Wired (swapouts_delta=0) at 20.5 tok/s TG@32K and 22.6 tok/s TG@16K (+36% faster at 16K than TQ8).
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk uniform MLX 4-bit weights (mlx-community/gemma-4-26b-a4b-it-4bit) measured
+  on M5 Ultra 256GB vs lossless BF16 recorded 2.85% truncation (24/841 > 2.0% ceiling), LCB Code collapse to 56.67% (-18.33
+  pp / 75.56% recovery), and kld_4domain=0.1998 (17x worse than GGUF UD-Q4_K_XL 0.0118 and worse than 2-bit UD-IQ2_XXS 0.1765)
+  due to uniform 4-bit quantization of tied 262K embed_tokens/lm_head, 30 shared dense MLPs, and 30 attention projections.
+  M4 24GB awaits follow-up bare-metal benchmark of passing GGUF UD-IQ4_NL / UD-Q4_K_XL (see 24GB passing reference m6-24g-llamacpp-ud-iq4-nl-mtp-16k).
+  Historical telemetry: 32K Zero-Swap Long-Context Companion on macOS 27.2.1! TurboQuant 4-bit KV unlocks full 32,768-token
+  context in 19.88 GB Wired (swapouts_delta=0) at 20.5 tok/s TG@32K and 22.6 tok/s TG@16K (+36% faster at 16K than TQ8).'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import cli_main; cli_main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB

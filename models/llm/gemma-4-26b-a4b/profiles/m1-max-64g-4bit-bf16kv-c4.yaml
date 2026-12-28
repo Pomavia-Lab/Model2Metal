@@ -1,7 +1,8 @@
 profile_id: m1-max-64g-4bit-bf16kv-c4
 bench_spec_version: '1.1'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m1-max-64g-8bit-tq4-64k-m1fix
 chip: Apple M1 Max (24-core GPU)
 gpu_cores: 24
 ram_gb: 64
@@ -79,8 +80,13 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 3/3 deterministic pass across 1K-64K, zero swap in 22.69 GB Wired.
-notes: 'Peak short-context & multi-user oMLX companion: lossless BF16 KV achieves 62.9 tok/s C=1 (+27% vs Ollama) and 85.9
-  tok/s C=4 (+46% vs TQ4 C=4) in 22.69 GB Wired with zero swap.'
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk uniform MLX 4-bit weights (mlx-community/gemma-4-26b-a4b-it-4bit) measured
+  on M5 Ultra 256GB vs lossless BF16 recorded 2.85% truncation (24/841 > 2.0% ceiling), LCB Code collapse to 56.67% (-18.33
+  pp / 75.56% recovery), and kld_4domain=0.1998 (17x worse than GGUF UD-Q4_K_XL 0.0118 and worse than 2-bit UD-IQ2_XXS 0.1765)
+  due to uniform 4-bit quantization of tied 262K embed_tokens/lm_head, 30 shared dense MLPs, and 30 attention projections.
+  Use passing Grade 1 MLX 8-bit (m1-max-64g-8bit-tq4-64k-m1fix) or GGUF UD-Q4_K_XL (m1-max-64g-llamacpp-ud-q4-k-xl-c4) instead.
+  Historical telemetry: Peak short-context & multi-user oMLX companion: lossless BF16 KV achieves 62.9 tok/s C=1 (+27% vs
+  Ollama) and 85.9 tok/s C=4 (+46% vs TQ4 C=4) in 22.69 GB Wired with zero swap.'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-it-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size

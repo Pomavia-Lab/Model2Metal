@@ -66,7 +66,7 @@ m2m verify qwen3.6-35b-a3b
 <!-- M2M:MODEL_MATRIX:START -->
 ### 3.1 Cross-Silicon Verified Hardware Profiles
 
-> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`38` active verified profiles** across **`12` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
+> Auto-synced from active `profiles/*.yaml` by `m2m leaderboard` (`scripts/build_leaderboard.py`). **`36` active verified profiles** across **`12` Apple Silicon tiers** · Min Unified Memory: **`16 GB`** (`⭐` = tier default · `🟠` = experimental batch-only).
 
 | Hardware | Precision Tier | Engine & Quant | Decode (`tok/s`) | `PP@4K` (`tok/s`) | `TTFT@4K` | Peak Wired | Speedup (`vs Stock` · `Pure Opt`) | Roofline `η%` | Profile |
 | :--- | :---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- |
@@ -101,30 +101,39 @@ m2m verify qwen3.6-35b-a3b
 | M6 (12-core GPU) / 24GB | `3-bit` | Splash 1.9.1 · `GGUF UD-IQ3_XXS` | **168.6** `v2 (5-task avg)` | **2,462.0** (@4K) | `1.67s` | 19.0 GB | **2.80× vs Stock** · `+29% Pure Opt` | `53.1%` | <a id="result-4eeca2072b88869cfcb5721a"></a>[`m6-24g-splash-ud-iq3-xxs-noane-64k`](profiles/m6-24g-splash-ud-iq3-xxs-noane-64k.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-4eeca2072b88869cfcb5721a) |
 | M1 Pro (16-core GPU) / 16GB | `2-bit` | llama.cpp b13277 · `GGUF UD-IQ2_XXS` | **39.6** `v2 (5-task avg)` | **399.1** (@4K) | `10.30s` | 12.8 GB | — | `18.6%` | <a id="result-1408e20a78063d49f253d957"></a>[`m1-pro-16g-llamacpp-ud-iq2-xxs`](profiles/m1-pro-16g-llamacpp-ud-iq2-xxs.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-1408e20a78063d49f253d957) |
 | M4 (10-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XXS` | **87.2** `v1.1 (avg)` | **539.4** (@4K) | `8.87s` | 11.9 GB | **2.11× vs Stock** · `+13% Pure Opt` | `34.8%` | <a id="result-4c5eb0ce0f9b001543040f34"></a>⭐ [`m4-16g-splash-ud-iq2-xxs-bf16state`](profiles/m4-16g-splash-ud-iq2-xxs-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-4c5eb0ce0f9b001543040f34) |
-| M4 (10-core GPU) / 16GB | `<2-bit` | Splash v1.8.0 · `GGUF UD-IQ1_M` | **95.3** `v1.1 (avg)` | **536.3** (@4K) | `8.92s` | 12.0 GB | **2.31× vs Stock** · `+26% Pure Opt` | `32.4%` | <a id="result-6fd0614041a24662f2dc7e13"></a>[`m4-16g-splash-ud-iq1-m-bf16state`](profiles/m4-16g-splash-ud-iq1-m-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-6fd0614041a24662f2dc7e13) |
 | M4 (10-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_M` | **87.5** `v1.1 (avg)` | **548.4** (@4K) | `8.73s` | 11.9 GB | **2.11× vs Stock** · `+5% Pure Opt` | `40.3%` | <a id="result-950bc549565dd47b52d60197"></a>[`m4-16g-splash-ud-iq2-m-bf16state`](profiles/m4-16g-splash-ud-iq2-m-bf16state.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-950bc549565dd47b52d60197) |
 | M4 (10-core GPU) / 16GB | `2-bit` | llama.cpp b13067 (Metal FA) · `GGUF UD-IQ2_XXS` | **41.1** `v1.1 (avg)` | **378.9** (@4K) | `12.63s` | 12.4 GB | **1.00× vs Stock** · `+3% Pure Opt` | `32.2%` | <a id="result-37e0785696b7be65a90aecd9"></a>[`m4-16g-llamacpp-ud-iq2-xxs`](profiles/m4-16g-llamacpp-ud-iq2-xxs.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-37e0785696b7be65a90aecd9) |
 | M6 (12-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-IQ2_XXS` | **131.4** `v1.1 (avg)` | **1,894.0** (@4K) | — | 12.3 GB | **2.12× vs Stock** · `+6% Pure Opt` | `31.8%` | <a id="result-6c738f2646807d0708974d60"></a>⭐ [`m6-16g-splash-ud-iq2-xxs-ctx32k-noane`](profiles/m6-16g-splash-ud-iq2-xxs-ctx32k-noane.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-6c738f2646807d0708974d60) |
-| M6 (12-core GPU) / 16GB | `<2-bit` | Splash v1.8.0 · `GGUF UD-IQ1_M` | **143.5** `v1.1 (avg)` | **1,871.5** (@4K) | — | 12.2 GB | **2.31× vs Stock** · `+8% Pure Opt` | `28.7%` | <a id="result-ff30b6efd01af1dbededab2b"></a>[`m6-16g-splash-ud-iq1-m-ctx16k-noane`](profiles/m6-16g-splash-ud-iq1-m-ctx16k-noane.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-ff30b6efd01af1dbededab2b) |
 | M6 (12-core GPU) / 16GB | `2-bit` | Splash v1.8.0 · `GGUF UD-Q2_K_XL` | **107.2** `v1.1 (avg)` | **1,793.5** (@4K) | — | 12.3 GB | **1.73× vs Stock** · `+7% Pure Opt` | `35.7%` | <a id="result-cb3ff72954325137394cb8e1"></a>[`m6-16g-splash-ud-q2-k-xl-ctx16k-noane`](profiles/m6-16g-splash-ud-q2-k-xl-ctx16k-noane.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-cb3ff72954325137394cb8e1) |
 | M6 (12-core GPU) / 16GB | `2-bit` | llama.cpp b13170 (Metal FA) · `GGUF UD-IQ2_XXS` | **62.3** `v1.1 (avg)` | **1,152.4** (@4K) | — | 13.1 GB | **1.00× vs Stock** · `+28% Pure Opt` | `38.3%` | <a id="result-f7847fa40e71c6e65fdcd2da"></a>[`m6-16g-llamacpp-ud-iq2-xxs`](profiles/m6-16g-llamacpp-ud-iq2-xxs.yaml) · [Result](https://model2metal.dev/models/qwen3.6-35b-a3b/?utm_source=github&utm_medium=model_readme#result-f7847fa40e71c6e65fdcd2da) |
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 
-| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |
-| :--- | :---: | :--- | ---: | ---: | ---: | ---: | ---: | :---: |
-| `mlx-4bit` | `4-bit` | `MLX 4-bit` | `4.056` (`KLD 0.000`) | `1.561` (`KLD 0.000`) | `100.0%` | `95.0%` | `0.0%` | `PASS` |
-| `ud-mlx-3bit` | `3-bit` | `MLX 3-bit` | `4.744` (`KLD 0.115`) | `1.617` (`KLD 0.036`) | `100.0%` | — | `0.0%` | `PASS` |
-| `ud-iq3-xxs` | `3-bit` | `UD-IQ3_XXS` | `3.444` (`KLD 0.000`) | `1.610` (`KLD 0.000`) | `100.0%` | `95.0%` | `0.0%` | `PASS` |
-| `ud-q2-k-xl` | `2-bit` | `UD-Q2_K_XL` | `3.549` (`KLD 0.074`) | `1.614` (`KLD 0.032`) | `100.0%` | `90.0%` | `0.0%` | `PASS` |
-| `ud-iq2-m` | `2-bit` | `UD-IQ2_M` | `3.679` (`KLD 0.113`) | `1.694` (`KLD 0.031`) | `100.0%` | `95.0%` | `0.0%` | `PASS` |
-| `ud-iq2-xxs` | `2-bit` | `UD-IQ2_XXS` | `3.853` (`KLD 0.144`) | `1.679` (`KLD 0.045`) | `100.0%` | `95.0%` | `0.0%` | `PASS` |
-| `ud-iq1-m` | `<2-bit` | `UD-IQ1_M` | `3.812` (`KLD 0.149`) | `1.697` (`KLD 0.040`) | `93.8%` | `90.0%` | `0.0%` | `PASS` |
+> Methodology: [M2M Quality Eval v2.1](../../../docs/QUALITY_METHODOLOGY.md) (4-benchmark Recovery % + 16K 4-domain KLD & Top-1 agreement).
 
-| Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Gate | Mechanism & Scope |
-| :--- | :--- | ---: | ---: | ---: | :---: | :--- |
-| `bf16_to_fp16` | `weight_surgery` | `0.0030` | `100.0%` | `100.0%` | `PASS` | Apple7/8 BF16->FP16 cast (1245 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.003032, 100%/100% 16K/32K 3-Needle. |
-| `q4_0_kv` | `kv_quant` | `0.0039` | — | — | `PASS` | llama.cpp 4-bit KV cache (-ctk q4_0 -ctv q4_0) vs FP16 KV measured via llama-perplexity on Apple M1 Pro 16GB (Qwen3.6-35B-A3B-UD-IQ2_XXS, frozen Wiki/Code: Wiki PPL 3.8450->3.8691 KLD 0.005480, Code PPL 1.6837->1.6883 KLD 0.002243, mean KLD delta 0.003862). |
+| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |
+| :--- | :---: | :--- | ---: | :--- | ---: | ---: | ---: | :---: |
+| `mlx-8bit` | `8-bit` | `MLX 8-bit` | **100.0%** (±7.0%) | C 100.0% · T 100.0% · R 100.0% · I 100.0% | `0.0000` | `100.0%` | `0.0%` | 🟢 Near-Lossless |
+| `q8-0` | `8-bit` | `GGUF Q8_0` | **98.5%** (±7.0%) | C 96.4% · T 98.4% · R 100.0% · I 99.1% | `0.0280` | `96.1%` | `0.0%` | 🟢 Near-Lossless |
+| `mlx-4bit` | `4-bit` | `MLX 4-bit` | **98.7%** (±7.0%) | C 100.0% · T 99.2% · R 95.5% · I 100.0% | `0.1504` | `87.9%` | `0.0%` | 🟡 Moderate Loss |
+| `ud-mlx-3bit` | `3-bit` | `MLX 3-bit` | **99.2%** (±7.0%) | C 100.0% · T 100.0% · R 96.6% · I 100.0% | `0.1219` | `88.8%` | `0.0%` | 🟡 Moderate Loss |
+| `ud-q6-k` | `6-bit` | `GGUF UD-Q6_K` | **99.2%** (±7.0%) | C 100.0% · T 99.2% · R 97.8% · I 100.0% | `0.0145` | `97.1%` | `0.0%` | 🟢 Near-Lossless |
+| `ud-q5-k-xl` | `5-bit` | `GGUF UD-Q5_K_XL` | **98.0%** (±7.1%) | C 100.0% · T 97.7% · R 94.4% · I 100.0% | `0.0184` | `96.4%` | `0.0%` | 🟢 Near-Lossless |
+| `ud-q4-k-xl` | `4-bit` | `GGUF UD-Q4_K_XL` | **96.8%** (±7.0%) | C 92.8% · T 98.4% · R 97.8% · I 98.3% | `0.0244` | `95.2%` | `0.0%` | 🟢 High Fidelity |
+| `mxfp4-moe` | `4-bit` | `GGUF MXFP4_MOE` | **95.5%** (±7.0%) | C 89.3% · T 97.7% · R 95.5% · I 99.6% | `0.0435` | `93.6%` | `0.0%` | 🟢 High Fidelity |
+| `ud-iq4-xs` | `4-bit` | `GGUF UD-IQ4_XS` | **95.0%** (±6.9%) | C 85.7% · T 95.3% · R 100.0% · I 98.9% | `0.0511` | `93.2%` | `0.0%` | 🟢 High Fidelity |
+| `ud-iq3-xxs` | `3-bit` | `GGUF UD-IQ3_XXS` | **94.0%** (±7.0%) | C 85.7% · T 94.5% · R 97.8% · I 97.8% | `0.1144` | `88.3%` | `0.0%` | 🟡 Moderate Loss |
+| `ud-q2-k-xl` | `2-bit` | `GGUF UD-Q2_K_XL` | **98.1%** (±7.0%) | C 100.0% · T 93.0% · R 100.0% · I 99.3% | `0.1368` | `86.0%` | `0.0%` | 🟡 Moderate Loss |
+| `ud-iq2-m` | `2-bit` | `GGUF UD-IQ2_M` | **95.1%** (±6.9%) | C 85.7% · T 95.3% · R 100.0% · I 99.6% | `0.1602` | `84.9%` | `0.0%` | 🟡 Moderate Loss |
+| `ud-iq2-xxs` | `2-bit` | `GGUF UD-IQ2_XXS` | **95.9%** (±7.0%) | C 92.8% · T 92.2% · R 100.0% · I 98.7% | `0.1818` | `84.0%` | `0.0%` | 🟠 Noticeable Loss |
+| `ud-iq1-m` | `<2-bit` | `GGUF UD-IQ1_M` | **97.5%** (±6.9%) | C 92.8% · T 98.4% · R 100.0% · I 98.7% | `0.2122` | `82.5%` | `0.0%` | ❌ FAIL |
+
+| Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Cap Δ / Clamped | Gate | Mechanism & Scope |
+| :--- | :--- | ---: | ---: | ---: | ---: | :---: | :--- |
+| `splash_weights_auto` | `splash_weights_auto` | `0.0000` | — | — | `-0.9 pp` | `PASS` | Splash --weights auto vs original on ud-q4-k-xl: BFCL+IFEval delta -0.90 pp (BFCL 90.0% vs 91.4%, IFEval 85.4% vs 85.8%), logit_kld_delta=0.0, trunc=0.29%. |
+| `int8_kv` | `kv_quant` | `0.0022` | `100.0%` | `100.0%` | `IFEval@16K -5.0 pp` | `PASS` | int8_kv on M5 Ultra 256GB (ud-q4-k-xl, Splash 1.9.1): 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval 80.0% (-5.0 pp), logit_kld_delta=0.002201. |
+| `q4_0_kv` | `kv_quant` | `0.0285` | `100.0%` | `100.0%` | — | `PASS` | llama.cpp Q4_0 KV vs F16 KV on ud-q4-k-xl: KLD delta 0.028478, 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval 90.0%. |
+| `bf16_to_fp16` | `weight_surgery` | `0.0247` | `100.0%` | `100.0%` | `0 clamped` | `PASS` | Apple7/8 BF16->FP16 cast (1578 tensors, 0 clamped): KLD delta 0.024736, 16K/32K 3-Needle 100.0%/100.0%. |
 <!-- M2M:MODEL_MATRIX:END -->
 
 ---
@@ -237,3 +246,9 @@ For Macs on macOS 14/15 or M1/M2 where Splash (`macOS 26.4+ · M3+`) is unavaila
 
 - **24GB 4-Bit Lossless-KV Unlock (`m6-24g-splash-mlx-4bit-noane-32k`)**: Serving native `MLX 4-bit` in `Splash 1.9.1` (`--weights auto --disable-ane --state-format bf16 --kv-format bf16`) beats GGUF `UD-IQ4_XS` by **`+12.4%`** (`122.54 vs 108.99 tok/s`) with 100% lossless BF16 KV/State across 1K–32K (`2,499.6 PP@4K / 114.17 TG@32K / 142.52 C=4`, `19.42 GB` Wired zero-swap; `oMLX` swaps `178,500` pages).
 - **All-Time 24GB Speed & Concurrency Record**: `UD-IQ3_XXS` 64K hits **`168.59 avg / 196.19 peak / 127.43 TG@64K / 343.35 C=4`** (`+29.3%` over `UD-MLX-3bit`), and `UD-Q2_K_XL` 64K sets a new 24GB record at **`191.53 avg / 231.82 peak / 2,652.3 PP@4K / 347.54 C=4`** (`3.18x` Stock) in `18.56 GB` Wired zero-swap.
+
+### M2M-QSuite v2.1 Quantization Fidelity & Layer 2 Audit (Batch 2B)
+
+- **Dynamic vs Uniform 4-Bit Finding on Hybrid GDN MoE**: Measured against `mlx-community/Qwen3.6-35B-A3B-8bit` (`100%` baseline: LCB `46.67%`, BFCL `91.43%`, Reason `89.0%`, IFEval `84.84%`, `nothink=all`, `N=841` + 16K 4-domain KLD), Unsloth dynamic GGUF **`UD-Q4_K_XL`** (`KLD 0.0244`, Top-1 `95.25%`, Grade 2) achieves **`6.2×` lower logit divergence** than uniform **`MLX 4-bit`** (`KLD 0.1504`, tool KLD `0.3347`, Top-1 `87.86%`, Grade 3). Dynamic **`UD-MLX-3bit`** (`KLD 0.1219`, Grade 3) even beats uniform `MLX 4-bit` on 4-domain KLD because it preserves sensitive Hybrid Gated DeltaNet / router layers at higher precision.
+- **Genuine Gate 2 Failure (`UD-IQ1_M` Superseded)**: Real on-disk `UD-IQ1_M` (`1.75-bit`, `9.36 GiB`) recorded **`2.50%` truncation** (`21/841 > 2.0%` non-thinking ceiling, including an 8192-token `cccc...` repetition loop on `ifeval_1880` and poem collapse on `ifeval_331`) with `KLD 0.2122`. Both 16GB `UD-IQ1_M` profiles (`m4-16g-splash-ud-iq1-m-bf16state`, `m6-16g-splash-ud-iq1-m-ctx16k-noane`) are superseded in favor of passing 16GB `UD-IQ2_XXS` (Grade 4), `UD-IQ2_M` (Grade 3), and `UD-Q2_K_XL` (Grade 3), keeping `min_ram_gb: 16` fully valid.
+- **Layer 2 Runtime Modifiers (4/4 PASS)**: `splash_weights_auto` (`KLD Δ 0.0000`, BFCL+IFEval `-0.90 pp`, trunc `0.29%` — clean pass unlike Qwen4's PLE/Indexer BF16 downcast), `int8_kv` (`KLD Δ 0.0022`, 16K/32K 3-Needle `100%/100%`), `q4_0_kv` (`KLD Δ 0.0285`, `100%/100%`), and `bf16_to_fp16` (`1,578` tensors, `0` clamped, `KLD Δ 0.0247`, `100%/100%`).

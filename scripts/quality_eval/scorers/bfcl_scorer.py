@@ -22,6 +22,8 @@ from typing import Any
 from ..runner_api import strip_thinking
 
 _TOOL_CALL_TAG_RE = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", flags=re.S | re.I)
+_GEMMA4_TOOL_CALL_RE = re.compile(r"<\|tool_call>\s*(.*?)\s*<tool_call\|>", flags=re.S)
+_INKLING_TOOL_CALL_RE = re.compile(r"<\|content_invoke_tool_json\|>\s*(.*?)\s*(?:<\|end_message\|>|<\|content_model_end_sampling\|>|$)", flags=re.S)
 _XML_FUNCTION_RE = re.compile(r"<function=([^>\s]+)\s*>(.*?)</function>", flags=re.S | re.I)
 _XML_PARAM_RE = re.compile(r"<parameter=([^>\s]+)\s*>(.*?)</parameter>", flags=re.S | re.I)
 _FENCED_BLOCK_RE = re.compile(r"```(?:json|python|py)?\s*\n(.*?)```", flags=re.S | re.I)
@@ -161,9 +163,9 @@ def _normalize_json_call_obj(obj: Any) -> list[dict[str, Any]]:
                 return [{"name": name.strip(), "arguments": raw_args}]
         return []
 
-    # Standard {"name": ..., "arguments": ...} or {"name": ..., "parameters": ...}
-    if isinstance(obj.get("name"), str) and ("arguments" in obj or "parameters" in obj):
-        raw_args = obj.get("arguments", obj.get("parameters", {}))
+    # Standard {"name": ..., "arguments": ...} or {"name": ..., "parameters": ...} or Inkling {"name": ..., "args": ...}
+    if isinstance(obj.get("name"), str) and ("arguments" in obj or "parameters" in obj or "args" in obj):
+        raw_args = obj.get("arguments", obj.get("parameters", obj.get("args", {})))
         if isinstance(raw_args, str):
             try:
                 raw_args = json.loads(raw_args) if raw_args.strip() else {}
@@ -269,6 +271,148 @@ def _try_parse_xml_function_calls(
     return calls
 
 
+def _parse_gemma4_value(src: str, pos: int) -> tuple[Any, int]:
+    """Recursive-descent parser for Gemma 4 native tool call argument syntax (`<|"|>str<|"|>`, `{k:v}`, `[...]`)."""
+    n = len(src)
+    while pos < n and src[pos].isspace():
+        pos += 1
+    if pos >= n:
+        raise ValueError("Unexpected EOF in Gemma 4 tool call")
+
+    if src.startswith('<|"|>', pos):
+        start = pos + 5
+        end = src.find('<|"|>', start)
+        if end == -1:
+            raise ValueError("Unterminated Gemma 4 <|\"> string")
+        return src[start:end], end + 5
+
+    ch = src[pos]
+    if ch == '"':
+        dec = json.JSONDecoder()
+        val, next_pos = dec.raw_decode(src, pos)
+        return val, next_pos
+
+    if ch == "{":
+        pos += 1
+        obj: dict[str, Any] = {}
+        while True:
+            while pos < n and src[pos].isspace():
+                pos += 1
+            if pos >= n:
+                raise ValueError("Unterminated Gemma 4 dict")
+            if src[pos] == "}":
+                return obj, pos + 1
+            if src.startswith('<|"|>', pos):
+                key, pos = _parse_gemma4_value(src, pos)
+                key_s = str(key)
+            elif src[pos] == '"':
+                key, pos = _parse_gemma4_value(src, pos)
+                key_s = str(key)
+            else:
+                m_k = re.match(r"([A-Za-z_][A-Za-z0-9_.-]*)", src[pos:])
+                if not m_k:
+                    raise ValueError(f"Expected Gemma 4 dict key at pos {pos}")
+                key_s = m_k.group(1)
+                pos += len(key_s)
+            while pos < n and src[pos].isspace():
+                pos += 1
+            if pos >= n or src[pos] != ":":
+                raise ValueError(f"Expected ':' after key {key_s!r}")
+            pos += 1
+            val, pos = _parse_gemma4_value(src, pos)
+            obj[key_s] = val
+            while pos < n and src[pos].isspace():
+                pos += 1
+            if pos < n and src[pos] == ",":
+                pos += 1
+                continue
+            if pos < n and src[pos] == "}":
+                return obj, pos + 1
+            raise ValueError(f"Expected ',' or '}}' in Gemma 4 dict at pos {pos}")
+
+    if ch == "[":
+        pos += 1
+        arr: list[Any] = []
+        while True:
+            while pos < n and src[pos].isspace():
+                pos += 1
+            if pos >= n:
+                raise ValueError("Unterminated Gemma 4 array")
+            if src[pos] == "]":
+                return arr, pos + 1
+            val, pos = _parse_gemma4_value(src, pos)
+            arr.append(val)
+            while pos < n and src[pos].isspace():
+                pos += 1
+            if pos < n and src[pos] == ",":
+                pos += 1
+                continue
+            if pos < n and src[pos] == "]":
+                return arr, pos + 1
+            raise ValueError(f"Expected ',' or ']' in Gemma 4 array at pos {pos}")
+
+    m_lit = re.match(r"(true|false|null|True|False|None)\b", src[pos:])
+    if m_lit:
+        tok = m_lit.group(1)
+        pos += len(tok)
+        if tok in ("true", "True"):
+            return True, pos
+        if tok in ("false", "False"):
+            return False, pos
+        return None, pos
+
+    m_num = re.match(r"[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?", src[pos:])
+    if m_num:
+        raw_num = m_num.group(0)
+        pos += len(raw_num)
+        if "." in raw_num or "e" in raw_num or "E" in raw_num:
+            return float(raw_num), pos
+        return int(raw_num), pos
+
+    raise ValueError(f"Unexpected token in Gemma 4 value at pos {pos}: {src[pos:pos+20]!r}")
+
+
+def _try_parse_gemma4_tool_calls(text: str) -> list[dict[str, Any]]:
+    """Parse Gemma 4 native `<|tool_call>call:func_name{k:<|\"|>v<|\"|>}<tool_call|>` blocks."""
+    matches = _GEMMA4_TOOL_CALL_RE.findall(text)
+    if not matches:
+        return []
+    calls: list[dict[str, Any]] = []
+    for block in matches:
+        s = block.strip()
+        m_head = re.match(r"call\s*:\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*(\{.*\})\s*$", s, flags=re.S)
+        if not m_head:
+            sub_j = _try_parse_json_calls(s)
+            if sub_j:
+                calls.extend(sub_j)
+                continue
+            return []
+        fname = m_head.group(1).strip()
+        arg_src = m_head.group(2)
+        try:
+            args_val, end_pos = _parse_gemma4_value(arg_src, 0)
+            if not isinstance(args_val, dict) or arg_src[end_pos:].strip():
+                return []
+        except ValueError:
+            return []
+        calls.append({"name": fname, "arguments": args_val})
+    return calls
+
+
+def _try_parse_inkling_tool_calls(text: str) -> list[dict[str, Any]]:
+    """Parse Inkling-2-Mini `<|content_invoke_tool_json|>{\"name\":...,\"args\":{...}}<|end_message|>` blocks."""
+    matches = _INKLING_TOOL_CALL_RE.findall(text)
+    if not matches:
+        return []
+    calls: list[dict[str, Any]] = []
+    for block in matches:
+        sub = _try_parse_json_calls(block)
+        if not sub:
+            return []
+        calls.extend(sub)
+    return calls
+
+
 def extract_tool_calls(
     response_text: str,
     tool_calls: list[dict[str, Any]] | None = None,
@@ -308,9 +452,24 @@ def extract_tool_calls(
             extracted.append({"name": name.strip(), "arguments": args_dict})
         return extracted, None
 
+    # 1b. Inkling native raw tool-call blocks (must check raw response_text before wrapper tokens are stripped)
+    raw_txt = str(response_text or "")
+    if "<|content_invoke_tool_json|>" in raw_txt:
+        ink_calls = _try_parse_inkling_tool_calls(raw_txt)
+        if ink_calls:
+            return ink_calls, None
+        return [], "invalid_inkling_tool_call_payload"
+
+    # 1c. Gemma 4 native `<|tool_call>call:name{...}<tool_call|>` blocks
     cleaned, _ = strip_thinking(response_text)
     if not cleaned:
         return [], None
+
+    if "<|tool_call>" in cleaned:
+        g4_calls = _try_parse_gemma4_tool_calls(cleaned)
+        if g4_calls:
+            return g4_calls, None
+        return [], "invalid_gemma4_tool_call_payload"
 
     # 2. `<tool_call>...</tool_call>` blocks (JSON, Python AST, or Qwen3.5/3.8/4 XML `<function=...>`)
     tag_matches = _TOOL_CALL_TAG_RE.findall(cleaned)

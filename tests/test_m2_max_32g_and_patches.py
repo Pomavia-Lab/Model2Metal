@@ -44,8 +44,8 @@ def test_m2_max_32g_tier_integrity_and_unlocks() -> None:
         has_usable = any(classify_usability_tier(rec.category, p)["is_recommendable"] for p in p32)
         assert sum(1 for p in p32 if p.get("tier_recommended") is True) == (1 if has_usable else 0), rec.slug
 
-    # 29 active M2 Max 32GB profiles (m2-max-32g-3bit-fp16-ple-dflash2 superseded under v2.1 Gate 2)
-    assert m2_32_count == 29
+    # 28 active M2 Max 32GB profiles (m2-max-32g-3bit-fp16-ple-dflash2 + m2-max-32g-4bit-fp16-tq4-64k superseded under v2.1 Gate 2)
+    assert m2_32_count == 28
     assert sudo_count == 5
     assert exp_count == 4
 

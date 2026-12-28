@@ -1242,6 +1242,104 @@ def run_gguf_perplexity_and_kld(
     return out_metrics
 
 
+def _merge_window_logits_files(window_paths: Sequence[Path], out_path: Path) -> Path:
+    """Merge per-window logits files (`llama_b_logits` or dense formats) into one combined logits file."""
+    if not window_paths:
+        raise ValueError("window_paths must be non-empty")
+    if len(window_paths) == 1:
+        os.replace(window_paths[0], out_path)
+        return out_path
+
+    if all(_is_llama_b_logits_file(p) for p in window_paths):
+        metas = [_read_llama_b_logits_header(p) for p in window_paths]
+        n_ctx = int(metas[0]["n_ctx"])
+        n_vocab = int(metas[0]["vocab_size"])
+        n_scored = int(metas[0]["n_scored_per_chunk"])
+        row_bytes = int(metas[0]["row_bytes"])
+        for m in metas[1:]:
+            if int(m["n_ctx"]) != n_ctx or int(m["vocab_size"]) != n_vocab or int(m["n_scored_per_chunk"]) != n_scored:
+                raise ValueError(
+                    f"Incompatible llama_b_logits window headers: expected ({n_ctx}, {n_vocab}, {n_scored}), "
+                    f"got ({m['n_ctx']}, {m['vocab_size']}, {m['n_scored_per_chunk']})"
+                )
+        total_chunks = sum(int(m["n_chunks"]) for m in metas)
+        tmp_out = out_path.with_name(out_path.name + ".merge.tmp")
+        with tmp_out.open("wb") as out_fh:
+            out_fh.write(LLAMA_LOGITS_MAGIC)
+            out_fh.write(struct.pack("<3I", n_ctx, n_vocab, total_chunks))
+            for p, m in zip(window_paths, metas):
+                tok_bytes = int(m["n_chunks"]) * n_ctx * 4
+                with p.open("rb") as in_fh:
+                    in_fh.seek(20)
+                    raw_toks = in_fh.read(tok_bytes)
+                    if len(raw_toks) != tok_bytes:
+                        raise ValueError(f"Short read copying token table from {p}")
+                    out_fh.write(raw_toks)
+            for p, m in zip(window_paths, metas):
+                payload_bytes = int(m["n_chunks"]) * n_scored * row_bytes
+                with p.open("rb") as in_fh:
+                    in_fh.seek(int(m["data_offset"]))
+                    rem = payload_bytes
+                    while rem > 0:
+                        chunk = in_fh.read(min(rem, 4 * 1024 * 1024))
+                        if not chunk:
+                            raise ValueError(f"Short read copying logits payload from {p}")
+                        out_fh.write(chunk)
+                        rem -= len(chunk)
+        os.replace(tmp_out, out_path)
+        for p in window_paths:
+            p.unlink(missing_ok=True)
+        return out_path
+
+    all_rows: list[list[float]] = []
+    all_targets: list[int] = []
+    has_all_targets = True
+    for p in window_paths:
+        parsed = parse_llama_logits_file(p, as_numpy=False)
+        all_rows.extend(_to_2d_float_rows(parsed["logits"]))
+        if parsed.get("targets") is not None:
+            all_targets.extend(int(t) for t in parsed["targets"])
+        else:
+            has_all_targets = False
+    write_llama_logits_file(
+        out_path,
+        all_rows,
+        targets=all_targets if has_all_targets else None,
+        fmt="m2m_bin",
+    )
+    for p in window_paths:
+        p.unlink(missing_ok=True)
+    return out_path
+
+
+def _build_gguf_chat_prefixed_windows(
+    text: str,
+    chat_prefix: str,
+    *,
+    n_windows: int = 4,
+) -> list[str]:
+    """Slice domain corpus into clean-newline chat-prefixed windows for single-chunk `llama-perplexity` runs."""
+    eff_prefix = chat_prefix
+    for bos_tok in ("<bos>", "<s>"):
+        if eff_prefix.startswith(bos_tok):
+            eff_prefix = eff_prefix[len(bos_tok) :]
+            break
+    eff_n = max(1, int(n_windows))
+    fracs = [0.0] if eff_n == 1 else [i * 0.58 / (eff_n - 1) for i in range(eff_n)]
+    windows: list[str] = []
+    for frac in fracs:
+        raw_off = int(len(text) * frac)
+        if raw_off > 0 and len(text) > 200:
+            nl = text.find("\n", raw_off)
+            off = (nl + 1) if (nl != -1 and nl < len(text) - 200) else raw_off
+        else:
+            off = raw_off
+        # Append trailing corpus copies purely as unscored buffer so `llama-perplexity --chunks 1`
+        # always sees >= 2 * n_ctx tokens while chunk 0 [0..n_ctx-1] stays strictly inside `text[off:]`.
+        windows.append(f"{eff_prefix}{text[off:]}\n\n{text}\n\n{text}")
+    return windows
+
+
 def eval_gguf_4domain_kld(
     llama_bin_dir: Path | str,
     model_gguf: Path | str,
@@ -1258,6 +1356,9 @@ def eval_gguf_4domain_kld(
     save_logits_prefix: str = "",
     ref_logits_prefix: str = "",
     extra_args: list[str] | None = None,
+    batch_size: int | None = None,
+    chat_prefix: str = "",
+    chat_prefix_windows: int = 4,
 ) -> dict[str, Any]:
     """Run `llama-perplexity` over all 4 frozen M2M-KLD-16K domains (`en`, `zh`, `code`, `tool`)."""
     bin_dir = Path(llama_bin_dir).resolve()
@@ -1266,13 +1367,28 @@ def eval_gguf_4domain_kld(
     wdir.mkdir(parents=True, exist_ok=True)
     texts = _load_domain_texts(suite_dir=suite_dir, domain_texts=domain_texts)
 
+    use_chat_windows = bool(chat_prefix)
+    eff_batch_size = int(batch_size) if (batch_size is not None and int(batch_size) > 0) else (int(ctx_size) if use_chat_windows else None)
+    extra_list = list(extra_args or [])
+    has_explicit_batch = any(a in ("-b", "--batch-size") or a.startswith("-b=") or a.startswith("--batch-size=") for a in extra_list)
+
     corpus_files: dict[str, Path] = {}
+    window_corpus_files: dict[str, list[Path]] = {}
     for dom in KLD_DOMAINS:
         if dom not in texts:
             raise ValueError(f"Missing KLD domain text '{dom}'")
-        cf = wdir / f"kld_{dom}.txt"
-        cf.write_text(texts[dom], encoding="utf-8")
-        corpus_files[dom] = cf
+        if use_chat_windows:
+            win_texts = _build_gguf_chat_prefixed_windows(texts[dom], chat_prefix, n_windows=chat_prefix_windows)
+            w_paths: list[Path] = []
+            for wi, wtxt in enumerate(win_texts):
+                wf = wdir / f"kld_{dom}_chat_w{wi}.txt"
+                wf.write_text(wtxt, encoding="utf-8")
+                w_paths.append(wf)
+            window_corpus_files[dom] = w_paths
+        else:
+            cf = wdir / f"kld_{dom}.txt"
+            cf.write_text(texts[dom], encoding="utf-8")
+            corpus_files[dom] = cf
 
     env = {**os.environ, "DYLD_LIBRARY_PATH": str(bin_dir)}
 
@@ -1283,6 +1399,7 @@ def eval_gguf_4domain_kld(
         base_file: Path | None = None,
         compute_kld: bool = False,
         save_logits_file: Path | None = None,
+        chunks_override: int | None = None,
     ) -> dict[str, float | None]:
         cmd = [
             str(ppl_bin),
@@ -1301,10 +1418,13 @@ def eval_gguf_4domain_kld(
             "-ctv",
             kv_type,
         ]
-        if int(chunks) != 0:
-            cmd.extend(["--chunks", str(int(chunks))])
-        if extra_args:
-            cmd.extend(extra_args)
+        if eff_batch_size is not None and not has_explicit_batch:
+            cmd.extend(["-b", str(eff_batch_size)])
+        eff_chunks = int(chunks_override) if chunks_override is not None else int(chunks)
+        if eff_chunks != 0:
+            cmd.extend(["--chunks", str(eff_chunks)])
+        if extra_list:
+            cmd.extend(extra_list)
         if save_logits_file is not None:
             # In llama-perplexity (e.g. b13056), `--save-all-logits` and `--kl-divergence-base`
             # are aliases of the same CLI option; never pass both in a single invocation.
@@ -1329,19 +1449,63 @@ def eval_gguf_4domain_kld(
             )
         return parsed
 
+    def _run_domain(
+        gguf_path: Path,
+        dom: str,
+        *,
+        base_file: Path | None = None,
+        compute_kld: bool = False,
+        save_logits_file: Path | None = None,
+    ) -> dict[str, float | None]:
+        if not use_chat_windows:
+            return _run_one(
+                gguf_path,
+                corpus_files[dom],
+                base_file=base_file,
+                compute_kld=compute_kld,
+                save_logits_file=save_logits_file,
+            )
+        w_files = window_corpus_files[dom]
+        win_logits: list[Path] = []
+        ppls: list[float] = []
+        for wi, wf in enumerate(w_files):
+            wlf = (
+                save_logits_file.with_name(f"{save_logits_file.stem}.w{wi}{save_logits_file.suffix}")
+                if save_logits_file is not None
+                else None
+            )
+            parsed = _run_one(
+                gguf_path,
+                wf,
+                base_file=None if wlf is not None else base_file,
+                compute_kld=False if wlf is not None else compute_kld,
+                save_logits_file=wlf,
+                chunks_override=1,
+            )
+            if wlf is not None:
+                win_logits.append(wlf)
+            if parsed["ppl"] is not None and parsed["ppl"] > 0.0:
+                ppls.append(float(parsed["ppl"]))
+        if save_logits_file is not None and win_logits:
+            _merge_window_logits_files(win_logits, save_logits_file)
+        mean_ppl = round(math.exp(sum(math.log(v) for v in ppls) / len(ppls)), 4) if ppls else None
+        return {"ppl": mean_ppl, "kld": None, "top1_agreement_pct": None}
+
     eff_kld_base = kld_base_prefix
     eff_ref_logits = ref_logits_prefix
     if ref_model_gguf is not None and not eff_kld_base and not eff_ref_logits:
-        if save_logits_prefix:
+        if save_logits_prefix or use_chat_windows:
             eff_ref_logits = "ref_logits"
+            if not save_logits_prefix:
+                save_logits_prefix = "cand_logits"
             for dom in KLD_DOMAINS:
                 ref_lf = wdir / f"{eff_ref_logits}_{dom}.logits"
-                _run_one(Path(ref_model_gguf).resolve(), corpus_files[dom], save_logits_file=ref_lf)
+                _run_domain(Path(ref_model_gguf).resolve(), dom, save_logits_file=ref_lf)
         else:
             eff_kld_base = "ref_base"
             for dom in KLD_DOMAINS:
                 base_f = wdir / f"{eff_kld_base}_{dom}.kld"
-                _run_one(Path(ref_model_gguf).resolve(), corpus_files[dom], base_file=base_f, compute_kld=False)
+                _run_domain(Path(ref_model_gguf).resolve(), dom, base_file=base_f, compute_kld=False)
 
     per_domain: dict[str, dict[str, Any]] = {}
     has_kld_all = True
@@ -1357,9 +1521,9 @@ def eval_gguf_4domain_kld(
                 base_f = wdir / f"{eff_kld_base}_{dom}.kld"
                 compute_kld = True
 
-        parsed = _run_one(
+        parsed = _run_domain(
             Path(model_gguf).resolve(),
-            corpus_files[dom],
+            dom,
             base_file=base_f,
             compute_kld=compute_kld,
             save_logits_file=cand_logits_f,
@@ -1388,6 +1552,11 @@ def eval_gguf_4domain_kld(
         "eval_engine": "llama.cpp",
         "domains": per_domain,
     }
+    if use_chat_windows:
+        result["chat_prefix_applied"] = True
+        result["chat_prefix_windows"] = int(chat_prefix_windows)
+    if eff_batch_size is not None:
+        result["batch_size"] = int(eff_batch_size)
     if has_kld_all:
         agg = aggregate_4domain_kld(per_domain)
         result.update(agg)
@@ -1477,13 +1646,17 @@ def _mlx_load_model_and_tokenizer(model_path: str | Path) -> tuple[Any, Any, str
         ) from exc2
 
 
-def _mlx_encode_text(tok: Any, text: str) -> list[int]:
-    if hasattr(tok, "encode"):
-        ids = tok.encode(text)
-    elif hasattr(tok, "tokenizer") and hasattr(tok.tokenizer, "encode"):
-        ids = tok.tokenizer.encode(text)
-    else:
+def _mlx_encode_text(tok: Any, text: str, *, add_special_tokens: bool | None = None) -> list[int]:
+    enc_obj = tok if hasattr(tok, "encode") else getattr(tok, "tokenizer", None)
+    if enc_obj is None or not hasattr(enc_obj, "encode"):
         raise TypeError(f"Unsupported tokenizer object: {type(tok).__name__}")
+    if add_special_tokens is not None:
+        try:
+            ids = enc_obj.encode(text, add_special_tokens=add_special_tokens)
+        except TypeError:
+            ids = enc_obj.encode(text)
+    else:
+        ids = enc_obj.encode(text)
     return [int(x) for x in ids]
 
 
@@ -1535,6 +1708,27 @@ def _iter_sliding_windows(
     return windows
 
 
+def _iter_prefixed_sliding_windows(
+    body_ids: Sequence[int],
+    prefix_ids: Sequence[int],
+    window_size: int = 2048,
+    stride: int = 2048,
+) -> list[tuple[list[int], int]]:
+    """Prepend `prefix_ids` to every sliding window while scoring strictly post-prefix corpus transitions."""
+    pref = [int(x) for x in prefix_ids]
+    if not pref:
+        return _iter_sliding_windows(body_ids, window_size=window_size, stride=stride)
+    eff_w = max(2, int(window_size) - len(pref))
+    if int(stride) >= int(window_size):
+        eff_s = eff_w
+    else:
+        eff_s = max(1, min(int(stride), eff_w - 1 if eff_w > 2 else 1))
+    windows: list[tuple[list[int], int]] = []
+    for body_win, body_score_start in _iter_sliding_windows(body_ids, window_size=eff_w, stride=eff_s):
+        windows.append((pref + body_win, len(pref) + body_score_start))
+    return windows
+
+
 def eval_mlx_4domain_kld(
     cand_model_path: str | Path,
     ref_model_path: str | Path | None = None,
@@ -1546,12 +1740,21 @@ def eval_mlx_4domain_kld(
     window_size: int = 2048,
     stride: int = 2048,
     top_k: int = 256,
+    chat_prefix: str = "",
 ) -> dict[str, Any]:
     """Run streaming 2K sliding-window 4-domain KLD + Top-1 agreement on MLX checkpoints."""
     import mlx.core as mx  # type: ignore[import-not-found]
 
     texts = _load_domain_texts(suite_dir=suite_dir, domain_texts=domain_texts)
     compact_cache: dict[str, list[dict[str, Any]]] = {}
+
+    def _encode_domain_windows(tok_obj: Any, text: str) -> list[tuple[list[int], int]]:
+        if not chat_prefix:
+            ids = _mlx_encode_text(tok_obj, text)
+            return _iter_sliding_windows(ids, window_size=window_size, stride=stride)
+        pref_ids = _mlx_encode_text(tok_obj, chat_prefix, add_special_tokens=False)
+        body_ids = _mlx_encode_text(tok_obj, text, add_special_tokens=False)
+        return _iter_prefixed_sliding_windows(body_ids, pref_ids, window_size=window_size, stride=stride)
 
     same_ref_cand = (
         ref_model_path is not None
@@ -1565,11 +1768,10 @@ def eval_mlx_4domain_kld(
             save_dir.mkdir(parents=True, exist_ok=True)
         self_domains: dict[str, dict[str, Any]] = {}
         for dom in KLD_DOMAINS:
-            ids = _mlx_encode_text(ref_tok, texts[dom])
             dom_chunks: list[dict[str, Any]] = []
             tot_n = 0
             w_nll = 0.0
-            for win_ids, score_start in _iter_sliding_windows(ids, window_size=window_size, stride=stride):
+            for win_ids, score_start in _encode_domain_windows(ref_tok, texts[dom]):
                 logits = _mlx_forward_logits_2d(ref_model, win_ids)
                 targets = win_ids[1:]
                 if score_start > 0:
@@ -1587,6 +1789,8 @@ def eval_mlx_4domain_kld(
                 mx.clear_cache()
             compact_cache[dom] = dom_chunks
             if save_dir is not None and np is not None:
+                for old_fp in save_dir.glob(f"ref_{dom}_chunk*.npz"):
+                    old_fp.unlink(missing_ok=True)
                 for idx, cref in enumerate(dom_chunks):
                     np.savez_compressed(
                         save_dir / f"ref_{dom}_chunk{idx:03d}.npz",
@@ -1608,11 +1812,14 @@ def eval_mlx_4domain_kld(
         mx.clear_cache()
         if same_ref_cand:
             agg = aggregate_4domain_kld(self_domains)
-            return {
+            out_self: dict[str, Any] = {
                 "eval_engine": ref_engine,
                 "domains": self_domains,
                 **agg,
             }
+            if chat_prefix:
+                out_self["chat_prefix_applied"] = True
+            return out_self
     elif compact_ref_dir is not None:
         cdir = Path(compact_ref_dir).resolve()
         if np is None:
@@ -1640,8 +1847,7 @@ def eval_mlx_4domain_kld(
     cand_model, cand_tok, cand_engine = _mlx_load_model_and_tokenizer(cand_model_path)
     per_domain: dict[str, dict[str, Any]] = {}
     for dom in KLD_DOMAINS:
-        ids = _mlx_encode_text(cand_tok, texts[dom])
-        windows = _iter_sliding_windows(ids, window_size=window_size, stride=stride)
+        windows = _encode_domain_windows(cand_tok, texts[dom])
         ref_chunks = compact_cache[dom]
         if len(windows) != len(ref_chunks):
             raise ValueError(
@@ -1681,11 +1887,14 @@ def eval_mlx_4domain_kld(
     mx.clear_cache()
 
     agg = aggregate_4domain_kld(per_domain)
-    return {
+    out_cand: dict[str, Any] = {
         "eval_engine": cand_engine,
         "domains": per_domain,
         **agg,
     }
+    if chat_prefix:
+        out_cand["chat_prefix_applied"] = True
+    return out_cand
 
 
 def _compute_ref_logits_vs_cand_logprobs(
@@ -1761,12 +1970,19 @@ def eval_cross_format_mlx_vs_gguf_logits(
     *,
     gguf_logits_prefix: str = "q8_0",
     max_delta: float = 0.005,
+    chat_prefix: str = "",
 ) -> dict[str, Any]:
     """Compute exact 4-domain cross-format Forward KLD `D_KL(P_mlx_ref || P_gguf)` on aligned token chunks."""
     import mlx.core as mx  # type: ignore[import-not-found]
 
     gdir = Path(gguf_logits_dir).resolve()
-    ref_model, _ref_tok, ref_engine = _mlx_load_model_and_tokenizer(mlx_ref_model_path)
+    ref_model, ref_tok, ref_engine = _mlx_load_model_and_tokenizer(mlx_ref_model_path)
+    min_corpus_target_idx = 0
+    if chat_prefix:
+        try:
+            min_corpus_target_idx = len(_mlx_encode_text(ref_tok, chat_prefix, add_special_tokens=False))
+        except Exception:
+            min_corpus_target_idx = 0
     per_domain: dict[str, dict[str, Any]] = {}
 
     for dom in KLD_DOMAINS:
@@ -1810,18 +2026,27 @@ def eval_cross_format_mlx_vs_gguf_logits(
             mlx_full = _mlx_forward_logits_2d(ref_model, toks)
             # `mlx_full[k]` predicts `toks[k+1]`. Align the last `n_scored` predictions:
             # predicting `toks[len(toks)-n_scored : len(toks)]` uses `mlx_full[len(toks)-1-n_scored : len(toks)-1]`.
-            start_idx = len(toks) - 1 - n_scored
+            target_start = len(toks) - n_scored
+            skip_prefix = max(0, min_corpus_target_idx - target_start) if min_corpus_target_idx > 0 else 0
+            if skip_prefix >= n_scored:
+                skip_prefix = 0
+            start_idx = len(toks) - 1 - n_scored + skip_prefix
             mlx_slice = mlx_full[start_idx : len(toks) - 1]
             arr_ref = np.asarray(mlx_slice) if np is not None else mlx_slice.tolist()
-            targets = toks[len(toks) - n_scored :]
+            targets = toks[target_start + skip_prefix :]
 
             if is_b_logits and b_meta is not None:
-                c_sc, c_bi, c_u16 = _read_llama_b_logits_rows_slice(b_meta, row_off, n_scored)
+                c_sc, c_bi, c_u16 = _read_llama_b_logits_rows_slice(
+                    b_meta, row_off + skip_prefix, n_scored - skip_prefix
+                )
                 row_off += n_scored
                 if np is not None:
                     cand_lp = c_bi[:, None].astype(np.float32) + c_sc[:, None].astype(np.float32) * c_u16.astype(np.float32)
                 else:
-                    cand_lp = [[c_bi[i] + c_sc[i] * float(v) for v in c_u16[i]] for i in range(n_scored)]
+                    cand_lp = [
+                        [c_bi[i] + c_sc[i] * float(v) for v in c_u16[i]]
+                        for i in range(n_scored - skip_prefix)
+                    ]
                 res_b = _compute_ref_logits_vs_cand_logprobs(arr_ref, cand_lp, targets, cand_u16=(c_u16 if np is not None else None))
                 n = int(res_b["n_positions"])
                 tot_n += n
@@ -1831,7 +2056,7 @@ def eval_cross_format_mlx_vs_gguf_logits(
                 w_nll_ref += float(res_b["nll_ref"]) * n
                 del c_sc, c_bi, c_u16, cand_lp
             else:
-                gguf_slice = gguf_all[row_off : row_off + n_scored]
+                gguf_slice = gguf_all[row_off + skip_prefix : row_off + n_scored]
                 row_off += n_scored
                 if np is not None:
                     arr_cand = np.asarray(gguf_slice, dtype=np.float32)
@@ -1864,12 +2089,15 @@ def eval_cross_format_mlx_vs_gguf_logits(
     mx.clear_cache()
 
     agg = aggregate_4domain_kld(per_domain)
-    return {
+    out_cross: dict[str, Any] = {
         "eval_engine": f"{ref_engine}+llama.cpp",
         "domains": per_domain,
         **agg,
         "cross_format_aligned": check_cross_format_kld_alignment(float(agg["kld_4domain"]), max_delta=max_delta),
     }
+    if chat_prefix:
+        out_cross["chat_prefix_applied"] = True
+    return out_cross
 
 
 def build_4domain_logprob_prefixes(
@@ -1887,6 +2115,31 @@ def build_4domain_logprob_prefixes(
     for dom in KLD_DOMAINS:
         txt = texts.get(dom) or ""
         if not txt:
+            continue
+        if win > len(txt):
+            # Build a true long-context deterministic haystack (~win chars) with distinct depth queries
+            sections: list[str] = []
+            seg_len = max(400, min(1200, len(txt) // max(1, n_per)))
+            acc = 0
+            sec_idx = 0
+            while acc < win:
+                off = (sec_idx * seg_len) % max(1, len(txt) - seg_len)
+                body = txt[off : off + seg_len].strip()
+                blk = f"\n[Section {dom.upper()}-{sec_idx:03d}]\n{body}\n"
+                sections.append(blk)
+                acc += len(blk)
+                sec_idx += 1
+            haystack = "".join(sections)
+            total_secs = len(sections)
+            for idx in range(n_per):
+                target_sec = min(total_secs - 1, max(0, int(((idx + 0.5) / n_per) * total_secs)))
+                cue = sections[target_sec].splitlines()[2][:120] if len(sections[target_sec].splitlines()) > 2 else ""
+                prompt_txt = (
+                    f"{haystack}\n"
+                    f"Refer back to Section {dom.upper()}-{target_sec:03d} starting with \"{cue}\" "
+                    f"and continue the next sentence verbatim:"
+                )
+                probes.append({"id": f"{dom}_{idx:02d}", "domain": dom, "prefix": prompt_txt})
             continue
         max_start = max(1, len(txt) - win)
         step = max(1, max_start // n_per)
@@ -2290,6 +2543,7 @@ def collect_api_top_logprobs(
                     "temperature": 0.0,
                     "logprobs": True,
                     "top_logprobs": int(top_logprobs),
+                    "chat_template_kwargs": {"enable_thinking": False},
                 },
             )
             lp_dict = _extract_top_logprobs_from_oai_body(body)

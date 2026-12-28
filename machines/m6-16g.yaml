@@ -53,7 +53,6 @@ models:
     qwen3.6-35b-a3b:
       profiles:
       - m6-16g-llamacpp-ud-iq2-xxs
-      - m6-16g-splash-ud-iq1-m-ctx16k-noane
       - m6-16g-splash-ud-iq2-xxs-ctx32k-noane
       - m6-16g-splash-ud-q2-k-xl-ctx16k-noane
     qwen3.8-27b:

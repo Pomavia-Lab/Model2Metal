@@ -12,13 +12,14 @@ min_chip: m1
 requires_sudo: false
 precision_tier: 6bit
 max_zero_swap_ctx: 16384
+hf_repo: mlx-community/gemma-4-26b-a4b-it-6bit
 engine: oMLX 0.8.6rc1 (DFlash Q4 + BF16 KV)
 quantization: MLX 6-bit + DFlash Q4 (gs=64, b=5) + Lossless BF16 KV
 disk_gb: 22.8
 mode: pure-ram
 recommended: false
-tier_recommended: false
-role_tag: high-precision
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'

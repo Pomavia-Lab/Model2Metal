@@ -19,8 +19,8 @@ quantization: GGUF UD-IQ4_NL + MTP Draft (16K, Q8_0 KV)
 disk_gb: 16.5
 mode: pure-ram
 recommended: false
-tier_recommended: false
-role_tag: low-ram
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-24'
@@ -67,21 +67,18 @@ baselines:
     tg_avg_tok_s: 38.46
     pp_4k_tok_s: 959.29
     peak_wired_gb: 17.61
-    source: llama.cpp b13597 stock GGUF UD-IQ4_NL (--jinja) on same M6 24GB (38.46
-      avg, 959.3 PP@4K; UD-Q4_K_XL swaps 44.1K)
+    source: llama.cpp b13597 stock GGUF UD-IQ4_NL (--jinja) on same M6 24GB (38.46 avg, 959.3 PP@4K; UD-Q4_K_XL swaps 44.1K)
 baseline:
   tg_tok_s: 38.46
   pp_tok_s: 959.29
   pp_context: 4K
   peak_wired_gb: 17.61
-  source: llama.cpp b13597 stock GGUF UD-IQ4_NL (--jinja) on same M6 24GB (38.46 avg,
-    959.3 PP@4K; UD-Q4_K_XL swaps 44.1K)
+  source: llama.cpp b13597 stock GGUF UD-IQ4_NL (--jinja) on same M6 24GB (38.46 avg, 959.3 PP@4K; UD-Q4_K_XL swaps 44.1K)
 ablation_steps:
 - step: 1. Stock Out-of-Box Baseline
   layer: stock
   public_stage_key: stock_baseline
-  summary: llama.cpp b13597 stock GGUF UD-IQ4_NL (--jinja) on same M6 24GB (38.46
-    avg, 959.3 PP@4K; UD-Q4_K_XL swaps 44.1K)
+  summary: llama.cpp b13597 stock GGUF UD-IQ4_NL (--jinja) on same M6 24GB (38.46 avg, 959.3 PP@4K; UD-Q4_K_XL swaps 44.1K)
   tg_avg_tok_s: 38.46
   swapouts: 0
   pp_4k_tok_s: 959.29
@@ -89,8 +86,8 @@ ablation_steps:
 - step: 2. Model2Metal Optimal (m6-24g-llamacpp-ud-iq4-nl-mtp-16k)
   layer: speculative
   public_stage_key: speculative_decoding
-  summary: llama.cpp b13597 (Metal FA + --spec-type draft-mtp + Q8_0 KV) · GGUF UD-IQ4_NL
-    + MTP Draft (16K, Q8_0 KV) (zero-swap verified)
+  summary: llama.cpp b13597 (Metal FA + --spec-type draft-mtp + Q8_0 KV) · GGUF UD-IQ4_NL + MTP Draft (16K, Q8_0 KV) (zero-swap
+    verified)
   tg_avg_tok_s: 55.79
   swapouts: 0
   pp_4k_tok_s: 992.3
@@ -98,15 +95,14 @@ ablation_steps:
   max_zero_swap_ctx: 16384
 quality_check:
   passed: true
-  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0,
-    swapouts_delta=0 in 17.11 GB Wired across 1K-16K + C=4.
-notes: 'Single-Binary Low-RAM Companion (macOS 14+, -3.4 GB Wired vs oMLX): llama.cpp
-  b13597 draft-mtp lifts decode +45.1% over Stock llama.cpp to 55.79 avg / 67.36 peak
-  / 45.78 TG@16K in only 17.11 GB Wired zero-swap (32K swaps 1,964 pages on 24GB).'
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0, swapouts_delta=0 in 17.11 GB Wired
+    across 1K-16K + C=4.
+notes: 'Single-Binary Low-RAM Companion (macOS 14+, -3.4 GB Wired vs oMLX): llama.cpp b13597 draft-mtp lifts decode +45.1%
+  over Stock llama.cpp to 55.79 avg / 67.36 peak / 45.78 TG@16K in only 17.11 GB Wired zero-swap (32K swaps 1,964 pages on
+  24GB).'
 recipe:
-  launch_cmd: llama-server -m gemma-4-26B-A4B-it-UD-IQ4_NL.gguf -md mtp-gemma-4-26B-A4B-it.gguf
-    --spec-type draft-mtp --spec-draft-n-max 5 -ngl 99 -fa on -ctk q8_0 -ctv q8_0
-    -c 20480 -np 1 --jinja --port 8000
+  launch_cmd: llama-server -m gemma-4-26B-A4B-it-UD-IQ4_NL.gguf -md mtp-gemma-4-26B-A4B-it.gguf --spec-type draft-mtp --spec-draft-n-max
+    5 -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -c 20480 -np 1 --jinja --port 8000
   flags:
     spec_type: draft-mtp
     spec_draft_n_max: 5
@@ -122,6 +118,5 @@ bottleneck_audit:
   - oMLX 0.8.8 (Native DFlash Q4 + BF16/TQ8/TQ4 KV)
   - llama.cpp b13597 (--spec-type draft-mtp)
   - Splash 1.9.1 (unsupported arch)
-  root_cause: 'Low-RAM GGUF MTP companion: 55.8 avg (+45.1% vs Stock) in only 17.11
-    GB Wired zero-swap (near_roofline; measured DRAM BW 149.47 GB/s / 170.0 GB/s theoretical
-    on m6-24g).'
+  root_cause: 'Low-RAM GGUF MTP companion: 55.8 avg (+45.1% vs Stock) in only 17.11 GB Wired zero-swap (near_roofline; measured
+    DRAM BW 149.47 GB/s / 170.0 GB/s theoretical on m6-24g).'

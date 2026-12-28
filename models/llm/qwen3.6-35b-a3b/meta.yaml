@@ -17,136 +17,559 @@ aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
 quant_quality:
   variants:
+    mlx-8bit:
+      quality_eval_version: '2.1'
+      precision_tier: 8bit
+      hf_repo: mlx-community/Qwen3.6-35B-A3B-8bit
+      quantization: MLX 8-bit
+      eval_engine: mlx-lm
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 100.0
+      min_dim_recovery_pct: 100.0
+      recovery_ci95_pct: 6.96
+      lcb_pass_pct: 46.67
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 91.43
+      bfcl_recovery_pct: 100.0
+      reason_pass_pct: 89.0
+      reason_recovery_pct: 100.0
+      ifeval_pass_pct: 84.84
+      ifeval_recovery_pct: 100.0
+      truncation_rate_pct: 0.36
+      kld_4domain: 0.0
+      kld_en: 0.0
+      kld_zh: 0.0
+      kld_code: 0.0
+      kld_tool: 0.0
+      top1_agreement_pct: 100.0
+      ngram_loop_rate: 0.0
+      fidelity_grade: 1
+      passed: true
+      summary: Real MLX 8-bit measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite v2.1,
+        mode=full).
+    q8-0:
+      quality_eval_version: '2.1'
+      precision_tier: 8bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: GGUF Q8_0
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.5
+      min_dim_recovery_pct: 96.42
+      recovery_ci95_pct: 6.96
+      lcb_pass_pct: 45.0
+      lcb_recovery_pct: 96.42
+      bfcl_pass_pct: 90.0
+      bfcl_recovery_pct: 98.44
+      reason_pass_pct: 89.0
+      reason_recovery_pct: 100.0
+      ifeval_pass_pct: 84.1
+      ifeval_recovery_pct: 99.13
+      truncation_rate_pct: 0.48
+      kld_4domain: 0.027997
+      kld_en: 0.006961
+      kld_zh: 0.007934
+      kld_code: 0.003461
+      kld_tool: 0.088618
+      top1_agreement_pct: 96.06
+      ngram_loop_rate: 0.0
+      fidelity_grade: 1
+      passed: true
+      summary: Real GGUF Q8_0 measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite v2.1,
+        mode=full; cross-format KLD 0.0280, Top-1 96.06%; intra-family GGUF KLD anchor).
     mlx-4bit:
+      quality_eval_version: '2.1'
       precision_tier: 4bit
+      hf_repo: mlx-community/Qwen3.6-35B-A3B-4bit
       quantization: MLX 4-bit
-      ppl_wiki: 4.056
-      ppl_code: 1.5609
-      kld_wiki: 0.0
-      kld_code: 0.0
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 95.0
-      gsm8k_retention_pct: 100.0
+      eval_engine: mlx-lm
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.68
+      min_dim_recovery_pct: 95.51
+      recovery_ci95_pct: 7.04
+      lcb_pass_pct: 51.67
+      lcb_recovery_pct: 100.0
+      lcb_recovery_raw_pct: 110.71
+      bfcl_pass_pct: 90.71
+      bfcl_recovery_pct: 99.21
+      reason_pass_pct: 85.0
+      reason_recovery_pct: 95.51
+      ifeval_pass_pct: 85.03
+      ifeval_recovery_pct: 100.0
+      ifeval_recovery_raw_pct: 100.22
+      truncation_rate_pct: 0.71
+      kld_4domain: 0.150358
+      kld_en: 0.100584
+      kld_zh: 0.104391
+      kld_code: 0.045185
+      kld_tool: 0.334733
+      top1_agreement_pct: 87.86
       ngram_loop_rate: 0.0
+      fidelity_grade: 3
       passed: true
-      summary: MLX 4-bit reference checkpoint measured on M5 Ultra 256GB.
+      summary: Real MLX 4-bit measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite v2.1,
+        mode=full).
     ud-mlx-3bit:
+      quality_eval_version: '2.1'
       precision_tier: 3bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-UD-MLX-3bit
       quantization: UD-MLX-3bit
-      ppl_wiki: 4.7439
-      ppl_code: 1.6172
-      kld_wiki: 0.115019
-      kld_code: 0.035797
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
+      eval_engine: mlx-lm
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 99.16
+      min_dim_recovery_pct: 96.63
+      recovery_ci95_pct: 7.02
+      lcb_pass_pct: 48.33
+      lcb_recovery_pct: 100.0
+      lcb_recovery_raw_pct: 103.56
+      bfcl_pass_pct: 91.43
+      bfcl_recovery_pct: 100.0
+      reason_pass_pct: 86.0
+      reason_recovery_pct: 96.63
+      ifeval_pass_pct: 84.84
+      ifeval_recovery_pct: 100.0
+      truncation_rate_pct: 1.43
+      kld_4domain: 0.121939
+      kld_en: 0.100441
+      kld_zh: 0.085544
+      kld_code: 0.044984
+      kld_tool: 0.24513
+      top1_agreement_pct: 88.85
       ngram_loop_rate: 0.0
+      fidelity_grade: 3
       passed: true
-      summary: 3-bit MLX dynamic expert trunk quantization (gs=64) measured in-RAM on M5 Ultra 256GB vs Qwen3.6-35B-A3B-4bit
-        reference.
+      summary: Real UD-MLX-3bit measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite v2.1,
+        mode=full).
+    ud-q6-k:
+      quality_eval_version: '2.1'
+      precision_tier: 6bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: GGUF UD-Q6_K
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 99.24
+      min_dim_recovery_pct: 97.75
+      recovery_ci95_pct: 7.0
+      lcb_pass_pct: 46.67
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 90.71
+      bfcl_recovery_pct: 99.21
+      reason_pass_pct: 87.0
+      reason_recovery_pct: 97.75
+      ifeval_pass_pct: 85.03
+      ifeval_recovery_pct: 100.0
+      ifeval_recovery_raw_pct: 100.22
+      truncation_rate_pct: 0.59
+      kld_4domain: 0.014531
+      kld_en: 0.00431
+      kld_zh: 0.004758
+      kld_code: 0.002387
+      kld_tool: 0.044226
+      top1_agreement_pct: 97.14
+      ngram_loop_rate: 0.0
+      fidelity_grade: 1
+      passed: true
+      summary: Real GGUF UD-Q6_K measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite v2.1,
+        mode=full).
+    ud-q5-k-xl:
+      quality_eval_version: '2.1'
+      precision_tier: 5bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: GGUF UD-Q5_K_XL
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.01
+      min_dim_recovery_pct: 94.38
+      recovery_ci95_pct: 7.07
+      lcb_pass_pct: 51.67
+      lcb_recovery_pct: 100.0
+      lcb_recovery_raw_pct: 110.71
+      bfcl_pass_pct: 89.29
+      bfcl_recovery_pct: 97.66
+      reason_pass_pct: 84.0
+      reason_recovery_pct: 94.38
+      ifeval_pass_pct: 85.77
+      ifeval_recovery_pct: 100.0
+      ifeval_recovery_raw_pct: 101.1
+      truncation_rate_pct: 0.71
+      kld_4domain: 0.018416
+      kld_en: 0.006176
+      kld_zh: 0.006658
+      kld_code: 0.003321
+      kld_tool: 0.054568
+      top1_agreement_pct: 96.43
+      ngram_loop_rate: 0.0
+      fidelity_grade: 1
+      passed: true
+      summary: Real GGUF UD-Q5_K_XL measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite
+        v2.1, mode=full).
+    ud-q4-k-xl:
+      quality_eval_version: '2.1'
+      precision_tier: 4bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: GGUF UD-Q4_K_XL
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 96.82
+      min_dim_recovery_pct: 92.84
+      recovery_ci95_pct: 6.97
+      lcb_pass_pct: 43.33
+      lcb_recovery_pct: 92.84
+      bfcl_pass_pct: 90.0
+      bfcl_recovery_pct: 98.44
+      reason_pass_pct: 87.0
+      reason_recovery_pct: 97.75
+      ifeval_pass_pct: 83.36
+      ifeval_recovery_pct: 98.26
+      truncation_rate_pct: 0.59
+      kld_4domain: 0.024386
+      kld_en: 0.013182
+      kld_zh: 0.013888
+      kld_code: 0.00558
+      kld_tool: 0.06227
+      top1_agreement_pct: 95.25
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
+      passed: true
+      summary: Real GGUF UD-Q4_K_XL measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite
+        v2.1, mode=full).
+    mxfp4-moe:
+      quality_eval_version: '2.1'
+      precision_tier: 4bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: GGUF MXFP4_MOE
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 95.5
+      min_dim_recovery_pct: 89.29
+      recovery_ci95_pct: 6.98
+      lcb_pass_pct: 41.67
+      lcb_recovery_pct: 89.29
+      bfcl_pass_pct: 89.29
+      bfcl_recovery_pct: 97.66
+      reason_pass_pct: 85.0
+      reason_recovery_pct: 95.51
+      ifeval_pass_pct: 84.47
+      ifeval_recovery_pct: 99.56
+      truncation_rate_pct: 0.71
+      kld_4domain: 0.043504
+      kld_en: 0.028003
+      kld_zh: 0.026066
+      kld_code: 0.012139
+      kld_tool: 0.103449
+      top1_agreement_pct: 93.61
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
+      passed: true
+      summary: Real GGUF MXFP4_MOE measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite
+        v2.1, mode=full).
+    ud-iq4-xs:
+      quality_eval_version: '2.1'
+      precision_tier: 4bit
+      hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
+      quantization: GGUF UD-IQ4_XS
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 94.98
+      min_dim_recovery_pct: 85.71
+      recovery_ci95_pct: 6.89
+      lcb_pass_pct: 40.0
+      lcb_recovery_pct: 85.71
+      bfcl_pass_pct: 87.14
+      bfcl_recovery_pct: 95.31
+      reason_pass_pct: 90.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 101.12
+      ifeval_pass_pct: 83.92
+      ifeval_recovery_pct: 98.92
+      truncation_rate_pct: 0.95
+      kld_4domain: 0.051134
+      kld_en: 0.036163
+      kld_zh: 0.036561
+      kld_code: 0.018733
+      kld_tool: 0.109437
+      top1_agreement_pct: 93.22
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
+      passed: true
+      summary: Real GGUF UD-IQ4_XS measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite
+        v2.1, mode=full).
     ud-iq3-xxs:
+      quality_eval_version: '2.1'
       precision_tier: 3bit
       hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
-      quantization: UD-IQ3_XXS
-      ppl_wiki: 3.4438
-      ppl_code: 1.6103
-      kld_wiki: 0.0
-      kld_code: 0.0
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 95.0
-      gsm8k_retention_pct: 100.0
+      quantization: GGUF UD-IQ3_XXS
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 93.95
+      min_dim_recovery_pct: 85.71
+      recovery_ci95_pct: 6.95
+      lcb_pass_pct: 40.0
+      lcb_recovery_pct: 85.71
+      bfcl_pass_pct: 86.43
+      bfcl_recovery_pct: 94.53
+      reason_pass_pct: 87.0
+      reason_recovery_pct: 97.75
+      ifeval_pass_pct: 82.99
+      ifeval_recovery_pct: 97.82
+      truncation_rate_pct: 1.43
+      kld_4domain: 0.11437
+      kld_en: 0.110722
+      kld_zh: 0.100802
+      kld_code: 0.053987
+      kld_tool: 0.188577
+      top1_agreement_pct: 88.31
       ngram_loop_rate: 0.0
+      fidelity_grade: 3
       passed: true
-      summary: Reference GGUF checkpoint (unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf) measured
-        on M5 Ultra 256GB.
+      summary: Real GGUF UD-IQ3_XXS measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite
+        v2.1, mode=full).
     ud-q2-k-xl:
+      quality_eval_version: '2.1'
       precision_tier: 2bit
       hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
-      quantization: UD-Q2_K_XL
-      ppl_wiki: 3.5489
-      ppl_code: 1.6139
-      kld_wiki: 0.074344
-      kld_code: 0.031849
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 90.0
-      gsm8k_retention_pct: 94.7
+      quantization: GGUF UD-Q2_K_XL
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.08
+      min_dim_recovery_pct: 92.97
+      recovery_ci95_pct: 7.02
+      lcb_pass_pct: 46.67
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 85.0
+      bfcl_recovery_pct: 92.97
+      reason_pass_pct: 90.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 101.12
+      ifeval_pass_pct: 84.29
+      ifeval_recovery_pct: 99.35
+      truncation_rate_pct: 1.19
+      kld_4domain: 0.136768
+      kld_en: 0.143026
+      kld_zh: 0.142467
+      kld_code: 0.069235
+      kld_tool: 0.193768
+      top1_agreement_pct: 86.01
       ngram_loop_rate: 0.0
+      fidelity_grade: 3
       passed: true
-      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf reference
-        checkpoint.
+      summary: Real GGUF UD-Q2_K_XL measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite
+        v2.1, mode=full).
     ud-iq2-m:
+      quality_eval_version: '2.1'
       precision_tier: 2bit
       hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
-      quantization: UD-IQ2_M
-      ppl_wiki: 3.6795
-      ppl_code: 1.6941
-      kld_wiki: 0.112653
-      kld_code: 0.031015
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 95.0
-      gsm8k_retention_pct: 100.0
+      quantization: GGUF UD-IQ2_M
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 95.14
+      min_dim_recovery_pct: 85.71
+      recovery_ci95_pct: 6.87
+      lcb_pass_pct: 40.0
+      lcb_recovery_pct: 85.71
+      bfcl_pass_pct: 87.14
+      bfcl_recovery_pct: 95.31
+      reason_pass_pct: 91.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 102.25
+      ifeval_pass_pct: 84.47
+      ifeval_recovery_pct: 99.56
+      truncation_rate_pct: 1.31
+      kld_4domain: 0.160221
+      kld_en: 0.174735
+      kld_zh: 0.170192
+      kld_code: 0.077385
+      kld_tool: 0.221063
+      top1_agreement_pct: 84.87
       ngram_loop_rate: 0.0
+      fidelity_grade: 3
       passed: true
-      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf reference
-        checkpoint.
+      summary: Real GGUF UD-IQ2_M measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite v2.1,
+        mode=full).
     ud-iq2-xxs:
+      quality_eval_version: '2.1'
       precision_tier: 2bit
       hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
-      quantization: UD-IQ2_XXS
-      ppl_wiki: 3.8528
-      ppl_code: 1.6793
-      kld_wiki: 0.143907
-      kld_code: 0.044649
-      humaneval_pass_pct: 100.0
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 95.0
-      gsm8k_retention_pct: 100.0
+      quantization: GGUF UD-IQ2_XXS
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 95.93
+      min_dim_recovery_pct: 92.19
+      recovery_ci95_pct: 6.98
+      lcb_pass_pct: 43.33
+      lcb_recovery_pct: 92.84
+      bfcl_pass_pct: 84.29
+      bfcl_recovery_pct: 92.19
+      reason_pass_pct: 90.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 101.12
+      ifeval_pass_pct: 83.73
+      ifeval_recovery_pct: 98.69
+      truncation_rate_pct: 1.43
+      kld_4domain: 0.181808
+      kld_en: 0.199048
+      kld_zh: 0.188937
+      kld_code: 0.093026
+      kld_tool: 0.248004
+      top1_agreement_pct: 83.97
       ngram_loop_rate: 0.0
+      fidelity_grade: 4
       passed: true
-      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf reference
-        checkpoint.
+      summary: Real GGUF UD-IQ2_XXS measured on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit (M2M-QSuite
+        v2.1, mode=full).
     ud-iq1-m:
+      quality_eval_version: '2.1'
       precision_tier: sub2bit
       hf_repo: unsloth/Qwen3.6-35B-A3B-GGUF
-      quantization: UD-IQ1_M
-      ppl_wiki: 3.8116
-      ppl_code: 1.6971
-      kld_wiki: 0.149492
-      kld_code: 0.040001
-      humaneval_pass_pct: 93.8
-      humaneval_retention_pct: 93.8
-      gsm8k_pass_pct: 90.0
-      gsm8k_retention_pct: 94.7
+      quantization: GGUF UD-IQ1_M
+      eval_engine: llama.cpp
+      ref_kind: local_q8
+      ref_label: mlx-community/Qwen3.6-35B-A3B-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, nothink=all
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 97.49
+      min_dim_recovery_pct: 92.84
+      recovery_ci95_pct: 6.91
+      lcb_pass_pct: 43.33
+      lcb_recovery_pct: 92.84
+      bfcl_pass_pct: 90.0
+      bfcl_recovery_pct: 98.44
+      reason_pass_pct: 91.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 102.25
+      ifeval_pass_pct: 83.73
+      ifeval_recovery_pct: 98.69
+      truncation_rate_pct: 2.5
+      kld_4domain: 0.212233
+      kld_en: 0.243106
+      kld_zh: 0.232785
+      kld_code: 0.115364
+      kld_tool: 0.262816
+      top1_agreement_pct: 82.48
       ngram_loop_rate: 0.0
-      passed: true
-      summary: Measured on M5 Ultra 256GB vs unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf reference
-        checkpoint.
+      passed: false
+      summary: 'Gate 2 FAIL (real GGUF UD-IQ1_M on M5 Ultra 256GB vs mlx-community/Qwen3.6-35B-A3B-8bit, M2M-QSuite
+        v2.1, mode=full): truncation_rate_pct=2.50% (21/841, incl. 8192-tok repetition loop on ifeval_1880 and collapse
+        on ifeval_331) exceeds <=2.0% non-thinking ceiling; kld_4domain=0.2122. All active UD-IQ1_M profiles superseded.'
   runtime_modifiers:
+    splash_weights_auto:
+      quality_eval_version: '2.1'
+      kind: splash_weights_auto
+      match:
+      - --weights auto
+      - '''weights'': ''auto'''
+      - '"weights": "auto"'
+      - 'weights: auto'
+      - weights=auto
+      eval_engine: Splash 1.9.1
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.0
+      capability_delta_pp: -0.9
+      truncation_rate_pct: 0.29
+      passed: true
+      summary: 'Splash --weights auto vs original on ud-q4-k-xl: BFCL+IFEval delta -0.90 pp (BFCL 90.0% vs 91.4%,
+        IFEval 85.4% vs 85.8%), logit_kld_delta=0.0, trunc=0.29%.'
+    int8_kv:
+      quality_eval_version: '2.1'
+      kind: kv_quant
+      match:
+      - int8 kv
+      - '"kv_format": "int8"'
+      - --kv-format int8
+      eval_engine: Splash 1.9.1
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.002201
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      ifeval_16k_pass_pct: 80.0
+      ifeval_16k_delta_pp: -5.0
+      passed: true
+      summary: 'int8_kv on M5 Ultra 256GB (ud-q4-k-xl, Splash 1.9.1): 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval
+        80.0% (-5.0 pp), logit_kld_delta=0.002201.'
+    q4_0_kv:
+      quality_eval_version: '2.1'
+      kind: kv_quant
+      match:
+      - (q4 kv
+      - -ctk q4_0
+      - '"ctk": "q4_0"'
+      - q4_0 kv
+      - q4kv
+      eval_engine: llama.cpp
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.028478
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      ifeval_16k_pass_pct: 90.0
+      passed: true
+      summary: 'llama.cpp Q4_0 KV vs F16 KV on ud-q4-k-xl: KLD delta 0.028478, 16K/32K 3-Needle 100.0%/100.0%, 16K
+        IFEval 90.0%.'
     bf16_to_fp16:
+      quality_eval_version: '2.1'
       kind: weight_surgery
       match:
       - fp16 cast
       - fp16 recast
       - convert_mlx_bf16_to_fp16
       - activation_fp16_enabled
-      logit_kld_delta: 0.003032
+      eval_engine: mlx-lm
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.024736
       needle_16k_pct: 100.0
       needle_32k_pct: 100.0
+      clamped_count: 0
       passed: true
-      summary: 'Apple7/8 BF16->FP16 cast (1245 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.003032,
-        100%/100% 16K/32K 3-Needle.'
-    q4_0_kv:
-      kind: kv_quant
-      match:
-      - (q4 kv
-      - -ctk q4_0
-      - q4_0
-      - q4kv
-      logit_kld_delta: 0.003862
-      passed: true
-      summary: 'llama.cpp 4-bit KV cache (-ctk q4_0 -ctv q4_0) vs FP16 KV measured via llama-perplexity on Apple M1 Pro
-        16GB (Qwen3.6-35B-A3B-UD-IQ2_XXS, frozen Wiki/Code: Wiki PPL 3.8450->3.8691 KLD 0.005480, Code PPL 1.6837->1.6883
-        KLD 0.002243, mean KLD delta 0.003862).'
+      summary: 'Apple7/8 BF16->FP16 cast (1578 tensors, 0 clamped): KLD delta 0.024736, 16K/32K 3-Needle 100.0%/100.0%.'

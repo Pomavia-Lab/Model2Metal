@@ -101,21 +101,28 @@ m2m verify inkling-2-mini
 
 ### 3.2 Quantization & Runtime Fidelity Matrix (`meta.yaml -> quant_quality`)
 
-| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |
-| :--- | :---: | :--- | ---: | ---: | ---: | ---: | ---: | :---: |
-| `oq4e-mtp` | `4-bit` | `oQ4e-MTP` | `4.349` (`KLD 0.000`) | `1.349` (`KLD 0.000`) | `93.8%` | `95.0%` | `0.0%` | `PASS` |
-| `oq3e-mtp` | `3-bit` | `oQ3e-mtp` | `4.498` (`KLD 0.028`) | `1.365` (`KLD 0.007`) | — | `85.0%` | `0.0%` | `PASS` |
-| `ud-q3-k-xl` | `3-bit` | `UD-Q3_K_XL` | `3.556` (`KLD 0.000`) | `1.187` (`KLD 0.000`) | — | — | — | `PASS` |
-| `ud-iq3-xxs` | `3-bit` | `UD-IQ3_XXS` | `3.521` (`KLD 0.028`) | `1.173` (`KLD 0.009`) | — | — | — | `PASS` |
-| `ud-q2-k-xl` | `2-bit` | `UD-Q2_K_XL` | `3.617` (`KLD 0.068`) | `1.189` (`KLD 0.017`) | — | — | — | `PASS` |
-| `ud-iq2-xxs` | `2-bit` | `UD-IQ2_XXS` | `3.686` (`KLD 0.091`) | `1.221` (`KLD 0.029`) | — | — | — | `PASS` |
-| `ud-iq1-m` | `<2-bit` | `UD-IQ1_M` | `3.820` (`KLD 0.089`) | `1.206` (`KLD 0.032`) | — | — | — | `PASS` |
+> Methodology: [M2M Quality Eval v2.1](../../../docs/QUALITY_METHODOLOGY.md) (4-benchmark Recovery % + 16K 4-domain KLD & Top-1 agreement).
 
-| Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Gate | Mechanism & Scope |
-| :--- | :--- | ---: | ---: | ---: | :---: | :--- |
-| `bf16_to_fp16` | `weight_surgery` | `0.0020` | `100.0%` | `100.0%` | `PASS` | Apple7/8 BF16->FP16 cast (780 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.001956, 100%/100% 16K/32K 3-Needle. |
-| `int8_kv` | `kv_quant` | `0.0000` | `100.0%` | `100.0%` | `PASS` | 8-bit INT8 KV cache compression measured on M5 Ultra 256GB vs BF16 KV (100%/100% 16K/32K 3-Needle). |
-| `q4_0_kv` | `kv_quant` | `0.0066` | — | — | `PASS` | llama.cpp 4-bit KV cache (-ctk q4_0 -ctv q4_0) vs FP16 KV measured via llama-perplexity on Apple M1 Pro 16GB (Inkling-2-Mini-UD-Q2_K_XL, frozen Wiki/Code: Wiki PPL 3.6042->3.5808 KLD 0.011156, Code PPL 1.1830->1.1803 KLD 0.001956, mean KLD delta 0.006556). |
+| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |
+| :--- | :---: | :--- | ---: | :--- | ---: | ---: | ---: | :---: |
+| `mlx-8bit` | `8-bit` | `MLX 8-bit` | **100.0%** (±5.3%) | C 100.0% · T 100.0% · R 100.0% · I 100.0% | `0.0000` | `100.0%` | `0.0%` | 🟢 Near-Lossless |
+| `ud-q8-k-xl` | `8-bit` | `GGUF UD-Q8_K_XL` | **97.7%** (±5.3%) | C 97.3% · T 96.1% · R 100.0% · I 97.5% | `0.0037` | `97.9%` | `0.0%` | 🟢 High Fidelity |
+| `oq4e-mtp` | `4-bit` | `oQ4e-MTP` | **98.8%** (±5.2%) | C 100.0% · T 98.4% · R 100.0% · I 96.5% | `0.0047` | `97.7%` | `0.0%` | 🟢 Near-Lossless |
+| `oq3e-mtp` | `3-bit` | `oQ3e-mtp` | **98.2%** (±5.3%) | C 100.0% · T 95.3% · R 100.0% · I 97.3% | `0.0335` | `93.4%` | `0.0%` | 🟢 High Fidelity |
+| `ud-q4-k-xl` | `4-bit` | `GGUF UD-Q4_K_XL` | **97.6%** (±5.4%) | C 97.3% · T 94.5% · R 98.9% · I 99.6% | `0.0032` | `98.2%` | `0.0%` | 🟢 High Fidelity |
+| `ud-iq4-xs` | `4-bit` | `GGUF UD-IQ4_XS` | **99.0%** (±5.2%) | C 100.0% · T 96.1% · R 100.0% · I 100.0% | `0.0037` | `98.1%` | `0.0%` | 🟢 Near-Lossless |
+| `ud-q3-k-xl` | `3-bit` | `GGUF UD-Q3_K_XL` | **97.1%** (±5.4%) | C 91.9% · T 96.9% · R 100.0% · I 99.6% | `0.0100` | `96.6%` | `0.0%` | 🟢 High Fidelity |
+| `ud-iq3-xxs` | `3-bit` | `GGUF UD-IQ3_XXS` | **94.0%** (±5.4%) | C 81.1% · T 96.1% · R 100.0% · I 98.8% | `0.0188` | `95.1%` | `0.0%` | 🟢 High Fidelity |
+| `ud-q2-k-xl` | `2-bit` | `GGUF UD-Q2_K_XL` | **98.3%** (±5.3%) | C 100.0% · T 96.1% · R 100.0% · I 97.2% | `0.0481` | `92.4%` | `0.0%` | 🟢 High Fidelity |
+| `ud-iq2-xxs` | `2-bit` | `GGUF UD-IQ2_XXS` | **94.7%** (±5.5%) | C 91.9% · T 90.6% · R 97.8% · I 98.4% | `0.0637` | `91.3%` | `0.0%` | 🟢 High Fidelity |
+| `ud-iq1-m` | `<2-bit` | `GGUF UD-IQ1_M` | **94.1%** (±5.4%) | C 83.8% · T 94.5% · R 100.0% · I 98.2% | `0.0698` | `91.4%` | `0.0%` | 🟢 High Fidelity |
+
+| Runtime Modifier | Kind | Logit KLD Δ | 16K 3-Needle | 32K 3-Needle | Cap Δ / Clamped | Gate | Mechanism & Scope |
+| :--- | :--- | ---: | ---: | ---: | ---: | :---: | :--- |
+| `splash_weights_auto` | `splash_weights_auto` | `0.0000` | — | — | `-0.7 pp` | `PASS` | Splash --weights auto vs original on ud-q4-k-xl: BFCL+IFEval delta -0.69 pp (BFCL 86.4% vs 89.3%, IFEval 91.5% vs 90.0%), logit_kld_delta=0.0, trunc=1.76%. |
+| `int8_kv` | `kv_quant` | `0.0022` | `100.0%` | `100.0%` | `IFEval@16K +5.0 pp` | `PASS` | int8_kv on M5 Ultra 256GB (ud-q4-k-xl, Splash 1.9.1): 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval 85.0% (5.0 pp), logit_kld_delta=0.002197. |
+| `q4_0_kv` | `kv_quant` | `0.0100` | `100.0%` | `100.0%` | — | `PASS` | llama.cpp Q4_0 KV vs F16 KV on ud-q4-k-xl: KLD delta 0.009995, 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval 80.0%. |
+| `bf16_to_fp16` | `weight_surgery` | `0.0032` | `100.0%` | `100.0%` | `0 clamped` | `PASS` | Apple7/8 BF16->FP16 cast (834 tensors, 0 clamped): KLD delta 0.003154, 16K/32K 3-Needle 100.0%/100.0%. |
 <!-- M2M:MODEL_MATRIX:END -->
 
 ---
@@ -199,3 +206,9 @@ Unlocked from `24 GB -> 16 GB` with **zero swap** (`swapouts_delta = 0`, `3/3` q
 
 - **24GB 4-Bit 64K Unlock (`m6-24g-splash-ud-iq4-xs-ane-64k`)**: Unlocks 4-bit `UD-IQ4_XS` 64K zero-swap on 24GB (where `oMLX oQ4e-MTP` swaps `21,208` pages), hitting **`60.12 avg (4.25x Stock) / 72.83 peak / 1,145.8 PP@4K (9.94x Stock) / 63.49 TG@64K / 84.35 C=4`** in `19.02 GB` Wired (`0.0%` loop).
 - **3-Bit 64K Speed-Max & Quality Gate**: `UD-Q3_K_XL` (`64K`) reaches **`71.55 avg (4.87x Stock) / 90.65 peak / 1,210.5 PP@4K (10.36x Stock) / 76.84 TG@64K / 129.83 C=4`** (`0.0%` loop, beating M4 Pro 24GB `118.3 C=4` & `2.43x` PP@4K). Note: `UD-IQ3_XXS` looped `10–20%` across full 10-task evaluation and was strictly rejected.
+
+### M2M-QSuite v2.1 Quantization Fidelity & Layer 2 Audit (Batch 2B)
+
+- **NVFP4 QAT + Loop Transformer Resilience (11/11 PASS, Zero Failures)**: Measured against `nativ-community/Inkling-2-Mini-8bit` (`100%` baseline: LCB `61.67%`, BFCL `91.43%`, Reason `91.0%`, IFEval `90.76%`, mandatory `think=all` policy, `N=841` + 16K 4-domain KLD), Inkling-2-Mini exhibits extraordinary low-bit quantization robustness. Cross-format `UD-Q8_K_XL` aligns with `MLX 8-bit` at **`KLD 0.003709 < 0.005`** (`Top-1 97.91%`); 4-bit **`oQ4e-MTP`** (`KLD 0.0047`, `98.75%` rec, Grade 1) and **`UD-IQ4_XS`** (`KLD 0.0037`, `99.03%` rec, Grade 1) are virtually lossless; and even sub-2-bit **`UD-IQ1_M`** retains **`94.12%` recovery / `KLD 0.0698` / `0.0%` loop (Grade 2 PASS)**.
+- **Execution Engine & Canonical 8-Bit Repo Note**: All 8 GGUF Track A suites ran on `Splash 1.9.1 (--weights original --kv-format bf16 + DFlash2)` while Track B 16K 4-domain KLD ran via `llama-perplexity`. For MLX 8-bit, `m1-max-64g-8bit-dflash2.yaml` now points to the canonical live checkpoint `nativ-community/Inkling-2-Mini-8bit` (note: on `oMLX 0.8.9`, uniform 8-bit `mlx-vlm` layouts require explicit per-layer `quantization` entries in local `config.json`).
+- **Layer 2 Runtime Modifiers (4/4 PASS)**: `splash_weights_auto` (`KLD Δ 0.0000`, BFCL+IFEval `-0.69 pp`, trunc `1.76%`), `int8_kv` (`KLD Δ 0.0022`, 16K/32K 3-Needle `100%/100%`, 16K IFEval `85.0%`), `q4_0_kv` (`KLD Δ 0.0100`, `100%/100%`), and `bf16_to_fp16` (`834` tensors, `0` clamped, `KLD Δ 0.0032`, `100%/100%`).

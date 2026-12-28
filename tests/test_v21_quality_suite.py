@@ -2416,20 +2416,18 @@ def test_build_leaderboard_v21_rendering_and_v20_unchanged() -> None:
     assert "| Variant | Precision Tier | Quantization | Prompts | SSIM | LPIPS | Grade |" in img_md
     assert "`10`" in img_md and "`0.9312`" in img_md and "🟢 High Fidelity" in img_md
 
-    # Existing v2.0 live repo models retain exact legacy v2.0 headers; Batch 2A models render v2.1 headers
+    # Existing v2.0 live repo models retain exact legacy v2.0 headers; Batch 2A & 2B models render v2.1 headers
     live_recs = {r.slug: r for r in load_registry(REPO_ROOT)}
-    gemma_md = "\n".join(bl._render_quant_quality_tables(live_recs["gemma-4-26b-a4b"]))
-    assert "| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |" in gemma_md
-    assert "QUALITY_METHODOLOGY.md" not in gemma_md
+    glm53_md = "\n".join(bl._render_quant_quality_tables(live_recs["glm-5.3"]))
+    assert "| Variant | Precision Tier | Quantization | Wiki PPL / KLD | Code PPL / KLD | HumanEval | GSM8K | Loop Rate | Gate |" in glm53_md
+    assert "QUALITY_METHODOLOGY.md" not in glm53_md
 
-    qwen4_md = "\n".join(bl._render_quant_quality_tables(live_recs["qwen4-35b-a3b"]))
-    assert "| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |" in qwen4_md
-    assert "QUALITY_METHODOLOGY.md" in qwen4_md
-    assert "*(cross-base)*" in qwen4_md and "*(derivative)*" in qwen4_md
-
-    qwen38_md = "\n".join(bl._render_quant_quality_tables(live_recs["qwen3.8-27b"]))
-    assert "| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |" in qwen38_md
-    assert "QUALITY_METHODOLOGY.md" in qwen38_md
+    for v21_slug in ("qwen4-35b-a3b", "qwen3.8-27b", "qwen3.6-35b-a3b", "inkling-2-mini", "gemma-4-26b-a4b"):
+        md_txt = "\n".join(bl._render_quant_quality_tables(live_recs[v21_slug]))
+        assert "| Variant | Precision Tier | Quantization | Recovery % | Code / Tool / Reason / Instruct | 4-Domain KLD | Top-1 Match | Loop | Grade |" in md_txt
+        assert "QUALITY_METHODOLOGY.md" in md_txt
+        if v21_slug == "qwen4-35b-a3b":
+            assert "*(cross-base)*" in md_txt and "*(derivative)*" in md_txt
 
 
 def test_v21_deep_cot_dual_truncation_gate_and_fine_tune_derivative(tmp_path: Path) -> None:
@@ -2699,4 +2697,241 @@ def test_thinking_eval_regex_word_boundary_does_not_match_nothink() -> None:
     res_think = evaluate_v21_fidelity(thinking_entry, category="llm")
     assert res_think["passed"] is True
     assert res_think["grade"] == 1
+
+
+def test_gemma4_and_inkling_thinking_stripping_and_tool_call_parsing() -> None:
+    # 1. Gemma 4 closed & unclosed `<|channel>thought...<channel|>` blocks
+    ans_g4, unc_g4 = strip_thinking("<|channel>thought\nStep 1: 2+2=4\n<channel|>\\boxed{4}")
+    assert ans_g4 == "\\boxed{4}" and unc_g4 is False
+
+    ans_g4_u, unc_g4_u = strip_thinking("<|channel>thought\nStill reasoning forever...")
+    assert ans_g4_u == "" and unc_g4_u is True
+
+    ans_g4_stray, unc_g4_stray = strip_thinking("reasoning text<channel|>Final answer")
+    assert ans_g4_stray == "Final answer" and unc_g4_stray is False
+
+    # 2. Inkling-2-Mini `<|content_thinking|>...<|end_message|>` & wrapper tokens
+    ans_ink, unc_ink = strip_thinking(
+        "<|message_model|><|content_thinking|>Analyze request<|end_message|>"
+        "<|message_model|><|content_text|>42<|end_message|><|content_model_end_sampling|>"
+    )
+    assert ans_ink == "42" and unc_ink is False
+
+    ans_ink_u, unc_ink_u = strip_thinking("<|message_model|><|content_thinking|>Cut off mid-thought")
+    assert ans_ink_u == "" and unc_ink_u is True
+
+    # 3. Gemma 4 native `<|tool_call>call:name{...}<tool_call|>` parser (parallel + nested + commas inside strings)
+    g4_raw = (
+        '<|channel>thought\nNeed two calls<channel|>'
+        '<|tool_call>call:weather_get{city:<|"|>San Francisco, CA<|"|>,days:3,meta:{unit:<|"|>metric<|"|>,flags:[true,false,null]}}<tool_call|>'
+        '<|tool_call>call:time_now{tz:<|"|>America/Los_Angeles<|"|>}<tool_call|>'
+    )
+    g4_calls, g4_err = extract_tool_calls(g4_raw)
+    assert g4_err is None
+    assert g4_calls == [
+        {
+            "name": "weather_get",
+            "arguments": {"city": "San Francisco, CA", "days": 3, "meta": {"unit": "metric", "flags": [True, False, None]}},
+        },
+        {"name": "time_now", "arguments": {"tz": "America/Los_Angeles"}},
+    ]
+
+    # 4. Inkling native `<|content_invoke_tool_json|>{"name":...,"args":{...}}<|end_message|>` parser
+    ink_raw = (
+        '<|message_model|><|content_thinking|>Call calc<|end_message|>'
+        '<|message_model|>calc_sum<|content_invoke_tool_json|>{"name":"calc_sum","args":{"a":10,"b":20}}<|end_message|>'
+        '<|content_model_end_sampling|>'
+    )
+    ink_calls, ink_err = extract_tool_calls(ink_raw)
+    assert ink_err is None
+    assert ink_calls == [{"name": "calc_sum", "arguments": {"a": 10, "b": 20}}]
+
+    # 5. Per-dimension `enable_thinking_dims` & `dim_extra_body` payload wiring
+    p_code = build_chat_payload(
+        {"id": "c1", "dimension": "code", "question_content": "solve"},
+        model="gemma4",
+        enable_thinking_dims=["code", "reason"],
+        disable_thinking_dims=["tool", "instruct"],
+    )
+    assert p_code["chat_template_kwargs"] == {"enable_thinking": True}
+
+    p_tool = build_chat_payload(
+        {"id": "t1", "dimension": "tool", "question": "hi"},
+        model="gemma4",
+        enable_thinking_dims=["code", "reason"],
+        disable_thinking_dims=["tool", "instruct"],
+    )
+    assert p_tool["chat_template_kwargs"] == {"enable_thinking": False}
+
+    p_ink = build_chat_payload(
+        {"id": "r1", "dimension": "reason", "problem": "1+1"},
+        model="inkling",
+        dim_extra_body={"reason": {"chat_template_kwargs": {"reasoning_effort": "high"}}},
+    )
+    assert p_ink["chat_template_kwargs"] == {"reasoning_effort": "high"}
+
+    # 6. Non-overlapping n-gram loop check: ASCII float bit diagram must not false-positive
+    from scripts.quality_eval.apply_and_audit import detect_ngram_loop as audit_detect_loop
+    from scripts.quality_eval.runner_api import detect_ngram_loop as runner_detect_loop
+
+    bit_diagram = (
+        "IEEE 754 Float16 Layout:\n"
+        "Bit: 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0\n"
+        "     S  E  E  E  E  E  M M M M M M M M M M\n"
+        "BFloat16 Layout:\n"
+        "Bit: 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0\n"
+        "     S  E  E  E  E  E  E E E M M M M M M M\n"
+    )
+    assert audit_detect_loop(bit_diagram) is False
+    assert runner_detect_loop(bit_diagram) is False
+    real_loop = "the server failed to allocate memory cleanly " * 10
+    assert audit_detect_loop(real_loop) is True
+    assert runner_detect_loop(real_loop) is True
+
+    # 7. Mandatory always-thinking FSM (`think=all`) gate: requires `ngram_loop_rate <= 2.0%` & `trunc <= 6.0%`
+    at_ok = _base_v21_llm_variant(
+        eval_sampling="temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)",
+        truncation_rate_pct=4.5,
+        ngram_loop_rate=0.0,
+    )
+    res_at_ok = evaluate_v21_fidelity(at_ok)
+    assert res_at_ok["passed"] is True and res_at_ok["grade"] == 3
+
+    at_fail_trunc = dict(at_ok, truncation_rate_pct=6.1)
+    assert evaluate_v21_fidelity(at_fail_trunc)["passed"] is False
+
+    at_fail_noloop = {k: v for k, v in at_ok.items() if k != "ngram_loop_rate"}
+    assert evaluate_v21_fidelity(at_fail_noloop)["passed"] is False
+
+
+def test_kld_opt_in_chat_prefix_and_nseq1_batch_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify opt-in `--chat-prefix` & `-b <ctx_size>` (`n_seq=1`) across MLX windowing, GGUF merging, and CLI."""
+    import scripts.quality_eval.kld_engine as ke
+
+    # 1. MLX prefixed sliding window excludes prefix tokens from scored positions
+    prefix_ids = [2, 105, 2364, 106, 105, 4368]
+    body_ids = list(range(1000, 1025))
+    wins = ke._iter_prefixed_sliding_windows(body_ids, prefix_ids, window_size=16, stride=16)
+    assert len(wins) >= 2
+    scored_targets: list[int] = []
+    for win_ids, score_start in wins:
+        assert win_ids[: len(prefix_ids)] == prefix_ids
+        assert score_start >= len(prefix_ids)
+        targets = win_ids[1:]
+        scored_targets.extend(targets[score_start:])
+    assert scored_targets and all(t >= 1000 for t in scored_targets), "Prefix tokens must never be scored"
+
+    # Empty prefix preserves identical `_iter_sliding_windows` output
+    assert ke._iter_prefixed_sliding_windows(body_ids, [], window_size=16, stride=16) == ke._iter_sliding_windows(
+        body_ids, window_size=16, stride=16
+    )
+
+    # 2. GGUF chat-prefixed per-window `--chunks 1`, `-b <ctx>`, leading `<bos>` strip, and `b"_logits_"` merge
+    rng = random.Random(2028)
+    n_ctx, vocab = 16, 64
+    n_scored = n_ctx - (n_ctx // 2) - 1  # 7 per window
+    ref_rows = [[rng.gauss(0.0, 2.0) for _ in range(vocab)] for _ in range(n_scored)]
+    cand_rows = [[v + rng.gauss(0.0, 0.15) for v in r] for r in ref_rows]
+    targets = [max(range(vocab), key=lambda j: r[j]) for r in ref_rows]
+    chunk_tok = [[2] + [10] * (n_ctx - 1 - n_scored) + targets]
+
+    seen_cmds: list[list[str]] = []
+    seen_texts: list[str] = []
+
+    class _DummyProc:
+        returncode = 0
+        stdout = "Final estimate: PPL = 3.50 +/- 0.1\n"
+        stderr = ""
+
+    def _fake_run(cmd: list[str], **kwargs: Any) -> _DummyProc:
+        seen_cmds.append(list(cmd))
+        corpus_p = Path(cmd[cmd.index("-f") + 1])
+        seen_texts.append(corpus_p.read_text(encoding="utf-8"))
+        out_p = Path(cmd[cmd.index("--save-all-logits") + 1])
+        rows = ref_rows if out_p.name.startswith("q8_0_") else cand_rows
+        write_llama_logits_file(out_p, rows, targets=targets, fmt="llama_b_logits", chunk_tokens=chunk_tok)
+        return _DummyProc()
+
+    monkeypatch.setattr(ke.subprocess, "run", _fake_run)
+    texts = {d: ("\n".join(f"Line {i} of {d} technical corpus." for i in range(40))) for d in ("en", "zh", "code", "tool")}
+    prefix = "<bos><|turn>user\nContinue.<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+    wdir = tmp_path / "g4_chat_kld"
+
+    r_ref = eval_gguf_4domain_kld(
+        tmp_path,
+        tmp_path / "q8.gguf",
+        wdir,
+        domain_texts=texts,
+        ctx_size=n_ctx,
+        chunks=-1,
+        batch_size=n_ctx,
+        chat_prefix=prefix,
+        chat_prefix_windows=2,
+        save_logits_prefix="q8_0",
+    )
+    assert len(seen_cmds) == 8  # 4 domains x 2 windows
+    assert all(c[c.index("-b") + 1] == str(n_ctx) for c in seen_cmds)
+    assert all(c[c.index("--chunks") + 1] == "1" for c in seen_cmds)
+    assert all(t.startswith("<|turn>user\n") and not t.startswith("<bos>") for t in seen_texts)
+    assert r_ref["chat_prefix_applied"] is True and r_ref["batch_size"] == n_ctx
+    merged_meta = ke._read_llama_b_logits_header(wdir / "q8_0_en.logits")
+    assert merged_meta["n_chunks"] == 2 and merged_meta["n_positions"] == 2 * n_scored
+
+    seen_cmds.clear()
+    r_cand = eval_gguf_4domain_kld(
+        tmp_path,
+        tmp_path / "q4.gguf",
+        wdir,
+        domain_texts=texts,
+        ctx_size=n_ctx,
+        chunks=-1,
+        batch_size=n_ctx,
+        chat_prefix=prefix,
+        chat_prefix_windows=2,
+        save_logits_prefix="q4",
+        ref_logits_prefix="q8_0",
+    )
+    assert r_cand["kld_4domain"] > 0.0
+    assert r_cand["total_positions"] == 4 * 2 * n_scored
+    assert 0.0 < float(r_cand["top1_agreement_pct"]) <= 100.0
+
+    # 3. CLI flag parsing on `eval-kld` and `eval-cross-kld`
+    eqq_cli = _load_script_module("eval_quant_quality", "scripts/eval_quant_quality.py")
+    cli_parser = eqq_cli.build_arg_parser()
+    ns_kld = cli_parser.parse_args(
+        [
+            "eval-kld",
+            "--backend",
+            "gguf",
+            "--model",
+            "/tmp/m.gguf",
+            "--llama-bin-dir",
+            "/tmp/bin",
+            "--ctx-size",
+            "1024",
+            "--batch-size",
+            "1024",
+            "--chat-prefix",
+            prefix,
+            "--chat-prefix-windows",
+            "4",
+        ]
+    )
+    assert ns_kld.batch_size == 1024 and ns_kld.chat_prefix == prefix and ns_kld.chat_prefix_windows == 4
+    ns_xkld = cli_parser.parse_args(
+        [
+            "eval-cross-kld",
+            "--mlx-ref-model",
+            "/tmp/bf16",
+            "--gguf-logits-dir",
+            "/tmp/g",
+            "--kld-chat-prefix",
+            prefix,
+        ]
+    )
+    assert ns_xkld.chat_prefix == prefix
+
+
+
+
 

@@ -12,7 +12,7 @@ min_chip: m1
 requires_sudo: false
 precision_tier: 8bit
 max_zero_swap_ctx: 65536
-hf_repo: mlx-community/Inkling-2-Mini-8bit
+hf_repo: nativ-community/Inkling-2-Mini-8bit
 engine: oMLX 0.8.6rc2 (incoai DFlash2 + kv_roll)
 quantization: MLX 8-bit (near-lossless) + incoai DFlash2 Q4 (b=8)
 disk_gb: 23.4

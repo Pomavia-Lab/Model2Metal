@@ -40,8 +40,6 @@ models:
       - m4-max-36g-mflux-2stage-bf16
     gemma-4-26b-a4b:
       profiles:
-      - m4-max-36g-4bit-dflash-q4-b5-bf16kv
-      - m4-max-36g-4bit-dflash-q4-b6-tq4-64k
       - m4-max-36g-6bit-dflash-q4-b5-bf16kv
     inkling-2-mini:
       profiles:

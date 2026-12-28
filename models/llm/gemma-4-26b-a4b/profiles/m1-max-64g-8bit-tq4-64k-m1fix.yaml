@@ -18,8 +18,8 @@ quantization: MLX 8-bit (near-lossless) + TQ4 KV (64K)
 disk_gb: 27.6
 mode: pure-ram
 recommended: false
-tier_recommended: false
-role_tag: high-precision
+tier_recommended: true
+role_tag: daily-best
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-15'

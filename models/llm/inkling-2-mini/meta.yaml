@@ -4,6 +4,11 @@ category: llm
 family: Inkling
 params: Loop Transformer + MTP
 source_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
+alt_repos:
+- nativ-community/Inkling-2-Mini-8bit
+- mlx-community/Inkling-2-Mini-oQ3e-mtp
+- unsloth/Inkling-2-Mini-GGUF
+- incoai/Inkling-2-Mini-DFlash2
 license: Open Weights
 min_ram_gb: 16
 summary: 'Compact Loop Transformer with MTP speculative heads: 3,714 tok/s PP@4K (+121%) and 102.8 tok/s TG (+85%).'
@@ -12,128 +17,463 @@ aa_metric: AA Intelligence v5
 aa_url: https://artificialanalysis.ai/leaderboards/models
 quant_quality:
   variants:
-    oq4e-mtp:
-      precision_tier: 4bit
-      quantization: oQ4e-MTP
-      ppl_wiki: 4.3495
-      ppl_code: 1.3495
-      kld_wiki: 0.0
+    mlx-8bit:
+      quality_eval_version: '2.1'
+      precision_tier: 8bit
+      hf_repo: nativ-community/Inkling-2-Mini-8bit
+      quantization: MLX 8-bit
+      eval_engine: mlx-lm
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 100.0
+      min_dim_recovery_pct: 100.0
+      recovery_ci95_pct: 5.3
+      lcb_pass_pct: 61.67
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 91.43
+      bfcl_recovery_pct: 100.0
+      reason_pass_pct: 91.0
+      reason_recovery_pct: 100.0
+      ifeval_pass_pct: 90.76
+      ifeval_recovery_pct: 100.0
+      truncation_rate_pct: 3.92
+      kld_4domain: 0.0
+      kld_en: 0.0
+      kld_zh: 0.0
       kld_code: 0.0
-      humaneval_pass_pct: 93.8
-      humaneval_retention_pct: 100.0
-      gsm8k_pass_pct: 95.0
-      gsm8k_retention_pct: 100.0
+      kld_tool: 0.0
+      top1_agreement_pct: 100.0
       ngram_loop_rate: 0.0
+      fidelity_grade: 1
       passed: true
-      summary: 4-bit oQ4e-MTP reference checkpoint measured on M5 Ultra 256GB (with native <|thought|>...<|answer|>
-        reasoning enabled).
+      summary: Real MLX 8-bit (nativ-community/Inkling-2-Mini-8bit) measured on M5 Ultra 256GB (M2M-QSuite v2.1, mode=full,
+        mandatory think=all; uniform 8-bit mlx-vlm layout requires explicit per-layer quantization map in config.json on oMLX
+        0.8.9).
+    ud-q8-k-xl:
+      quality_eval_version: '2.1'
+      precision_tier: 8bit
+      hf_repo: unsloth/Inkling-2-Mini-GGUF
+      quantization: GGUF UD-Q8_K_XL
+      eval_engine: Splash 1.9.1+llama.cpp
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 97.73
+      min_dim_recovery_pct: 96.1
+      recovery_ci95_pct: 5.32
+      lcb_pass_pct: 60.0
+      lcb_recovery_pct: 97.29
+      bfcl_pass_pct: 87.86
+      bfcl_recovery_pct: 96.1
+      reason_pass_pct: 94.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 103.3
+      ifeval_pass_pct: 88.54
+      ifeval_recovery_pct: 97.55
+      truncation_rate_pct: 3.57
+      kld_4domain: 0.003709
+      kld_en: 0.003808
+      kld_zh: 0.003863
+      kld_code: 0.003968
+      kld_tool: 0.003248
+      top1_agreement_pct: 97.91
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
+      passed: true
+      summary: Real GGUF UD-Q8_K_XL measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full;
+        Track A 841-item suite on Splash 1.9.1 --weights original --kv-format bf16 + DFlash2, Track B 16K 4-domain KLD via
+        llama-perplexity). cross-format aligned vs mlx-8bit (KLD 0.003709 < 0.005, Top-1 97.91%).
+    oq4e-mtp:
+      quality_eval_version: '2.1'
+      precision_tier: 4bit
+      hf_repo: mlx-community/Inkling-2-Mini-oQ4e-mtp
+      quantization: oQ4e-MTP
+      eval_engine: mlx-lm
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.75
+      min_dim_recovery_pct: 96.54
+      recovery_ci95_pct: 5.24
+      lcb_pass_pct: 61.67
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 90.0
+      bfcl_recovery_pct: 98.44
+      reason_pass_pct: 95.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 104.4
+      ifeval_pass_pct: 87.62
+      ifeval_recovery_pct: 96.54
+      truncation_rate_pct: 3.33
+      kld_4domain: 0.004688
+      kld_en: 0.00506
+      kld_zh: 0.006448
+      kld_code: 0.003794
+      kld_tool: 0.003864
+      top1_agreement_pct: 97.74
+      ngram_loop_rate: 0.0
+      fidelity_grade: 1
+      passed: true
+      summary: Real oQ4e-MTP measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full).
     oq3e-mtp:
+      quality_eval_version: '2.1'
       precision_tier: 3bit
       hf_repo: mlx-community/Inkling-2-Mini-oQ3e-mtp
       quantization: oQ3e-mtp
-      ppl_wiki: 4.4982
-      ppl_code: 1.3645
-      kld_wiki: 0.028198
-      kld_code: 0.006575
-      gsm8k_pass_pct: 85.0
-      gsm8k_retention_pct: 89.5
+      eval_engine: mlx-lm
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.16
+      min_dim_recovery_pct: 95.31
+      recovery_ci95_pct: 5.35
+      lcb_pass_pct: 61.67
+      lcb_recovery_pct: 100.0
+      bfcl_pass_pct: 87.14
+      bfcl_recovery_pct: 95.31
+      reason_pass_pct: 92.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 101.1
+      ifeval_pass_pct: 88.35
+      ifeval_recovery_pct: 97.34
+      truncation_rate_pct: 4.99
+      kld_4domain: 0.033494
+      kld_en: 0.049492
+      kld_zh: 0.05417
+      kld_code: 0.017968
+      kld_tool: 0.019045
+      top1_agreement_pct: 93.42
       ngram_loop_rate: 0.0
+      fidelity_grade: 2
       passed: true
-      summary: 3-bit MLX dynamic trunk quantization (gs=64) measured in-RAM on M5 Ultra 256GB vs Inkling-2-Mini-oQ4e-mtp
-        reference.
+      summary: Real oQ3e-mtp measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full).
+    ud-q4-k-xl:
+      quality_eval_version: '2.1'
+      precision_tier: 4bit
+      hf_repo: unsloth/Inkling-2-Mini-GGUF
+      quantization: GGUF UD-Q4_K_XL
+      eval_engine: Splash 1.9.1+llama.cpp
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 97.58
+      min_dim_recovery_pct: 94.53
+      recovery_ci95_pct: 5.42
+      lcb_pass_pct: 60.0
+      lcb_recovery_pct: 97.29
+      bfcl_pass_pct: 86.43
+      bfcl_recovery_pct: 94.53
+      reason_pass_pct: 90.0
+      reason_recovery_pct: 98.9
+      ifeval_pass_pct: 90.39
+      ifeval_recovery_pct: 99.59
+      truncation_rate_pct: 3.45
+      kld_4domain: 0.003216
+      kld_en: 0.003358
+      kld_zh: 0.003021
+      kld_code: 0.003631
+      kld_tool: 0.002845
+      top1_agreement_pct: 98.15
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
+      passed: true
+      summary: Real GGUF UD-Q4_K_XL measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full;
+        Track A 841-item suite on Splash 1.9.1 --weights original --kv-format bf16 + DFlash2, Track B 16K 4-domain KLD via
+        llama-perplexity).
+    ud-iq4-xs:
+      quality_eval_version: '2.1'
+      precision_tier: 4bit
+      hf_repo: unsloth/Inkling-2-Mini-GGUF
+      quantization: GGUF UD-IQ4_XS
+      eval_engine: Splash 1.9.1+llama.cpp
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 99.03
+      min_dim_recovery_pct: 96.1
+      recovery_ci95_pct: 5.22
+      lcb_pass_pct: 65.0
+      lcb_recovery_pct: 100.0
+      lcb_recovery_raw_pct: 105.4
+      bfcl_pass_pct: 87.86
+      bfcl_recovery_pct: 96.1
+      reason_pass_pct: 93.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 102.2
+      ifeval_pass_pct: 90.76
+      ifeval_recovery_pct: 100.0
+      truncation_rate_pct: 2.97
+      kld_4domain: 0.003672
+      kld_en: 0.003698
+      kld_zh: 0.004268
+      kld_code: 0.003649
+      kld_tool: 0.003196
+      top1_agreement_pct: 98.09
+      ngram_loop_rate: 0.0
+      fidelity_grade: 1
+      passed: true
+      summary: Real GGUF UD-IQ4_XS measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full;
+        Track A 841-item suite on Splash 1.9.1 --weights original --kv-format bf16 + DFlash2, Track B 16K 4-domain KLD via
+        llama-perplexity).
     ud-q3-k-xl:
+      quality_eval_version: '2.1'
       precision_tier: 3bit
       hf_repo: unsloth/Inkling-2-Mini-GGUF
-      quantization: UD-Q3_K_XL
-      ppl_wiki: 3.5558
-      ppl_code: 1.1872
-      kld_wiki: 0.0
-      kld_code: 0.0
+      quantization: GGUF UD-Q3_K_XL
+      eval_engine: Splash 1.9.1+llama.cpp
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 97.09
+      min_dim_recovery_pct: 91.89
+      recovery_ci95_pct: 5.37
+      lcb_pass_pct: 56.67
+      lcb_recovery_pct: 91.89
+      bfcl_pass_pct: 88.57
+      bfcl_recovery_pct: 96.87
+      reason_pass_pct: 93.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 102.2
+      ifeval_pass_pct: 90.39
+      ifeval_recovery_pct: 99.59
+      truncation_rate_pct: 4.04
+      kld_4domain: 0.010039
+      kld_en: 0.012062
+      kld_zh: 0.016394
+      kld_code: 0.007181
+      kld_tool: 0.006195
+      top1_agreement_pct: 96.56
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
       passed: true
-      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
-        (Wiki PPL 3.5558, Code PPL 1.1872, KLD 0.0000/0.0000; note: llama-server --reasoning off is incompatible
-        with inkling2_loop mandatory <|thought|> FSM).'
+      summary: Real GGUF UD-Q3_K_XL measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full;
+        Track A 841-item suite on Splash 1.9.1 --weights original --kv-format bf16 + DFlash2, Track B 16K 4-domain KLD via
+        llama-perplexity).
     ud-iq3-xxs:
+      quality_eval_version: '2.1'
       precision_tier: 3bit
       hf_repo: unsloth/Inkling-2-Mini-GGUF
-      quantization: UD-IQ3_XXS
-      ppl_wiki: 3.5207
-      ppl_code: 1.1727
-      kld_wiki: 0.028046
-      kld_code: 0.008909
+      quantization: GGUF UD-IQ3_XXS
+      eval_engine: Splash 1.9.1+llama.cpp
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 93.99
+      min_dim_recovery_pct: 81.08
+      recovery_ci95_pct: 5.42
+      lcb_pass_pct: 50.0
+      lcb_recovery_pct: 81.08
+      bfcl_pass_pct: 87.86
+      bfcl_recovery_pct: 96.1
+      reason_pass_pct: 93.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 102.2
+      ifeval_pass_pct: 89.65
+      ifeval_recovery_pct: 98.78
+      truncation_rate_pct: 4.4
+      kld_4domain: 0.018754
+      kld_en: 0.024917
+      kld_zh: 0.030138
+      kld_code: 0.01287
+      kld_tool: 0.0106
+      top1_agreement_pct: 95.13
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
       passed: true
-      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
-        (Wiki PPL 3.5207, Code PPL 1.1727, KLD 0.0280/0.0089; note: llama-server --reasoning off is incompatible
-        with inkling2_loop mandatory <|thought|> FSM).'
+      summary: Real GGUF UD-IQ3_XXS measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full;
+        Track A 841-item suite on Splash 1.9.1 --weights original --kv-format bf16 + DFlash2, Track B 16K 4-domain KLD via
+        llama-perplexity).
     ud-q2-k-xl:
+      quality_eval_version: '2.1'
       precision_tier: 2bit
       hf_repo: unsloth/Inkling-2-Mini-GGUF
-      quantization: UD-Q2_K_XL
-      ppl_wiki: 3.6172
-      ppl_code: 1.1887
-      kld_wiki: 0.067973
-      kld_code: 0.017042
+      quantization: GGUF UD-Q2_K_XL
+      eval_engine: Splash 1.9.1+llama.cpp
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 98.31
+      min_dim_recovery_pct: 96.1
+      recovery_ci95_pct: 5.3
+      lcb_pass_pct: 63.33
+      lcb_recovery_pct: 100.0
+      lcb_recovery_raw_pct: 102.69
+      bfcl_pass_pct: 87.86
+      bfcl_recovery_pct: 96.1
+      reason_pass_pct: 92.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 101.1
+      ifeval_pass_pct: 88.17
+      ifeval_recovery_pct: 97.15
+      truncation_rate_pct: 4.28
+      kld_4domain: 0.04808
+      kld_en: 0.067727
+      kld_zh: 0.087371
+      kld_code: 0.025461
+      kld_tool: 0.023547
+      top1_agreement_pct: 92.44
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
       passed: true
-      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
-        (Wiki PPL 3.6172, Code PPL 1.1887, KLD 0.0680/0.0170; note: llama-server --reasoning off is incompatible
-        with inkling2_loop mandatory <|thought|> FSM).'
+      summary: Real GGUF UD-Q2_K_XL measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full;
+        Track A 841-item suite on Splash 1.9.1 --weights original --kv-format bf16 + DFlash2, Track B 16K 4-domain KLD via
+        llama-perplexity).
     ud-iq2-xxs:
+      quality_eval_version: '2.1'
       precision_tier: 2bit
       hf_repo: unsloth/Inkling-2-Mini-GGUF
-      quantization: UD-IQ2_XXS
-      ppl_wiki: 3.6855
-      ppl_code: 1.2207
-      kld_wiki: 0.090683
-      kld_code: 0.029059
+      quantization: GGUF UD-IQ2_XXS
+      eval_engine: Splash 1.9.1+llama.cpp
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 94.67
+      min_dim_recovery_pct: 90.63
+      recovery_ci95_pct: 5.53
+      lcb_pass_pct: 56.67
+      lcb_recovery_pct: 91.89
+      bfcl_pass_pct: 82.86
+      bfcl_recovery_pct: 90.63
+      reason_pass_pct: 89.0
+      reason_recovery_pct: 97.8
+      ifeval_pass_pct: 89.28
+      ifeval_recovery_pct: 98.37
+      truncation_rate_pct: 4.88
+      kld_4domain: 0.063656
+      kld_en: 0.092001
+      kld_zh: 0.114362
+      kld_code: 0.034268
+      kld_tool: 0.029802
+      top1_agreement_pct: 91.35
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
       passed: true
-      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
-        (Wiki PPL 3.6855, Code PPL 1.2207, KLD 0.0907/0.0291; note: llama-server --reasoning off is incompatible
-        with inkling2_loop mandatory <|thought|> FSM).'
+      summary: Real GGUF UD-IQ2_XXS measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full;
+        Track A 841-item suite on Splash 1.9.1 --weights original --kv-format bf16 + DFlash2, Track B 16K 4-domain KLD via
+        llama-perplexity).
     ud-iq1-m:
+      quality_eval_version: '2.1'
       precision_tier: sub2bit
       hf_repo: unsloth/Inkling-2-Mini-GGUF
-      quantization: UD-IQ1_M
-      ppl_wiki: 3.8202
-      ppl_code: 1.2056
-      kld_wiki: 0.089407
-      kld_code: 0.031719
+      quantization: GGUF UD-IQ1_M
+      eval_engine: Splash 1.9.1+llama.cpp
+      ref_kind: local_q8
+      ref_label: nativ-community/Inkling-2-Mini-8bit
+      eval_mode: full
+      eval_sampling: temp=0.0, seed=42, think=all(code=minimal/16k,reason+tool+instruct=low/16k-8k)
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      recovery_pct: 94.12
+      min_dim_recovery_pct: 83.78
+      recovery_ci95_pct: 5.44
+      lcb_pass_pct: 51.67
+      lcb_recovery_pct: 83.78
+      bfcl_pass_pct: 86.43
+      bfcl_recovery_pct: 94.53
+      reason_pass_pct: 93.0
+      reason_recovery_pct: 100.0
+      reason_recovery_raw_pct: 102.2
+      ifeval_pass_pct: 89.09
+      ifeval_recovery_pct: 98.16
+      truncation_rate_pct: 4.64
+      kld_4domain: 0.069806
+      kld_en: 0.105481
+      kld_zh: 0.122049
+      kld_code: 0.039056
+      kld_tool: 0.03022
+      top1_agreement_pct: 91.43
+      ngram_loop_rate: 0.0
+      fidelity_grade: 2
       passed: true
-      summary: 'Exact teacher-forcing PPL & logit KLD measured on M5 Ultra 256GB vs unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL
-        (Wiki PPL 3.8202, Code PPL 1.2056, KLD 0.0894/0.0317; note: llama-server --reasoning off is incompatible
-        with inkling2_loop mandatory <|thought|> FSM).'
+      summary: Real GGUF UD-IQ1_M measured on M5 Ultra 256GB vs nativ-community/Inkling-2-Mini-8bit (M2M-QSuite v2.1, mode=full;
+        Track A 841-item suite on Splash 1.9.1 --weights original --kv-format bf16 + DFlash2, Track B 16K 4-domain KLD via
+        llama-perplexity).
   runtime_modifiers:
+    splash_weights_auto:
+      quality_eval_version: '2.1'
+      kind: splash_weights_auto
+      match:
+      - --weights auto
+      - '''weights'': ''auto'''
+      - '"weights": "auto"'
+      - 'weights: auto'
+      - weights=auto
+      eval_engine: Splash 1.9.1
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.0
+      capability_delta_pp: -0.69
+      truncation_rate_pct: 1.76
+      passed: true
+      summary: 'Splash --weights auto vs original on ud-q4-k-xl: BFCL+IFEval delta -0.69 pp (BFCL 86.4% vs 89.3%, IFEval 91.5%
+        vs 90.0%), logit_kld_delta=0.0, trunc=1.76%.'
+    int8_kv:
+      quality_eval_version: '2.1'
+      kind: kv_quant
+      match:
+      - int8 kv
+      - '"kv_format": "int8"'
+      - --kv-format int8
+      eval_engine: Splash 1.9.1
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.002197
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      ifeval_16k_pass_pct: 85.0
+      ifeval_16k_delta_pp: 5.0
+      passed: true
+      summary: 'int8_kv on M5 Ultra 256GB (ud-q4-k-xl, Splash 1.9.1): 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval 85.0% (5.0
+        pp), logit_kld_delta=0.002197.'
+    q4_0_kv:
+      quality_eval_version: '2.1'
+      kind: kv_quant
+      match:
+      - (q4 kv
+      - -ctk q4_0
+      - '"ctk": "q4_0"'
+      - q4_0 kv
+      - q4kv
+      eval_engine: llama.cpp
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.009995
+      needle_16k_pct: 100.0
+      needle_32k_pct: 100.0
+      ifeval_16k_pass_pct: 80.0
+      passed: true
+      summary: 'llama.cpp Q4_0 KV vs F16 KV on ud-q4-k-xl: KLD delta 0.009995, 16K/32K 3-Needle 100.0%/100.0%, 16K IFEval
+        80.0%.'
     bf16_to_fp16:
+      quality_eval_version: '2.1'
       kind: weight_surgery
       match:
       - fp16 cast
       - fp16 recast
       - convert_mlx_bf16_to_fp16
       - activation_fp16_enabled
-      logit_kld_delta: 0.001956
+      eval_engine: mlx-lm
+      manifest_sha256: e57e1dbd2b56138309776d29b5c3a819999f2ced78068fd7398879c998c72de8
+      logit_kld_delta: 0.003154
       needle_16k_pct: 100.0
       needle_32k_pct: 100.0
+      clamped_count: 0
       passed: true
-      summary: 'Apple7/8 BF16->FP16 cast (780 tensors, 0 clamped) measured on M5 Ultra 256GB: logit_kld_delta=0.001956,
-        100%/100% 16K/32K 3-Needle.'
-    int8_kv:
-      kind: kv_quant
-      match:
-      - int8 kv
-      - '"kv_format": "int8"'
-      logit_kld_delta: 0.0
-      needle_16k_pct: 100.0
-      needle_32k_pct: 100.0
-      passed: true
-      summary: 8-bit INT8 KV cache compression measured on M5 Ultra 256GB vs BF16 KV (100%/100% 16K/32K 3-Needle).
-    q4_0_kv:
-      kind: kv_quant
-      match:
-      - (q4 kv
-      - -ctk q4_0
-      - q4_0
-      - q4kv
-      logit_kld_delta: 0.006556
-      passed: true
-      summary: 'llama.cpp 4-bit KV cache (-ctk q4_0 -ctv q4_0) vs FP16 KV measured via llama-perplexity on Apple M1 Pro
-        16GB (Inkling-2-Mini-UD-Q2_K_XL, frozen Wiki/Code: Wiki PPL 3.6042->3.5808 KLD 0.011156, Code PPL 1.1830->1.1803
-        KLD 0.001956, mean KLD delta 0.006556).'
+      summary: 'Apple7/8 BF16->FP16 cast (834 tensors, 0 clamped): KLD delta 0.003154, 16K/32K 3-Needle 100.0%/100.0%.'

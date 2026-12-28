@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -931,6 +932,21 @@ def _cmd_eval_suite(args: argparse.Namespace) -> int:
     sig = inspect.signature(run_benchmark_suite)
     params = sig.parameters
     extra_body = json.loads(args.extra_body_json) if getattr(args, "extra_body_json", "") else None
+    dim_extra_body = json.loads(args.dim_extra_body_json) if getattr(args, "dim_extra_body_json", "") else None
+    _last_prog_t = [time.monotonic()]
+
+    def _progress_cb(done: int, total: int, rec: dict[str, Any]) -> None:
+        now = time.monotonic()
+        if done == 1 or done == total or done % 15 == 0 or (now - _last_prog_t[0]) >= 30.0:
+            _last_prog_t[0] = now
+            print(
+                f"[eval-suite] {done}/{total} dim={rec.get('dimension')} "
+                f"id={rec.get('id')} trunc={bool(rec.get('truncated'))} "
+                f"err={bool(rec.get('error'))}",
+                file=sys.stderr,
+                flush=True,
+            )
+
     candidate_kwargs: dict[str, Any] = {
         "suite_dir": sdir,
         "items": items,
@@ -952,7 +968,10 @@ def _cmd_eval_suite(args: argparse.Namespace) -> int:
         "provider_quantizations": args.provider_quantizations or None,
         "extra_body": extra_body,
         "disable_thinking_dims": args.disable_thinking_dims or None,
+        "enable_thinking_dims": getattr(args, "enable_thinking_dims", None) or None,
+        "dim_extra_body": dim_extra_body,
         "timeout_s": args.timeout_s,
+        "progress_callback": _progress_cb,
     }
     call_kwargs = {k: v for k, v in candidate_kwargs.items() if k in params}
     res = run_benchmark_suite(**call_kwargs)
@@ -1020,6 +1039,7 @@ def _cmd_eval_cross_kld(args: argparse.Namespace) -> int:
         args.gguf_logits_dir,
         gguf_logits_prefix=args.gguf_logits_prefix,
         max_delta=args.max_delta,
+        chat_prefix=getattr(args, "chat_prefix", "") or "",
     )
     clean = sanitize_telemetry_obj(res)
     _write_out_json(args.out_json, clean)
@@ -1095,6 +1115,9 @@ def _cmd_eval_kld(args: argparse.Namespace) -> int:
             save_logits_prefix=args.save_logits_prefix,
             ref_logits_prefix=args.ref_logits_prefix,
             extra_args=args.extra_arg or None,
+            batch_size=args.batch_size,
+            chat_prefix=args.chat_prefix,
+            chat_prefix_windows=args.chat_prefix_windows,
         )
     elif args.backend == "mlx":
         res = eval_mlx_4domain_kld(
@@ -1106,6 +1129,7 @@ def _cmd_eval_kld(args: argparse.Namespace) -> int:
             window_size=args.window_size,
             stride=args.stride,
             top_k=args.top_k,
+            chat_prefix=args.chat_prefix,
         )
     else:
         raise ValueError(f"Unsupported KLD backend: {args.backend}")
@@ -1304,6 +1328,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_suite.add_argument("--max-tokens", type=int, default=None)
     p_suite.add_argument("--max-tokens-hard", type=int, default=32768)
     p_suite.add_argument("--disable-thinking-dims", nargs="*", choices=["code", "tool", "reason", "instruct"], default=[])
+    p_suite.add_argument("--enable-thinking-dims", nargs="*", choices=["code", "tool", "reason", "instruct"], default=[])
+    p_suite.add_argument("--dim-extra-body-json", default="")
     p_suite.add_argument("--temperature", type=float, default=0.0)
     p_suite.add_argument("--seed", type=int, default=42)
     p_suite.add_argument("--timeout-s", type=float, default=300.0)
@@ -1362,6 +1388,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_xkld.add_argument("--gguf-logits-dir", required=True)
     p_xkld.add_argument("--gguf-logits-prefix", default="q8_0")
     p_xkld.add_argument("--max-delta", type=float, default=0.005)
+    p_xkld.add_argument("--chat-prefix", "--kld-chat-prefix", dest="chat_prefix", default="")
     p_xkld.add_argument("--out-json", default="")
     p_xkld.set_defaults(func=_cmd_eval_cross_kld)
 
@@ -1420,6 +1447,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_kld.add_argument("--save-logits-prefix", default="")
     p_kld.add_argument("--ref-logits-prefix", default="")
     p_kld.add_argument("--extra-arg", action="append", default=[], help="Extra flag passed to llama-perplexity (repeatable, e.g. --extra-arg=--ple)")
+    p_kld.add_argument("--batch-size", type=int, default=None, help="Optional llama-perplexity -b logical batch size (e.g. equal to --ctx-size for n_seq=1)")
+    p_kld.add_argument("--chat-prefix", "--kld-chat-prefix", dest="chat_prefix", default="", help="Optional opt-in chat turn prefix prepended per window (scores only post-prefix corpus tokens)")
+    p_kld.add_argument("--chat-prefix-windows", type=int, default=4, help="Number of single-chunk chat-prefixed windows per domain (gguf backend)")
     p_kld.add_argument("--compact-ref-dir", default="")
     p_kld.add_argument("--save-compact-ref-dir", default="")
     p_kld.add_argument("--window-size", type=int, default=2048)

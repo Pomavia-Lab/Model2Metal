@@ -95,8 +95,8 @@ def test_architecture_retest_judge_and_state_dedup() -> None:
     rec_slugs = {x["slug"] for x in plan1["recommended_retest"]}
     skip_slugs = {x["slug"] for x in plan1["skip_roofline"]}
 
-    assert {"qwen3.6-35b-a3b", "qwen3.8-flash-next", "gemma-4-26b-a4b", "glm-5.3"}.issubset(must_slugs)
-    assert {"qwen3.8-27b", "muse-spark-open-816b", "deepseek-v4.1-flash"}.issubset(rec_slugs)
+    assert {"qwen3.6-35b-a3b", "qwen3.8-flash-next", "inkling-2-mini", "glm-5.3"}.issubset(must_slugs)
+    assert {"qwen3.8-27b", "gemma-4-26b-a4b", "muse-spark-open-816b", "deepseek-v4.1-flash"}.issubset(rec_slugs)
     assert {"glm-5.3-flash", "minimax-h3-image", "qwen-image-2.1", "minimax-h3"}.issubset(skip_slugs)
 
     # Second run with pushed_retest_keys populated MUST suppress all already-pushed retest items!

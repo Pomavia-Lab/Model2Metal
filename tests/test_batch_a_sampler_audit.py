@@ -454,23 +454,23 @@ def test_audit_data_integrity_live_repo_clean_and_exact_counts() -> None:
     assert rep["passed"] is True, f"Integrity errors: {rep['errors']}"
     c = rep["counts"]
     assert c["active_profiles"] >= 245
-    assert c["v1_0_profiles"] == 90
-    # 149 active v1.1 profiles (6 v1.1 profiles superseded under Batch 2A v2.1 Gate 2: 5 qwen3.8 ud-iq2-xxs + 1 qwen4 mlx-3bit)
-    assert c["v1_1_profiles"] == 149
+    assert c["v1_0_profiles"] == 85
+    # 142 active v1.1 profiles (6 Batch 2A + 2 qwen3.6 ud-iq1-m + 5 v1.1 gemma-4 mlx-4bit superseded under v2.1 Gate 2)
+    assert c["v1_1_profiles"] == 142
     assert c["v1_0_profiles"] + c["v1_1_profiles"] + c["v2_0_profiles"] == c["active_profiles"]
-    assert c["missing_bench_env_profiles"] == 90
-    assert c["v1_0_recommendations_preserved"] == 37
-    assert c["v1_0_recommendations_by_machine"] == {"m4-24g": 9, "m4-pro-24g": 10, "m5-ultra-256g": 18}
+    assert c["missing_bench_env_profiles"] == 85
+    assert c["v1_0_recommendations_preserved"] == 34
+    assert c["v1_0_recommendations_by_machine"] == {"m4-24g": 8, "m4-pro-24g": 9, "m5-ultra-256g": 17}
     assert c["v1_0_forged_zero_swap"] == 0
-    assert c["swap_states"]["zero_swap"] == 147 + c["v2_0_profiles"]
+    assert c["swap_states"]["zero_swap"] == 140 + c["v2_0_profiles"]
     assert c["swap_states"]["scoped_init_swap"] == 1
     assert c["swap_states"]["scoped_experimental_swap"] == 1
-    assert c["swap_states"]["legacy_unstructured"] == 90
+    assert c["swap_states"]["legacy_unstructured"] == 85
     assert c["invalid_swap_profiles"] == 0
-    assert c["llm_missing_tg_avg_tok_s"] == 49
+    assert c["llm_missing_tg_avg_tok_s"] == 44
     assert c["v1_1_or_v2_llm_missing_tg_avg"] == 0
-    assert c["ablation_peak_only_profiles"] == 21
-    assert c["ablation_peak_only_steps"] == 62
+    assert c["ablation_peak_only_profiles"] == 18
+    assert c["ablation_peak_only_steps"] == 53
     assert c["ablation_mixed_metric_conflicts"] == 0
     assert c["ablation_swap_conflicts"] == 0
     assert c["machine_ledgers_total"] >= 8

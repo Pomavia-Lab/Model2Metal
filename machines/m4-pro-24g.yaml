@@ -36,9 +36,6 @@ models:
       profiles:
       - m4-pro-24g-mflux-2stage-4bit
       - m4-pro-24g-mflux-2stage-8bit
-    gemma-4-26b-a4b:
-      profiles:
-      - m4-pro-24g-4bit-dflash-q4-tq4
     inkling-2-mini:
       profiles:
       - m4-pro-24g-llamacpp-ud-iq3-xxs
@@ -78,7 +75,14 @@ models:
       - m4-pro-24g-draw-things-i8x
       - m4-pro-24g-mflux-2stage-8bit
       - m4-pro-24g-mflux-2stage-bf16
-  measured_rejected: {}
+  measured_rejected:
+    gemma-4-26b-a4b:
+      reason: The prior M4 Pro 24GB Gemma-4 profile (m4-pro-24g-4bit-dflash-q4-tq4) relied on uniform MLX 4-bit (mlx-community/gemma-4-26b-a4b-it-4bit),
+        which failed M2M-QSuite v2.1 Gate 2 (2.85% truncation > 2.0%, LCB Code 56.67% [-18.33 pp], 4-domain KLD 0.1998 vs
+        GGUF UD-Q4_K_XL 0.0118). Superseded pending follow-up bare-metal admission of passing GGUF UD-IQ4_NL / UD-Q4_K_XL
+        (llama.cpp --spec-type draft-mtp) on M4 Pro 24GB.
+      superseded_profiles:
+      - m4-pro-24g-4bit-dflash-q4-tq4
   physically_infeasible:
     deepseek-v4.1-flash:
       min_required_gb: 168.0

@@ -108,7 +108,7 @@ def test_failed_download_never_creates_a_runner(mac, monkeypatch, tmp_path, reci
     answers = iter(["n", "y", "y"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     assert cli.main(["quickstart", "--cn", "--slug", "gemma-4-26b-a4b",
-                     "--profile", "m4-24g-4bit-dflash-q4-tq4-32k"]) == 1
+                     "--profile", "m6-24g-llamacpp-ud-iq4-nl-mtp-16k"]) == 1
     printed = capsys.readouterr()
     assert "Weight download failed" in printed.err and "disk full" in printed.err
     assert os.environ[recipe_api.KEY_ENV] not in printed.out + printed.err
@@ -180,7 +180,7 @@ def test_gated_weights_use_origin_and_private_tokens_stay_off_mirrors(mac, recip
 def test_omlx_isolated_settings_and_real_port(mac, tmp_path, recipe_service):
     folder = tmp_path / "Models" / "gemma-4-26b-a4b"
     plan = mcp.call_tool_impl("m2m_setup_optimized_runner", dict(
-        slug=folder.name, model_dir=str(folder), profile_id="m4-24g-4bit-dflash-q4-tq4-32k",
+        slug=folder.name, model_dir=str(folder), profile_id="m1-max-64g-8bit-tq4-64k-m1fix", ram_gb=64, chip="m1-max",
     ))
     doc = json.loads((folder / ".m2m-omlx" / "model_settings.json").read_text())
     assert doc["version"] == 3 and doc["models"][folder.name]["turboquant_kv_enabled"]

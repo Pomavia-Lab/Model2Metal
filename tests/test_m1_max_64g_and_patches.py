@@ -38,7 +38,8 @@ def test_m1_max_64g_tier_integrity_and_unlocks() -> None:
                 assert p.get("recommended") is False and p.get("tier_recommended") is False
         has_usable = any(classify_usability_tier(rec.category, p)["is_recommendable"] for p in p64)
         assert sum(1 for p in p64 if p.get("tier_recommended") is True) == (1 if has_usable else 0), rec.slug
-    assert m1_64_count == 33
+    # 31 active M1 Max 64GB profiles (2 Gemma-4 mlx-4bit profiles superseded under Batch 2B v2.1 Gate 2)
+    assert m1_64_count == 31
 
 
 def test_omlx_m1_tq_fix_routes_dim256_on_g13_only(monkeypatch) -> None:

@@ -1,7 +1,8 @@
 profile_id: m4-max-36g-4bit-dflash-q4-b5-bf16kv
 bench_spec_version: '1.1'
 evidence_tier: lab-audited
-status: active
+status: superseded
+superseded_by: m4-max-36g-6bit-dflash-q4-b5-bf16kv
 chip: Apple M4 Max (32-core GPU)
 gpu_cores: 32
 ram_gb: 36
@@ -17,8 +18,8 @@ quantization: MLX 4-bit + DFlash Q4 (gs=64, b=5) + Lossless BF16 KV
 disk_gb: 16.3
 mode: pure-ram
 recommended: false
-tier_recommended: true
-role_tag: daily-best
+tier_recommended: false
+role_tag: speed-max
 contributor: '@nnzbw'
 verified_by: Pomavia Lab
 verified_date: '2026-12-13'
@@ -106,10 +107,15 @@ bottleneck_audit:
 quality_check:
   passed: true
   summary: 3/3 deterministic math/code/logic pass (enable_thinking=True), zero swap (swapouts_delta=0) in 27.16 GB Wired.
-notes: 36GB M4 Max Daily Champion (Splash does not support Gemma 4). On pre-NAX 32C M4 Max, large DFlash blocks (b=8/9) over-activate
-  routed MoE experts during verification; tuning to adaptive b=5 with a Q4 (gs=64) drafter, lossless BF16 KV, enable_thinking=True,
-  and O(1) kv_roll fix reaches 144.3 tok/s C=1 (1.88x Ollama, 1.37x llama.cpp MXFP4+MTP 105.2) and 201.4 tok/s C=4 with zero
-  swap (b=4 reaches 127.8 TG@1K / 95.7 TG@4K; b=6 reaches 73.9 TG@32K).
+notes: 'Superseded (v2.1 Gate 2 FAIL): Real on-disk uniform MLX 4-bit weights (mlx-community/gemma-4-26b-a4b-it-4bit) measured
+  on M5 Ultra 256GB vs lossless BF16 recorded 2.85% truncation (24/841 > 2.0% ceiling), LCB Code collapse to 56.67% (-18.33
+  pp / 75.56% recovery), and kld_4domain=0.1998 (17x worse than GGUF UD-Q4_K_XL 0.0118 and worse than 2-bit UD-IQ2_XXS 0.1765)
+  due to uniform 4-bit quantization of tied 262K embed_tokens/lm_head, 30 shared dense MLPs, and 30 attention projections.
+  Use passing Grade 1 MLX 6-bit (m4-max-36g-6bit-dflash-q4-b5-bf16kv) instead. Historical telemetry: 36GB M4 Max Daily Champion
+  (Splash does not support Gemma 4). On pre-NAX 32C M4 Max, large DFlash blocks (b=8/9) over-activate routed MoE experts during
+  verification; tuning to adaptive b=5 with a Q4 (gs=64) drafter, lossless BF16 KV, enable_thinking=True, and O(1) kv_roll
+  fix reaches 144.3 tok/s C=1 (1.88x Ollama, 1.37x llama.cpp MXFP4+MTP 105.2) and 201.4 tok/s C=4 with zero swap (b=4 reaches
+  127.8 TG@1K / 95.7 TG@4K; b=6 reaches 73.9 TG@32K).'
 recipe:
   launch_cmd: python -c "from model2metal.patches.omlx_kv_roll_fix import patch_omlx_kv_roll_reserve_room; patch_omlx_kv_roll_reserve_room();
     from omlx.cli import main; main()" serve --model-dir /path/to/gemma-4-26b-a4b-4bit --hot-cache-max-size 256MB --paged-ssd-cache-max-size
