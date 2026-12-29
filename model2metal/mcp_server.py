@@ -416,86 +416,586 @@ def parse_profile_override(
     return profile
 
 
+def _compute_preflight_base_need_gb(prof: dict[str, Any]) -> int:
+    """Compute Defense 3 preflight base memory threshold (GB) before host RAM capping.
+
+    Branches:
+    1. Measured peak_wired_gb / peak_mlx_gb > 0 -> max(2, round(peak_gb))
+    2. disk_gb <= 0 -> max(4, round(min_ram_gb * 0.65))
+    3. 0 < disk_gb <= 6 (lightweight OCR / embedding / TTS / ASR) -> max(4, round(disk_gb) + 2)
+    4. disk_gb > 6 (including offload models where disk_gb > min_ram_gb) ->
+       max(4, min(round(disk_gb), max(4, round(min_ram_gb * 0.72))))
+    """
+    metrics = prof.get("metrics") if isinstance(prof.get("metrics"), dict) else {}
+    peak_gb = float(metrics.get("peak_wired_gb") or metrics.get("peak_mlx_gb") or 0.0)
+    disk_gb = float(prof.get("disk_gb") or prof.get("install_disk_gb") or 0.0)
+    min_ram_gb = float(prof.get("min_ram_gb") or prof.get("ram_gb") or 8.0)
+
+    if peak_gb > 0:
+        return max(2, int(round(peak_gb)))
+    if disk_gb <= 0:
+        return max(4, int(round(min_ram_gb * 0.65)))
+    if disk_gb <= 6:
+        return max(4, int(round(disk_gb)) + 2)
+    cap_by_ram = max(4, int(round(min_ram_gb * 0.72)))
+    return max(4, min(int(round(disk_gb)), cap_by_ram))
+
+
+_PREFLIGHT_GUARD_PY = r'''
+# M2M_PREFLIGHT_SCAN
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+port_str, self_pid_s, parent_pid_s, avail_s, need_s, is_tty_s, preflight_path = sys.argv[1:8]
+target_port = int(port_str) if port_str.isdigit() else 0
+avail_mb = int(avail_s) if avail_s.lstrip("-").isdigit() else None
+need_mb = int(need_s) if need_s.lstrip("-").isdigit() else 4096
+is_tty = is_tty_s == "1" and os.isatty(0) and os.isatty(1) and os.environ.get("M2M_NONINTERACTIVE", "0") != "1"
+my_uid = os.getuid()
+excluded_pids = {os.getpid(), os.getppid()}
+for _p in (self_pid_s, parent_pid_s):
+    if _p.isdigit():
+        excluded_pids.add(int(_p))
+
+ps_bin = shutil.which("ps", path=preflight_path) or "/bin/ps"
+lsof_bin = shutil.which("lsof", path=preflight_path) or ("/usr/sbin/lsof" if os.path.exists("/usr/sbin/lsof") else None)
+ollama_bin = shutil.which("ollama", path=preflight_path)
+
+_IGNORE_MARKERS = (
+    "run_m2m_optimized.sh",
+    "run_pomavia.sh",
+    "start.sh",
+    "M2M_SKIP_PREFLIGHT",
+    "M2M_PREFLIGHT_SCAN",
+)
+_IGNORE_BASES = {
+    "ps", "awk", "gawk", "mawk", "nawk", "lsof",
+    "grep", "egrep", "fgrep", "rg", "sed", "pgrep", "pkill", "pytest",
+}
+_SHELL_BASES = {"sh", "bash", "zsh", "dash"}
+_PY_VALUE_FLAGS = {"-X", "-W", "--check-hash-based-pycs"}
+
+
+def match_inference_engine(args: str):
+    if not args or any(m in args for m in _IGNORE_MARKERS):
+        return None
+    tokens = args.split()
+    if not tokens:
+        return None
+    idx = 0
+    while idx < len(tokens):
+        b = os.path.basename(tokens[idx]).lower()
+        if b == "env":
+            idx += 1
+            while idx < len(tokens):
+                t = tokens[idx]
+                if t in ("-u", "-C"):
+                    idx += 2
+                elif t.startswith("-") or ("=" in t and not t.startswith("/")):
+                    idx += 1
+                else:
+                    break
+            continue
+        break
+    tokens = tokens[idx:]
+    if not tokens:
+        return None
+    if os.path.basename(tokens[0]).lower() == "uv" and len(tokens) >= 3 and tokens[1] == "run":
+        j = 2
+        while j < len(tokens) and tokens[j].startswith("-"):
+            if tokens[j] in ("--python", "-p", "--with", "--directory", "--project"):
+                j += 2
+            else:
+                j += 1
+        if j < len(tokens):
+            tokens = tokens[j:]
+
+    tok0_base = os.path.basename(tokens[0]).lower()
+    if tok0_base in _IGNORE_BASES:
+        return None
+
+    exe_path = ""
+    exe_base = ""
+    mod_low = ""
+    if tok0_base in _SHELL_BASES:
+        i = 1
+        while i < len(tokens):
+            t = tokens[i]
+            if t == "-c":
+                return None
+            if t == "-o":
+                i += 2
+                continue
+            if t.startswith("-"):
+                i += 1
+                continue
+            exe_path = t
+            exe_base = os.path.basename(t).lower()
+            break
+        if not exe_base:
+            return None
+    elif tok0_base == "python" or re.fullmatch(r"python\d+(?:\.\d+)*", tok0_base):
+        i = 1
+        while i < len(tokens):
+            t = tokens[i]
+            if t == "-m" and i + 1 < len(tokens):
+                mod_low = tokens[i + 1].lower()
+                break
+            if t in ("-c", "-"):
+                return None
+            if t in _PY_VALUE_FLAGS:
+                i += 2
+                continue
+            if t.startswith("-"):
+                i += 1
+                continue
+            exe_path = t
+            exe_base = os.path.basename(t).lower()
+            break
+        if exe_base == "pytest" or mod_low == "pytest":
+            return None
+        if not mod_low and not exe_path.lower().endswith(".py") and re.search(r"(?i)(?:^|[\s/])comfyui/main\.py(?:\s|$)", args):
+            return "ComfyUI"
+    else:
+        exe_path = tokens[0]
+        exe_base = tok0_base
+
+    exe_path_low = exe_path.lower()
+    if exe_base in ("omlx", "omlx-server") or mod_low == "omlx" or mod_low.startswith("omlx."):
+        return "omlx"
+    if exe_base in ("llama-server", "llama-cli"):
+        return exe_base
+    if exe_base == "splash":
+        return "splash"
+    if (
+        exe_base in ("mlx_lm", "mlx-lm")
+        or exe_base.startswith(("mlx_lm.", "mlx-lm."))
+        or mod_low == "mlx_lm"
+        or mod_low.startswith("mlx_lm.")
+    ):
+        return "mlx_lm"
+    if (
+        exe_base in ("mlx_vlm", "mlx-vlm")
+        or exe_base.startswith(("mlx_vlm.", "mlx-vlm."))
+        or mod_low == "mlx_vlm"
+        or mod_low.startswith("mlx_vlm.")
+    ):
+        return "mlx_vlm"
+    if (
+        exe_base in ("mlx_audio", "mlx-audio")
+        or exe_base.startswith(("mlx_audio.", "mlx-audio."))
+        or mod_low == "mlx_audio"
+        or mod_low.startswith("mlx_audio.")
+    ):
+        return "mlx_audio"
+    if exe_base == "mflux" or exe_base.startswith("mflux-") or mod_low == "mflux" or mod_low.startswith("mflux."):
+        return "mflux"
+    if exe_base == "draw-things-cli":
+        return "draw-things-cli"
+    if (
+        exe_base == "comfyui"
+        or exe_path_low.endswith("/comfyui/main.py")
+        or exe_path_low == "comfyui/main.py"
+        or mod_low == "comfyui"
+        or mod_low.startswith("comfyui.")
+    ):
+        return "ComfyUI"
+    if mod_low == "model2metal.runners" or mod_low.startswith("model2metal.runners.") or "/model2metal/runners/" in exe_path_low:
+        return mod_low or "model2metal.runners"
+    return None
+
+
+def scan_processes():
+    all_procs = {}
+    infer_procs = {}
+    try:
+        res = subprocess.run([ps_bin, "-axo", "uid=,pid=,args="], capture_output=True, text=True, timeout=3.0)
+        if res.returncode != 0:
+            return all_procs, infer_procs
+        for line in res.stdout.splitlines():
+            parts = line.strip().split(None, 2)
+            if len(parts) < 3:
+                continue
+            try:
+                uid = int(parts[0])
+                pid = int(parts[1])
+            except ValueError:
+                continue
+            args = parts[2]
+            all_procs[pid] = (uid, args)
+            if uid == my_uid and pid not in excluded_pids:
+                lbl = match_inference_engine(args)
+                if lbl:
+                    infer_procs[pid] = f"{lbl} (PID {pid})"
+    except Exception:
+        pass
+    return all_procs, infer_procs
+
+
+def scan_ollama():
+    if not ollama_bin:
+        return []
+    models = []
+    try:
+        res = subprocess.run([ollama_bin, "ps"], capture_output=True, text=True, timeout=1.5)
+        if res.returncode != 0:
+            return []
+        lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+        for ln in lines[1:]:
+            cols = [c.strip() for c in re.split(r"\s{2,}|\t", ln) if c.strip()]
+            if len(cols) >= 3:
+                m_name, m_size = cols[0], cols[2]
+            else:
+                parts = ln.split()
+                if not parts:
+                    continue
+                m_name = parts[0]
+                if len(parts) >= 4 and parts[3].upper() in ("B", "KB", "MB", "GB", "TB"):
+                    m_size = f"{parts[2]} {parts[3]}"
+                elif len(parts) >= 3:
+                    m_size = parts[2]
+                else:
+                    m_size = ""
+            if not m_name or m_name.upper() == "NAME" or any(ch.isspace() for ch in m_name):
+                continue
+            label = f"ollama: {m_name} ({m_size})" if m_size else f"ollama: {m_name}"
+            models.append((m_name, label))
+    except Exception:
+        return []
+    return models
+
+
+def tcp_port_listening(port: int) -> bool:
+    for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        s = None
+        try:
+            s = socket.socket(family, socket.SOCK_STREAM)
+            s.settimeout(0.5)
+            if s.connect_ex((host, port)) == 0:
+                return True
+        except OSError:
+            pass
+        finally:
+            if s is not None:
+                try:
+                    s.close()
+                except OSError:
+                    pass
+    return False
+
+
+def inspect_port(port: int, infer_procs: dict):
+    if port <= 0:
+        return False, False, [], []
+    entries = []
+    seen = set()
+    if lsof_bin:
+        try:
+            res = subprocess.run(
+                [lsof_bin, "-nP", "-Fpc", f"-iTCP:{port}", "-sTCP:LISTEN"],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+            )
+            cur_pid = None
+            for ln in res.stdout.splitlines():
+                if ln.startswith("p") and ln[1:].isdigit():
+                    if cur_pid is not None and cur_pid not in seen:
+                        seen.add(cur_pid)
+                        entries.append((cur_pid, ""))
+                    cur_pid = int(ln[1:])
+                elif ln.startswith("c") and cur_pid is not None:
+                    if cur_pid not in seen:
+                        seen.add(cur_pid)
+                        entries.append((cur_pid, ln[1:].strip()))
+                    cur_pid = None
+            if cur_pid is not None and cur_pid not in seen:
+                seen.add(cur_pid)
+                entries.append((cur_pid, ""))
+        except Exception:
+            pass
+    if entries:
+        port_infer = []
+        port_non_infer_holders = []
+        for pid, cmd in entries:
+            if pid in infer_procs:
+                port_infer.append(pid)
+            else:
+                port_non_infer_holders.append(f"{cmd} (PID {pid})" if cmd else f"PID {pid}")
+        return True, bool(port_non_infer_holders), port_infer, port_non_infer_holders
+    if tcp_port_listening(port):
+        return True, True, [], []
+    return False, False, [], []
+
+
+def pid_is_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    try:
+        st_ps = "/bin/ps" if os.path.exists("/bin/ps") else ps_bin
+        st = subprocess.run([st_ps, "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=1.5).stdout.strip()
+        if not st or st.startswith("Z"):
+            return False
+    except Exception:
+        pass
+    return True
+
+
+all_procs, infer_procs = scan_processes()
+ollama_models = scan_ollama()
+port_in_use, port_non_infer, port_infer_pids, port_non_infer_holders = inspect_port(target_port, infer_procs)
+
+if port_non_infer:
+    holder = ", ".join(port_non_infer_holders)
+    holder_zh = f": {holder}" if holder else ""
+    holder_en = f" by {holder}" if holder else ""
+    print(
+        f"[Model2Metal 预检阻断] 端口 {target_port} 已被非本地推理进程占用{holder_zh}，出于安全原因不会自动停止该进程。",
+        file=sys.stderr,
+    )
+    print(
+        "请先释放该端口（或在对应终端按 Ctrl+C 停止该服务）后再启动（如确需跳过预检可设 M2M_SKIP_PREFLIGHT=1）。",
+        file=sys.stderr,
+    )
+    print(
+        f"[Preflight Blocked] Port {target_port} is already in use{holder_en} (non-inference process; will not auto-stop). "
+        f"Press Ctrl+C in that service's terminal to free port {target_port}, or set M2M_SKIP_PREFLIGHT=1 to bypass.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+low_mem = avail_mb is not None and avail_mb < need_mb
+has_active_infer = bool(infer_procs) or bool(ollama_models)
+port_infer_conflict = bool(port_infer_pids)
+mem_infer_conflict = has_active_infer and low_mem
+
+if port_infer_conflict or mem_infer_conflict:
+    if mem_infer_conflict:
+        target_pids = list(dict.fromkeys([*port_infer_pids, *infer_procs.keys()]))
+        target_ollama = list(ollama_models)
+    else:
+        target_pids = list(dict.fromkeys(port_infer_pids))
+        target_ollama = []
+    conflict_labels = [infer_procs[p] for p in target_pids if p in infer_procs] + [lbl for _, lbl in target_ollama]
+    conflict_summary = ", ".join(conflict_labels)
+
+    def emit_blocked():
+        if port_infer_conflict and mem_infer_conflict:
+            print(
+                f"[Model2Metal 预检阻断] 检测到已有本地模型正在运行（端口 {target_port} 被占用：{conflict_summary}），"
+                f"且当前可用内存约 {avail_mb} MB，低于本模型预期需求 {need_mb} MB。",
+                file=sys.stderr,
+            )
+            print(
+                "为避免统一内存不足卡死或端口冲突，请先在原窗口按 Ctrl+C 停止旧模型后再启动（如确需并行可设 M2M_SKIP_PREFLIGHT=1）。",
+                file=sys.stderr,
+            )
+            print(
+                f"[Preflight Blocked] Port {target_port} is occupied by active local inference ({conflict_summary}) "
+                f"with ~{avail_mb} MB available (< {need_mb} MB expected). Press Ctrl+C in the old model terminal first, "
+                "or set M2M_SKIP_PREFLIGHT=1 to bypass.",
+                file=sys.stderr,
+            )
+        elif port_infer_conflict:
+            print(
+                f"[Model2Metal 预检阻断] 检测到已有本地模型正在运行（端口 {target_port} 已被占用: {conflict_summary}）。",
+                file=sys.stderr,
+            )
+            print(
+                "为避免统一内存不足卡死或端口冲突，请先在原窗口按 Ctrl+C 停止旧模型后再启动（如确需并行可设 M2M_SKIP_PREFLIGHT=1）。",
+                file=sys.stderr,
+            )
+            print(
+                f"[Preflight Blocked] Port {target_port} is already in use by {conflict_summary}. "
+                "Press Ctrl+C in the old model terminal to stop it first, or set M2M_SKIP_PREFLIGHT=1 to bypass.",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"[Model2Metal 预检阻断] 检测到已有本地模型正在运行（{conflict_summary}），"
+                f"当前可用内存约 {avail_mb} MB，低于本模型预期需求 {need_mb} MB。",
+                file=sys.stderr,
+            )
+            print(
+                "为避免统一内存不足卡死，请先在原窗口按 Ctrl+C 停止旧模型后再启动（如确需并行可设 M2M_SKIP_PREFLIGHT=1）。",
+                file=sys.stderr,
+            )
+            print(
+                f"[Preflight Blocked] Active local inference detected ({conflict_summary}) "
+                f"with ~{avail_mb} MB available (< {need_mb} MB expected). Press Ctrl+C on the old model first, "
+                "or set M2M_SKIP_PREFLIGHT=1 to bypass.",
+                file=sys.stderr,
+            )
+
+    if not is_tty:
+        emit_blocked()
+        sys.exit(1)
+
+    print(f"[Model2Metal 预检提示] 检测到冲突的本地推理模型：{conflict_summary}", file=sys.stderr)
+    if port_infer_conflict:
+        print(f"  - 端口冲突：端口 {target_port} 正被上述推理进程占用", file=sys.stderr)
+    if mem_infer_conflict:
+        print(f"  - 内存紧张：当前可用内存约 {avail_mb} MB，低于本模型预期需求 {need_mb} MB", file=sys.stderr)
+    sys.stderr.write("是否自动停止上述旧模型并继续启动？[y/N] ")
+    sys.stderr.flush()
+    try:
+        reply = sys.stdin.readline().strip().lower()
+    except Exception:
+        reply = ""
+    if reply not in ("y", "yes"):
+        emit_blocked()
+        sys.exit(1)
+
+    if ollama_bin and target_ollama:
+        for m_name, _ in target_ollama:
+            try:
+                subprocess.run([ollama_bin, "stop", m_name], capture_output=True, text=True, timeout=5.0)
+            except Exception:
+                pass
+
+    stopped_pids = []
+    for pid in target_pids:
+        if pid in excluded_pids:
+            continue
+        info = all_procs.get(pid)
+        if not info or info[0] != my_uid or not match_inference_engine(info[1]):
+            continue
+        try:
+            os.kill(pid, signal.SIGTERM)
+            stopped_pids.append(pid)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            pass
+
+    deadline = time.monotonic() + 8.0
+    target_ollama_names = {m for m, _ in target_ollama}
+    cleared = False
+    while True:
+        still_alive = any(pid_is_alive(pid) for pid in stopped_pids)
+        port_busy = False
+        if port_infer_conflict and target_port > 0:
+            p_in_use, _, _, _ = inspect_port(target_port, {})
+            port_busy = p_in_use
+        ollama_busy = False
+        if target_ollama_names and ollama_bin:
+            cur_names = {m for m, _ in scan_ollama()}
+            ollama_busy = bool(target_ollama_names & cur_names)
+        if not still_alive and not port_busy and not ollama_busy:
+            cleared = True
+            break
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.2)
+
+    if cleared:
+        print("[Model2Metal] 旧模型已安全停止，继续启动目标模型...", file=sys.stderr)
+        sys.exit(0)
+    print("[Model2Metal 预检阻断] 等待 8 秒后旧模型仍未完全退出或端口尚未释放，已取消启动。", file=sys.stderr)
+    emit_blocked()
+    sys.exit(1)
+
+if low_mem:
+    print(
+        f"\033[33m[Model2Metal 低内存预警] 当前未检测到其他本地推理进程，但可用内存约 {avail_mb} MB，"
+        f"低于本模型预期需求 {need_mb} MB（可能被其他高内存应用占用）。将继续启动；如出现明显卡顿，建议先关闭高内存应用。\033[0m",
+        file=sys.stderr,
+    )
+    print(
+        f"\033[33m[Low Memory Warning] No active local inference process detected, but available memory (~{avail_mb} MB) "
+        f"is below expected {need_mb} MB. Continuing launch; close memory-heavy apps if sluggish.\033[0m",
+        file=sys.stderr,
+    )
+sys.exit(0)
+'''.strip("\n")
+
+
 def _build_preflight_lines(
     prof: dict[str, Any],
     usage: dict[str, Any],
     personalized_cmd: str,
 ) -> list[str]:
     """Generate Defense 3 startup preflight checks (port occupancy + concurrent inference RAM guard)."""
-    metrics = prof.get("metrics") or {}
-    peak_gb = float(metrics.get("peak_wired_gb") or metrics.get("peak_mlx_gb") or 0.0)
-    if peak_gb > 0:
-        expected_ram_mb = max(1024, int(round(peak_gb * 1024)))
-    else:
-        base_ram = float(prof.get("min_ram_gb") or prof.get("ram_gb") or 8)
-        expected_ram_mb = max(2048, int(round(base_ram * 0.65 * 1024)))
-
-    lines: list[str] = [
-        'if [ "${M2M_SKIP_PREFLIGHT:-0}" != "1" ]; then',
-    ]
+    base_need_gb = _compute_preflight_base_need_gb(prof)
+    base_need_mb = base_need_gb * 1024
 
     api_url = usage.get("api_base_url")
     if api_url:
-        target_port = urlsplit(str(api_url)).port or extract_port_from_cmd(personalized_cmd, default_port=8000)
-        lines.extend([
-            f"  M2M_TARGET_PORT={int(target_port)}",
-            "  M2M_PORT_IN_USE=0",
-            '  M2M_PORT_HOLDER=""',
-            "  if command -v lsof >/dev/null 2>&1; then",
-            '    M2M_PORT_HOLDER=$(lsof -nP -iTCP:"$M2M_TARGET_PORT" -sTCP:LISTEN 2>/dev/null | awk \'NR==2 {print $1 " (PID " $2 ")"}\' || true)',
-            '    if [ -n "$M2M_PORT_HOLDER" ]; then M2M_PORT_IN_USE=1; fi',
-            "  fi",
-            '  if [ "$M2M_PORT_IN_USE" -eq 0 ]; then',
-            "    if command -v python3 >/dev/null 2>&1; then",
-            '      if python3 -c "import socket, sys; s = socket.socket(); s.settimeout(0.5); rc = s.connect_ex((\'127.0.0.1\', int(sys.argv[1]))); s.close(); sys.exit(0 if rc == 0 else 1)" "$M2M_TARGET_PORT" 2>/dev/null; then',
-            "        M2M_PORT_IN_USE=1",
-            "      fi",
-            "    elif command -v nc >/dev/null 2>&1; then",
-            '      if nc -z 127.0.0.1 "$M2M_TARGET_PORT" >/dev/null 2>&1; then',
-            "        M2M_PORT_IN_USE=1",
-            "      fi",
-            "    fi",
-            "  fi",
-            '  if [ "$M2M_PORT_IN_USE" -eq 1 ]; then',
-            '    echo "[Model2Metal 预检阻断] 检测到已有本地模型正在运行（端口 ${M2M_TARGET_PORT} 已被占用${M2M_PORT_HOLDER:+: $M2M_PORT_HOLDER}）。" >&2',
-            '    echo "为避免统一内存不足卡死或端口冲突，请先在原窗口按 Ctrl+C 停止旧模型后再启动（如确需并行可设 M2M_SKIP_PREFLIGHT=1）。" >&2',
-            '    echo "[Preflight Blocked] Port ${M2M_TARGET_PORT} is already in use${M2M_PORT_HOLDER:+ by $M2M_PORT_HOLDER}. Press Ctrl+C in the old model terminal to stop it first, or set M2M_SKIP_PREFLIGHT=1 to bypass." >&2',
-            "    exit 1",
-            "  fi",
-        ])
+        target_port = int(urlsplit(str(api_url)).port or extract_port_from_cmd(personalized_cmd, default_port=8000))
+        port_line = f"  M2M_TARGET_PORT={target_port}"
+    else:
+        port_line = '  M2M_TARGET_PORT=""'
 
-    lines.extend([
-        '  M2M_ACTIVE_PROCS=$(ps -axo pid=,args= 2>/dev/null | awk -v self="$$" -v parent="$PPID" \'',
-        "    $1 == self || $1 == parent { next }",
-        "    $2 ~ /(^|\\/)((g|m|n)?awk|ps)$/ { next }",
-        "    /run_m2m_optimized\\.sh|M2M_SKIP_PREFLIGHT|awk -v self=/ { next }",
-        "    /(^|[\\/[:space:]])(omlx([[:space:]]|$)|omlx\\.cli|llama-server([[:space:]]|$)|splash([[:space:]]+serve|[[:space:]]*$)|mlx_lm(\\.|[[:space:]]|$)|mlx_vlm(\\.|[[:space:]]|$))|-m[[:space:]]+mlx_(lm|vlm)/ {",
-        '      print $2 " (PID " $1 ")"; exit',
-        "    }",
-        "  ' || true)",
-        '  if [ -n "$M2M_ACTIVE_PROCS" ]; then',
-        f'    M2M_NEED_MB="${{M2M_PREFLIGHT_MIN_AVAIL_MB:-{expected_ram_mb}}}"',
-        '    M2M_AVAIL_MB=""',
-        '    if [ "$(uname -s)" = "Darwin" ] && command -v vm_stat >/dev/null 2>&1; then',
-        "      M2M_AVAIL_MB=$(vm_stat 2>/dev/null | awk '",
-        "        /page size of/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { ps = $i + 0; break } }",
-        '        /^Pages free:/ { gsub(/[^0-9]/, "", $NF); free_p = $NF + 0 }',
-        '        /^Pages inactive:/ { gsub(/[^0-9]/, "", $NF); inact_p = $NF + 0 }',
-        '        /^Pages purgeable:/ { gsub(/[^0-9]/, "", $NF); purg_p = $NF + 0 }',
-        '        END { if (ps <= 0) ps = 16384; printf "%d", int(((free_p + inact_p + purg_p) * ps) / 1048576) }',
-        "      ' || true)",
-        '    elif [ -r /proc/meminfo ]; then',
-        '      M2M_AVAIL_MB=$(awk \'/^MemAvailable:/ { printf "%d", int($2 / 1024) }\' /proc/meminfo 2>/dev/null || true)',
+    lines: list[str] = [
+        'if [ "${M2M_SKIP_PREFLIGHT:-0}" != "1" ]; then',
+        port_line,
+        f"  M2M_DEFAULT_NEED_MB={base_need_mb}",
+        '  M2M_HOST_RAM_MB=""',
+        '  if [ "$(uname -s)" = "Darwin" ]; then',
+        '    M2M_SYSCTL_BIN=$(command -v sysctl 2>/dev/null || { [ -x /usr/sbin/sysctl ] && echo /usr/sbin/sysctl; } || true)',
+        '    if [ -n "$M2M_SYSCTL_BIN" ]; then',
+        '      M2M_HOST_MEM_BYTES=$("$M2M_SYSCTL_BIN" -n hw.memsize 2>/dev/null || true)',
+        '      if [ -n "$M2M_HOST_MEM_BYTES" ] && [ "$M2M_HOST_MEM_BYTES" -gt 0 ] 2>/dev/null; then',
+        '        M2M_HOST_RAM_MB=$(( M2M_HOST_MEM_BYTES / 1048576 ))',
+        "      fi",
         "    fi",
-        '    if [ -n "$M2M_AVAIL_MB" ] && [ "$M2M_AVAIL_MB" -lt "$M2M_NEED_MB" ]; then',
-        '      echo "[Model2Metal 预检阻断] 检测到已有本地模型正在运行（${M2M_ACTIVE_PROCS}），当前可用内存约 ${M2M_AVAIL_MB} MB，低于本模型预期需求 ${M2M_NEED_MB} MB。" >&2',
-        '      echo "为避免统一内存不足卡死，请先在原窗口按 Ctrl+C 停止旧模型后再启动（如确需并行可设 M2M_SKIP_PREFLIGHT=1）。" >&2',
-        '      echo "[Preflight Blocked] Active local inference process detected (${M2M_ACTIVE_PROCS}) with ~${M2M_AVAIL_MB} MB available (< ${M2M_NEED_MB} MB expected). Press Ctrl+C on the old model first, or set M2M_SKIP_PREFLIGHT=1 to bypass." >&2',
-        "      exit 1",
+        '  elif [ -r /proc/meminfo ]; then',
+        '    M2M_HOST_RAM_MB=$(awk \'/^MemTotal:/ { printf "%d", int($2 / 1024) }\' /proc/meminfo 2>/dev/null || true)',
+        "  fi",
+        '  if [ -n "$M2M_HOST_RAM_MB" ] && [ "$M2M_HOST_RAM_MB" -gt 0 ] 2>/dev/null; then',
+        '    M2M_HOST_CAP_MB=$(( M2M_HOST_RAM_MB * 3 / 4 ))',
+        '    if [ "$M2M_HOST_CAP_MB" -lt 4096 ]; then M2M_HOST_CAP_MB=4096; fi',
+        '    if [ "$M2M_DEFAULT_NEED_MB" -gt "$M2M_HOST_CAP_MB" ]; then',
+        '      M2M_DEFAULT_NEED_MB="$M2M_HOST_CAP_MB"',
         "    fi",
         "  fi",
+        '  M2M_NEED_MB="${M2M_PREFLIGHT_MIN_AVAIL_MB:-$M2M_DEFAULT_NEED_MB}"',
+        '  M2M_AVAIL_MB=""',
+        '  if [ "$(uname -s)" = "Darwin" ] && command -v vm_stat >/dev/null 2>&1; then',
+        "    M2M_AVAIL_MB=$(vm_stat 2>/dev/null | awk '",
+        "      /page size of/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { ps = $i + 0; break } }",
+        '      /^Pages free:/ { gsub(/[^0-9]/, "", $NF); free_p = $NF + 0 }',
+        '      /^Pages inactive:/ { gsub(/[^0-9]/, "", $NF); inact_p = $NF + 0 }',
+        '      /^Pages purgeable:/ { gsub(/[^0-9]/, "", $NF); purg_p = $NF + 0 }',
+        '      END { if (ps <= 0) ps = 16384; printf "%d", int(((free_p + inact_p + purg_p) * ps) / 1048576) }',
+        "    ' || true)",
+        '  elif [ -r /proc/meminfo ]; then',
+        '    M2M_AVAIL_MB=$(awk \'/^MemAvailable:/ { printf "%d", int($2 / 1024) }\' /proc/meminfo 2>/dev/null || true)',
+        "  fi",
+        "  M2M_IS_TTY=0",
+        '  if [ -t 0 ] && [ -t 1 ] && [ "${M2M_NONINTERACTIVE:-0}" != "1" ]; then',
+        "    M2M_IS_TTY=1",
+        "  fi",
+        '  M2M_PREFLIGHT_PATH="$PATH"',
+        '  for _m2m_pf_p in "/opt/homebrew/bin" "/usr/local/bin" "$HOME/.local/bin"; do',
+        '    if [ -d "$_m2m_pf_p" ] && [[ ":$M2M_PREFLIGHT_PATH:" != *":$_m2m_pf_p:"* ]]; then',
+        '      M2M_PREFLIGHT_PATH="$M2M_PREFLIGHT_PATH:$_m2m_pf_p"',
+        "    fi",
+        "  done",
+        '  M2M_PY_BIN=""',
+        '  if command -v python3 >/dev/null 2>&1; then',
+        '    M2M_PY_BIN=$(command -v python3)',
+        '  elif [ -x /usr/bin/python3 ]; then',
+        '    M2M_PY_BIN="/usr/bin/python3"',
+        "  fi",
+        '  if [ -n "$M2M_PY_BIN" ]; then',
+        "    IFS= read -r -d '' M2M_PREFLIGHT_PY <<'__M2M_PREFLIGHT_PY__' || true",
+        *_PREFLIGHT_GUARD_PY.splitlines(),
+        "__M2M_PREFLIGHT_PY__",
+        '    "$M2M_PY_BIN" -c "$M2M_PREFLIGHT_PY" "$M2M_TARGET_PORT" "$$" "$PPID" "$M2M_AVAIL_MB" "$M2M_NEED_MB" "$M2M_IS_TTY" "$M2M_PREFLIGHT_PATH" || exit $?',
+        "  fi",
         "fi",
-    ])
+    ]
     return lines
 
 
