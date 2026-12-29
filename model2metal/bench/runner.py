@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import statistics
 import time
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 import urllib.error
 import urllib.request
 
@@ -29,13 +29,14 @@ from .quality import (
     evaluate_smoke_checks,
 )
 from .report import (
+    _resolve_repo_model_meta,
     apply_report_to_profile_yaml,
     emit_candidate_profile_yaml,
     sanitize_telemetry_paths,
     serialize_sanitized_jsonl,
     write_json_report,
 )
-from .sampler import WiredMemorySampler, maybe_cooldown_if_throttled
+from .sampler import WiredMemorySampler, maybe_cooldown_if_throttled, reset_pid_footprint_interval
 
 DEFAULT_FULL_CTX_LIST: tuple[int, ...] = (1024, 4096, 16384, 32768, 65536)
 DEFAULT_QUICK_CTX_LIST: tuple[int, ...] = (4096,)
@@ -668,6 +669,11 @@ def run_llm_benchmark(
     launch_cmd: str = "",
     contributor: str = "@community",
     timeout: float = 300.0,
+    target_pid: int | None = None,
+    probe_max_ctx: bool = False,
+    native_max_ctx: int | None = None,
+    max_footprint_gib: float | None = None,
+    probe_sampler_factory: Callable[[], WiredMemorySampler] | None = None,
     cooldown_on_throttle: bool = True,
     max_cooldown_s: float = 5.0,
     allow_remote: bool = True,
@@ -718,11 +724,24 @@ def run_llm_benchmark(
     eff_ram = int(ram_gb) if int(ram_gb) > 0 else (hw.ram_gb if hw.ram_gb >= 8 else 16)
     eff_gpu_cores = gpu_cores if (gpu_cores and gpu_cores > 0) else hw.gpu_cores
 
+    # Resolve native_max_ctx: explicit CLI/arg override -> meta.yaml -> 131072 fallback (when probing)
+    eff_native_max_ctx: int | None = None
+    if native_max_ctx is not None and not isinstance(native_max_ctx, bool) and int(native_max_ctx) >= 2048:
+        eff_native_max_ctx = int(native_max_ctx)
+    else:
+        _, resolved_meta = _resolve_repo_model_meta(eff_slug, "llm", repo_root=repo_root)
+        meta_nmc = resolved_meta.get("native_max_ctx")
+        if isinstance(meta_nmc, int) and not isinstance(meta_nmc, bool) and meta_nmc >= 2048:
+            eff_native_max_ctx = meta_nmc
+        elif probe_max_ctx:
+            eff_native_max_ctx = 131072
+
     raw_events: list[dict[str, Any]] = []
     cold_cache_violations = 0
     cooldown_events: list[dict[str, Any]] = []
 
-    active_sampler = sampler if sampler is not None else WiredMemorySampler(interval_s=0.25)
+    eff_target_pid = int(target_pid) if (target_pid is not None and int(target_pid) > 0) else None
+    active_sampler = sampler if sampler is not None else WiredMemorySampler(pid=eff_target_pid, interval_s=0.25)
 
     with active_sampler:
         # === Phase 1: 5 Heterogeneous Tasks @ Greedy temp=0.0 ===
@@ -1072,7 +1091,212 @@ def run_llm_benchmark(
         swapouts_delta = None
 
     thermal_state = raw_therm if therm_ok else "unknown"
-    max_zero_swap_ctx = max(context_results.keys()) if (vm_ok and swapouts_delta == 0 and context_results) else None
+    stage_a_peak_fp_gib = mem_snap.get("peak_true_footprint_gib")
+    footprint_ok = True
+    footprint_fail_reason = ""
+    if max_footprint_gib is not None and float(max_footprint_gib) > 0:
+        # Fail-Closed: enforcing --max-footprint-gib requires a real target engine PID & valid rusage reading.
+        if eff_target_pid is None and sampler is None:
+            footprint_ok = False
+            footprint_fail_reason = "missing_target_pid"
+        elif not isinstance(stage_a_peak_fp_gib, (int, float)) or isinstance(stage_a_peak_fp_gib, bool):
+            footprint_ok = False
+            footprint_fail_reason = "missing_rusage_footprint"
+        elif float(stage_a_peak_fp_gib) > float(max_footprint_gib):
+            footprint_ok = False
+            footprint_fail_reason = f"{float(stage_a_peak_fp_gib):.2f}GiB>{float(max_footprint_gib):.2f}GiB"
+
+    max_zero_swap_ctx = (
+        max(context_results.keys())
+        if (vm_ok and swapouts_delta == 0 and footprint_ok and context_results)
+        else None
+    )
+
+    # === Stage B (Optional, Strictly Isolated): Post-Certification Max-Context OOM Probe ===
+    max_ctx_probe_info: dict[str, Any] | None = None
+    if probe_max_ctx:
+        max_ctx_probe_info = {
+            "enabled": True,
+            "native_max_ctx": eff_native_max_ctx,
+            "stage_a_max_zero_swap_ctx": max_zero_swap_ctx,
+            "attempted_tiers": [],
+            "passed_tiers": [],
+            "stopped_at_ctx": None,
+            "stop_reason": None,
+        }
+        stage_a_passed_64k = (
+            vm_ok
+            and swapouts_delta == 0
+            and footprint_ok
+            and max_zero_swap_ctx is not None
+            and max_zero_swap_ctx >= 65536
+        )
+        if not stage_a_passed_64k:
+            max_ctx_probe_info["stop_reason"] = (
+                "skipped: Stage A did not certify zero-swap at >=64K"
+                if (vm_ok and swapouts_delta == 0 and footprint_ok)
+                else "skipped: Stage A zero-swap/footprint gate failed"
+            )
+        elif eff_native_max_ctx is None or eff_native_max_ctx <= max_zero_swap_ctx:
+            max_ctx_probe_info["stop_reason"] = "already_at_native_max_ctx"
+        else:
+            probe_ladder = sorted(
+                {
+                    t
+                    for t in (131072, 262144, 524288, eff_native_max_ctx)
+                    if max_zero_swap_ctx < t <= eff_native_max_ctx
+                }
+            )
+            for tier_ctx in probe_ladder:
+                max_ctx_probe_info["attempted_tiers"].append(tier_ctx)
+                if eff_target_pid is not None:
+                    reset_pid_footprint_interval(eff_target_pid)
+                p_sampler = (
+                    probe_sampler_factory()
+                    if probe_sampler_factory is not None
+                    else WiredMemorySampler(pid=eff_target_pid, interval_s=0.25)
+                )
+                probe_err: str | None = None
+                p_cal: dict[str, Any] | None = None
+                try:
+                    with p_sampler:
+                        p_cal = calibrate_and_measure_context_tier(
+                            target_tokens=tier_ctx,
+                            v1_base=v1_base,
+                            client=client,
+                            tokenizer=tokenizer,
+                            model_id=model_id,
+                            decode_max_tokens=64,
+                            initial_chars_per_token=learned_cpt,
+                            tolerance_ratio=0.02,
+                            timeout=timeout,
+                        )
+                except Exception as exc:
+                    probe_err = f"{type(exc).__name__}: {exc}"
+
+                p_snap = p_sampler.snapshot()
+                p_vm_ok = (
+                    p_snap.get("vm_stat_valid") is not False
+                    and isinstance(p_snap.get("swapouts_delta"), int)
+                    and not isinstance(p_snap.get("swapouts_delta"), bool)
+                )
+                p_sw = int(p_snap["swapouts_delta"]) if p_vm_ok else None
+                p_fp = p_snap.get("peak_true_footprint_gib")
+                p_fp_missing = False
+                p_fp_exceeded = False
+                if max_footprint_gib is not None and float(max_footprint_gib) > 0:
+                    if not isinstance(p_fp, (int, float)) or isinstance(p_fp, bool):
+                        p_fp_missing = True
+                    elif float(p_fp) > float(max_footprint_gib):
+                        p_fp_exceeded = True
+
+                if probe_err is not None:
+                    max_ctx_probe_info["stopped_at_ctx"] = tier_ctx
+                    max_ctx_probe_info["stop_reason"] = f"request_error: {probe_err[:200]}"
+                    break
+                if not p_vm_ok or p_sw != 0:
+                    max_ctx_probe_info["stopped_at_ctx"] = tier_ctx
+                    max_ctx_probe_info["stop_reason"] = f"swapouts_detected: swapouts_delta={p_sw}"
+                    break
+                if p_fp_missing:
+                    max_ctx_probe_info["stopped_at_ctx"] = tier_ctx
+                    max_ctx_probe_info["stop_reason"] = "footprint_telemetry_unavailable: rusage_info_v6 missing"
+                    break
+                if p_fp_exceeded:
+                    max_ctx_probe_info["stopped_at_ctx"] = tier_ctx
+                    max_ctx_probe_info["stop_reason"] = (
+                        f"footprint_limit_exceeded: {float(p_fp):.3f} GiB > {float(max_footprint_gib):.3f} GiB"
+                    )
+                    break
+
+                assert p_cal is not None
+                if not p_cal.get("within_tolerance", False):
+                    max_ctx_probe_info["stopped_at_ctx"] = tier_ctx
+                    max_ctx_probe_info["stop_reason"] = (
+                        f"prompt_tolerance_exceeded: got {p_cal.get('prompt_tokens')} vs target {tier_ctx} "
+                        f"(error_pct={p_cal.get('error_pct')}%)"
+                    )
+                    break
+                if int(p_cal["cold_cache_violations"]) > 0:
+                    max_ctx_probe_info["stopped_at_ctx"] = tier_ctx
+                    max_ctx_probe_info["stop_reason"] = (
+                        f"cold_cache_violation: count={p_cal['cold_cache_violations']}"
+                    )
+                    break
+
+                # Tier passed cleanly — merge into certified context_results & metrics without polluting Stage A
+                learned_cpt = float(p_cal["learned_chars_per_token"])
+                max_prompt_err_pct = max(max_prompt_err_pct, float(p_cal["error_pct"]))
+                p_run = p_cal["run"]
+                context_results[tier_ctx] = {
+                    "target_tokens": tier_ctx,
+                    "prompt_tokens": p_cal["prompt_tokens"],
+                    "error_pct": p_cal["error_pct"],
+                    "within_tolerance": p_cal["within_tolerance"],
+                    "probes_count": p_cal["probes_count"],
+                    "pp_tok_s": p_run["pp_tok_s"],
+                    "tg_tok_s": p_run["tg_tok_s"],
+                    "ttft_s": p_run["ttft_s"],
+                    "completion_tokens": p_run["completion_tokens"],
+                    "first_emit_tokens": p_run["first_emit_tokens"],
+                    "cached_tokens": p_run["cached_tokens"],
+                }
+                k_tag = f"{tier_ctx // 1024}k" if tier_ctx >= 1024 and tier_ctx % 1024 == 0 else str(tier_ctx)
+                metrics[f"pp_{k_tag}_tok_s"] = round(float(p_run["pp_tok_s"]), 2)
+                metrics[f"tg_{k_tag}_tok_s"] = round(float(p_run["tg_tok_s"]), 2)
+                metrics[f"ttft_{k_tag}_s"] = round(float(p_run["ttft_s"]), 3)
+                if isinstance(p_snap.get("peak_wired_gb"), (int, float)):
+                    metrics["peak_wired_gb"] = round(
+                        max(float(metrics.get("peak_wired_gb") or 0.0), float(p_snap["peak_wired_gb"])),
+                        2,
+                    )
+                if (
+                    isinstance(p_snap.get("peak_wired_bytes"), int)
+                    and (
+                        mem_snap.get("peak_wired_bytes") is None
+                        or int(p_snap["peak_wired_bytes"]) > int(mem_snap["peak_wired_bytes"])
+                    )
+                ):
+                    mem_snap["peak_wired_bytes"] = int(p_snap["peak_wired_bytes"])
+                    mem_snap["peak_wired_gb"] = round(int(p_snap["peak_wired_bytes"]) / 1e9, 2)
+                if (
+                    isinstance(p_snap.get("peak_true_footprint_bytes"), int)
+                    and (
+                        mem_snap.get("peak_true_footprint_bytes") is None
+                        or int(p_snap["peak_true_footprint_bytes"]) > int(mem_snap["peak_true_footprint_bytes"])
+                    )
+                ):
+                    mem_snap["peak_true_footprint_bytes"] = int(p_snap["peak_true_footprint_bytes"])
+                    mem_snap["peak_true_footprint_gib"] = round(
+                        int(p_snap["peak_true_footprint_bytes"]) / (1024 ** 3),
+                        4,
+                    )
+                if isinstance(p_snap.get("compressor_delta_mb"), (int, float)):
+                    prev_cd = mem_snap.get("compressor_delta_mb")
+                    mem_snap["compressor_delta_mb"] = round(
+                        max(float(prev_cd) if isinstance(prev_cd, (int, float)) else 0.0, float(p_snap["compressor_delta_mb"])),
+                        2,
+                    )
+                max_zero_swap_ctx = tier_ctx
+                max_ctx_probe_info["passed_tiers"].append(
+                    {
+                        "target_tokens": tier_ctx,
+                        "prompt_tokens": p_cal["prompt_tokens"],
+                        "pp_tok_s": p_run["pp_tok_s"],
+                        "tg_tok_s": p_run["tg_tok_s"],
+                        "peak_wired_gb": p_snap.get("peak_wired_gb"),
+                        "peak_wired_bytes": p_snap.get("peak_wired_bytes"),
+                        "peak_true_footprint_gib": p_fp,
+                        "peak_true_footprint_bytes": p_snap.get("peak_true_footprint_bytes"),
+                    }
+                )
+                raw_events.append(
+                    {
+                        "phase": "max_ctx_probe",
+                        "nonce": p_cal["nonce"],
+                        **context_results[tier_ctx],
+                    }
+                )
 
     jsonl_bytes, evidence_sha256 = serialize_sanitized_jsonl(raw_events)
     eff_raw_jsonl = raw_jsonl_path or raw_jsonl
@@ -1105,15 +1329,21 @@ def run_llm_benchmark(
         bench_env["telemetry_valid"] = False
         if mem_snap.get("errors"):
             bench_env["telemetry_errors"] = list(mem_snap["errors"])
+    if not footprint_ok:
+        bench_env["footprint_exceeded"] = True
+        bench_env["max_footprint_gib"] = round(float(max_footprint_gib), 3)
+        bench_env["peak_true_footprint_gib"] = stage_a_peak_fp_gib
     if eff_raw_jsonl:
         bench_env["evidence_ref"] = Path(eff_raw_jsonl).name
 
-    quality_passed = bool(smoke_eval["passed"] and loop_eval["passed"] and telemetry_valid)
+    fp_tag = f", footprint={footprint_fail_reason}" if (not footprint_ok and footprint_fail_reason) else ""
+    quality_passed = bool(smoke_eval["passed"] and loop_eval["passed"] and telemetry_valid and footprint_ok)
     quality_summary = (
         f"{smoke_eval['passed_count']}/{smoke_eval['total']} deterministic smoke pass, "
         f"5-task loop rate {loop_eval['ngram_loop_rate']:.1f}%, "
         f"swapouts_delta={swapouts_delta}"
         + ("" if telemetry_valid else ", telemetry_valid=false")
+        + fp_tag
     )
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -1134,7 +1364,9 @@ def run_llm_benchmark(
         "launch_cmd": launch_cmd,
         "contributor": contributor,
         "auto_expanded_thinking": auto_expanded_thinking,
+        "native_max_ctx": eff_native_max_ctx,
         "max_zero_swap_ctx": max_zero_swap_ctx,
+        "max_ctx_probe": max_ctx_probe_info,
         "evidence_sha256": evidence_sha256,
         "hardware": {
             "chip": eff_chip,

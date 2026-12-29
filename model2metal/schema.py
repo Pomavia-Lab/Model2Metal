@@ -1158,6 +1158,10 @@ def validate_meta(meta: dict[str, Any], path: Path) -> list[str]:
     min_ram = meta.get("min_ram_gb")
     if not isinstance(min_ram, int) or isinstance(min_ram, bool) or min_ram < 8:
         errs.append(f"{path}: min_ram_gb must be an int >= 8")
+    if "native_max_ctx" in meta and meta["native_max_ctx"] is not None:
+        nmc = meta["native_max_ctx"]
+        if not isinstance(nmc, int) or isinstance(nmc, bool) or nmc < 2048:
+            errs.append(f"{path}: native_max_ctx must be an int >= 2048")
     if "aa_score" in meta and (not isinstance(meta["aa_score"], (int, float)) or isinstance(meta["aa_score"], bool)):
         errs.append(f"{path}: aa_score must be numeric")
     if "quant_quality" in meta and meta["quant_quality"] is not None:

@@ -6,6 +6,7 @@ params: 180B Hybrid (125B MoE + 51B N-gram + 4B MTP, 6B active)
 source_repo: mlx-community/Qwen3.8-Flash-Next-oQ8e-mtp
 license: Apache-2.0
 min_ram_gb: 64
+native_max_ctx: 262144
 summary: 180B Hybrid MoE+N-gram unlocked on 64 GB Macs zero-sudo at Smooth 32.6 tok/s (TG@32K=30.0) via llama.cpp
   PLE CPU offload + DFlash2, scaling to 6,181.7 PP / 157.1 Batch-4 / 133.0 C=1 on 256 GB M5 Ultra.
 aa_score: 28

@@ -29,7 +29,7 @@ from .report import (
     serialize_sanitized_jsonl,
     write_json_report,
 )
-from .sampler import WiredMemorySampler
+from .sampler import WiredMemorySampler, wait_pid_without_reaping
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _MP4_CONTAINERS = {b"moov", b"trak", b"mdia", b"minf", b"stbl", b"edts", b"udta", b"mvex", b"moof", b"traf"}
@@ -728,6 +728,142 @@ def _call_resident_media_endpoint(
     return elapsed
 
 
+_SHELL_META_RE = re.compile(r"[|&;<>()`$\n]")
+_ENV_ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+
+
+def _kill_process_or_group(proc: subprocess.Popen[str], *, use_process_group: bool) -> None:
+    import signal
+
+    if use_process_group:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            return
+        except Exception:
+            pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
+
+
+def _run_media_subprocess(
+    rendered_cmd: str,
+    *,
+    env: dict[str, str],
+    timeout: float,
+    sampler: WiredMemorySampler,
+) -> tuple[int, str, str]:
+    """Execute a media generator via `subprocess.Popen` so `sampler` tracks real child PIDs via XNU rusage.
+
+    - Parses leading `KEY=VAL` assignments into `env` so `MLX_ENABLE_INT8_QMM=1 mflux-generate ...`
+      executes directly with `shell=False` (no SIP `/bin/sh` wrapper).
+    - Uses Darwin `waitid(WEXITED | WNOWAIT)` to sample final `proc_pid_rusage` while the exited child
+      is still in zombie state (zero `ESRCH` race), then reaps cleanly via `proc.wait()`.
+    - When `shell=True` is unavoidable, uses `start_new_session=True` and kills the full process group on timeout.
+    """
+    import threading
+
+    eff_env = dict(env)
+    use_shell = bool(_SHELL_META_RE.search(rendered_cmd))
+    argv: list[str] | None = None
+    if not use_shell:
+        try:
+            tokens = shlex.split(rendered_cmd)
+            idx = 0
+            while idx < len(tokens):
+                m_env = _ENV_ASSIGN_RE.match(tokens[idx])
+                if not m_env:
+                    break
+                eff_env[m_env.group(1)] = m_env.group(2)
+                idx += 1
+            if idx < len(tokens):
+                argv = tokens[idx:]
+            else:
+                use_shell = True
+        except ValueError:
+            use_shell = True
+
+    if use_shell:
+        proc = subprocess.Popen(
+            rendered_cmd,
+            shell=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=eff_env,
+            start_new_session=True,
+        )
+    else:
+        assert argv is not None
+        proc = subprocess.Popen(
+            argv,
+            shell=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=eff_env,
+        )
+
+    sampler.attach_pid(proc.pid, is_new_process=True)
+
+    out_chunks: list[str] = []
+    err_chunks: list[str] = []
+
+    def _drain(stream: Any, sink: list[str]) -> None:
+        if stream is None:
+            return
+        try:
+            sink.append(stream.read())
+        except Exception:
+            pass
+        finally:
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+    t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
+    t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
+    t_out.start()
+    t_err.start()
+
+    try:
+        waited_zombie = wait_pid_without_reaping(proc.pid, timeout)
+        if waited_zombie is False:
+            _kill_process_or_group(proc, use_process_group=use_shell)
+            try:
+                proc.wait(timeout=5.0)
+            except Exception:
+                pass
+            t_out.join(timeout=2.0)
+            t_err.join(timeout=2.0)
+            raise subprocess.TimeoutExpired(rendered_cmd, timeout)
+        if waited_zombie is True:
+            # Child is in zombie state (not yet reaped): capture exact lifetime/interval kernel peak before wait()!
+            sampler.sample_rusage_once(is_baseline=False)
+            rc = int(proc.wait(timeout=5.0) or 0)
+        else:
+            # Non-Darwin fallback
+            try:
+                rc = int(proc.wait(timeout=timeout) or 0)
+            except subprocess.TimeoutExpired:
+                _kill_process_or_group(proc, use_process_group=use_shell)
+                try:
+                    proc.wait(timeout=5.0)
+                except Exception:
+                    pass
+                t_out.join(timeout=2.0)
+                t_err.join(timeout=2.0)
+                raise
+            sampler.sample_rusage_once(is_baseline=False)
+    finally:
+        t_out.join(timeout=5.0)
+        t_err.join(timeout=5.0)
+
+    return rc, "".join(out_chunks), "".join(err_chunks)
+
+
 def run_media_benchmark(
     category: str = "image",
     *,
@@ -757,6 +893,8 @@ def run_media_benchmark(
     requires_sudo: bool = False,
     contributor: str = "@community",
     timeout: float = 1800.0,
+    target_pid: int | None = None,
+    max_footprint_gib: float | None = None,
     repo_root: Path | None = None,
     sampler: WiredMemorySampler | None = None,
 ) -> dict[str, Any]:
@@ -797,7 +935,7 @@ def run_media_benchmark(
     cold_times: list[float] = []
     warm_times: list[float] = []
     embedded_resident: dict[str, float] | None = None
-    active_sampler = sampler if sampler is not None else WiredMemorySampler(interval_s=0.25)
+    active_sampler = sampler if sampler is not None else WiredMemorySampler(pid=target_pid, interval_s=0.25)
 
     try:
         with active_sampler:
@@ -810,22 +948,19 @@ def run_media_benchmark(
             env0["M2M_BENCH_RUN_INDEX"] = "0"
 
             t0 = time.perf_counter()
-            proc0 = subprocess.run(
+            rc0, out0, err0 = _run_media_subprocess(
                 rendered_cmd0,
-                shell=True,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
                 env=env0,
-                check=False,
+                timeout=timeout,
+                sampler=active_sampler,
             )
             dt0 = time.perf_counter() - t0
-            if proc0.returncode != 0:
-                err_tail = (proc0.stderr or proc0.stdout or "").strip()[-400:]
-                raise RuntimeError(f"Media generator command failed (exit {proc0.returncode}): {err_tail}")
+            if rc0 != 0:
+                err_tail = (err0 or out0 or "").strip()[-400:]
+                raise RuntimeError(f"Media generator command failed (exit {rc0}): {err_tail}")
 
             cold_times.append(dt0)
-            embedded_resident = _extract_embedded_resident_timings(proc0.stdout)
+            embedded_resident = _extract_embedded_resident_timings(out0)
             raw_events.append(
                 {
                     "run_index": 0,
@@ -838,6 +973,8 @@ def run_media_benchmark(
 
             # Subsequent runs: resident HTTP warm generation vs cold CLI single-shot repeats
             if resident_url.strip() and eff_runs >= 2:
+                if target_pid and int(target_pid) > 0:
+                    active_sampler.attach_pid(int(target_pid), is_new_process=False)
                 for r_idx in range(1, eff_runs):
                     r_seed = int(seed) + r_idx
                     w_dt = _call_resident_media_endpoint(
@@ -868,19 +1005,16 @@ def run_media_benchmark(
                     env_i["M2M_BENCH_RUN_INDEX"] = str(r_idx)
 
                     ti = time.perf_counter()
-                    proci = subprocess.run(
+                    rci, outi, erri = _run_media_subprocess(
                         rendered_i,
-                        shell=True,
-                        capture_output=True,
-                        text=True,
-                        timeout=timeout,
                         env=env_i,
-                        check=False,
+                        timeout=timeout,
+                        sampler=active_sampler,
                     )
                     dti = time.perf_counter() - ti
-                    if proci.returncode != 0:
-                        err_tail = (proci.stderr or proci.stdout or "").strip()[-400:]
-                        raise RuntimeError(f"Media generator run #{r_idx} failed (exit {proci.returncode}): {err_tail}")
+                    if rci != 0:
+                        err_tail = (erri or outi or "").strip()[-400:]
+                        raise RuntimeError(f"Media generator run #{r_idx} failed (exit {rci}): {err_tail}")
                     cold_times.append(dti)
                     raw_events.append(
                         {
@@ -942,6 +1076,17 @@ def run_media_benchmark(
         and raw_therm in ("nominal", "fair", "serious")
     )
     telemetry_valid = bool(vm_ok and therm_ok)
+    peak_fp_gib = mem_snap.get("peak_true_footprint_gib")
+    footprint_ok = True
+    footprint_fail_reason = ""
+    if max_footprint_gib is not None and float(max_footprint_gib) > 0:
+        # Fail-Closed: when --max-footprint-gib is enforced, missing kernel footprint telemetry MUST fail.
+        if not isinstance(peak_fp_gib, (int, float)) or isinstance(peak_fp_gib, bool):
+            footprint_ok = False
+            footprint_fail_reason = "missing_rusage_footprint"
+        elif float(peak_fp_gib) > float(max_footprint_gib):
+            footprint_ok = False
+            footprint_fail_reason = f"{float(peak_fp_gib):.2f}GiB>{float(max_footprint_gib):.2f}GiB"
 
     metrics: dict[str, Any] = {
         "gen_s": gen_s,
@@ -988,6 +1133,10 @@ def run_media_benchmark(
         bench_env["telemetry_valid"] = False
         if mem_snap.get("errors"):
             bench_env["telemetry_errors"] = list(mem_snap["errors"])
+    if not footprint_ok:
+        bench_env["footprint_exceeded"] = True
+        bench_env["max_footprint_gib"] = round(float(max_footprint_gib), 3)
+        bench_env["peak_true_footprint_gib"] = peak_fp_gib
     if norm_cat == "image":
         bench_env["pixel_std"] = artifact_info["pixel_std"]
     else:
@@ -996,11 +1145,13 @@ def run_media_benchmark(
     if eff_raw_jsonl:
         bench_env["evidence_ref"] = Path(eff_raw_jsonl).name
 
+    fp_tag = f", footprint={footprint_fail_reason}" if (not footprint_ok and footprint_fail_reason) else ""
     if norm_cat == "image":
         q_summary = (
             f"Valid {artifact_info['format'].upper()} {artifact_info['resolution']}, "
             f"pixel_std={artifact_info['pixel_std']:.2f}, swapouts_delta={swapouts_delta}"
             + ("" if telemetry_valid else ", telemetry_valid=false")
+            + fp_tag
         )
     else:
         aud_tag = ", audio=non-empty" if artifact_info["audio_non_empty"] else ""
@@ -1009,6 +1160,7 @@ def run_media_benchmark(
             f"{artifact_info['resolution']}{aud_tag}, motion_diff={artifact_info['motion_diff']:.2f}, "
             f"swapouts_delta={swapouts_delta}"
             + ("" if telemetry_valid else ", telemetry_valid=false")
+            + fp_tag
         )
 
     evidence_tier = "lab-audited" if eff_runs >= 2 else "standard"
@@ -1042,7 +1194,7 @@ def run_media_benchmark(
         "metrics": metrics,
         "artifact": artifact_info,
         "quality_check": {
-            "passed": bool(artifact_info["valid"] and telemetry_valid),
+            "passed": bool(artifact_info["valid"] and telemetry_valid and footprint_ok),
             "summary": q_summary,
         },
         "memory_thermal_sampler": mem_snap,

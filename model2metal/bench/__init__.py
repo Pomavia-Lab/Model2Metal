@@ -23,12 +23,15 @@ from .report import (
 from .runner import run_llm_benchmark
 from .sampler import (
     WiredMemorySampler,
+    list_process_tree_pids,
     maybe_cooldown_if_throttled,
     parse_pmset_therm,
     parse_vm_stat,
     process_tree_rss_gb,
+    read_pid_rusage_v6,
     read_thermal_state,
     read_vm_stat,
+    reset_pid_footprint_interval,
     vm_wired_gb,
 )
 
@@ -45,13 +48,16 @@ __all__ = [
     "inspect_image_artifact",
     "inspect_video_artifact",
     "inspect_wav_stats",
+    "list_process_tree_pids",
     "maybe_cooldown_if_throttled",
     "parse_pmset_therm",
     "parse_vm_stat",
     "process_tree_rss_gb",
+    "read_pid_rusage_v6",
     "read_thermal_state",
     "read_vm_stat",
     "register_bench_subparser",
+    "reset_pid_footprint_interval",
     "run_llm_benchmark",
     "run_media_benchmark",
     "sanitize_telemetry_paths",
@@ -71,6 +77,8 @@ def _add_shared_output_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument("--chip", default="", help="Optional Apple Silicon chip override (defaults to host detection).")
     p.add_argument("--ram", type=int, default=0, help="Optional Unified Memory GB override (defaults to host detection).")
     p.add_argument("--gpu-cores", type=int, default=0, help="Optional GPU core count override.")
+    p.add_argument("--target-pid", type=int, default=0, help="Optional target engine PID for XNU rusage_info_v6 footprint tracking.")
+    p.add_argument("--max-footprint-gib", type=float, default=0.0, help="Optional upper bound on process-tree Peak_True_Footprint (GiB).")
     p.add_argument("--contributor", default="@community", help="Contributor GitHub handle for emitted YAML.")
     p.add_argument("--json", action="store_true", help="Print full JSON report to stdout.")
 
@@ -101,6 +109,17 @@ def register_bench_subparser(subparsers: Any) -> argparse.ArgumentParser:
     llm_p.add_argument("--concurrency", type=int, default=4, help="Concurrent streams for full-mode batch throughput (default: 4).")
     llm_p.add_argument("--max-tokens", type=int, default=384, help="Max completion tokens per task (auto-expands to 2048 for thinking).")
     llm_p.add_argument("--thinking", action="store_true", help="Force 2048+ token budget for reasoning/thinking models.")
+    llm_p.add_argument(
+        "--probe-max-ctx",
+        action="store_true",
+        help="Run isolated post-certification Phase B context probe up to native_max_ctx without contaminating Stage A.",
+    )
+    llm_p.add_argument(
+        "--native-max-ctx",
+        type=int,
+        default=0,
+        help="Optional native max context token limit override (auto-loaded from meta.yaml native_max_ctx when omitted).",
+    )
     llm_p.add_argument("--launch-cmd", default="", help="Optional reproducible server launch command for --emit-yaml.")
     llm_p.add_argument("--timeout", type=float, default=300.0, help="Per-request HTTP timeout in seconds.")
     _add_shared_output_flags(llm_p)
@@ -206,6 +225,10 @@ def cmd_bench(args: argparse.Namespace) -> int:
                 chip=getattr(args, "chip", ""),
                 ram_gb=int(getattr(args, "ram", 0)),
                 gpu_cores=int(getattr(args, "gpu_cores", 0)) or None,
+                target_pid=int(getattr(args, "target_pid", 0)) or None,
+                probe_max_ctx=bool(getattr(args, "probe_max_ctx", False)),
+                native_max_ctx=int(getattr(args, "native_max_ctx", 0)) or None,
+                max_footprint_gib=float(getattr(args, "max_footprint_gib", 0.0)) or None,
                 launch_cmd=getattr(args, "launch_cmd", ""),
                 contributor=getattr(args, "contributor", "@community"),
                 timeout=float(getattr(args, "timeout", 300.0)),
@@ -236,6 +259,8 @@ def cmd_bench(args: argparse.Namespace) -> int:
                 chip=getattr(args, "chip", ""),
                 ram_gb=int(getattr(args, "ram", 0)),
                 gpu_cores=int(getattr(args, "gpu_cores", 0)) or None,
+                target_pid=int(getattr(args, "target_pid", 0)) or None,
+                max_footprint_gib=float(getattr(args, "max_footprint_gib", 0.0)) or None,
                 contributor=getattr(args, "contributor", "@community"),
                 timeout=float(getattr(args, "timeout", 900.0)),
             )

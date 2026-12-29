@@ -6,6 +6,7 @@ params: 224B MoE + 64B Engram
 source_repo: mlx-community/Hy4-flash-oQ4h-mtp
 license: Open Weights
 min_ram_gb: 128
+native_max_ctx: 1048576
 summary: 288B (224B MoE + 64B Engram) unlocked zero-sudo Smooth on 128 GB M4 Max (44.8
   tok/s avg, 48.2 @ 64K, 63.9 C=4 via Engram NVMe offload + MTP K=2), scaling to 77.2
   tok/s peak & 66.3 @ 128K on 256 GB M5 Ultra.

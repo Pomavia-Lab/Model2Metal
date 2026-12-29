@@ -12,6 +12,7 @@ alt_repos:
 - google/gemma-4-26B-A4B-it-qat-q4_0-unquantized-assistant
 license: Gemma License
 min_ram_gb: 16
+native_max_ctx: 262144
 summary: '26B sparse MoE (4B active, GQA): Grade 1 MLX 8-bit + DFlash hits 124.7 tok/s avg (166.5 C=4, 64K lossless BF16 KV)
   on M4 Max 128GB, Grade 1 GGUF UD-Q4_K_XL runs 32GB+ Macs at 50–64 tok/s, and 2-bit UD-IQ2_XXS unlocks 16GB Macs zero-swap.'
 aa_score: 4

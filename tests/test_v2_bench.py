@@ -1130,3 +1130,418 @@ def test_infer_output_path_ignores_unexpanded_placeholders() -> None:
     assert _infer_output_path_from_cmd("python run.py --out-png {output}", "image") is None
     assert _infer_output_path_from_cmd("draw-things-cli generate -o /tmp/real_out.png", "image") == Path("/tmp/real_out.png")
     assert _infer_output_path_from_cmd("python run.py --out-mp4=/tmp/clip.mp4", "video") == Path("/tmp/clip.mp4")
+
+
+# ---------------------------------------------------------------------------
+# 6. XNU RUSAGE_INFO_V6 Kernel Footprint, Native Max Ctx & Isolated Phase B Probe
+# ---------------------------------------------------------------------------
+
+
+def test_cli_flags_for_kernel_footprint_and_max_ctx_probe() -> None:
+    ap = argparse.ArgumentParser(prog="m2m")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    register_bench_subparser(sub)
+
+    ns = ap.parse_args(
+        [
+            "bench",
+            "llm",
+            "--slug",
+            "qwen4-35b-a3b",
+            "--mode",
+            "full",
+            "--target-pid",
+            "4242",
+            "--probe-max-ctx",
+            "--native-max-ctx",
+            "262144",
+            "--max-footprint-gib",
+            "17.3",
+        ]
+    )
+    assert ns.target_pid == 4242
+    assert ns.probe_max_ctx is True
+    assert ns.native_max_ctx == 262144
+    assert ns.max_footprint_gib == pytest.approx(17.3)
+
+
+def test_schema_native_max_ctx_validation_and_all_11_llm_metas() -> None:
+    from model2metal.schema import validate_meta
+
+    repo_root = Path(__file__).resolve().parent.parent
+    llm_metas = sorted((repo_root / "models" / "llm").glob("*/meta.yaml"))
+    assert len(llm_metas) == 11
+    for mp in llm_metas:
+        doc = yaml.safe_load(mp.read_text(encoding="utf-8"))
+        assert isinstance(doc.get("native_max_ctx"), int) and doc["native_max_ctx"] >= 131072, (
+            f"{mp} missing valid native_max_ctx"
+        )
+        assert validate_meta(doc, mp) == []
+
+    # Invalid native_max_ctx values MUST be rejected
+    sample_path = llm_metas[0]
+    base_doc = yaml.safe_load(sample_path.read_text(encoding="utf-8"))
+    for bad_val in (1024, 0, -4096, True, "131072"):
+        bad_doc = dict(base_doc, native_max_ctx=bad_val)
+        errs = validate_meta(bad_doc, sample_path)
+        assert any("native_max_ctx" in e for e in errs), f"Expected error for native_max_ctx={bad_val!r}"
+
+
+def test_phase_b_isolated_max_ctx_probe_never_contaminates_stage_a(tmp_path: Path) -> None:
+    """Phase B probe advances 64K -> 128K on pass and discards 256K swapout/error without tainting Stage A."""
+    state = _MockBenchState(
+        chars_per_token=3.2,
+        first_emit_tokens=12,
+        tokens_per_chunk=4,
+        prefill_delay_s=0.001,
+        warm_prefill_delay_s=0.001,
+        chunk_delay_s=0.001,
+    )
+    srv, url = _make_mock_sse_server(state)
+    try:
+        gib = 1024 ** 3
+        stage_a_sampler = WiredMemorySampler(
+            pid=9001,
+            interval_s=0.05,
+            vm_stat_fn=lambda: {
+                "valid": True,
+                "page_size": 16384,
+                "wired_bytes": int(14.0e9),
+                "wired_gb": 14.0,
+                "swapouts": 0,
+                "pageouts": 0,
+                "compressed_bytes": 100 * 1024 * 1024,
+            },
+            rss_fn=lambda _p: 1.5,
+            therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+            rusage_fn=lambda p: {
+                "valid": True,
+                "pid": p,
+                "ri_phys_footprint": int(13.0 * gib),
+                "ri_interval_max_phys_footprint": int(13.2 * gib),
+                "ri_lifetime_max_phys_footprint": int(13.2 * gib),
+                "ri_diskio_bytesread": 50 * 1024 * 1024,
+            },
+            tree_pids_fn=lambda root: [root],
+            reset_interval_fn=lambda _p: True,
+        )
+
+        # Probe 1 (131072): 0 swap, 15.8 GiB <= 17.3 GiB -> PASS
+        # Probe 2 (262144): swapouts jumps 0 -> 1500 -> FAIL (must be discarded!)
+        probe_calls = {"n": 0}
+
+        def _probe_factory() -> WiredMemorySampler:
+            probe_calls["n"] += 1
+            idx = probe_calls["n"]
+            if idx == 1:
+                return WiredMemorySampler(
+                    pid=9001,
+                    interval_s=0.05,
+                    vm_stat_fn=lambda: {
+                        "valid": True,
+                        "page_size": 16384,
+                        "wired_bytes": int(16.2e9),
+                        "wired_gb": 16.2,
+                        "swapouts": 0,
+                        "pageouts": 0,
+                        "compressed_bytes": 120 * 1024 * 1024,
+                    },
+                    rss_fn=lambda _p: 1.8,
+                    therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+                    rusage_fn=lambda p: {
+                        "valid": True,
+                        "pid": p,
+                        "ri_phys_footprint": int(15.5 * gib),
+                        "ri_interval_max_phys_footprint": int(15.8 * gib),
+                        "ri_lifetime_max_phys_footprint": int(15.8 * gib),
+                        "ri_diskio_bytesread": 55 * 1024 * 1024,
+                    },
+                    tree_pids_fn=lambda root: [root],
+                    reset_interval_fn=lambda _p: True,
+                )
+            # Tier 262144 triggers swapouts!
+            sw_seq = iter([0, 0, 1500, 1500])
+            return WiredMemorySampler(
+                pid=9001,
+                interval_s=0.05,
+                vm_stat_fn=lambda: {
+                    "valid": True,
+                    "page_size": 16384,
+                    "wired_bytes": int(21.0e9),
+                    "wired_gb": 21.0,
+                    "swapouts": next(sw_seq, 1500),
+                    "pageouts": 0,
+                    "compressed_bytes": 900 * 1024 * 1024,
+                },
+                rss_fn=lambda _p: 2.0,
+                therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+                rusage_fn=lambda p: {
+                    "valid": True,
+                    "pid": p,
+                    "ri_phys_footprint": int(19.5 * gib),
+                    "ri_interval_max_phys_footprint": int(19.9 * gib),
+                    "ri_lifetime_max_phys_footprint": int(19.9 * gib),
+                    "ri_diskio_bytesread": 90 * 1024 * 1024,
+                },
+                tree_pids_fn=lambda root: [root],
+                reset_interval_fn=lambda _p: True,
+            )
+
+        rep = run_llm_benchmark(
+            url=url,
+            slug="qwen3.6-35b-a3b",
+            mode="quick",
+            ctx_list="4096,65536",
+            max_tokens=32,
+            target_pid=9001,
+            probe_max_ctx=True,
+            native_max_ctx=262144,
+            max_footprint_gib=17.3,
+            probe_sampler_factory=_probe_factory,
+            sampler=stage_a_sampler,
+            cooldown_on_throttle=False,
+        )
+
+        # Stage A remains 100% certified and uncontaminated despite 256K swapping!
+        assert rep["bench_env"]["swapouts_delta"] == 0
+        assert rep["quality_check"]["passed"] is True
+        assert rep["native_max_ctx"] == 262144
+        assert rep["max_zero_swap_ctx"] == 131072
+        assert "pp_128k_tok_s" in rep["metrics"]
+        assert "pp_256k_tok_s" not in rep["metrics"]
+        assert rep["metrics"]["peak_wired_gb"] == 16.2
+        assert rep["max_ctx_probe"]["attempted_tiers"] == [131072, 262144]
+        assert len(rep["max_ctx_probe"]["passed_tiers"]) == 1
+        assert rep["max_ctx_probe"]["stopped_at_ctx"] == 262144
+        assert "swapouts_detected" in rep["max_ctx_probe"]["stop_reason"]
+
+        # Case 2: Footprint cap exceeded on first Phase B tier (128K) keeps Stage A at 64K
+        stage_a_2 = WiredMemorySampler(
+            pid=9002,
+            interval_s=0.05,
+            vm_stat_fn=lambda: {"valid": True, "wired_gb": 13.5, "swapouts": 0, "pageouts": 0},
+            rss_fn=lambda _p: 1.0,
+            therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+            rusage_fn=lambda p: {
+                "valid": True,
+                "pid": p,
+                "ri_phys_footprint": int(13.0 * gib),
+                "ri_interval_max_phys_footprint": int(13.0 * gib),
+                "ri_lifetime_max_phys_footprint": int(13.0 * gib),
+                "ri_diskio_bytesread": 0,
+            },
+            tree_pids_fn=lambda root: [root],
+            reset_interval_fn=lambda _p: True,
+        )
+
+        def _over_cap_factory() -> WiredMemorySampler:
+            return WiredMemorySampler(
+                pid=9002,
+                interval_s=0.05,
+                vm_stat_fn=lambda: {"valid": True, "wired_gb": 17.5, "swapouts": 0, "pageouts": 0},
+                rss_fn=lambda _p: 1.0,
+                therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+                rusage_fn=lambda p: {
+                    "valid": True,
+                    "pid": p,
+                    "ri_phys_footprint": int(18.0 * gib),
+                    "ri_interval_max_phys_footprint": int(18.1 * gib),
+                    "ri_lifetime_max_phys_footprint": int(18.1 * gib),
+                    "ri_diskio_bytesread": 0,
+                },
+                tree_pids_fn=lambda root: [root],
+                reset_interval_fn=lambda _p: True,
+            )
+
+        rep2 = run_llm_benchmark(
+            url=url,
+            slug="qwen3.6-35b-a3b",
+            mode="quick",
+            ctx_list="4096,65536",
+            max_tokens=32,
+            target_pid=9002,
+            probe_max_ctx=True,
+            native_max_ctx=262144,
+            max_footprint_gib=17.3,
+            probe_sampler_factory=_over_cap_factory,
+            sampler=stage_a_2,
+            cooldown_on_throttle=False,
+        )
+        assert rep2["bench_env"]["swapouts_delta"] == 0
+        assert rep2["quality_check"]["passed"] is True
+        assert rep2["max_zero_swap_ctx"] == 65536
+        assert "pp_128k_tok_s" not in rep2["metrics"]
+        assert rep2["max_ctx_probe"]["stopped_at_ctx"] == 131072
+        assert "footprint_limit_exceeded" in rep2["max_ctx_probe"]["stop_reason"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_media_runner_popen_enforces_max_footprint_gib(tmp_path: Path) -> None:
+    """media_runner uses Popen + attach_pid and fails quality_check when max_footprint_gib is exceeded."""
+    gen_script = tmp_path / "gen_img.py"
+    gen_script.write_text(
+        "import pathlib, struct, sys, time, zlib\n"
+        "time.sleep(0.03)\n"
+        "out_p = pathlib.Path(sys.argv[1])\n"
+        "def chunk(t, d):\n"
+        "    return struct.pack('>I4s', len(d), t) + d + struct.pack('>I', zlib.crc32(t + d) & 0xFFFFFFFF)\n"
+        "w, h = 16, 16\n"
+        "rows = b''.join(b'\\x00' + bytes(((x * 19 + y * 29 + c * 41) & 0xFF) for x in range(w) for c in range(3)) for y in range(h))\n"
+        "out_p.write_bytes(b'\\x89PNG\\r\\n\\x1a\\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))\n",
+        encoding="utf-8",
+    )
+    gib = 1024 ** 3
+    attached_pids: list[int] = []
+
+    def _mock_rusage(p: int) -> dict[str, Any]:
+        attached_pids.append(p)
+        return {
+            "valid": True,
+            "pid": p,
+            "ri_phys_footprint": int(12.2 * gib),
+            "ri_interval_max_phys_footprint": int(12.4 * gib),
+            "ri_lifetime_max_phys_footprint": int(12.4 * gib),
+            "ri_diskio_bytesread": 64 * 1024 * 1024,
+        }
+
+    sampler = WiredMemorySampler(
+        interval_s=0.05,
+        vm_stat_fn=lambda: {"valid": True, "wired_gb": 11.0, "swapouts": 0, "pageouts": 0},
+        rss_fn=lambda _p: 1.0,
+        therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+        rusage_fn=_mock_rusage,
+        tree_pids_fn=lambda root: [root],
+        reset_interval_fn=lambda _p: True,
+    )
+    rep = run_media_benchmark(
+        "image",
+        slug="flux2-klein-9b",
+        cmd=f"{sys.executable} {gen_script} {{output}}",
+        runs=1,
+        output_image=tmp_path / "out.png",
+        chip="Apple M4",
+        ram_gb=16,
+        max_footprint_gib=11.5,
+        sampler=sampler,
+    )
+    assert rep["quality_check"]["passed"] is False
+    assert rep["bench_env"]["footprint_exceeded"] is True
+    assert rep["memory_thermal_sampler"]["peak_true_footprint_gib"] == pytest.approx(12.4, rel=1e-3)
+    # Child PID (not our current process PID) was attached and sampled via Popen!
+    import os
+    assert any(p != os.getpid() for p in attached_pids)
+
+    # P1-1 & P1-2: Leading KEY=VAL runs shell=False, and missing rusage fails-closed when max_footprint_gib is set
+    env_script = tmp_path / "gen_img_env.py"
+    env_script.write_text(
+        "import os, pathlib, struct, sys, zlib\n"
+        "assert os.environ.get('M2M_TEST_ENV') == '1'\n"
+        "out_p = pathlib.Path(sys.argv[1])\n"
+        "def chunk(t, d):\n"
+        "    return struct.pack('>I4s', len(d), t) + d + struct.pack('>I', zlib.crc32(t + d) & 0xFFFFFFFF)\n"
+        "w, h = 16, 16\n"
+        "rows = b''.join(b'\\x00' + bytes(((x * 19 + y * 29 + c * 41) & 0xFF) for x in range(w) for c in range(3)) for y in range(h))\n"
+        "out_p.write_bytes(b'\\x89PNG\\r\\n\\x1a\\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))\n",
+        encoding="utf-8",
+    )
+    missing_ru_sampler = WiredMemorySampler(
+        interval_s=0.05,
+        vm_stat_fn=lambda: {"valid": True, "wired_gb": 8.0, "swapouts": 0, "pageouts": 0},
+        rss_fn=lambda _p: 1.0,
+        therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+        rusage_fn=lambda p: {"valid": False, "pid": p, "error": "EPERM"},
+        tree_pids_fn=lambda root: [root],
+        reset_interval_fn=lambda _p: False,
+    )
+    rep_fail_closed = run_media_benchmark(
+        "image",
+        slug="flux2-klein-9b",
+        cmd=f"M2M_TEST_ENV=1 {sys.executable} {env_script} {{output}}",
+        runs=1,
+        output_image=tmp_path / "out_env.png",
+        chip="Apple M4",
+        ram_gb=16,
+        max_footprint_gib=11.5,
+        sampler=missing_ru_sampler,
+    )
+    assert rep_fail_closed["quality_check"]["passed"] is False
+    assert rep_fail_closed["bench_env"]["footprint_exceeded"] is True
+
+
+def test_phase_b_rejects_silent_prompt_truncation_without_polluting_stage_a() -> None:
+    """P1-3: If server silently truncates prompt above 64K (within_tolerance=False), Stage B MUST stop cleanly."""
+
+    class _TruncatingState(_MockBenchState):
+        def count_tokens(self, text: str) -> int:
+            raw = super().count_tokens(text)
+            return min(raw, 65536)
+
+    state = _TruncatingState(
+        chars_per_token=3.2,
+        first_emit_tokens=12,
+        tokens_per_chunk=4,
+        prefill_delay_s=0.001,
+        warm_prefill_delay_s=0.001,
+        chunk_delay_s=0.001,
+    )
+    srv, url = _make_mock_sse_server(state)
+    try:
+        gib = 1024 ** 3
+        s_a = WiredMemorySampler(
+            pid=9100,
+            interval_s=0.05,
+            vm_stat_fn=lambda: {"valid": True, "wired_gb": 12.0, "swapouts": 0, "pageouts": 0},
+            rss_fn=lambda _p: 1.0,
+            therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+            rusage_fn=lambda p: {
+                "valid": True,
+                "pid": p,
+                "ri_phys_footprint": int(11.0 * gib),
+                "ri_interval_max_phys_footprint": int(11.0 * gib),
+                "ri_lifetime_max_phys_footprint": int(11.0 * gib),
+                "ri_diskio_bytesread": 0,
+            },
+            tree_pids_fn=lambda r: [r],
+            reset_interval_fn=lambda _p: True,
+        )
+        rep = run_llm_benchmark(
+            url=url,
+            slug="qwen3.6-35b-a3b",
+            mode="quick",
+            ctx_list="4096,65536",
+            max_tokens=32,
+            target_pid=9100,
+            probe_max_ctx=True,
+            native_max_ctx=262144,
+            max_footprint_gib=17.3,
+            probe_sampler_factory=lambda: WiredMemorySampler(
+                pid=9100,
+                interval_s=0.05,
+                vm_stat_fn=lambda: {"valid": True, "wired_gb": 12.0, "swapouts": 0, "pageouts": 0},
+                rss_fn=lambda _p: 1.0,
+                therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+                rusage_fn=lambda p: {
+                    "valid": True,
+                    "pid": p,
+                    "ri_phys_footprint": int(11.0 * gib),
+                    "ri_interval_max_phys_footprint": int(11.0 * gib),
+                    "ri_lifetime_max_phys_footprint": int(11.0 * gib),
+                    "ri_diskio_bytesread": 0,
+                },
+                tree_pids_fn=lambda r: [r],
+                reset_interval_fn=lambda _p: True,
+            ),
+            sampler=s_a,
+            cooldown_on_throttle=False,
+        )
+        assert rep["quality_check"]["passed"] is True
+        assert rep["max_zero_swap_ctx"] == 65536
+        assert rep["bench_env"]["prompt_token_tolerance_pct"] <= 2.0
+        assert "pp_128k_tok_s" not in rep["metrics"]
+        assert rep["max_ctx_probe"]["stopped_at_ctx"] == 131072
+        assert "prompt_tolerance_exceeded" in rep["max_ctx_probe"]["stop_reason"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
