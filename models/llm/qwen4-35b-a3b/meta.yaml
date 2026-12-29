@@ -10,6 +10,7 @@ alt_repos:
 - unsloth/Qwen4-35B-A3B-GGUF
 license: Apache-2.0
 min_ram_gb: 16
+native_max_ctx: 1048576
 summary: 'Next-gen 35B sparse MoE (QSA + PLE): 360.6 tok/s coding peak on M5 Ultra 256GB, and cross-tier unlocked
   on 24GB M4 Pro (48G->24G) at 111.3 tok/s C=1 / 165.4 tok/s C=4 (18.6 GB Wired, 0 swap) via Splash v1.7.8 + DFlash2
   + --max-context 16384.'

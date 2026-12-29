@@ -6,6 +6,7 @@ params: 753B MoE (78L, 256 experts, 40B active + NextN MTP)
 source_repo: unsloth/GLM-5.3-GGUF
 license: MIT
 min_ram_gb: 256
+native_max_ctx: 1048576
 summary: 753B flagship unlocked to 43.2 tok/s zero-swap on 256 GB M5 Ultra via pure-RAM UD-IQ2_M (222.2 GiB) + Metal
   4 fa_tensor + built-in NextN MTP (18.8x over 4-bit SSD offload).
 aa_score: 32

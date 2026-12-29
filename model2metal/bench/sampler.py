@@ -1,9 +1,12 @@
-"""Zero-dependency macOS 0.25s `vm_stat` zero-swap, process-tree RSS, and zero-sudo `pmset -g therm` sampler."""
+"""Zero-dependency macOS `vm_stat` zero-swap, XNU `proc_pid_rusage` footprint, and `pmset -g therm` sampler."""
 from __future__ import annotations
 
+import ctypes
 import math
 import os
+import platform
 import re
+import struct
 import subprocess
 import threading
 import time
@@ -17,6 +20,234 @@ _THERMAL_RANK: dict[str, int] = {
 }
 _VALID_KNOWN_THERMAL_STATES = frozenset({"nominal", "fair", "serious"})
 
+# Verified macOS arm64 <sys/resource.h> rusage_info_v4 / v6 layout (SDK-checked)
+RUSAGE_INFO_V4 = 4
+RUSAGE_INFO_V6 = 6
+_RUSAGE_V4_SIZE = 296
+_RUSAGE_V6_SIZE = 464
+_OFF_RI_WIRED_SIZE = 56
+_OFF_RI_RESIDENT_SIZE = 64
+_OFF_RI_PHYS_FOOTPRINT = 72
+_OFF_RI_DISKIO_BYTESREAD = 144
+_OFF_RI_LIFETIME_MAX_PHYS_FOOTPRINT = 240
+_OFF_RI_INTERVAL_MAX_PHYS_FOOTPRINT = 280
+_OFF_RI_LIFETIME_MAX_NEURAL_FOOTPRINT = 376
+
+_LIBSYSTEM_LOCK = threading.Lock()
+_LIBSYSTEM_LOADED = False
+_LIBSYSTEM: Any = None
+
+
+def _get_darwin_libsystem() -> Any:
+    """Lazy-load `/usr/lib/libSystem.B.dylib` on macOS (returns None elsewhere)."""
+    global _LIBSYSTEM_LOADED, _LIBSYSTEM
+    if _LIBSYSTEM_LOADED:
+        return _LIBSYSTEM
+    with _LIBSYSTEM_LOCK:
+        if _LIBSYSTEM_LOADED:
+            return _LIBSYSTEM
+        if platform.system() == "Darwin":
+            try:
+                lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+                lib.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+                lib.proc_pid_rusage.restype = ctypes.c_int
+                if hasattr(lib, "proc_reset_footprint_interval"):
+                    lib.proc_reset_footprint_interval.argtypes = [ctypes.c_int]
+                    lib.proc_reset_footprint_interval.restype = ctypes.c_int
+                if hasattr(lib, "proc_listchildpids"):
+                    lib.proc_listchildpids.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+                    lib.proc_listchildpids.restype = ctypes.c_int
+                if hasattr(lib, "waitid"):
+                    lib.waitid.argtypes = [ctypes.c_int, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_int]
+                    lib.waitid.restype = ctypes.c_int
+                _LIBSYSTEM = lib
+            except Exception:
+                _LIBSYSTEM = None
+        _LIBSYSTEM_LOADED = True
+        return _LIBSYSTEM
+
+
+def _invalid_rusage(pid: int, error: str) -> dict[str, Any]:
+    return {
+        "valid": False,
+        "error": error,
+        "pid": int(pid),
+        "flavor": None,
+        "ri_wired_size": None,
+        "ri_resident_size": None,
+        "ri_phys_footprint": None,
+        "ri_diskio_bytesread": None,
+        "ri_lifetime_max_phys_footprint": None,
+        "ri_interval_max_phys_footprint": None,
+        "ri_lifetime_max_neural_footprint": None,
+    }
+
+
+def read_pid_rusage_v6(pid: int) -> dict[str, Any]:
+    """Read XNU kernel `rusage_info_v6` (fallback `v4`) for `pid` via pure-stdlib ctypes.
+
+    Returns exact byte-level `ri_phys_footprint`, `ri_interval_max_phys_footprint`,
+    `ri_lifetime_max_phys_footprint`, and `ri_diskio_bytesread`. Never fabricates zeros on failure.
+    """
+    try:
+        pid_int = int(pid)
+    except Exception:
+        return _invalid_rusage(-1, f"invalid pid: {pid!r}")
+    if pid_int <= 0:
+        return _invalid_rusage(pid_int, f"non-positive pid: {pid_int}")
+
+    lib = _get_darwin_libsystem()
+    if lib is None:
+        return _invalid_rusage(pid_int, "Darwin libSystem.B.dylib unavailable")
+
+    for flavor, buf_size in ((RUSAGE_INFO_V6, _RUSAGE_V6_SIZE), (RUSAGE_INFO_V4, _RUSAGE_V4_SIZE)):
+        buf = ctypes.create_string_buffer(buf_size)
+        try:
+            rc = int(lib.proc_pid_rusage(pid_int, flavor, ctypes.byref(buf)))
+        except Exception as exc:
+            return _invalid_rusage(pid_int, f"proc_pid_rusage raised: {exc}")
+        if rc == 0:
+            raw = buf.raw
+            wired_size, resident_size, phys_footprint = struct.unpack_from("<QQQ", raw, _OFF_RI_WIRED_SIZE)
+            (diskio_bytesread,) = struct.unpack_from("<Q", raw, _OFF_RI_DISKIO_BYTESREAD)
+            (lifetime_max,) = struct.unpack_from("<Q", raw, _OFF_RI_LIFETIME_MAX_PHYS_FOOTPRINT)
+            (interval_max,) = struct.unpack_from("<Q", raw, _OFF_RI_INTERVAL_MAX_PHYS_FOOTPRINT)
+            neural_max: int | None = None
+            if flavor == RUSAGE_INFO_V6 and buf_size >= _OFF_RI_LIFETIME_MAX_NEURAL_FOOTPRINT + 8:
+                (neural_max,) = struct.unpack_from("<Q", raw, _OFF_RI_LIFETIME_MAX_NEURAL_FOOTPRINT)
+            return {
+                "valid": True,
+                "error": None,
+                "pid": pid_int,
+                "flavor": flavor,
+                "ri_wired_size": int(wired_size),
+                "ri_resident_size": int(resident_size),
+                "ri_phys_footprint": int(phys_footprint),
+                "ri_diskio_bytesread": int(diskio_bytesread),
+                "ri_lifetime_max_phys_footprint": int(lifetime_max),
+                "ri_interval_max_phys_footprint": int(interval_max),
+                "ri_lifetime_max_neural_footprint": int(neural_max) if neural_max is not None else None,
+            }
+    return _invalid_rusage(pid_int, f"proc_pid_rusage failed for pid={pid_int}")
+
+
+def reset_pid_footprint_interval(pid: int) -> bool:
+    """Reset XNU `ri_interval_max_phys_footprint` watermark for `pid` (prevents cross-stage peak contamination)."""
+    try:
+        pid_int = int(pid)
+    except Exception:
+        return False
+    if pid_int <= 0:
+        return False
+    lib = _get_darwin_libsystem()
+    if lib is None or not hasattr(lib, "proc_reset_footprint_interval"):
+        return False
+    try:
+        return int(lib.proc_reset_footprint_interval(pid_int)) == 0
+    except Exception:
+        return False
+
+
+def list_process_tree_pids(root_pid: int) -> list[int]:
+    """Return `[root_pid]` and all live descendant PIDs (fast Darwin `proc_listchildpids`, fallback `ps`)."""
+    try:
+        root = int(root_pid)
+    except Exception:
+        return []
+    if root <= 0:
+        return []
+
+    lib = _get_darwin_libsystem()
+    if lib is not None and hasattr(lib, "proc_listchildpids"):
+        try:
+            visited: list[int] = [root]
+            seen: set[int] = {root}
+            queue: list[int] = [root]
+            while queue:
+                cur = queue.pop(0)
+                cap = 64
+                while cap <= 4096:
+                    arr = (ctypes.c_int32 * cap)()
+                    # Note: Darwin proc_listchildpids returns the COUNT of PIDs written (NOT byte size).
+                    count = int(lib.proc_listchildpids(cur, ctypes.byref(arr), ctypes.sizeof(arr)))
+                    if count <= 0:
+                        break
+                    if count >= cap and cap < 4096:
+                        cap *= 2
+                        continue
+                    for idx in range(min(count, cap)):
+                        cpid = int(arr[idx])
+                        if cpid > 0 and cpid not in seen:
+                            seen.add(cpid)
+                            visited.append(cpid)
+                            queue.append(cpid)
+                    break
+            return visited
+        except Exception:
+            pass
+
+    # Portable fallback via `ps`
+    try:
+        out = subprocess.run(
+            ["ps", "-A", "-o", "pid=,ppid="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2.0,
+        ).stdout
+        kids: dict[int, list[int]] = {}
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) == 2:
+                try:
+                    p, pp = int(parts[0]), int(parts[1])
+                except ValueError:
+                    continue
+                kids.setdefault(pp, []).append(p)
+        visited = []
+        seen = set()
+        stack = [root]
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            visited.append(cur)
+            stack.extend(kids.get(cur, []))
+        return visited
+    except Exception:
+        return [root]
+
+
+def wait_pid_without_reaping(pid: int, timeout_s: float) -> bool | None:
+    """Wait until child `pid` exits while leaving it in zombie state (`WNOWAIT`) so final `proc_pid_rusage` succeeds.
+
+    Returns:
+        `True` if child exited within `timeout_s` (still un-reaped in zombie state),
+        `False` if timed out,
+        `None` if Darwin `waitid` is unavailable (caller should fall back to standard `proc.wait`).
+    """
+    lib = _get_darwin_libsystem()
+    if lib is None or not hasattr(lib, "waitid"):
+        return None
+    # Verified Darwin <sys/wait.h> constants: P_PID=1, WNOHANG=1, WEXITED=4, WNOWAIT=32
+    p_pid = 1
+    flags = 1 | 4 | 32
+    siginfo = ctypes.create_string_buffer(256)
+    deadline = time.monotonic() + max(0.0, float(timeout_s))
+    while True:
+        # Clear si_pid field (offset 12 in Darwin siginfo_t: si_signo=0, si_errno=4, si_code=8, si_pid=12)
+        siginfo.raw = b"\x00" * 256
+        rc = int(lib.waitid(p_pid, ctypes.c_uint32(int(pid)), ctypes.byref(siginfo), flags))
+        if rc != 0:
+            return None
+        (si_pid,) = struct.unpack_from("<i", siginfo.raw, 12)
+        if si_pid == int(pid):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.01)
+
 
 def _invalid_vm_stat(error: str, **partial: Any) -> dict[str, Any]:
     return {
@@ -24,16 +255,18 @@ def _invalid_vm_stat(error: str, **partial: Any) -> dict[str, Any]:
         "error": error,
         "page_size": partial.get("page_size"),
         "wired_pages": partial.get("wired_pages"),
+        "wired_bytes": partial.get("wired_bytes"),
         "wired_gb": partial.get("wired_gb"),
         "swapins": partial.get("swapins"),
         "swapouts": partial.get("swapouts"),
         "pageouts": partial.get("pageouts"),
         "compressed_pages": partial.get("compressed_pages"),
+        "compressed_bytes": partial.get("compressed_bytes"),
     }
 
 
 def parse_vm_stat(output: str | None) -> dict[str, Any]:
-    """Parse macOS `vm_stat` output into page size, wired GB, swapins/swapouts, and pageouts.
+    """Parse macOS `vm_stat` output into page size, wired bytes/GB, swapins/swapouts, pageouts, and compressor bytes.
 
     Empty output or missing required counters (`page size`, `Pages wired down`, `Swapouts`)
     explicitly returns `valid=False` with `None` counters rather than fabricating zeros.
@@ -63,18 +296,26 @@ def parse_vm_stat(output: str | None) -> dict[str, Any]:
     if swapouts is None:
         missing.append("Swapouts")
 
-    wired_gb = (wired_pages * page_size / 1e9) if (wired_pages is not None and page_size and page_size > 0) else None
+    wired_bytes = (wired_pages * page_size) if (wired_pages is not None and page_size and page_size > 0) else None
+    wired_gb = (wired_bytes / 1e9) if wired_bytes is not None else None
+    compressed_bytes = (
+        compressed_pages * page_size
+        if (compressed_pages is not None and page_size and page_size > 0)
+        else None
+    )
 
     if missing:
         return _invalid_vm_stat(
             f"missing required vm_stat field(s): {', '.join(missing)}",
             page_size=page_size,
             wired_pages=wired_pages,
+            wired_bytes=wired_bytes,
             wired_gb=wired_gb,
             swapins=swapins,
             swapouts=swapouts,
             pageouts=pageouts,
             compressed_pages=compressed_pages,
+            compressed_bytes=compressed_bytes,
         )
 
     return {
@@ -82,11 +323,13 @@ def parse_vm_stat(output: str | None) -> dict[str, Any]:
         "error": None,
         "page_size": page_size,
         "wired_pages": wired_pages,
+        "wired_bytes": wired_bytes,
         "wired_gb": wired_gb,
         "swapins": swapins,
         "swapouts": swapouts,
         "pageouts": pageouts,
         "compressed_pages": compressed_pages,
+        "compressed_bytes": compressed_bytes,
     }
 
 
@@ -307,20 +550,33 @@ def _is_nonneg_finite(val: Any) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)) and float(val) >= 0.0
 
 
-def _validate_vm_sample(vm: Any) -> tuple[bool, str | None, float | None, int | None, int | None]:
+def _validate_vm_sample(
+    vm: Any,
+) -> tuple[bool, str | None, float | None, int | None, int | None, int | None, int | None]:
+    """Validate `vm_stat` dict -> `(ok, err, wired_gb, wired_bytes, swapouts, pageouts, compressed_bytes)`."""
     if not isinstance(vm, dict):
-        return False, f"vm_stat sample is not a mapping: {type(vm).__name__}", None, None, None
+        return False, f"vm_stat sample is not a mapping: {type(vm).__name__}", None, None, None, None, None
     if vm.get("valid") is False:
-        return False, str(vm.get("error") or "vm_stat sample marked invalid"), None, None, None
+        return False, str(vm.get("error") or "vm_stat sample marked invalid"), None, None, None, None, None
     wired = vm.get("wired_gb")
     sw = vm.get("swapouts")
     po = vm.get("pageouts")
     if not _is_nonneg_finite(wired):
-        return False, f"vm_stat sample missing valid wired_gb ({wired!r})", None, None, None
+        return False, f"vm_stat sample missing valid wired_gb ({wired!r})", None, None, None, None, None
     if not _is_nonneg_int(sw):
-        return False, f"vm_stat sample missing valid swapouts ({sw!r})", None, None, None
+        return False, f"vm_stat sample missing valid swapouts ({sw!r})", None, None, None, None, None
+    wired_f = float(wired)
+    wb = vm.get("wired_bytes")
+    wired_bytes = int(wb) if _is_nonneg_int(wb) else int(round(wired_f * 1e9))
     po_int = int(po) if _is_nonneg_int(po) else None
-    return True, None, float(wired), int(sw), po_int
+    cb = vm.get("compressed_bytes")
+    if _is_nonneg_int(cb):
+        comp_bytes: int | None = int(cb)
+    elif _is_nonneg_int(vm.get("compressed_pages")) and _is_nonneg_int(vm.get("page_size")) and int(vm["page_size"]) > 0:
+        comp_bytes = int(vm["compressed_pages"]) * int(vm["page_size"])
+    else:
+        comp_bytes = None
+    return True, None, wired_f, wired_bytes, int(sw), po_int, comp_bytes
 
 
 def _validate_therm_sample(therm: Any) -> tuple[bool, str | None, str, int | None]:
@@ -337,7 +593,9 @@ def _validate_therm_sample(therm: Any) -> tuple[bool, str | None, str, int | Non
 
 
 class WiredMemorySampler:
-    """Background 0.25s context manager tracking peak Wired GB, process-tree RSS, `swapouts_delta`, and `pmset` thermals."""
+    """Background context manager tracking `vm_stat` Wired GB/bytes, `swapouts_delta`, compressor delta,
+    `pmset` thermals, and 50ms XNU `proc_pid_rusage(RUSAGE_INFO_V6)` process-tree peak footprint & disk reads.
+    """
 
     def __init__(
         self,
@@ -347,29 +605,58 @@ class WiredMemorySampler:
         vm_stat_fn: Callable[[], dict[str, Any]] | None = None,
         rss_fn: Callable[[int], float] | None = None,
         therm_fn: Callable[[], dict[str, Any]] | None = None,
+        rusage_fn: Callable[[int], dict[str, Any]] | None = None,
+        tree_pids_fn: Callable[[int], list[int]] | None = None,
+        reset_interval_fn: Callable[[int], bool] | None = None,
+        rusage_interval_s: float = 0.05,
+        reset_interval_on_enter: bool = True,
     ):
-        self.pid = pid or os.getpid()
+        self.pid = int(pid) if (pid is not None and int(pid) > 0) else os.getpid()
+        self._explicit_pid = pid is not None and int(pid) > 0
+        self._rusage_attached = bool(self._explicit_pid or rusage_fn is not None)
         self.interval_s = max(0.02, float(interval_s))
+        self.rusage_interval_s = max(0.01, min(self.interval_s, float(rusage_interval_s)))
+        self._reset_interval_on_enter = bool(reset_interval_on_enter)
         self._vm_stat_fn = vm_stat_fn or read_vm_stat
         self._rss_fn = rss_fn or process_tree_rss_gb
         self._therm_fn = therm_fn or read_thermal_state
+        self._rusage_fn = rusage_fn or read_pid_rusage_v6
+        self._tree_pids_fn = tree_pids_fn or list_process_tree_pids
+        self._reset_interval_fn = reset_interval_fn or reset_pid_footprint_interval
 
         self._errors: list[str] = []
         self.failed_vm_samples: int = 0
         self.failed_thermal_samples: int = 0
         self.samples_count: int = 0
+        self.rusage_samples_count: int = 0
         self.peak_rss_gb: float = 0.0
+
+        # XNU rusage_info_v6 kernel peak footprint & diskio accumulators (exact integer bytes)
+        self.rusage_valid: bool = False
+        self.tree_peak_phys_footprint_bytes: int | None = None
+        self.max_pid_interval_footprint_bytes: int | None = None
+        self.max_pid_lifetime_footprint_bytes: int | None = None
+        self.peak_true_footprint_bytes: int | None = None
+        self._diskio_base_by_pid: dict[int, int] = {}
+        self._diskio_max_by_pid: dict[int, int] = {}
+        self._t_start_monotonic: float = time.perf_counter()
+        self._t_end_monotonic: float | None = None
 
         try:
             init_vm = self._vm_stat_fn()
         except Exception as exc:
             init_vm = _invalid_vm_stat(f"initial vm_stat raised: {exc}")
-        vm_ok, vm_err, wired_gb, sw, po = _validate_vm_sample(init_vm)
+        vm_ok, vm_err, wired_gb, wired_bytes, sw, po, comp_bytes = _validate_vm_sample(init_vm)
 
         if vm_ok:
             self.vm_stat_valid: bool = True
             self.base_wired_gb: float | None = wired_gb
             self.peak_wired_gb: float | None = wired_gb
+            self.base_wired_bytes: int | None = wired_bytes
+            self.peak_wired_bytes: int | None = wired_bytes
+            self.start_compressed_bytes: int | None = comp_bytes
+            self.peak_compressed_bytes: int | None = comp_bytes
+            self.end_compressed_bytes: int | None = comp_bytes
             self.start_swapouts: int | None = sw
             self.end_swapouts: int | None = sw
             self._last_swapouts: int | None = sw
@@ -384,6 +671,11 @@ class WiredMemorySampler:
             self._errors.append(vm_err or "initial vm_stat invalid")
             self.base_wired_gb = None
             self.peak_wired_gb = None
+            self.base_wired_bytes = None
+            self.peak_wired_bytes = None
+            self.start_compressed_bytes = None
+            self.peak_compressed_bytes = None
+            self.end_compressed_bytes = None
             self.start_swapouts = None
             self.end_swapouts = None
             self._last_swapouts = None
@@ -417,13 +709,116 @@ class WiredMemorySampler:
         if msg and msg not in self._errors and len(self._errors) < 20:
             self._errors.append(msg)
 
+    def attach_pid(self, pid: int, *, is_new_process: bool = True) -> None:
+        """Bind or retarget kernel `rusage_info_v6` & RSS tracking to a newly spawned child process."""
+        pid_int = int(pid)
+        if pid_int <= 0:
+            return
+        with self._lock:
+            was_unattached = not self._explicit_pid
+            self.pid = pid_int
+            self._explicit_pid = True
+            self._rusage_attached = True
+            if was_unattached:
+                # Discard any pre-attach harness-PID rusage readings so caller process never taints child peaks.
+                self.rusage_valid = False
+                self.rusage_samples_count = 0
+                self.tree_peak_phys_footprint_bytes = None
+                self.max_pid_interval_footprint_bytes = None
+                self.max_pid_lifetime_footprint_bytes = None
+                self.peak_true_footprint_bytes = None
+                self._diskio_base_by_pid.clear()
+                self._diskio_max_by_pid.clear()
+            if is_new_process:
+                # Newly spawned child starts from zero baseline diskio so all bytes it reads are accounted.
+                self._diskio_base_by_pid.setdefault(pid_int, 0)
+        self.sample_rusage_once(is_baseline=not is_new_process)
+
+    def sample_rusage_once(self, *, is_baseline: bool = False) -> None:
+        """Sample XNU `rusage_info_v6` across the entire target process tree and update exact byte peaks."""
+        with self._lock:
+            if not self._rusage_attached:
+                return
+            root_pid = self.pid
+        if root_pid <= 0:
+            return
+        try:
+            pids = list(self._tree_pids_fn(root_pid))
+        except Exception:
+            pids = [root_pid]
+        if not pids:
+            pids = [root_pid]
+
+        cur_tree_fp = 0
+        any_valid = False
+        step_interval_max = 0
+        step_lifetime_max = 0
+        readings: list[tuple[int, int, int, int, int]] = []
+
+        for p in pids:
+            try:
+                ru = self._rusage_fn(p)
+            except Exception:
+                continue
+            if not isinstance(ru, dict) or ru.get("valid") is not True:
+                continue
+            fp = ru.get("ri_phys_footprint")
+            imax = ru.get("ri_interval_max_phys_footprint")
+            lmax = ru.get("ri_lifetime_max_phys_footprint")
+            dr = ru.get("ri_diskio_bytesread")
+            if not _is_nonneg_int(fp):
+                continue
+            any_valid = True
+            fp_i = int(fp)
+            imax_i = int(imax) if _is_nonneg_int(imax) else fp_i
+            lmax_i = int(lmax) if _is_nonneg_int(lmax) else imax_i
+            dr_i = int(dr) if _is_nonneg_int(dr) else 0
+            cur_tree_fp += fp_i
+            step_interval_max = max(step_interval_max, imax_i)
+            step_lifetime_max = max(step_lifetime_max, lmax_i)
+            readings.append((p, fp_i, imax_i, lmax_i, dr_i))
+
+        if not any_valid:
+            return
+
+        with self._lock:
+            self.rusage_valid = True
+            self.rusage_samples_count += 1
+            self.tree_peak_phys_footprint_bytes = (
+                cur_tree_fp
+                if self.tree_peak_phys_footprint_bytes is None
+                else max(self.tree_peak_phys_footprint_bytes, cur_tree_fp)
+            )
+            self.max_pid_interval_footprint_bytes = (
+                step_interval_max
+                if self.max_pid_interval_footprint_bytes is None
+                else max(self.max_pid_interval_footprint_bytes, step_interval_max)
+            )
+            self.max_pid_lifetime_footprint_bytes = (
+                step_lifetime_max
+                if self.max_pid_lifetime_footprint_bytes is None
+                else max(self.max_pid_lifetime_footprint_bytes, step_lifetime_max)
+            )
+            self.peak_true_footprint_bytes = max(
+                self.tree_peak_phys_footprint_bytes,
+                self.max_pid_interval_footprint_bytes,
+            )
+            for p, _fp, _im, _lm, dr_i in readings:
+                if p not in self._diskio_base_by_pid:
+                    self._diskio_base_by_pid[p] = dr_i if is_baseline else 0
+                prev_m = self._diskio_max_by_pid.get(p, 0)
+                if dr_i > prev_m:
+                    self._diskio_max_by_pid[p] = dr_i
+
     def _sample_once(self, *, check_thermal: bool = False) -> None:
         try:
             vm = self._vm_stat_fn()
         except Exception as exc:
             vm = _invalid_vm_stat(f"vm_stat raised: {exc}")
+        with self._lock:
+            rss_pid = self.pid
         try:
-            rss = float(self._rss_fn(self.pid))
+            rss = float(self._rss_fn(rss_pid))
         except Exception:
             rss = 0.0
         therm: Any = None
@@ -433,7 +828,7 @@ class WiredMemorySampler:
             except Exception as exc:
                 therm = _invalid_thermal_state(f"pmset raised: {exc}")
 
-        vm_ok, vm_err, wired_gb, cur_sw, cur_po = _validate_vm_sample(vm)
+        vm_ok, vm_err, wired_gb, wired_bytes, cur_sw, cur_po, comp_bytes = _validate_vm_sample(vm)
         th_res = _validate_therm_sample(therm) if check_thermal else None
 
         with self._lock:
@@ -446,8 +841,20 @@ class WiredMemorySampler:
                 self.pageouts_delta = None
                 self._record_error_locked(vm_err or "vm_stat sample invalid")
             else:
-                assert wired_gb is not None and cur_sw is not None
+                assert wired_gb is not None and wired_bytes is not None and cur_sw is not None
                 self.peak_wired_gb = wired_gb if self.peak_wired_gb is None else max(self.peak_wired_gb, wired_gb)
+                self.peak_wired_bytes = (
+                    wired_bytes if self.peak_wired_bytes is None else max(self.peak_wired_bytes, wired_bytes)
+                )
+                if comp_bytes is not None:
+                    if self.start_compressed_bytes is None:
+                        self.start_compressed_bytes = comp_bytes
+                    self.peak_compressed_bytes = (
+                        comp_bytes
+                        if self.peak_compressed_bytes is None
+                        else max(self.peak_compressed_bytes, comp_bytes)
+                    )
+                    self.end_compressed_bytes = comp_bytes
                 if self._last_swapouts is not None and cur_sw < self._last_swapouts:
                     self.vm_stat_valid = False
                     self.swapouts_delta = None
@@ -491,11 +898,16 @@ class WiredMemorySampler:
                         )
 
     def _loop(self) -> None:
-        tick = 0
+        vm_tick = 0
+        last_vm = time.perf_counter()
         while not self._stop:
-            self._sample_once(check_thermal=(tick % 4 == 0))
-            tick += 1
-            time.sleep(self.interval_s)
+            now = time.perf_counter()
+            self.sample_rusage_once(is_baseline=False)
+            if (now - last_vm) >= (self.interval_s - 1e-4):
+                self._sample_once(check_thermal=(vm_tick % 4 == 0))
+                vm_tick += 1
+                last_vm = now
+            time.sleep(self.rusage_interval_s)
 
     def reset_peak(self) -> None:
         try:
@@ -506,12 +918,20 @@ class WiredMemorySampler:
             therm = self._therm_fn()
         except Exception as exc:
             therm = _invalid_thermal_state(f"reset_peak pmset raised: {exc}")
+        with self._lock:
+            cur_pid = self.pid
         try:
-            rss = float(self._rss_fn(self.pid))
+            rss = float(self._rss_fn(cur_pid))
         except Exception:
             rss = 0.0
 
-        vm_ok, vm_err, wired_gb, sw, po = _validate_vm_sample(vm)
+        try:
+            for p in self._tree_pids_fn(cur_pid):
+                self._reset_interval_fn(p)
+        except Exception:
+            pass
+
+        vm_ok, vm_err, wired_gb, wired_bytes, sw, po, comp_bytes = _validate_vm_sample(vm)
         th_ok, th_err, t_state, t_lim = _validate_therm_sample(therm)
 
         with self._lock:
@@ -519,10 +939,25 @@ class WiredMemorySampler:
             self.failed_vm_samples = 0
             self.failed_thermal_samples = 0
             self.peak_rss_gb = rss
+            self.rusage_valid = False
+            self.rusage_samples_count = 0
+            self.tree_peak_phys_footprint_bytes = None
+            self.max_pid_interval_footprint_bytes = None
+            self.max_pid_lifetime_footprint_bytes = None
+            self.peak_true_footprint_bytes = None
+            self._diskio_base_by_pid.clear()
+            self._diskio_max_by_pid.clear()
+            self._t_start_monotonic = time.perf_counter()
+            self._t_end_monotonic = None
             if vm_ok:
                 self.vm_stat_valid = True
                 self.base_wired_gb = wired_gb
                 self.peak_wired_gb = wired_gb
+                self.base_wired_bytes = wired_bytes
+                self.peak_wired_bytes = wired_bytes
+                self.start_compressed_bytes = comp_bytes
+                self.peak_compressed_bytes = comp_bytes
+                self.end_compressed_bytes = comp_bytes
                 self.start_swapouts = sw
                 self.end_swapouts = sw
                 self._last_swapouts = sw
@@ -537,6 +972,11 @@ class WiredMemorySampler:
                 self._record_error_locked(vm_err or "reset_peak vm_stat invalid")
                 self.base_wired_gb = None
                 self.peak_wired_gb = None
+                self.base_wired_bytes = None
+                self.peak_wired_bytes = None
+                self.start_compressed_bytes = None
+                self.peak_compressed_bytes = None
+                self.end_compressed_bytes = None
                 self.start_swapouts = None
                 self.end_swapouts = None
                 self._last_swapouts = None
@@ -556,11 +996,35 @@ class WiredMemorySampler:
                 self._record_error_locked(th_err or "reset_peak thermal invalid")
                 self.thermal_state = "unknown"
                 self.min_cpu_speed_limit = None
+        self.sample_rusage_once(is_baseline=True)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             vm_ok = bool(self.vm_stat_valid and self.start_swapouts is not None and self.swapouts_delta is not None)
             th_ok = bool(self.thermal_valid and self.thermal_state in _VALID_KNOWN_THERMAL_STATES)
+
+            compressor_delta_mb: float | None = None
+            if vm_ok and self.start_compressed_bytes is not None and self.peak_compressed_bytes is not None:
+                delta_c = max(0, self.peak_compressed_bytes - self.start_compressed_bytes)
+                compressor_delta_mb = round(delta_c / (1024 * 1024), 2)
+
+            peak_fp_gib: float | None = (
+                round(self.peak_true_footprint_bytes / (1024 ** 3), 4)
+                if self.peak_true_footprint_bytes is not None
+                else None
+            )
+
+            diskio_delta: int | None = None
+            gen_disk_read_mb_s: float | None = None
+            if self.rusage_valid:
+                diskio_delta = sum(
+                    max(0, self._diskio_max_by_pid.get(p, 0) - self._diskio_base_by_pid.get(p, 0))
+                    for p in self._diskio_max_by_pid
+                )
+                end_t = self._t_end_monotonic if self._t_end_monotonic is not None else time.perf_counter()
+                elapsed_s = max(1e-3, end_t - self._t_start_monotonic)
+                gen_disk_read_mb_s = round((diskio_delta / (1024 * 1024)) / elapsed_s, 2)
+
             return {
                 "valid": bool(vm_ok and th_ok),
                 "vm_stat_valid": vm_ok,
@@ -568,7 +1032,20 @@ class WiredMemorySampler:
                 "errors": list(self._errors),
                 "base_wired_gb": round(self.base_wired_gb, 2) if self.base_wired_gb is not None else None,
                 "peak_wired_gb": round(self.peak_wired_gb, 2) if self.peak_wired_gb is not None else None,
+                "base_wired_bytes": self.base_wired_bytes if vm_ok else None,
+                "peak_wired_bytes": self.peak_wired_bytes if vm_ok else None,
+                "compressor_delta_mb": compressor_delta_mb,
                 "peak_rss_gb": round(self.peak_rss_gb, 2),
+                "target_pid": self.pid,
+                "rusage_valid": self.rusage_valid,
+                "rusage_samples_count": self.rusage_samples_count,
+                "tree_peak_phys_footprint_bytes": self.tree_peak_phys_footprint_bytes,
+                "max_pid_interval_footprint_bytes": self.max_pid_interval_footprint_bytes,
+                "max_pid_lifetime_footprint_bytes": self.max_pid_lifetime_footprint_bytes,
+                "peak_true_footprint_bytes": self.peak_true_footprint_bytes,
+                "peak_true_footprint_gib": peak_fp_gib,
+                "diskio_bytesread_delta": diskio_delta,
+                "gen_disk_read_mb_s": gen_disk_read_mb_s,
                 "start_swapouts": self.start_swapouts,
                 "end_swapouts": self.end_swapouts,
                 "swapouts_delta": self.swapouts_delta if vm_ok else None,
@@ -579,14 +1056,26 @@ class WiredMemorySampler:
                 "failed_vm_samples": self.failed_vm_samples,
                 "failed_thermal_samples": self.failed_thermal_samples,
                 "interval_s": self.interval_s,
+                "rusage_interval_s": self.rusage_interval_s,
             }
 
     def __enter__(self) -> "WiredMemorySampler":
+        self._t_start_monotonic = time.perf_counter()
+        self._t_end_monotonic = None
+        if self._reset_interval_on_enter and self._explicit_pid:
+            try:
+                for p in self._tree_pids_fn(self.pid):
+                    self._reset_interval_fn(p)
+            except Exception:
+                pass
         self._sample_once(check_thermal=True)
+        self.sample_rusage_once(is_baseline=True)
         self._thread.start()
         return self
 
     def __exit__(self, *_exc: Any) -> None:
         self._stop = True
         self._thread.join(timeout=2.0)
+        self._t_end_monotonic = time.perf_counter()
+        self.sample_rusage_once(is_baseline=False)
         self._sample_once(check_thermal=True)

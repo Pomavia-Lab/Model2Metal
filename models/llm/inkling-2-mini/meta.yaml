@@ -11,6 +11,7 @@ alt_repos:
 - incoai/Inkling-2-Mini-DFlash2
 license: Open Weights
 min_ram_gb: 16
+native_max_ctx: 1048576
 summary: 'Compact Loop Transformer with MTP speculative heads: 3,714 tok/s PP@4K (+121%) and 102.8 tok/s TG (+85%).'
 aa_score: 13
 aa_metric: AA Intelligence v5

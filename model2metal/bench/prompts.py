@@ -229,20 +229,29 @@ _OUTCOME_CLAUSES: tuple[str, ...] = (
 )
 
 
-@functools.lru_cache(maxsize=1)
+_CORPUS_CACHE: str = ""
+
+
 def get_calibration_corpus(min_chars: int = 560_000) -> str:
-    """Build a deterministic, genuinely non-repetitive systems corpus covering 64K–100K+ tokens.
+    """Build a deterministic, genuinely non-repetitive systems corpus covering 64K–1M+ tokens.
 
     Combines 12 distinct sentence templates with orthogonal technical lexicons and unique deterministic PRNG
     parameters per clause so neither tokenizer BPE merges nor N-gram speculative drafters encounter periodic
-    template repetition.
+    template repetition. Uses a monotonic grow-only cache so binary-search probes above 64K never rebuild.
     """
+    global _CORPUS_CACHE
+    target_chars = max(560_000, int(min_chars))
+    if len(_CORPUS_CACHE) >= target_chars:
+        return _CORPUS_CACHE
+
+    # Quantize upward to 512 KiB increments to prevent repeated rebuilds during binary-search calibration.
+    alloc_chars = max(560_000, ((target_chars + 524_287) // 524_288) * 524_288)
     rng = random.Random(20261216)
     blocks: list[str] = []
     total_chars = 0
     sec_idx = 1
 
-    while total_chars < min_chars:
+    while total_chars < alloc_chars:
         dom_a = _DOMAINS[(sec_idx * 7 + rng.randint(0, 11)) % len(_DOMAINS)]
         dom_b = _DOMAINS[(sec_idx * 13 + rng.randint(1, 11)) % len(_DOMAINS)]
         comp_a = f"{_COMPONENTS[(sec_idx * 5 + rng.randint(0, 11)) % len(_COMPONENTS)]}_{sec_idx}"
@@ -313,7 +322,8 @@ def get_calibration_corpus(min_chars: int = 560_000) -> str:
         total_chars += len(para)
         sec_idx += 1
 
-    return "".join(blocks)
+    _CORPUS_CACHE = "".join(blocks)
+    return _CORPUS_CACHE
 
 
 _CONTEXT_SYNTHESIS_SUFFIX = (

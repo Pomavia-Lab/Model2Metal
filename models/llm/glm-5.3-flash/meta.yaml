@@ -6,6 +6,7 @@ params: 320B MoE (18B active, KDA + MTP)
 source_repo: mlx-community/GLM-5.3-Flash-MLX-4bit-MTP
 license: MIT
 min_ram_gb: 128
+native_max_ctx: 1048576
 summary: 320B MoE long-context monster unlocked zero-sudo on 128 GB M4 Max (29.0 tok/s
   UD-Q2_K_XL, 87.5% HumanEval / 95.0% GSM8K / 0% loop), scaling to 168.1 tok/s peak
   & 155.9 tok/s @ 128K on 256 GB M5 Ultra.

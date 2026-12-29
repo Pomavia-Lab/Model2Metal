@@ -543,3 +543,144 @@ def test_audit_data_integrity_catches_conflicts_on_synthetic_repo(tmp_path: Path
     assert rep["counts"]["ablation_swap_conflicts"] == 1
     assert rep["counts"]["machine_missing_chassis"] == 1
     assert mod.main(["--repo", str(repo), "--check"]) == 1
+
+
+# ==============================================================================
+# 4. XNU rusage_info_v6 Kernel Peak, Interval Reset, Compressor & DiskIO Audit
+# ==============================================================================
+
+
+def test_rusage_v6_kernel_peak_compressor_delta_and_diskio() -> None:
+    import os
+    import platform
+    from model2metal.bench import list_process_tree_pids, read_pid_rusage_v6, reset_pid_footprint_interval
+
+    # Invalid PID must never fabricate zero
+    bad = read_pid_rusage_v6(-5)
+    assert bad["valid"] is False
+    assert bad["ri_phys_footprint"] is None
+
+    # On Darwin, live syscalls on our own PID + a spawned child MUST succeed (P0-1 regression)
+    if platform.system() == "Darwin":
+        live = read_pid_rusage_v6(os.getpid())
+        assert live["valid"] is True
+        assert live["flavor"] in (4, 6)
+        assert live["ri_phys_footprint"] > 0
+        assert live["ri_lifetime_max_phys_footprint"] >= live["ri_phys_footprint"]
+        assert reset_pid_footprint_interval(os.getpid()) is True
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(2.0)"])
+        try:
+            tree_pids = list_process_tree_pids(os.getpid())
+            assert os.getpid() in tree_pids
+            assert child.pid in tree_pids, f"Child PID {child.pid} missing from {tree_pids}"
+        finally:
+            child.terminate()
+            child.wait(timeout=3.0)
+
+        # Verify wait_pid_without_reaping (siginfo_t.si_pid offset=12) captures zombie rusage in <1s
+        import time as _t
+        from model2metal.bench.sampler import wait_pid_without_reaping
+
+        short_child = subprocess.Popen([sys.executable, "-c", "import time; a = bytearray(8*1024*1024); time.sleep(0.05)"])
+        try:
+            t0 = _t.monotonic()
+            waited = wait_pid_without_reaping(short_child.pid, 3.0)
+            elapsed = _t.monotonic() - t0
+            assert waited is True and elapsed < 1.5, f"wait_pid_without_reaping failed: waited={waited}, elapsed={elapsed:.2f}s"
+            zombie_ru = read_pid_rusage_v6(short_child.pid)
+            assert zombie_ru["valid"] is True and zombie_ru["ri_lifetime_max_phys_footprint"] > 0
+        finally:
+            short_child.wait(timeout=3.0)
+
+    # Sub-250ms spike caught by ri_interval_max_phys_footprint + compressor_delta_mb + diskio
+    gib = 1024 ** 3
+    vm_samples = iter(
+        [
+            {
+                "valid": True,
+                "page_size": 16384,
+                "wired_bytes": 10_000_000_000,
+                "wired_gb": 10.0,
+                "swapouts": 0,
+                "pageouts": 0,
+                "compressed_bytes": 100 * 1024 * 1024,
+            },
+            {
+                "valid": True,
+                "page_size": 16384,
+                "wired_bytes": 12_000_000_000,
+                "wired_gb": 12.0,
+                "swapouts": 0,
+                "pageouts": 0,
+                "compressed_bytes": 356 * 1024 * 1024,  # +256 MiB spike
+            },
+        ]
+    )
+    last_vm = {
+        "valid": True,
+        "page_size": 16384,
+        "wired_bytes": 11_000_000_000,
+        "wired_gb": 11.0,
+        "swapouts": 0,
+        "pageouts": 0,
+        "compressed_bytes": 150 * 1024 * 1024,
+    }
+    reset_calls: list[int] = []
+    call_idx = {"n": 0}
+
+    def _rusage(pid: int) -> dict[str, Any]:
+        call_idx["n"] += 1
+        if pid == 100:
+            # Parent has a short interval spike (9.5 GiB) higher than instantaneous tree sum (8.0 GiB)
+            return {
+                "valid": True,
+                "pid": pid,
+                "ri_phys_footprint": int(5.0 * gib),
+                "ri_interval_max_phys_footprint": int(9.5 * gib) if call_idx["n"] > 2 else int(5.0 * gib),
+                "ri_lifetime_max_phys_footprint": int(14.0 * gib),  # stale pre-reset lifetime must NOT dominate!
+                "ri_diskio_bytesread": 200 * 1024 * 1024 if call_idx["n"] > 2 else 100 * 1024 * 1024,
+            }
+        # Child worker contributes 3.0 GiB instantaneous + 50 MiB read from baseline 0
+        return {
+            "valid": True,
+            "pid": pid,
+            "ri_phys_footprint": int(3.0 * gib),
+            "ri_interval_max_phys_footprint": int(3.0 * gib),
+            "ri_lifetime_max_phys_footprint": int(3.0 * gib),
+            "ri_diskio_bytesread": 50 * 1024 * 1024,
+        }
+
+    s = WiredMemorySampler(
+        pid=100,
+        interval_s=0.05,
+        rusage_interval_s=0.02,
+        vm_stat_fn=lambda: next(vm_samples, last_vm),
+        rss_fn=lambda _p: 2.0,
+        therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+        rusage_fn=_rusage,
+        tree_pids_fn=lambda root: [100] if call_idx["n"] == 0 else [100, 101],
+        reset_interval_fn=lambda p: (reset_calls.append(p) or True),
+    )
+    with s:
+        import time
+
+        time.sleep(0.06)
+    snap = s.snapshot()
+    assert 100 in reset_calls
+    assert snap["valid"] is True
+    assert snap["rusage_valid"] is True
+    assert snap["compressor_delta_mb"] == pytest.approx(256.0, abs=0.01)
+    assert snap["base_wired_bytes"] == 10_000_000_000
+    assert snap["peak_wired_bytes"] == 12_000_000_000
+    # max(tree_sum=8.0 GiB, interval_max=9.5 GiB) == 9.5 GiB (NOT stale lifetime 14.0 GiB)
+    assert snap["peak_true_footprint_bytes"] == int(9.5 * gib)
+    assert snap["peak_true_footprint_gib"] == pytest.approx(9.5, abs=1e-3)
+    assert snap["max_pid_lifetime_footprint_bytes"] == int(14.0 * gib)
+    # Parent delta (200 - 100 = 100 MiB) + newly spawned child 101 (50 - 0 = 50 MiB) = 150 MiB
+    assert snap["diskio_bytesread_delta"] == 150 * 1024 * 1024
+    assert snap["gen_disk_read_mb_s"] > 0.0
+
+    # reset_peak() clears previous peaks & triggers interval reset again
+    reset_calls.clear()
+    s.reset_peak()
+    assert 100 in reset_calls
