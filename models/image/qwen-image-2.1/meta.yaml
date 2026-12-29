@@ -6,7 +6,7 @@ params: 7B DiT + 17.5 GB Text Encoder (33 GB)
 source_repo: Qwen/Qwen-Image-2.1
 alt_repos:
 - Qwen/Qwen-Image-2.1-Turbo
-license: Apache-2.0
+license: Qwen Research License
 min_ram_gb: 16
 summary: '#2 open-weights image model (1047 Elo): 5.00s @ 1K on M5 Ultra 256GB, 102.3s on 24GB M4 Pro, and cross-tier
   unlocked to 16GB Usable on Apple M6 16GB at 56.71s near-lossless 8-bit (7.71 GB Wired, 0 swap).'
