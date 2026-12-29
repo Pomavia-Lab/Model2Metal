@@ -1,6 +1,6 @@
 # Qwen-Image-2.1 & Turbo — Apple Silicon Battle-Report Datasheet
 
-> **Slug**: `qwen-image-2.1` · **Modality**: Image Generation · **Architecture**: `7B DiT + 17.5 GB Text Encoder (33 GB)` · **Upstream**: `Qwen/Qwen-Image-2.1` · **License**: `Apache-2.0` · **Min Unified Memory**: **`16 GB`**
+> **Slug**: `qwen-image-2.1` · **Modality**: Image Generation · **Architecture**: `7B DiT + 17.5 GB Text Encoder (33 GB)` · **Upstream**: `Qwen/Qwen-Image-2.1` · **License**: `Qwen Research License` · **Min Unified Memory**: **`16 GB`**
 > **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/qwen-image-2.1/?utm_source=github&utm_medium=model_readme)
 
 ---

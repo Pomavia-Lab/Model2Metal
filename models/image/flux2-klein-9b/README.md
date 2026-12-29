@@ -1,6 +1,6 @@
 # FLUX.2-klein-9B — Apple Silicon Battle-Report Datasheet
 
-> **Slug**: `flux2-klein-9b` · **Modality**: Image Generation · **Architecture**: `9B DiT (4-step distilled)` · **Upstream**: `black-forest-labs/FLUX.2-klein-9B` · **License**: `Apache-2.0` · **Min Unified Memory**: **`16 GB`**
+> **Slug**: `flux2-klein-9b` · **Modality**: Image Generation · **Architecture**: `9B DiT (4-step distilled)` · **Upstream**: `black-forest-labs/FLUX.2-klein-9B` · **License**: `FLUX Non-Commercial License` · **Min Unified Memory**: **`16 GB`**
 > **Navigation**: [Repository Home](../../../README.md) · [Hardware Matrix](../../../MATRIX.md) · [Full Leaderboard](../../../LEADERBOARD.md) · [M2M-OCP Spec](../../../docs/OPTIMIZATION_AND_CERTIFICATION.md) · [Interactive Advisor (`model2metal.dev`)](https://model2metal.dev/models/flux2-klein-9b/?utm_source=github&utm_medium=model_readme)
 
 ---
