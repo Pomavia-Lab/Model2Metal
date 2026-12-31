@@ -10,12 +10,14 @@ import shutil
 import time
 import urllib.request
 import zlib
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
 from .hardware import is_chip_at_least, is_macos_at_least, parse_version_tuple
 from .runners import SCRIPTS
+from .schema import resolve_effective_execution_plan
 
 CANONICAL_ENGINE_IDS: tuple[str, ...] = (
     "splash",
@@ -25,6 +27,8 @@ CANONICAL_ENGINE_IDS: tuple[str, ...] = (
     "mlx-video",
     "llama.cpp",
     "diffusers-mps",
+    "mlx-lm",
+    "vllm-mlx",
 )
 
 DEFAULT_CN_PYPI_MIRROR = "https://pypi.tuna.tsinghua.edu.cn/simple"
@@ -137,6 +141,32 @@ ENGINE_SPECS: dict[str, EngineSpec] = {
         min_macos="15.0",
         min_chip="m1",
     ),
+    "mlx-lm": EngineSpec(
+        engine_id="mlx-lm",
+        display_name="mlx-lm (MLX LLM Server)",
+        weight_strategy="hf-profile-repo",
+        zero_sudo_capable=True,
+        default_port=8080,
+        install_cmd='pip install "mlx-lm>=0.22.0"',
+        homepage="https://github.com/ml-explore/mlx-lm",
+        notes_en="Requires macOS 14.0+ (Apple Silicon M1+). OpenAI-compatible MLX server without server-side hard context cap.",
+        notes_zh="要求 macOS 14.0+（Apple Silicon M1+）。官方 MLX 推理服务（无服务端硬上下文窗口截断参数）。",
+        min_macos="14.0",
+        min_chip="m1",
+    ),
+    "vllm-mlx": EngineSpec(
+        engine_id="vllm-mlx",
+        display_name="vllm-mlx (Paged KV MLX Server)",
+        weight_strategy="hf-profile-repo",
+        zero_sudo_capable=True,
+        default_port=8000,
+        install_cmd='pip install "vllm-mlx"',
+        homepage="https://github.com/waybarrios/vllm-mlx",
+        notes_en="Requires macOS 14.0+ (Apple Silicon M1+). OpenAI-compatible paged-KV MLX server.",
+        notes_zh="要求 macOS 14.0+（Apple Silicon M1+）。支持分页 KV 缓存与 `--max-model-len` 的 MLX 服务引擎。",
+        min_macos="14.0",
+        min_chip="m1",
+    ),
 }
 
 
@@ -158,6 +188,10 @@ def infer_engine_id(engine_str: str, recipe: dict[str, Any] | None = None) -> st
         return "llama.cpp"
     if "diffusers" in low or "torch" in low or "mps" in low:
         return "diffusers-mps"
+    if "vllm-mlx" in low or "vllm_mlx" in low or "vllm-mlx" in cmd or "vllm_mlx" in cmd:
+        return "vllm-mlx"
+    if "mlx-lm" in low or "mlx_lm" in low or "mlx_lm." in cmd or "mlx-lm" in cmd:
+        return "mlx-lm"
     if "omlx" in low or cmd.startswith("omlx-recipe:") or "omlx.cli" in cmd:
         return "omlx"
     return "omlx"
@@ -209,6 +243,8 @@ _ENGINE_DETECT_KEY: dict[str, str] = {
     "mlx-video": "mlx_video",
     "llama.cpp": "llama_cpp",
     "diffusers-mps": "diffusers_mps",
+    "mlx-lm": "mlx_lm",
+    "vllm-mlx": "vllm_mlx",
 }
 
 
@@ -582,9 +618,30 @@ def normalize_omlx_flags(flags: dict[str, Any]) -> dict[str, Any]:
             out["moe_expert_offload_resident_fraction"] = float(v)
         elif k == "ple_ssd_offload":
             out["qwen4_ple_ssd_offload"] = bool(v)
+        elif k in ("max_context", "max-context", "max_context_window"):
+            if v is not None and not isinstance(v, bool):
+                out["max_context_window"] = int(v)
         else:
             out[k] = v
     return out
+
+
+def decode_omlx_recipe(recipe_str: str) -> dict[str, Any]:
+    """Decode an `omlx-recipe:1:...` string into its canonical oMLX model settings dict."""
+    raw = str(recipe_str or "").strip()
+    if not raw:
+        return {}
+    if not raw.startswith("omlx-recipe:1:"):
+        raise ValueError(f"Unsupported omlx_recipe prefix: {raw[:32]!r}")
+    b64 = raw.split("omlx-recipe:1:", 1)[1].strip()
+    if not b64:
+        return {}
+    padded = b64 + ("=" * (-len(b64) % 4))
+    payload = zlib.decompress(base64.urlsafe_b64decode(padded))
+    parsed = json.loads(payload.decode("utf-8"))
+    if not isinstance(parsed, dict):
+        raise ValueError("Decoded omlx_recipe payload must be a JSON object")
+    return parsed
 
 
 def encode_omlx_recipe(flags: dict[str, Any]) -> str:
@@ -593,6 +650,101 @@ def encode_omlx_recipe(flags: dict[str, Any]) -> str:
     payload = json.dumps(norm, separators=(",", ":"), sort_keys=True).encode("utf-8")
     b64 = base64.urlsafe_b64encode(zlib.compress(payload)).decode("ascii").rstrip("=")
     return f"omlx-recipe:1:{b64}"
+
+
+def resolve_effective_omlx_settings_and_recipe(
+    profile: dict[str, Any],
+    *,
+    usage_mode: str = "copilot",
+    ram_gb: Optional[int] = None,
+    meta: dict[str, Any] | None = None,
+    model_dir: Path | None = None,
+    force_target_ctx: Optional[int] = None,
+    target_headroom_tier: Optional[str] = None,
+    allow_manual_fallback_ctx: bool = True,
+) -> dict[str, Any]:
+    """Losslessly merge pre-encoded `omlx_recipe` base dict with `recipe.flags` and clamp `max_context_window`."""
+    prof = profile if isinstance(profile, dict) else {}
+    rec = prof.get("recipe") if isinstance(prof.get("recipe"), dict) else {}
+    base_dict = deepcopy(decode_omlx_recipe(str(rec.get("omlx_recipe") or "")))
+    norm_flags = normalize_omlx_flags(rec.get("flags") if isinstance(rec.get("flags"), dict) else {})
+
+    adjustments: list[dict[str, Any]] = []
+    for fk, fv in norm_flags.items():
+        if fk == "max_context_window":
+            continue
+        if fk in base_dict and base_dict[fk] != fv:
+            adjustments.append(
+                {
+                    "flag": fk,
+                    "original": base_dict[fk],
+                    "adjusted": fv,
+                    "reason": f"recipe.flags['{fk}'] overrides pre-encoded omlx_recipe setting.",
+                }
+            )
+    merged: dict[str, Any] = {**base_dict, **norm_flags}
+
+    cat = str(prof.get("category") or (meta or {}).get("category") or "llm").strip().lower()
+    plan = resolve_effective_execution_plan(
+        cat,
+        meta,
+        prof,
+        ram_gb=ram_gb,
+        requested_usage_mode=usage_mode,
+        target_headroom_tier=target_headroom_tier,
+        force_target_ctx=force_target_ctx,
+        allow_manual_fallback_ctx=allow_manual_fallback_ctx,
+    )
+    target_ctx = plan["deploy_target_ctx"]
+    orig_ctx_raw = merged.get("max_context_window")
+    orig_ctx = int(orig_ctx_raw) if isinstance(orig_ctx_raw, int) and not isinstance(orig_ctx_raw, bool) and orig_ctx_raw > 0 else None
+
+    if isinstance(target_ctx, int) and target_ctx > 0:
+        if orig_ctx is None or orig_ctx > target_ctx or (force_target_ctx is not None and force_target_ctx <= orig_ctx):
+            merged["max_context_window"] = int(target_ctx)
+            if orig_ctx is not None and orig_ctx != int(target_ctx):
+                adjustments.append(
+                    {
+                        "flag": "max_context_window",
+                        "original": orig_ctx,
+                        "adjusted": int(target_ctx),
+                        "reason": f"Clamped oMLX max_context_window from {orig_ctx} to {int(target_ctx)} for usage_mode='{usage_mode}'.",
+                    }
+                )
+
+    if plan.get("fallback_from_copilot"):
+        adjustments.append(
+            {
+                "flag": "headroom_tier_fallback",
+                "warning": True,
+                "original": "copilot",
+                "adjusted": plan["effective_headroom_tier"],
+                "reason": (
+                    f"Working set ({plan.get('ws_at_effective_ctx_gib')} GiB) exceeds strict copilot multitasking budget; "
+                    "running in light-background solo_desktop tier (close heavy background tabs/IDEs)."
+                ),
+            }
+        )
+    if plan.get("unusable_ctx_fallback"):
+        adjustments.append(
+            {
+                "flag": "unusable_interactive_ctx",
+                "warning": True,
+                "original": orig_ctx,
+                "adjusted": merged.get("max_context_window"),
+                "reason": "Profile has no interactive-passing context tier; conservatively capped for manual experimental run.",
+            }
+        )
+
+    encoded = encode_omlx_recipe(merged)
+    return {
+        "settings": merged,
+        "omlx_recipe": encoded,
+        "effective_ctx": merged.get("max_context_window"),
+        "plan": plan,
+        "adjustments": adjustments,
+        "model_dir": str(model_dir) if model_dir is not None else None,
+    }
 
 
 def clamp_splash_max_memory(
@@ -607,7 +759,7 @@ def clamp_splash_max_memory(
     """
     if not cmd or not metal_working_set_mb or metal_working_set_mb <= 0:
         return cmd, None
-    m = re.search(r"(--max-memory\s+)(\d+(?:\.\d+)?)([GgMm])\b", cmd)
+    m = re.search(r"(--max-memory(?:=|\s+))(\d+(?:\.\d+)?)([GgMm])\b", cmd)
     if not m:
         return cmd, None
     val = float(m.group(2))
@@ -666,22 +818,186 @@ def probe_hf_mirrors(
     }
 
 
+_CLI_CTX_REPLACE_RE = re.compile(
+    r"((?<!\S)(?:-c|--ctx-size|--max-context|--max-model-len|--context-length)(?:=|\s+))(\d+)\b"
+)
+_PYTHON_INLINE_GUARD_RE = re.compile(r"""\bpython3?(?:\.\d+)?\s+-c\s+(?:'[^']*'|"[^"]*")""")
+
+
+def clamp_launch_cmd_for_usage_mode(
+    cmd: str,
+    profile: dict[str, Any],
+    *,
+    engine_id: Optional[str] = None,
+    usage_mode: str = "copilot",
+    ram_gb: Optional[int] = None,
+    meta: dict[str, Any] | None = None,
+    force_target_ctx: Optional[int] = None,
+    target_headroom_tier: Optional[str] = None,
+    metal_working_set_mb: Optional[int] = None,
+    allow_manual_fallback_ctx: bool = True,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Clamp explicit CLI context windows down (never up), preserve Splash `--max-memory`, and emit safety warnings."""
+    prof = profile if isinstance(profile, dict) else {}
+    eid = engine_id or infer_engine_id(str(prof.get("engine") or ""), prof.get("recipe"))
+    cat = str(prof.get("category") or (meta or {}).get("category") or "llm").strip().lower()
+    adjustments: list[dict[str, Any]] = []
+
+    plan = resolve_effective_execution_plan(
+        cat,
+        meta,
+        prof,
+        ram_gb=ram_gb,
+        requested_usage_mode=usage_mode,
+        target_headroom_tier=target_headroom_tier,
+        force_target_ctx=force_target_ctx,
+        allow_manual_fallback_ctx=allow_manual_fallback_ctx,
+    )
+    target_ctx = plan["deploy_target_ctx"]
+    updated = cmd
+
+    if cat in ("llm", "vlm") and updated and isinstance(target_ctx, int) and target_ctx > 0:
+        if eid in ("llama.cpp", "splash", "vllm-mlx"):
+            inline_spans = [m.span() for m in _PYTHON_INLINE_GUARD_RE.finditer(updated)]
+
+            def _in_inline(pos: int) -> bool:
+                return any(s <= pos < e for s, e in inline_spans)
+
+            matches = [m for m in _CLI_CTX_REPLACE_RE.finditer(updated) if not _in_inline(m.start())]
+            if matches:
+                m0 = matches[0]
+                cur_ctx = int(m0.group(2))
+                if cur_ctx > target_ctx:
+                    updated = updated[: m0.start(2)] + str(int(target_ctx)) + updated[m0.end(2) :]
+                    adjustments.append(
+                        {
+                            "flag": m0.group(1).strip(),
+                            "original": cur_ctx,
+                            "adjusted": int(target_ctx),
+                            "reason": (
+                                f"Clamped context window from {cur_ctx} down to verified {int(target_ctx)} "
+                                f"for usage_mode='{usage_mode}'."
+                            ),
+                        }
+                    )
+            else:
+                ctx_flag = (
+                    "--max-context"
+                    if eid == "splash"
+                    else ("-c" if eid == "llama.cpp" else "--max-model-len")
+                )
+                host_m = re.search(r"(?<!\S)--host\b", updated)
+                insert_tok = f"{ctx_flag} {int(target_ctx)}"
+                if host_m:
+                    updated = updated[: host_m.start()].rstrip() + f" {insert_tok} " + updated[host_m.start() :]
+                else:
+                    updated = f"{updated.rstrip()} {insert_tok}"
+                adjustments.append(
+                    {
+                        "flag": ctx_flag,
+                        "original": None,
+                        "adjusted": int(target_ctx),
+                        "reason": f"Injected explicit {ctx_flag} {int(target_ctx)} for usage_mode='{usage_mode}'.",
+                    }
+                )
+        elif eid == "mlx-lm":
+            adjustments.append(
+                {
+                    "flag": "context_window_unconstrained",
+                    "warning": True,
+                    "original": None,
+                    "adjusted": int(target_ctx),
+                    "reason": (
+                        f"Engine '{eid}' has no server-side hard context window limit flag; keep client requests "
+                        f"within <= {int(target_ctx)} tokens."
+                    ),
+                }
+            )
+
+    if eid == "splash" and metal_working_set_mb:
+        updated, mem_adj = clamp_splash_max_memory(updated, metal_working_set_mb)
+        if mem_adj:
+            adjustments.append(mem_adj)
+            adj_m = re.match(r"^(\d+)M$", str(mem_adj.get("adjusted") or ""))
+            ws_gib = plan.get("ws_at_effective_ctx_gib")
+            if adj_m and isinstance(ws_gib, (int, float)) and int(adj_m.group(1)) < float(ws_gib) * 1024.0:
+                adjustments.append(
+                    {
+                        "flag": "splash_metal_ceiling_below_verified_ws",
+                        "warning": True,
+                        "original": mem_adj.get("original"),
+                        "adjusted": mem_adj.get("adjusted"),
+                        "reason": (
+                            f"Host live Metal ceiling clamped --max-memory to {mem_adj.get('adjusted')}, which is below "
+                            f"the profile's verified working set ({float(ws_gib):.2f} GiB); runtime memory pressure may occur."
+                        ),
+                    }
+                )
+
+    if plan.get("fallback_from_copilot"):
+        adjustments.append(
+            {
+                "flag": "headroom_tier_fallback",
+                "warning": True,
+                "original": "copilot",
+                "adjusted": plan["effective_headroom_tier"],
+                "reason": (
+                    f"Working set ({plan.get('ws_at_effective_ctx_gib')} GiB) exceeds strict copilot multitasking budget; "
+                    "running in light-background solo_desktop tier (close heavy background tabs/IDEs)."
+                ),
+            }
+        )
+    if plan.get("unusable_ctx_fallback"):
+        adjustments.append(
+            {
+                "flag": "unusable_interactive_ctx",
+                "warning": True,
+                "original": None,
+                "adjusted": target_ctx,
+                "reason": "Profile has no interactive-passing context tier; conservatively capped for manual experimental run.",
+            }
+        )
+
+    return updated, adjustments
+
+
 def build_personalized_launch_cmd_with_info(
     rec: Any,
     profile: dict[str, Any],
     model_dir: Path,
     use_cn: bool = False,
     metal_working_set_mb: Optional[int] = None,
+    *,
+    usage_mode: str = "copilot",
+    ram_gb: Optional[int] = None,
+    target_headroom_tier: Optional[str] = None,
+    force_target_ctx: Optional[int] = None,
+    allow_manual_fallback_ctx: bool = True,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """Generate a ready-to-run shell command plus any host-specific safety adjustments."""
+    """Generate a ready-to-run shell command plus host- and usage-mode safety adjustments."""
     cmd = build_personalized_launch_cmd(rec, profile, model_dir, use_cn=use_cn)
-    adjustments: list[dict[str, Any]] = []
     engine_id = infer_engine_id(str(profile.get("engine", "")), profile.get("recipe"))
-    if engine_id == "splash" and metal_working_set_mb:
-        cmd, adj = clamp_splash_max_memory(cmd, metal_working_set_mb)
-        if adj:
-            adjustments.append(adj)
-    return cmd, adjustments
+    raw_meta = getattr(rec, "meta", None) if rec is not None else None
+    if raw_meta is None and isinstance(rec, dict):
+        raw_meta = rec
+    rec_cat = getattr(rec, "category", None) if rec is not None else None
+    if rec_cat and (not isinstance(raw_meta, dict) or not raw_meta.get("category")):
+        eff_meta: dict[str, Any] | None = dict(raw_meta) if isinstance(raw_meta, dict) else {}
+        eff_meta["category"] = rec_cat
+    else:
+        eff_meta = raw_meta if isinstance(raw_meta, dict) else None
+    return clamp_launch_cmd_for_usage_mode(
+        cmd,
+        profile,
+        engine_id=engine_id,
+        usage_mode=usage_mode,
+        ram_gb=ram_gb,
+        meta=eff_meta,
+        force_target_ctx=force_target_ctx,
+        target_headroom_tier=target_headroom_tier,
+        metal_working_set_mb=metal_working_set_mb,
+        allow_manual_fallback_ctx=allow_manual_fallback_ctx,
+    )
 
 
 def _shell_arg(value: str) -> str:
@@ -761,8 +1077,9 @@ def build_personalized_launch_cmd(
             parts.extend(["--max-context", str(flags["max_context"])])
         if flags.get("kv_format") and str(flags["kv_format"]).lower() != "int8":
             parts.extend(["--kv-format", str(flags["kv_format"])])
-        if int(profile.get("ram_gb", 24)) <= 24:
-            parts.extend(["--max-memory", "18G"])
+        raw_mm = flags.get("max_memory") if "max_memory" in flags else flags.get("max-memory")
+        if raw_mm:
+            parts.extend(["--max-memory", str(raw_mm)])
         parts.extend(["--host", "127.0.0.1", "--port", str(extract_port_from_cmd(raw_cmd))])
         return " ".join(parts)
 

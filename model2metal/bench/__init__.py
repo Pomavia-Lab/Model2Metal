@@ -17,12 +17,16 @@ from .quality import (
 )
 from .report import (
     apply_report_to_profile_yaml,
+    atomic_commit_file_batch,
     emit_candidate_profile_yaml,
+    recover_interrupted_commits,
     sanitize_telemetry_paths,
+    stage_and_commit_bench_outputs,
 )
 from .runner import run_llm_benchmark
 from .sampler import (
     WiredMemorySampler,
+    capture_idle_base_wired_bytes,
     list_process_tree_pids,
     maybe_cooldown_if_throttled,
     parse_pmset_therm,
@@ -40,6 +44,8 @@ __all__ = [
     "STANDARD_LLM_CHECKS",
     "WiredMemorySampler",
     "apply_report_to_profile_yaml",
+    "atomic_commit_file_batch",
+    "capture_idle_base_wired_bytes",
     "cmd_bench",
     "detect_ngram_loop",
     "emit_candidate_profile_yaml",
@@ -56,11 +62,13 @@ __all__ = [
     "read_pid_rusage_v6",
     "read_thermal_state",
     "read_vm_stat",
+    "recover_interrupted_commits",
     "register_bench_subparser",
     "reset_pid_footprint_interval",
     "run_llm_benchmark",
     "run_media_benchmark",
     "sanitize_telemetry_paths",
+    "stage_and_commit_bench_outputs",
     "vm_wired_gb",
 ]
 
@@ -79,6 +87,19 @@ def _add_shared_output_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument("--gpu-cores", type=int, default=0, help="Optional GPU core count override.")
     p.add_argument("--target-pid", type=int, default=0, help="Optional target engine PID for XNU rusage_info_v6 footprint tracking.")
     p.add_argument("--max-footprint-gib", type=float, default=0.0, help="Optional upper bound on process-tree Peak_True_Footprint (GiB).")
+    p.add_argument(
+        "--idle-base-wired-bytes",
+        type=int,
+        default=-1,
+        help="Optional pre-launch host idle Wired Memory in exact bytes for dual-caliber working set calculation.",
+    )
+    p.add_argument(
+        "--spec-version",
+        choices=["2.0", "3.0"],
+        default="",
+        help="Benchmark protocol version (defaults to 3.0; auto-selects 2.0 for legacy probe/1024 or runs<2).",
+    )
+    p.add_argument("--role-tag", default="", help="Optional profile role tag (e.g. daily-best, dedicated-max).")
     p.add_argument("--contributor", default="@community", help="Contributor GitHub handle for emitted YAML.")
     p.add_argument("--json", action="store_true", help="Print full JSON report to stdout.")
 
@@ -119,6 +140,17 @@ def register_bench_subparser(subparsers: Any) -> argparse.ArgumentParser:
         type=int,
         default=0,
         help="Optional native max context token limit override (auto-loaded from meta.yaml native_max_ctx when omitted).",
+    )
+    llm_p.add_argument(
+        "--server-ctx-limit",
+        type=int,
+        default=0,
+        help="Explicit server startup context window limit (e.g. -c / --max-context) for v3.0 full-window budgeting.",
+    )
+    llm_p.add_argument(
+        "--allow-remote-diagnostic",
+        action="store_true",
+        help="Permit non-loopback endpoint for non-certified v3.0 diagnostic runs only (forbids YAML certification).",
     )
     llm_p.add_argument("--launch-cmd", default="", help="Optional reproducible server launch command for --emit-yaml.")
     llm_p.add_argument("--timeout", type=float, default=300.0, help="Per-request HTTP timeout in seconds.")
@@ -205,6 +237,8 @@ def cmd_bench(args: argparse.Namespace) -> int:
     modality = str(getattr(args, "bench_modality", "") or "").strip().lower()
     try:
         if modality == "llm":
+            raw_idle_b = getattr(args, "idle_base_wired_bytes", -1)
+            eff_idle_b = int(raw_idle_b) if (raw_idle_b is not None and int(raw_idle_b) >= 0) else None
             report = run_llm_benchmark(
                 url=getattr(args, "url", "http://127.0.0.1:8000/v1"),
                 slug=args.slug,
@@ -232,6 +266,11 @@ def cmd_bench(args: argparse.Namespace) -> int:
                 launch_cmd=getattr(args, "launch_cmd", ""),
                 contributor=getattr(args, "contributor", "@community"),
                 timeout=float(getattr(args, "timeout", 300.0)),
+                spec_version=getattr(args, "spec_version", "") or None,
+                server_ctx_limit=int(getattr(args, "server_ctx_limit", 0)) or None,
+                idle_base_wired_bytes=eff_idle_b,
+                allow_remote_diagnostic=bool(getattr(args, "allow_remote_diagnostic", False)),
+                role_tag=getattr(args, "role_tag", ""),
             )
         elif modality in ("image", "video"):
             media_cmd = getattr(args, "media_cmd", "")
@@ -240,6 +279,8 @@ def cmd_bench(args: argparse.Namespace) -> int:
                 if modality == "image"
                 else getattr(args, "output_video", "")
             )
+            raw_idle_b = getattr(args, "idle_base_wired_bytes", -1)
+            eff_idle_b = int(raw_idle_b) if (raw_idle_b is not None and int(raw_idle_b) >= 0) else None
             report = run_media_benchmark(
                 category=modality,
                 slug=args.slug,
@@ -263,6 +304,9 @@ def cmd_bench(args: argparse.Namespace) -> int:
                 max_footprint_gib=float(getattr(args, "max_footprint_gib", 0.0)) or None,
                 contributor=getattr(args, "contributor", "@community"),
                 timeout=float(getattr(args, "timeout", 900.0)),
+                spec_version=getattr(args, "spec_version", "") or None,
+                idle_base_wired_bytes=eff_idle_b,
+                role_tag=getattr(args, "role_tag", ""),
             )
         else:
             print(f"Unknown bench modality '{modality}'. Expected llm, image, or video.", file=sys.stderr)

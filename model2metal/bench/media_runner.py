@@ -21,15 +21,17 @@ import urllib.request
 import zlib
 
 from ..hardware import detect_hardware
+from ..schema import OS_WIRED_BASE_GIB, interpolate_memory_budget_gib
 from ..verify import _opener
 from .report import (
     apply_report_to_profile_yaml,
     emit_candidate_profile_yaml,
     sanitize_telemetry_paths,
     serialize_sanitized_jsonl,
+    stage_and_commit_bench_outputs,
     write_json_report,
 )
-from .sampler import WiredMemorySampler, wait_pid_without_reaping
+from .sampler import WiredMemorySampler, capture_idle_base_wired_bytes, wait_pid_without_reaping
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _MP4_CONTAINERS = {b"moov", b"trak", b"mdia", b"minf", b"stbl", b"edts", b"udta", b"mvex", b"moof", b"traf"}
@@ -897,8 +899,12 @@ def run_media_benchmark(
     max_footprint_gib: float | None = None,
     repo_root: Path | None = None,
     sampler: WiredMemorySampler | None = None,
+    spec_version: str | None = None,
+    idle_base_wired_bytes: int | None = None,
+    role_tag: str = "",
+    strict_yaml: bool = False,
 ) -> dict[str, Any]:
-    """Run the Model2Metal v2.0 Image/Video benchmark with cold/warm split, `vm_stat` zero-swap, and artifact audit."""
+    """Run the Model2Metal v2.0/v3.0 Image/Video benchmark with cold/warm split, `vm_stat` zero-swap, and artifact audit."""
     norm_cat = category.strip().lower()
     if norm_cat not in ("image", "video"):
         raise ValueError(f"Unsupported media benchmark category '{category}'. Expected 'image' or 'video'.")
@@ -909,6 +915,21 @@ def run_media_benchmark(
         raise ValueError("`cmd` is required for run_media_benchmark")
 
     eff_runs = max(1, int(runs))
+    rep_mode = "full" if eff_runs >= 2 else "quick"
+
+    req_spec = str(spec_version).strip() if (spec_version is not None and str(spec_version).strip()) else None
+    if req_spec is not None and req_spec not in ("2.0", "3.0"):
+        raise ValueError(f"Unsupported spec_version '{req_spec}'. Expected '2.0' or '3.0'.")
+    eff_spec_version = req_spec if req_spec is not None else ("3.0" if eff_runs >= 2 else "2.0")
+
+    eff_emit = emit_yaml_path or emit_yaml
+    eff_update = update_profile_path or update_profile
+    if eff_spec_version == "3.0" and eff_runs < 2 and (eff_emit or eff_update):
+        raise ValueError(
+            f"v3.0 media benchmark with runs={eff_runs} (mode='quick') cannot emit or update a certified Profile YAML "
+            "(runs >= 2 / mode='full' required)"
+        )
+
     explicit_out = output_path or (output_image if norm_cat == "image" else output_video) or output_image or output_video
     temp_dir_obj: tempfile.TemporaryDirectory[str] | None = None
 
@@ -935,7 +956,31 @@ def run_media_benchmark(
     cold_times: list[float] = []
     warm_times: list[float] = []
     embedded_resident: dict[str, float] | None = None
-    active_sampler = sampler if sampler is not None else WiredMemorySampler(pid=target_pid, interval_s=0.25)
+
+    eff_idle_wired_bytes: int | None = None
+    if idle_base_wired_bytes is not None and not isinstance(idle_base_wired_bytes, bool) and int(idle_base_wired_bytes) >= 0:
+        eff_idle_wired_bytes = int(idle_base_wired_bytes)
+
+    if sampler is not None:
+        active_sampler = sampler
+        if hasattr(active_sampler, "ram_gb") and getattr(active_sampler, "ram_gb", None) is None:
+            active_sampler.ram_gb = eff_ram
+        if (
+            hasattr(active_sampler, "idle_base_wired_bytes")
+            and getattr(active_sampler, "idle_base_wired_bytes", None) is None
+            and eff_idle_wired_bytes is not None
+        ):
+            active_sampler.idle_base_wired_bytes = eff_idle_wired_bytes
+    else:
+        # Capture genuine pre-launch host idle Wired Memory before spawning cold media subprocess
+        if eff_idle_wired_bytes is None:
+            eff_idle_wired_bytes = capture_idle_base_wired_bytes()
+        active_sampler = WiredMemorySampler(
+            pid=target_pid,
+            interval_s=0.25,
+            idle_base_wired_bytes=eff_idle_wired_bytes,
+            ram_gb=eff_ram,
+        )
 
     try:
         with active_sampler:
@@ -1026,6 +1071,19 @@ def run_media_benchmark(
                         }
                     )
 
+        # For injected mock samplers without explicit idle_base_wired_bytes, only adopt base_wired_bytes
+        # when wired memory actually rose during cold launch (constant mocks fall back to OS_WIRED_BASE_GIB).
+        if (
+            sampler is not None
+            and hasattr(active_sampler, "idle_base_wired_bytes")
+            and getattr(active_sampler, "idle_base_wired_bytes", None) is None
+            and getattr(active_sampler, "vm_stat_valid", False)
+            and getattr(active_sampler, "base_wired_bytes", None) is not None
+            and getattr(active_sampler, "peak_wired_bytes", None) is not None
+            and int(active_sampler.peak_wired_bytes) > int(active_sampler.base_wired_bytes)
+        ):
+            active_sampler.idle_base_wired_bytes = active_sampler.base_wired_bytes
+
         mem_snap = active_sampler.snapshot()
         artifact_info = (
             inspect_image_artifact(target_out)
@@ -1115,10 +1173,6 @@ def run_media_benchmark(
 
     jsonl_bytes, evidence_sha256 = serialize_sanitized_jsonl(raw_events)
     eff_raw_jsonl = raw_jsonl_path or raw_jsonl
-    if eff_raw_jsonl:
-        raw_p = Path(eff_raw_jsonl)
-        raw_p.parent.mkdir(parents=True, exist_ok=True)
-        raw_p.write_bytes(jsonl_bytes)
 
     bench_env: dict[str, Any] = {
         "timing_source": "subprocess_wallclock_and_resident_http" if warm_times else "subprocess_wallclock",
@@ -1129,6 +1183,25 @@ def run_media_benchmark(
         "artifact_sha256": artifact_info["sha256"],
         "evidence_sha256": evidence_sha256,
     }
+    # Unconditionally persist dual-caliber working set & diagnostic fields on BOTH pass and fail
+    for ws_key in (
+        "effective_working_set_gib",
+        "peak_true_footprint_gib",
+        "idle_base_wired_gb",
+        "idle_base_wired_bytes",
+        "net_delta_wired_gib",
+        "compressor_delta_mb",
+    ):
+        ws_val = mem_snap.get(ws_key)
+        if ws_val is not None:
+            metrics[ws_key] = ws_val
+            bench_env[ws_key] = ws_val
+    if "effective_working_set_gib" not in metrics and vm_ok and "peak_wired_gb" in metrics:
+        os_base = interpolate_memory_budget_gib(OS_WIRED_BASE_GIB, eff_ram)
+        fb_ws = round(max(0.1, float(metrics["peak_wired_gb"]) * 1e9 / (1024 ** 3) - os_base), 4)
+        metrics["effective_working_set_gib"] = fb_ws
+        bench_env["effective_working_set_gib"] = fb_ws
+
     if not telemetry_valid:
         bench_env["telemetry_valid"] = False
         if mem_snap.get("errors"):
@@ -1163,14 +1236,24 @@ def run_media_benchmark(
             + fp_tag
         )
 
+    v3_media_ok = (
+        eff_spec_version != "3.0"
+        or (
+            swapouts_delta == 0
+            and isinstance(metrics.get("effective_working_set_gib"), (int, float))
+            and not isinstance(metrics.get("effective_working_set_gib"), bool)
+            and float(metrics["effective_working_set_gib"]) > 0.0
+        )
+    )
     evidence_tier = "lab-audited" if eff_runs >= 2 else "standard"
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     report: dict[str, Any] = {
-        "bench_spec_version": "2.0",
+        "bench_spec_version": eff_spec_version,
         "evidence_tier": evidence_tier,
         "category": norm_cat,
         "slug": eff_slug,
+        "mode": rep_mode,
         "timing_mode": timing_mode,
         "cmd": cmd,
         "launch_cmd": cmd,
@@ -1194,25 +1277,27 @@ def run_media_benchmark(
         "metrics": metrics,
         "artifact": artifact_info,
         "quality_check": {
-            "passed": bool(artifact_info["valid"] and telemetry_valid and footprint_ok),
+            "passed": bool(artifact_info["valid"] and telemetry_valid and footprint_ok and v3_media_ok),
             "summary": q_summary,
         },
         "memory_thermal_sampler": mem_snap,
     }
+    if role_tag and role_tag.strip():
+        report["role_tag"] = role_tag.strip()
+
     report = sanitize_telemetry_paths(report)
 
     eff_out = out_path or out
-    if eff_out:
-        write_json_report(report, Path(eff_out))
-
-    eff_emit = emit_yaml_path or emit_yaml
-    if eff_emit:
-        emitted = emit_candidate_profile_yaml(report, Path(eff_emit), repo_root=repo_root, write=True)
-        report["emitted_profile_id"] = emitted.get("profile_id")
-
-    eff_update = update_profile_path or update_profile
-    if eff_update:
-        updated = apply_report_to_profile_yaml(report, Path(eff_update), in_place=True)
-        report["updated_profile_id"] = updated.get("profile_id")
+    stage_and_commit_bench_outputs(
+        report,
+        jsonl_bytes=jsonl_bytes if eff_raw_jsonl else None,
+        raw_jsonl_path=Path(eff_raw_jsonl) if eff_raw_jsonl else None,
+        out_path=Path(eff_out) if eff_out else None,
+        emit_yaml_path=Path(eff_emit) if eff_emit else None,
+        update_profile_path=Path(eff_update) if eff_update else None,
+        repo_root=repo_root,
+        spec_version=eff_spec_version,
+        strict_yaml=strict_yaml,
+    )
 
     return report

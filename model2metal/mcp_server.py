@@ -24,6 +24,7 @@ from . import __version__
 from .engines import (
     build_personalized_launch_cmd,
     build_personalized_launch_cmd_with_info,
+    clamp_launch_cmd_for_usage_mode,
     detect_installed_engines,
     encode_omlx_recipe,
     extract_port_from_cmd,
@@ -34,6 +35,7 @@ from .engines import (
     normalize_omlx_flags,
     post_start_usage,
     probe_hf_mirrors,
+    resolve_effective_omlx_settings_and_recipe,
     resolve_install_guide,
     resolve_profile_weights,
 )
@@ -59,10 +61,13 @@ from .registry import (
 )
 from .runners.prepare import media_launch, stage_support
 from .schema import (
+    V3_PROFILE_DERIVED_TOP_FIELDS,
     classify_usability_tier,
+    compute_usable_context,
     extract_headline_perf,
     extract_headline_speedup,
     infer_precision_tier,
+    resolve_effective_execution_plan,
 )
 from .verify import verify_local_endpoint
 
@@ -171,11 +176,17 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                 "free_disk_gb": {"type": "number", "description": "Optional available disk space in GB for headroom warnings (auto-detected when targeting the local Mac)."},
                 "priority": {
                     "type": "string",
-                    "enum": ["balanced", "quality", "speed", "long-context"],
+                    "enum": ["balanced", "quality", "speed", "long-context", "coding-agent"],
                     "default": "balanced",
-                    "description": "Ranking preference: 'balanced' (default daily-best), 'quality' (prefer high-precision/4-bit), 'speed' (highest tok/s), or 'long-context'.",
+                    "description": "Ranking preference: 'balanced' (default daily-best), 'quality' (prefer high-precision/4-bit), 'speed' (highest tok/s), 'long-context', or 'coding-agent'.",
                 },
-                "category": {"type": "string", "enum": ["llm", "image", "video"], "description": "Optional modality filter."},
+                "usage_mode": {
+                    "type": "string",
+                    "enum": ["copilot", "dedicated"],
+                    "default": "copilot",
+                    "description": "Host usage mode: 'copilot' (default multitasking headroom budget) or 'dedicated' (full-machine budget).",
+                },
+                "category": {"type": "string", "enum": ["llm", "vlm", "image", "video"], "description": "Optional modality filter."},
                 "include_incompatible": {"type": "boolean", "default": False, "description": "If true, include summary of profiles skipped due to macOS/chip requirements."},
             },
             "additionalProperties": False,
@@ -194,9 +205,20 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                 "macos_version": {"type": "string", "description": "Optional target macOS version override."},
                 "priority": {
                     "type": "string",
-                    "enum": ["balanced", "quality", "speed", "long-context"],
+                    "enum": ["balanced", "quality", "speed", "long-context", "coding-agent"],
                     "default": "balanced",
                     "description": "Preference used when profile_id is omitted.",
+                },
+                "usage_mode": {
+                    "type": "string",
+                    "enum": ["copilot", "dedicated"],
+                    "default": "copilot",
+                    "description": "Host usage mode ('copilot' default multitasking headroom or 'dedicated').",
+                },
+                "headroom_tier": {
+                    "type": "string",
+                    "enum": ["copilot", "solo_desktop"],
+                    "description": "Optional zero-sudo headroom tier override for copilot mode.",
                 },
             },
             "required": ["slug"],
@@ -217,9 +239,20 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                 "macos_version": {"type": "string", "description": "Optional target macOS version override."},
                 "priority": {
                     "type": "string",
-                    "enum": ["balanced", "quality", "speed", "long-context"],
+                    "enum": ["balanced", "quality", "speed", "long-context", "coding-agent"],
                     "default": "balanced",
                     "description": "Preference used when profile_id is omitted.",
+                },
+                "usage_mode": {
+                    "type": "string",
+                    "enum": ["copilot", "dedicated"],
+                    "default": "copilot",
+                    "description": "Host usage mode ('copilot' default multitasking headroom or 'dedicated').",
+                },
+                "headroom_tier": {
+                    "type": "string",
+                    "enum": ["copilot", "solo_desktop"],
+                    "description": "Optional zero-sudo headroom tier override for copilot mode.",
                 },
                 "profile_id": {"type": "string", "description": "Optional specific profile_id override."},
                 "use_cn_mirror": {
@@ -270,9 +303,20 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                 "macos_version": {"type": "string", "description": "Optional target macOS version override."},
                 "priority": {
                     "type": "string",
-                    "enum": ["balanced", "quality", "speed", "long-context"],
+                    "enum": ["balanced", "quality", "speed", "long-context", "coding-agent"],
                     "default": "balanced",
                     "description": "Preference used when profile_id is omitted.",
+                },
+                "usage_mode": {
+                    "type": "string",
+                    "enum": ["copilot", "dedicated"],
+                    "default": "copilot",
+                    "description": "Host usage mode ('copilot' default multitasking headroom or 'dedicated').",
+                },
+                "headroom_tier": {
+                    "type": "string",
+                    "enum": ["copilot", "solo_desktop"],
+                    "description": "Optional zero-sudo headroom tier override for copilot mode.",
                 },
                 "use_cn_mirror": {"type": "boolean", "default": False, "description": "Inject HF_ENDPOINT=https://hf-mirror.com and CN PyPI mirror into the generated runner script."},
                 "hf_endpoint": {"type": "string", "description": "Optional custom HF_ENDPOINT URL to inject into the generated runner script."},
@@ -1147,6 +1191,111 @@ def resolve_target_hardware(args: dict[str, Any], hw: Any = None) -> dict[str, A
     }
 
 
+def _parse_usage_mode_args(args: dict[str, Any]) -> tuple[str, Optional[str], bool]:
+    raw_um = args.get("usage_mode")
+    explicit_um = raw_um is not None and str(raw_um).strip() != ""
+    usage_mode = str(raw_um).strip().lower() if explicit_um else "copilot"
+    if usage_mode not in ("copilot", "dedicated"):
+        raise ValueError(f"Invalid usage_mode '{raw_um}'. Expected 'copilot' or 'dedicated'.")
+    raw_ht = args.get("headroom_tier")
+    headroom_tier = str(raw_ht).strip().lower() if (raw_ht is not None and str(raw_ht).strip() != "") else None
+    if headroom_tier is not None and headroom_tier not in ("copilot", "solo_desktop"):
+        raise ValueError(f"Invalid headroom_tier '{raw_ht}'. Expected 'copilot' or 'solo_desktop'.")
+    if usage_mode == "dedicated" and headroom_tier is not None:
+        raise ValueError("headroom_tier ('copilot'/'solo_desktop') only applies when usage_mode='copilot'.")
+    return usage_mode, headroom_tier, explicit_um
+
+
+def _merge_runtime_adjustments(*groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    merged: list[dict[str, Any]] = []
+    seen: set[tuple[Any, Any, Any]] = set()
+    for grp in groups:
+        for adj in grp or []:
+            key = (adj.get("flag"), adj.get("original"), adj.get("adjusted"))
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(adj)
+    return merged
+
+
+def _resolve_deployment_usage_plan(
+    rec: Any,
+    profile: dict[str, Any],
+    args: dict[str, Any],
+    eff_ram: Optional[int],
+) -> tuple[str, Optional[str], dict[str, Any]]:
+    usage_mode, req_headroom_tier, explicit_um = _parse_usage_mode_args(args)
+    engine_id = infer_engine_id(str(profile.get("engine") or ""), profile.get("recipe"))
+    reqs = infer_profile_requirements(engine_id, profile)
+    req_sudo = bool(reqs["requires_sudo"])
+    target_ram = int(eff_ram or profile.get("ram_gb") or 24)
+
+    if req_sudo:
+        if (
+            (explicit_um and usage_mode == "copilot")
+            or req_headroom_tier is not None
+            or (usage_mode == "copilot" and target_ram <= 24)
+        ):
+            raise RecipeError(
+                "incompatible_usage_mode",
+                f"Profile '{profile['profile_id']}' requires sudo sysctl tuning and cannot run in copilot/solo_desktop mode. "
+                "Select a zero-sudo profile or pass usage_mode='dedicated'.",
+            )
+        plan = resolve_effective_execution_plan(
+            rec.category,
+            rec.meta,
+            profile,
+            ram_gb=target_ram,
+            requested_usage_mode=usage_mode,
+            target_headroom_tier=None,
+            allow_manual_fallback_ctx=True,
+        )
+        return usage_mode, None, plan
+
+    plan_initial = resolve_effective_execution_plan(
+        rec.category,
+        rec.meta,
+        profile,
+        ram_gb=target_ram,
+        requested_usage_mode=usage_mode,
+        target_headroom_tier=req_headroom_tier,
+        allow_manual_fallback_ctx=True,
+    )
+    if usage_mode == "copilot":
+        if req_headroom_tier is None:
+            if plan_initial["effective_headroom_tier"] == "solo_desktop" and plan_initial["within_authorized_budget"]:
+                plan_solo = resolve_effective_execution_plan(
+                    rec.category,
+                    rec.meta,
+                    profile,
+                    ram_gb=target_ram,
+                    requested_usage_mode="copilot",
+                    target_headroom_tier="solo_desktop",
+                    allow_manual_fallback_ctx=True,
+                )
+                return "copilot", "solo_desktop", plan_solo
+            return "copilot", None, plan_initial
+        if req_headroom_tier == "copilot" and plan_initial["effective_headroom_tier"] != "copilot":
+            raise RecipeError(
+                "incompatible_headroom_tier",
+                f"Profile '{profile['profile_id']}' working set ({plan_initial.get('ws_at_effective_ctx_gib')} GiB) "
+                f"exceeds strict copilot budget on {target_ram} GB RAM. "
+                "Pass headroom_tier='solo_desktop' (light background) or usage_mode='dedicated'.",
+            )
+        if req_headroom_tier == "solo_desktop" and not (
+            plan_initial["effective_headroom_tier"] in ("copilot", "solo_desktop")
+            and plan_initial["within_authorized_budget"]
+        ):
+            raise RecipeError(
+                "incompatible_headroom_tier",
+                f"Profile '{profile['profile_id']}' exceeds zero-sudo solo_desktop budget on {target_ram} GB RAM.",
+            )
+        return "copilot", req_headroom_tier, plan_initial
+
+    return "dedicated", None, plan_initial
+
+
 def _deployment_profile(
     rec: Any,
     args: dict[str, Any],
@@ -1157,13 +1306,14 @@ def _deployment_profile(
     macos_ver = ctx["macos_version"]
     disk_gb = ctx["free_disk_gb"]
     priority = str(args.get("priority") or "balanced")
+    usage_mode, req_headroom_tier, _explicit_um = _parse_usage_mode_args(args)
 
     pid = str(args.get("profile_id") or "").strip() or None
     override_raw = args.get("profile_override")
     if override_raw is not None:
         remote = parse_profile_override(override_raw, rec.slug, pid)
     else:
-        if not pid and rec.profiles and (ram or chip or macos_ver or priority != "balanced"):
+        if not pid and rec.profiles and (ram or chip or macos_ver or priority != "balanced" or usage_mode != "copilot" or req_headroom_tier is not None):
             matches = rec.recommended_profiles(
                 ram_gb=ram,
                 chip_family=chip,
@@ -1171,6 +1321,11 @@ def _deployment_profile(
                 macos_version=macos_ver,
                 free_disk_gb=disk_gb,
                 priority=priority,
+                gpu_cores=ctx["gpu_cores"],
+                chassis=ctx["chassis"],
+                mac_slug=ctx["mac_slug"],
+                usage_mode=usage_mode,
+                target_headroom_tier=req_headroom_tier,
             )
             if not matches:
                 possible = [p for p in rec.profiles if not ram or is_profile_safe_for_ram(p, ram)]
@@ -1195,6 +1350,8 @@ def _deployment_profile(
         "status", "superseded_by", "gpu_cores", "chassis", "mac_slug", "hw_model", "machine_id",
         "precision_tier", "max_zero_swap_ctx",
         "timing_mode", "baseline", "baselines", "ablation_steps", "quant_quality", "_quant_quality",
+        "public_resolved_quality", "_catalog_qq_resolved", "effective_thinking", "swap_state", "recipe_ctx_cap",
+        *V3_PROFILE_DERIVED_TOP_FIELDS,
     ) if k in public}
     profile.update(remote)
     if (space := install_disk_gb(rec.slug, profile)) is not None:
@@ -1255,6 +1412,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             dest = Path(str(args.get("dest_dir") or f"~/Models/{rec.slug}")).expanduser()
             ctx["free_disk_gb"] = _free_disk_gb_for_path(dest)
         prof = _deployment_profile(rec, args, ctx)
+        usage_mode, eff_headroom_tier, exec_plan = _resolve_deployment_usage_plan(rec, prof, args, eff_ram)
 
     if name == "m2m_detect_mac":
         hw = detect_hardware()
@@ -1337,6 +1495,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         eff_disk = ctx["free_disk_gb"]
         eff_metal_ws_mb = ctx["metal_working_set_mb"]
         priority = str(args.get("priority") or "balanced")
+        usage_mode, _req_ht, _exp_um = _parse_usage_mode_args(args)
         include_incompatible = bool(args.get("include_incompatible", False))
         cat_filter = args.get("category")
 
@@ -1359,6 +1518,10 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 macos_version=eff_macos,
                 free_disk_gb=eff_disk,
                 priority=priority,
+                gpu_cores=ctx["gpu_cores"],
+                chassis=ctx["chassis"],
+                mac_slug=ctx["mac_slug"],
+                usage_mode=usage_mode,
             )
             unfiltered_profs = [p for p in r.profiles if is_profile_safe_for_ram(p, ram)]
             # Track profiles hidden by OS / chip generation so agents can inform users accurately
@@ -1428,6 +1591,10 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 cut = classify_usability_tier(r.category, cand)
                 chp = extract_headline_perf(r.category, cand)
                 chs = extract_headline_speedup(r.category, cand)
+                cplan = resolve_effective_execution_plan(
+                    r.category, r.meta, cand, ram_gb=ram, requested_usage_mode=usage_mode
+                )
+                cctx = compute_usable_context(cand, r.meta, ram_gb=ram)
                 available_profiles.append({
                     "profile_id": cand["profile_id"],
                     "plan_id": public_plan_id(r.slug, cand["profile_id"]),
@@ -1446,6 +1613,13 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "speedup_vs_stock": chs["vs_stock"],
                     "speedup_vs_controlled": chs["vs_controlled"],
                     "pure_opt_pct": chs["pure_opt_pct"],
+                    "requested_usage_mode": usage_mode,
+                    "headroom_tier": cplan["effective_headroom_tier"],
+                    "effective_ctx": cplan["scored_effective_ctx"],
+                    "usable_ctx": cplan["usable_ctx"],
+                    "copilot_usable_ctx": cplan["copilot_usable_ctx"],
+                    "fallback_from_copilot": cplan["fallback_from_copilot"],
+                    "quality_ctx_source": cctx.get("quality_ctx_source"),
                     "disk_gb": cc["disk_gb"],
                     "disk_status": cc["disk_status"],
                     "min_macos": cc["min_macos"],
@@ -1456,6 +1630,10 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
             hp = extract_headline_perf(r.category, p)
             hs = extract_headline_speedup(r.category, p)
+            pplan = resolve_effective_execution_plan(
+                r.category, r.meta, p, ram_gb=ram, requested_usage_mode=usage_mode
+            )
+            pctx = compute_usable_context(p, r.meta, ram_gb=ram)
             runnable.append({
                 "slug": r.slug,
                 "name": r.name,
@@ -1479,6 +1657,13 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "speedup_vs_stock": hs["vs_stock"],
                 "speedup_vs_controlled": hs["vs_controlled"],
                 "pure_opt_pct": hs["pure_opt_pct"],
+                "requested_usage_mode": usage_mode,
+                "headroom_tier": pplan["effective_headroom_tier"],
+                "effective_ctx": pplan["scored_effective_ctx"],
+                "usable_ctx": pplan["usable_ctx"],
+                "copilot_usable_ctx": pplan["copilot_usable_ctx"],
+                "fallback_from_copilot": pplan["fallback_from_copilot"],
+                "quality_ctx_source": pctx.get("quality_ctx_source"),
                 "min_macos": p_compat["min_macos"],
                 "tested_macos": p_compat["tested_macos"],
                 "min_chip": p_compat["min_chip"],
@@ -1504,7 +1689,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             })
 
         top_picks = recommend_top_picks_for_host(
-            recs,
+            all_recs,
             ram_gb=ram,
             chip_family=eff_chip,
             macos_version=eff_macos,
@@ -1513,6 +1698,8 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             gpu_cores=ctx["gpu_cores"],
             chassis=ctx["chassis"],
             mac_slug=ctx["mac_slug"],
+            usage_mode=usage_mode,
+            category_filter=cat_filter,
         )
         upgrade_hints: list[str] = []
         if skipped_by_os_count > 0 and eff_macos:
@@ -1537,6 +1724,9 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "headline_metric", "peak_wired_gb", "speedup",
             "speedup_vs_stock", "speedup_vs_controlled", "pure_opt_pct",
             "alt_quality_profile_id", "alt_quality_metric",
+            "requested_usage_mode", "headroom_tier", "effective_ctx",
+            "usable_ctx", "copilot_usable_ctx", "fallback_from_copilot",
+            "legacy_ctx_fallback", "fallback_tier", "quality_ctx_source",
         )
         out: dict[str, Any] = {
             "target_ram_gb": ram,
@@ -1548,6 +1738,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "free_disk_gb": eff_disk,
                 "metal_working_set_mb": eff_metal_ws_mb,
                 "priority": priority,
+                "usage_mode": usage_mode,
             },
             "runnable_count": sum(m["ready_for_download"] for m in runnable),
             "matched_count": len(runnable),
@@ -1577,6 +1768,31 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         )
         hp = extract_headline_perf(rec.category, prof)
         hs = extract_headline_speedup(rec.category, prof)
+        recipe_dict = dict(prof.get("recipe") or {})
+        rec_adjs: list[dict[str, Any]] = []
+        if engine == "omlx" and (recipe_dict.get("flags") or recipe_dict.get("omlx_recipe")):
+            omlx_res = resolve_effective_omlx_settings_and_recipe(
+                prof,
+                usage_mode=usage_mode,
+                ram_gb=ram_val,
+                meta=rec.meta,
+                target_headroom_tier=eff_headroom_tier,
+            )
+            recipe_dict["omlx_recipe"] = omlx_res["omlx_recipe"]
+            rec_adjs = _merge_runtime_adjustments(rec_adjs, omlx_res["adjustments"])
+        if recipe_dict.get("launch_cmd"):
+            clamped_cmd, cmd_adjs = clamp_launch_cmd_for_usage_mode(
+                str(recipe_dict["launch_cmd"]),
+                prof,
+                engine_id=engine,
+                usage_mode=usage_mode,
+                ram_gb=ram_val,
+                meta=rec.meta,
+                target_headroom_tier=eff_headroom_tier,
+                metal_working_set_mb=eff_metal_ws_mb,
+            )
+            recipe_dict["launch_cmd"] = clamped_cmd
+            rec_adjs = _merge_runtime_adjustments(rec_adjs, cmd_adjs)
         return {
             "slug": rec.slug,
             "name": rec.name,
@@ -1594,6 +1810,11 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "license": rec.meta["license"],
             "summary": rec.meta["summary"],
             "zero_sudo": not reqs["requires_sudo"],
+            "requested_usage_mode": usage_mode,
+            "headroom_tier": exec_plan["effective_headroom_tier"],
+            "effective_ctx": exec_plan["deploy_target_ctx"],
+            "fallback_from_copilot": exec_plan["fallback_from_copilot"],
+            "runtime_adjustments": rec_adjs,
             "min_sysctl": (
                 f"sudo sysctl iogpu.wired_limit_mb={lim} iogpu.wired_lwm_mb={lwm}"
                 if reqs["requires_sudo"]
@@ -1602,10 +1823,19 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "compatibility": compat,
             "profiles": [{
                 **prof,
+                "recipe": recipe_dict,
                 "engine_id": engine,
                 "min_macos": reqs["min_macos"],
                 "min_chip": reqs["min_chip"],
                 "requires_sudo": reqs["requires_sudo"],
+                "requested_usage_mode": usage_mode,
+                "headroom_tier": exec_plan["effective_headroom_tier"],
+                "effective_ctx": exec_plan["deploy_target_ctx"],
+                "usable_ctx": exec_plan["usable_ctx"],
+                "copilot_usable_ctx": exec_plan["copilot_usable_ctx"],
+                "fallback_from_copilot": exec_plan["fallback_from_copilot"],
+                "recommended_max_input_tokens": exec_plan["recommended_max_input_tokens"],
+                "runtime_adjustments": rec_adjs,
                 "bench_spec_version": hp["spec_version"],
                 "spec_badge": hp["spec_badge"],
                 "precision_tier": infer_precision_tier(prof),
@@ -1683,9 +1913,36 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "status": compat["disk_status"],
             "warning": compat["disk_warning"],
         }
-        launch_preview, runtime_adjustments = build_personalized_launch_cmd_with_info(
-            rec, best_p, base_dest, use_cn=use_mirror, metal_working_set_mb=eff_metal_ws_mb
+        launch_preview, cmd_adjustments = build_personalized_launch_cmd_with_info(
+            rec,
+            best_p,
+            base_dest,
+            use_cn=use_mirror,
+            metal_working_set_mb=eff_metal_ws_mb,
+            usage_mode=usage_mode,
+            ram_gb=eff_ram or int(best_p["ram_gb"]),
+            target_headroom_tier=eff_headroom_tier,
         )
+        omlx_dl_adjs: list[dict[str, Any]] = []
+        best_rec_dict = best_p.get("recipe") if isinstance(best_p.get("recipe"), dict) else {}
+        if engine_id == "omlx" and (best_rec_dict.get("flags") or best_rec_dict.get("omlx_recipe")):
+            omlx_dl_res = resolve_effective_omlx_settings_and_recipe(
+                best_p,
+                usage_mode=usage_mode,
+                ram_gb=eff_ram or int(best_p["ram_gb"]),
+                meta=rec.meta,
+                model_dir=base_dest,
+                target_headroom_tier=eff_headroom_tier,
+            )
+            omlx_dl_adjs = list(omlx_dl_res["adjustments"])
+        runtime_adjustments = _merge_runtime_adjustments(omlx_dl_adjs, cmd_adjustments)
+        dl_usage_meta = {
+            "requested_usage_mode": usage_mode,
+            "headroom_tier": exec_plan["effective_headroom_tier"],
+            "effective_ctx": exec_plan["deploy_target_ctx"],
+            "fallback_from_copilot": exec_plan["fallback_from_copilot"],
+            "runtime_adjustments": runtime_adjustments,
+        }
         mirror_probe = probe_hf_mirrors(custom_endpoint=endpoint if use_mirror else None) if args.get("probe_mirror", False) else None
         mirror_note = (
             "Mirror throughput varies by ISP/CDN (hf-mirror.com may redirect large LFS files to overseas CDNs). "
@@ -1775,7 +2032,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "estimated_disk_gb": disk_need,
                     "disk_check": disk_check,
                     "compatibility": compat,
-                    "runtime_adjustments": runtime_adjustments,
+                    **dl_usage_meta,
                     "spotlight_guard": str(base_dest / ".metadata_never_index"),
                     "download_command": aux_cli_cmd,
                     "launch_cmd": launch_preview,
@@ -1879,7 +2136,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "dest_dir": str(base_dest),
                 "disk_check": disk_check,
                 "compatibility": compat,
-                "runtime_adjustments": runtime_adjustments,
+                **dl_usage_meta,
                 "spotlight_guard": str(base_dest / ".metadata_never_index"),
                 "ram_warning": ram_warn,
             }
@@ -1929,7 +2186,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "estimated_disk_gb": disk_need,
                     "disk_check": disk_check,
                     "compatibility": compat,
-                    "runtime_adjustments": runtime_adjustments,
+                    **dl_usage_meta,
                     "spotlight_guard": str(base_dest / ".metadata_never_index"),
                     "download_command": cli_cmd,
                     "launch_cmd": launch_preview,
@@ -1964,7 +2221,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "dest_dir": str(base_dest),
                 "disk_check": disk_check,
                 "compatibility": compat,
-                "runtime_adjustments": runtime_adjustments,
+                **dl_usage_meta,
                 "spotlight_guard": str(base_dest / ".metadata_never_index"),
                 "download_command": cli_cmd,
                 "ram_warning": ram_warn,
@@ -2002,6 +2259,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "estimated_disk_gb": disk_need,
                     "disk_check": disk_check,
                     "compatibility": compat,
+                    **dl_usage_meta,
                     "spotlight_guard": str(base_dest / ".metadata_never_index"),
                     "download_command": cli_cmd,
                     "launch_cmd": launch_preview,
@@ -2031,6 +2289,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "dest_dir": str(base_dest),
                 "disk_check": disk_check,
                 "compatibility": compat,
+                **dl_usage_meta,
                 "spotlight_guard": str(base_dest / ".metadata_never_index"),
                 "download_command": cli_cmd,
                 "ram_warning": ram_warn,
@@ -2081,6 +2340,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "estimated_disk_gb": disk_need,
                 "disk_check": disk_check,
                 "compatibility": compat,
+                **dl_usage_meta,
                 "spotlight_guard": str(base_dest / ".metadata_never_index"),
                 "download_command": cli_cmd,
                 "launch_cmd": launch_preview,
@@ -2175,6 +2435,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "dest_dir": str(base_dest),
             "disk_check": disk_check,
             "compatibility": compat,
+            **dl_usage_meta,
             "spotlight_guard": str(base_dest / ".metadata_never_index"),
             "ram_warning": ram_warn,
         }
@@ -2216,9 +2477,21 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         omlx_recipe_str: Optional[str] = recipe.get("omlx_recipe")
         omlx_settings_path: Optional[Path] = None
         flags = recipe.get("flags") if isinstance(recipe.get("flags"), dict) else {}
+        norm_flags: dict[str, Any] = {}
+        omlx_adjustments: list[dict[str, Any]] = []
 
-        if engine_id == "omlx" and flags:
-            norm_flags = normalize_omlx_flags(flags)
+        if engine_id == "omlx" and (flags or omlx_recipe_str):
+            omlx_res = resolve_effective_omlx_settings_and_recipe(
+                prof,
+                usage_mode=usage_mode,
+                ram_gb=ram,
+                meta=rec.meta,
+                model_dir=mdir,
+                target_headroom_tier=eff_headroom_tier,
+            )
+            norm_flags = dict(omlx_res["settings"])
+            omlx_recipe_str = omlx_res["omlx_recipe"]
+            omlx_adjustments = list(omlx_res["adjustments"])
             if draft := norm_flags.get("dflash_draft_model"):
                 norm_flags["dflash_draft_model"] = str(mdir.parent / str(draft).split("/")[-1])
             omlx_settings_path = mdir / "m2m_omlx_settings.json"
@@ -2228,21 +2501,23 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 newline="\n",
             )
             written_files.append(str(omlx_settings_path))
-            if not omlx_recipe_str:
-                omlx_recipe_str = encode_omlx_recipe(flags)
 
         if omlx_recipe_str:
             rc_file = mdir / "m2m_omlx_recipe.txt"
             rc_file.write_text(omlx_recipe_str + "\n", encoding="utf-8", newline="\n")
             written_files.append(str(rc_file))
 
-        personalized_cmd, runtime_adjustments = build_personalized_launch_cmd_with_info(
+        personalized_cmd, cmd_adjustments = build_personalized_launch_cmd_with_info(
             rec,
             prof,
             mdir,
             use_cn=use_cn,
             metal_working_set_mb=eff_metal_ws_mb,
+            usage_mode=usage_mode,
+            ram_gb=ram,
+            target_headroom_tier=eff_headroom_tier,
         )
+        runtime_adjustments = _merge_runtime_adjustments(omlx_adjustments, cmd_adjustments)
         is_zero_sudo = not reqs["requires_sudo"]
 
         script_lines = [
@@ -2269,9 +2544,30 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
         written_files.extend(support_files)
 
         for adj in runtime_adjustments:
-            script_lines.append(
-                f'echo "[Auto-Clamp] Adjusted {adj["flag"]} from {adj["original"]} to {adj["adjusted"]} for this Mac Metal working set ({adj["host_metal_working_set_mb"]} MiB)."'
-            )
+            flag_name = str(adj.get("flag") or "runtime")
+            reason_txt = str(adj.get("reason") or "").strip()
+            if adj.get("host_metal_working_set_mb") is not None:
+                msg = (
+                    f"[Auto-Clamp] Adjusted {flag_name} from {adj.get('original')} to {adj.get('adjusted')} "
+                    f"for this Mac Metal working set ({adj['host_metal_working_set_mb']} MiB)."
+                )
+            elif adj.get("warning"):
+                if flag_name == "headroom_tier_fallback":
+                    msg = f"[Headroom Warning] {reason_txt or 'Light-background solo_desktop tier fallback.'}"
+                else:
+                    msg = f"[Warning:{flag_name}] {reason_txt or adj.get('adjusted')}"
+            else:
+                orig_v = adj.get("original")
+                adj_v = adj.get("adjusted")
+                if orig_v is not None:
+                    msg = f"[Auto-Clamp] Adjusted {flag_name} from {orig_v} to {adj_v}." + (
+                        f" {reason_txt}" if reason_txt else ""
+                    )
+                else:
+                    msg = f"[Auto-Clamp] Applied {flag_name}={adj_v}." + (
+                        f" {reason_txt}" if reason_txt else ""
+                    )
+            script_lines.append(f"echo {shlex.quote(msg)}")
 
         if is_zero_sudo:
             script_lines.append(
@@ -2297,7 +2593,7 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
             base.mkdir(exist_ok=True)
             settings = base / "model_settings.json"
             settings.write_text(
-                json.dumps({"version": 3, "models": {mdir.name: norm_flags if flags else {}}},
+                json.dumps({"version": 3, "models": {mdir.name: norm_flags}},
                            indent=2, ensure_ascii=False) + "\n", encoding="utf-8",
             )
             written_files.append(str(settings))
@@ -2341,6 +2637,11 @@ def call_tool_impl(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 else f"sudo sysctl iogpu.wired_limit_mb={lim} iogpu.wired_lwm_mb={lwm}"
             ),
             "compatibility": compat,
+            "requested_usage_mode": usage_mode,
+            "headroom_tier": exec_plan["effective_headroom_tier"],
+            "effective_ctx": exec_plan["deploy_target_ctx"],
+            "fallback_from_copilot": exec_plan["fallback_from_copilot"],
+            "recommended_max_input_tokens": exec_plan["recommended_max_input_tokens"],
             "runtime_adjustments": runtime_adjustments,
             "omlx_recipe": omlx_recipe_str,
             "omlx_settings_file": str(omlx_settings_path) if omlx_settings_path else None,

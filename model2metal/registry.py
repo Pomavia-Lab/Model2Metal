@@ -11,6 +11,13 @@ from typing import Any, Optional
 
 import yaml
 
+_YAML_SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def load_yaml_safe(text: str) -> Any:
+    """Parse YAML with LibYAML CSafeLoader when available (safe semantics, ~7x faster)."""
+    return yaml.load(text, Loader=_YAML_SAFE_LOADER)
+
 from .engines import infer_engine_id, infer_profile_requirements, resolve_profile_weights
 from .hardware import (
     is_chip_at_least,
@@ -26,11 +33,22 @@ from .roofline import (
 )
 from .schema import (
     VALID_CATEGORIES,
+    V3_PROFILE_DERIVED_TOP_FIELDS,
+    _ctx_metric_tag,
+    _is_uniform_4bit_kv_recipe,
+    classify_multitask_headroom,
     classify_swap_state,
     classify_usability_tier,
+    compute_usable_context,
+    evaluate_fidelity_from_resolved_qq,
     extract_headline_perf,
     extract_headline_speedup,
+    extract_max_context_tokens,
+    extract_server_ctx_limit_from_recipe_or_cmd,
     infer_precision_tier,
+    is_thinking_default_model,
+    resolve_effective_execution_plan,
+    resolve_effective_working_set_gib,
     validate_machine_ledger,
     validate_meta,
     validate_ocp_gates,
@@ -846,12 +864,479 @@ def _priority_role_rank(priority: str, profile: dict[str, Any]) -> int:
         if role == "daily-best" or is_rec:
             return 1
         return 2
-    # Default "balanced"
+    # Default "balanced" / "coding-agent"
     if is_rec or role == "daily-best":
         return 0
     if role == "compat":
         return 2
     return 1
+
+
+def _resolve_profile_qq_for_scoring(
+    meta: dict[str, Any] | None,
+    profile: dict[str, Any],
+) -> dict[str, Any] | None:
+    if not isinstance(profile, dict):
+        return None
+    if profile.get("_catalog_qq_resolved") is True:
+        pub_qq = profile.get("public_resolved_quality")
+        return pub_qq if isinstance(pub_qq, dict) else None
+    if isinstance(profile.get("_quant_quality"), dict):
+        return profile["_quant_quality"]
+    if isinstance(meta, dict):
+        return resolve_profile_quant_quality(meta, profile)
+    return None
+
+
+def compute_profile_utility(
+    category: str,
+    meta: dict[str, Any] | None,
+    profile: dict[str, Any],
+    *,
+    ram_gb: int | None = None,
+    usage_mode: str = "copilot",
+    priority: str = "balanced",
+    target_headroom_tier: str | None = None,
+) -> dict[str, Any]:
+    """Compute v3.0 multi-factor utility score, eligibility, and tie-break diagnostics for a single profile."""
+    prof = profile if isinstance(profile, dict) else {}
+    cat = str(category or prof.get("category") or (meta or {}).get("category") or "llm").strip().lower()
+    eff_ram = (
+        int(ram_gb)
+        if isinstance(ram_gb, int) and not isinstance(ram_gb, bool) and ram_gb > 0
+        else (
+            int(prof["ram_gb"])
+            if isinstance(prof.get("ram_gb"), (int, float))
+            and not isinstance(prof.get("ram_gb"), bool)
+            and float(prof["ram_gb"]) > 0
+            else 24
+        )
+    )
+    resolved_qq = _resolve_profile_qq_for_scoring(meta, prof)
+    fidelity = evaluate_fidelity_from_resolved_qq(cat, meta, prof, resolved_qq)
+    plan = resolve_effective_execution_plan(
+        cat,
+        meta,
+        prof,
+        ram_gb=eff_ram,
+        requested_usage_mode=usage_mode,
+        target_headroom_tier=target_headroom_tier,
+        resolved_qq=resolved_qq,
+    )
+    is_thinking = is_thinking_default_model(meta, prof, resolved_qq)
+    hp = extract_headline_perf(cat, prof)
+    ut = classify_usability_tier(cat, prof)
+    sw = classify_swap_state(prof)
+    spec_ver = str(prof.get("bench_spec_version") or "").strip()
+
+    metrics = prof.get("metrics") if isinstance(prof.get("metrics"), dict) else {}
+    scored_ctx = plan["scored_effective_ctx"]
+
+    raw_hp_val = hp.get("value")
+    headline_val = (
+        float(raw_hp_val)
+        if isinstance(raw_hp_val, (int, float)) and not isinstance(raw_hp_val, bool) and math.isfinite(float(raw_hp_val))
+        else 0.0
+    )
+
+    tier_tg_val: float | None = None
+    if cat in ("llm", "vlm"):
+        if isinstance(scored_ctx, int) and scored_ctx > 0:
+            tag = _ctx_metric_tag(scored_ctx)
+            raw_tier_tg = metrics.get(f"tg_{tag}_tok_s")
+            if isinstance(raw_tier_tg, (int, float)) and not isinstance(raw_tier_tg, bool) and float(raw_tier_tg) > 0:
+                tier_tg_val = float(raw_tier_tg)
+        tg_eff = tier_tg_val if tier_tg_val is not None else headline_val
+        gen_s: float | None = None
+    else:
+        tg_eff = 0.0
+        gen_s = headline_val if headline_val > 0 else None
+
+    ht = plan["effective_headroom_tier"]
+    if plan["requested_usage_mode"] == "dedicated":
+        g_headroom = 1.00 if plan["within_authorized_budget"] else 0.50
+    else:
+        if ht == "copilot":
+            g_headroom = 1.00
+        elif ht == "solo_desktop":
+            g_headroom = 0.92
+        elif ht == "dedicated_server":
+            g_headroom = 0.75
+        else:
+            g_headroom = 0.50
+
+    fid_aa_raw = fidelity.get("fidelity_adjusted_aa")
+    fid_factor = float(fidelity.get("fidelity_factor") or 0.0)
+    if fid_aa_raw is not None:
+        fid_aa = float(fid_aa_raw)
+    elif isinstance(meta, dict) and isinstance(meta.get("aa_score"), (int, float)) and not isinstance(meta.get("aa_score"), bool):
+        fid_aa = float(meta["aa_score"]) * fid_factor
+    else:
+        fid_aa = (100.0 * fid_factor) if cat in ("image", "video") else 0.0
+
+    if cat in ("llm", "vlm"):
+        coding_abs = fidelity.get("coding_agent_abs_pct")
+        if priority == "coding-agent" and isinstance(coding_abs, (int, float)) and not isinstance(coding_abs, bool):
+            cap_score = 0.50 * fid_aa + 0.50 * (0.30 * float(coding_abs))
+        else:
+            cap_score = fid_aa
+
+        if scored_ctx is None or scored_ctx < 4096:
+            g_ctx = 0.40
+        elif scored_ctx < 32768:
+            g_ctx = 0.75 * ((float(scored_ctx) / 32768.0) ** 0.25)
+        else:
+            g_ctx = 1.00 + 0.05 * min(3.0, math.log2(float(scored_ctx) / 32768.0))
+
+        v_ref = 45.0 if is_thinking else 30.0
+        v_clamped = max(float(tg_eff), 1.0)
+        g_speed = max(0.80, min(1.15, 0.85 + 0.15 * math.log(v_clamped / 15.0) / math.log(v_ref / 15.0)))
+        utility_score = round(cap_score * g_ctx * g_speed * g_headroom, 6)
+    else:
+        cap_score = fid_aa
+        g_ctx = 1.0
+        t_ref = 45.0 if cat == "image" else 180.0
+        t_gen = max(float(gen_s), 1.0) if gen_s is not None else t_ref
+        g_speed = max(0.75, min(1.25, (t_ref / t_gen) ** 0.20))
+        utility_score = round(cap_score * g_speed * g_headroom, 6)
+
+    # Hard admission gates shared across utility scoring and Top-Picks selection
+    swap_ok = sw["state"] not in ("scoped_experimental_swap", "invalid")
+    if spec_ver in ("2.0", "3.0"):
+        swap_ok = sw["state"] == "zero_swap"
+
+    usability_ok = bool(ut["is_recommendable"]) and str(prof.get("role_tag") or "").strip() != "experimental"
+
+    var_dict: dict[str, Any] | None = None
+    if isinstance(resolved_qq, dict):
+        if isinstance(resolved_qq.get("variant"), dict):
+            var_dict = resolved_qq["variant"]
+        elif "quality_eval_version" in resolved_qq:
+            var_dict = resolved_qq
+
+    v21_hard_fail = False
+    if cat in ("llm", "vlm") and isinstance(var_dict, dict) and str(var_dict.get("quality_eval_version") or "").strip() == "2.1":
+        rec_pct = var_dict.get("recovery_pct")
+        if isinstance(rec_pct, (int, float)) and not isinstance(rec_pct, bool) and float(rec_pct) < 90.0:
+            v21_hard_fail = True
+        min_dim = var_dict.get("min_dim_recovery_pct")
+        if isinstance(min_dim, (int, float)) and not isinstance(min_dim, bool):
+            if float(min_dim) < 80.0:
+                v21_hard_fail = True
+        else:
+            dim_recs = [
+                float(var_dict[dk])
+                for dk in ("lcb_recovery_pct", "bfcl_recovery_pct", "reason_recovery_pct", "ifeval_recovery_pct")
+                if isinstance(var_dict.get(dk), (int, float)) and not isinstance(var_dict.get(dk), bool)
+            ]
+            if dim_recs and min(dim_recs) < 80.0:
+                v21_hard_fail = True
+
+    fid_ok = (
+        fidelity["fidelity_status"] != "failed"
+        and (spec_ver != "3.0" or fidelity["fidelity_status"] == "passed")
+        and not v21_hard_fail
+        and (cat not in ("llm", "vlm") or fid_factor >= 0.85)
+    )
+
+    speed_ok = True
+    if cat in ("llm", "vlm"):
+        if headline_val < (30.0 if is_thinking else 20.0):
+            speed_ok = False
+        if scored_ctx is not None and tier_tg_val is not None and tier_tg_val < (22.0 if is_thinking else 15.0):
+            speed_ok = False
+
+    eligible_base = swap_ok and usability_ok and fid_ok and speed_ok and bool(plan["within_authorized_budget"])
+    eligible = eligible_base and bool(plan["eligible_for_requested_mode"])
+
+    return {
+        "utility_score": utility_score,
+        "eligible": eligible,
+        "plan": plan,
+        "fidelity": fidelity,
+        "kld_for_tiebreak": fidelity.get("kld_for_tiebreak"),
+        "scored_effective_ctx": scored_ctx,
+        "effective_headroom_tier": ht,
+        "net_user_app_gib": plan["net_user_app_gib"],
+        "tg_eff": tg_eff,
+        "gen_s": gen_s,
+        "cap_score": round(cap_score, 4),
+        "g_ctx": round(g_ctx, 6),
+        "g_speed": round(g_speed, 6),
+        "g_headroom": round(g_headroom, 4),
+        "is_thinking": is_thinking,
+        "eligible_base_no_headroom": eligible_base,
+    }
+
+
+def _reference_hardware_tier_key(
+    profile: dict[str, Any],
+    norm_chip: str,
+    ram_gb: Optional[int],
+    target_bw: float,
+    free_disk_gb: Optional[float],
+    is_usable: bool,
+    *,
+    gpu_cores: Optional[int] = None,
+    chassis: Optional[str] = None,
+    mac_slug: Optional[str] = None,
+) -> tuple[Any, ...]:
+    """Pure 12-tuple hardware distance key (100% invariant to `priority` and `usage_mode`)."""
+    p_chip = normalize_chip_family(str(profile.get("chip", "")))
+    p_ram = int(profile.get("ram_gb") or 0)
+    req_sudo = get_profile_requirements(profile)["requires_sudo"]
+
+    disk_need = profile.get("install_disk_gb", profile.get("disk_gb"))
+    min_free = disk_space_thresholds(
+        disk_need if isinstance(disk_need, (int, float)) and not isinstance(disk_need, bool) else None
+    )["min_free_disk_gib"]
+    disk_fit = int(free_disk_gb is not None and min_free is not None and float(free_disk_gb) < min_free)
+
+    if norm_chip and ram_gb is not None:
+        hw_m = hardware_match(profile, norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug)
+        exact_chip_ram = 0 if hw_m == "same_tier" else 1
+    else:
+        exact_chip_ram = 0 if (norm_chip and p_chip == norm_chip) else 1
+    exact_chip = 0 if (norm_chip and p_chip == norm_chip) else 1
+
+    if ram_gb is not None:
+        verified_fit = 0 if p_ram <= ram_gb else 1
+        ram_dist = abs(ram_gb - p_ram)
+    else:
+        verified_fit = 0
+        ram_dist = p_ram
+
+    p_bw = resolve_chip_ceilings(str(profile.get("chip", "")), ram_gb=p_ram)[0]
+    return (
+        disk_fit,
+        exact_chip_ram,
+        0 if is_usable else 1,
+        verified_fit,
+        ram_dist,
+        exact_chip,
+        1 if (req_sudo and (ram_gb or 0) <= 24) else 0,
+        round(abs(p_bw - target_bw), 3),
+        round(p_bw, 3),
+        p_chip,
+        p_ram,
+        int(_extract_profile_gpu_cores(profile) or 0),
+    )
+
+
+def _sort_single_model_deadband(
+    items: list[tuple[dict[str, Any], dict[str, Any], float, int]],
+) -> list[dict[str, Any]]:
+    """Order-independent two-step 1.5% deadband ranking within a single hardware tier & eligibility bucket."""
+    if len(items) <= 1:
+        return [it[0] for it in items]
+    u_max = max(float(it[1]["utility_score"]) for it in items)
+    if u_max > 0.0:
+        threshold = 0.985 * u_max
+        top_band = [it for it in items if float(it[1]["utility_score"]) >= threshold]
+        rest = [it for it in items if float(it[1]["utility_score"]) < threshold]
+    else:
+        top_band = list(items)
+        rest = []
+
+    def _tb_key(it: tuple[dict[str, Any], dict[str, Any], float, int]) -> tuple[Any, ...]:
+        p, util, perf, _ = it
+        kld = util.get("kld_for_tiebreak")
+        is_tier_rec = bool(p.get("tier_recommended") or p.get("recommended"))
+        s_ctx = util.get("scored_effective_ctx") or 0
+        net_app = util.get("net_user_app_gib")
+        return (
+            kld if kld is not None else float("inf"),
+            0 if is_tier_rec else 1,
+            -int(s_ctx),
+            -(float(net_app) if net_app is not None else -999.0),
+            -perf,
+            str(p.get("profile_id") or ""),
+        )
+
+    def _rest_key(it: tuple[dict[str, Any], dict[str, Any], float, int]) -> tuple[Any, ...]:
+        p, util, perf, _ = it
+        kld = util.get("kld_for_tiebreak")
+        is_tier_rec = bool(p.get("tier_recommended") or p.get("recommended"))
+        return (
+            -float(util["utility_score"]),
+            kld if kld is not None else float("inf"),
+            0 if is_tier_rec else 1,
+            -perf,
+            str(p.get("profile_id") or ""),
+        )
+
+    top_band.sort(key=_tb_key)
+    rest.sort(key=_rest_key)
+    return [it[0] for it in top_band] + [it[0] for it in rest]
+
+
+_VERIFIED_HOST_LEDGER_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_VERIFIED_HOST_CATALOG_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+
+
+def _ledger_matches_host(
+    ledger: dict[str, Any],
+    norm_chip: str,
+    ram_int: int,
+    target_gpu: Optional[int],
+    target_chassis: str,
+    target_slug: Optional[str],
+) -> bool:
+    l_chip = normalize_chip_family(str(ledger.get("chip") or ""))
+    l_ram = int(ledger.get("ram_gb") or 0)
+    if l_chip != norm_chip or l_ram != ram_int:
+        return False
+    l_gc_raw = ledger.get("gpu_cores")
+    l_gc = int(l_gc_raw) if isinstance(l_gc_raw, int) and not isinstance(l_gc_raw, bool) and l_gc_raw > 0 else None
+    if l_gc is not None and target_gpu is not None and l_gc != target_gpu:
+        return False
+    l_slug = str(ledger.get("mac_slug") or "").strip().lower() or None
+    if target_slug and l_slug and target_slug != l_slug:
+        return False
+    l_chassis = normalize_chassis_family(str(ledger.get("chassis") or l_slug or ""))
+    if target_chassis and l_chassis and target_chassis != l_chassis:
+        return False
+    return True
+
+
+def _cached_machine_ledgers(repo_root: Optional[Path]) -> list[dict[str, Any]]:
+    try:
+        repo = find_repo_root(repo_root)
+    except FileNotFoundError:
+        return []
+    machines_dir = repo / "machines"
+    if not machines_dir.is_dir():
+        return []
+    key = str(machines_dir.resolve())
+    try:
+        mtime = max([machines_dir.stat().st_mtime] + [f.stat().st_mtime for f in machines_dir.glob("*.yaml")])
+    except OSError:
+        mtime = 0.0
+    cached = _VERIFIED_HOST_LEDGER_CACHE.get(key)
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
+    ledgers = list(load_machine_ledgers(repo).values())
+    _VERIFIED_HOST_LEDGER_CACHE[key] = (mtime, ledgers)
+    return ledgers
+
+
+def _cached_catalog_host_profiles(repo_root: Optional[Path]) -> list[dict[str, Any]]:
+    catalog = Path(__file__).with_name("catalog.json")
+    if repo_root is None and catalog.is_file():
+        key = f"catalog:{catalog.resolve()}"
+        try:
+            mtime = catalog.stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        cached = _VERIFIED_HOST_CATALOG_CACHE.get(key)
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
+        profs: list[dict[str, Any]] = []
+        for rec in load_registry(None, include_superseded=False):
+            for p in rec.profiles:
+                profs.append(
+                    {
+                        "chip": p.get("chip"),
+                        "ram_gb": p.get("ram_gb"),
+                        "gpu_cores": _extract_profile_gpu_cores(p),
+                        "chassis": p.get("chassis"),
+                        "mac_slug": p.get("mac_slug"),
+                    }
+                )
+        _VERIFIED_HOST_CATALOG_CACHE[key] = (mtime, profs)
+        return profs
+    try:
+        repo = find_repo_root(repo_root)
+    except FileNotFoundError:
+        return []
+    models_dir = repo / "models"
+    key = f"repo:{repo.resolve()}"
+    try:
+        mtime = models_dir.stat().st_mtime
+    except OSError:
+        mtime = 0.0
+    cached = _VERIFIED_HOST_CATALOG_CACHE.get(key)
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
+    profs = []
+    for rec in load_registry(repo, include_superseded=False):
+        for p in rec.profiles:
+            profs.append(
+                {
+                    "chip": p.get("chip"),
+                    "ram_gb": p.get("ram_gb"),
+                    "gpu_cores": _extract_profile_gpu_cores(p),
+                    "chassis": p.get("chassis"),
+                    "mac_slug": p.get("mac_slug"),
+                }
+            )
+    _VERIFIED_HOST_CATALOG_CACHE[key] = (mtime, profs)
+    return profs
+
+
+def is_verified_host_tier(
+    chip_family: str | None,
+    ram_gb: int | None,
+    gpu_cores: int | None = None,
+    *,
+    chassis: str | None = None,
+    mac_slug: str | None = None,
+    all_records: list[ModelRecord] | None = None,
+    repo_root: Path | None = None,
+) -> bool:
+    """Determine whether `(chip_family, ram_gb, ...)` is a bare-metal verified host tier.
+
+    Uses union (OR) across:
+      1. `machines/*.yaml` ledgers (when available).
+      2. Raw unfiltered profiles in `all_records` (including experimental profiles).
+      3. Full cached catalog when `all_records` is omitted or a single-category subset (`len < 18`).
+    """
+    norm_chip = normalize_chip_family(chip_family or "")
+    if not norm_chip or not isinstance(ram_gb, int) or isinstance(ram_gb, bool) or ram_gb <= 0:
+        return False
+
+    target_gpu = (
+        int(gpu_cores)
+        if isinstance(gpu_cores, int) and not isinstance(gpu_cores, bool) and gpu_cores > 0
+        else None
+    )
+    target_slug = str(mac_slug or "").strip().lower() or None
+    target_chassis = normalize_chassis_family(chassis or target_slug or "")
+
+    # 1. Machine ledgers
+    for ledger in _cached_machine_ledgers(repo_root):
+        if _ledger_matches_host(ledger, norm_chip, ram_gb, target_gpu, target_chassis, target_slug):
+            return True
+
+    # 2. Raw unfiltered profiles in all_records (including experimental, unaffected by OS/disk/category filters)
+    if all_records:
+        for rec in all_records:
+            for p in rec.profiles:
+                if _is_superseded(p):
+                    continue
+                if hardware_match(p, norm_chip, ram_gb, target_gpu, chassis=chassis, mac_slug=mac_slug) == "same_tier":
+                    return True
+
+    # 3. Cached full catalog when all_records is omitted or a category-filtered subset (< 18 models)
+    if all_records is None or len(all_records) < 18:
+        for p in _cached_catalog_host_profiles(repo_root):
+            if hardware_match(p, norm_chip, ram_gb, target_gpu, chassis=chassis, mac_slug=mac_slug) == "same_tier":
+                return True
+
+    return False
+
+
+def _infer_records_repo_root(records: list[ModelRecord]) -> Optional[Path]:
+    """Infer an isolated repository root from `ModelRecord.path` when records were loaded from a custom repo."""
+    if not records:
+        return None
+    sample_path = records[0].path
+    if not isinstance(sample_path, Path) or len(sample_path.parents) < 3:
+        return None
+    cand = sample_path.parents[2]
+    if (cand / "models").is_dir() and (cand / "pyproject.toml").is_file():
+        return cand
+    return None
 
 
 @dataclass
@@ -878,20 +1363,35 @@ class ModelRecord:
         macos_version: Optional[str] = None,
         free_disk_gb: Optional[float] = None,
         priority: str = "balanced",
+        gpu_cores: Optional[int] = None,
+        chassis: Optional[str] = None,
+        mac_slug: Optional[str] = None,
+        *,
+        usage_mode: str = "copilot",
+        target_headroom_tier: Optional[str] = None,
     ) -> list[dict[str, Any]]:
-        """Return hardware- and OS-safe profiles ranked best-first for `(ram_gb, chip_family, macos_version, priority)`.
+        """Return hardware- and OS-safe profiles ranked best-first for `(ram_gb, chip_family, macos_version, priority, usage_mode)`.
 
-        Three-level matching:
-          - Level 1: Exact `(chip_family, ram_gb)` bare-metal match (`tier_recommended` / `recommended` or `priority` first).
-          - Level 2: Verified at `<= ram_gb` (closest RAM & bandwidth), preferring `tier_recommended`.
-          - Level 3: OOM-safe cross-tier fallback (`min_ram_gb <= ram_gb` and `peak_wired_gb <= ram_gb * 0.92`).
+        When `chip_family` is specified, pure 12-tuple hardware distance (`_reference_hardware_tier_key`) ALWAYS takes
+        precedence over `priority` and `usage_mode` (preventing cross-priority reference hardware jumping). Within each
+        identical hardware tier, `balanced`/`coding-agent` applies order-independent 1.5% utility deadband tie-breaking.
         """
         norm_chip = normalize_chip_family(chip_family or "")
-        eff_priority = priority if priority in ("balanced", "quality", "speed", "long-context") else "balanced"
+        eff_priority = (
+            priority
+            if priority in ("balanced", "quality", "speed", "long-context", "coding-agent")
+            else "balanced"
+        )
+        req_mode = str(usage_mode or "copilot").strip().lower()
+        if req_mode not in ("copilot", "dedicated"):
+            raise ValueError(f"invalid usage_mode '{usage_mode}' (expected 'copilot' or 'dedicated')")
 
         pool = [p for p in self.profiles if not _is_superseded(p)]
         if not include_experimental:
-            exact = [p for p in pool if hardware_match(p, norm_chip, ram_gb) == "same_tier"]
+            exact = [
+                p for p in pool
+                if hardware_match(p, norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug) == "same_tier"
+            ]
             if exact and not any(classify_usability_tier(self.category, p)["is_recommendable"] for p in exact):
                 return []  # A faster reference machine cannot override an experimental-only local tier.
             pool = [p for p in pool if classify_usability_tier(self.category, p)["is_recommendable"]]
@@ -921,84 +1421,106 @@ class ModelRecord:
         if not cands:
             return []
 
-        target_bw = resolve_chip_ceilings(norm_chip, ram_gb=ram_gb)[0] if norm_chip else None
+        if not norm_chip:
+            # Pure --ram generic lookup (no chip specified): preserve backward-compatible RAM-tier sort
+            def _ram_only_sort_key(p: dict[str, Any]) -> tuple[Any, ...]:
+                p_ram = int(p.get("ram_gb") or 0)
+                is_tier_rec = bool(p.get("tier_recommended") or p.get("recommended"))
+                is_usable = classify_usability_tier(self.category, p)["is_recommendable"]
+                perf = _primary_perf_score(self.category, p)
+                prio_rank = _priority_role_rank(eff_priority, p)
+                req_sudo = get_profile_requirements(p)["requires_sudo"]
+                verified_fit = 0 if (ram_gb is None or p_ram <= ram_gb) else 1
+                ram_dist = abs(ram_gb - p_ram) if ram_gb is not None else 0
+                p_bw = resolve_chip_ceilings(str(p.get("chip", "")), ram_gb=p_ram)[0]
+                bw_metric = -p_bw
+                disk_need = p.get("install_disk_gb", p.get("disk_gb"))
+                min_free = disk_space_thresholds(
+                    disk_need if isinstance(disk_need, (int, float)) and not isinstance(disk_need, bool) else None
+                )["min_free_disk_gib"]
+                disk_fit = int(free_disk_gb is not None and min_free is not None and float(free_disk_gb) < min_free)
 
-        def _sort_key(p: dict[str, Any]) -> tuple[Any, ...]:
-            p_chip = normalize_chip_family(str(p.get("chip", "")))
-            p_ram = int(p.get("ram_gb") or 0)
-            is_tier_rec = bool(p.get("tier_recommended") or p.get("recommended"))
+                if eff_priority == "speed":
+                    return (disk_fit, 1, 0 if is_usable else 1, verified_fit, ram_dist, 1, 1 if (req_sudo and (ram_gb or 0) <= 24) else 0, -perf, prio_rank, bw_metric)
+                if eff_priority in ("quality", "long-context"):
+                    return (disk_fit, 1, 0 if is_usable else 1, verified_fit, ram_dist, 1, 1 if (req_sudo and (ram_gb or 0) <= 24) else 0, prio_rank, bw_metric, -perf)
+                return (disk_fit, 1, 0 if is_usable else 1, verified_fit, ram_dist, 1, 0 if is_tier_rec else 1, 0 if is_tier_rec else 1, 1 if (req_sudo and (ram_gb or 0) <= 24) else 0, bw_metric, -perf)
+
+            return sorted(cands, key=_ram_only_sort_key)
+
+        target_bw = resolve_chip_ceilings(norm_chip, ram_gb=ram_gb)[0]
+        grouped: dict[tuple[Any, ...], list[tuple[dict[str, Any], dict[str, Any], float, int]]] = {}
+        for p in cands:
             is_usable = classify_usability_tier(self.category, p)["is_recommendable"]
+            hw_key = _reference_hardware_tier_key(
+                p,
+                norm_chip,
+                ram_gb,
+                target_bw,
+                free_disk_gb,
+                is_usable,
+                gpu_cores=gpu_cores,
+                chassis=chassis,
+                mac_slug=mac_slug,
+            )
+            util = compute_profile_utility(
+                self.category,
+                self.meta,
+                p,
+                ram_gb=ram_gb,
+                usage_mode=req_mode,
+                priority=eff_priority,
+                target_headroom_tier=target_headroom_tier,
+            )
             perf = _primary_perf_score(self.category, p)
             prio_rank = _priority_role_rank(eff_priority, p)
-            req_sudo = get_profile_requirements(p)["requires_sudo"]
+            grouped.setdefault(hw_key, []).append((p, util, perf, prio_rank))
 
-            exact_chip_ram = (
-                0 if (norm_chip and p_chip == norm_chip and (ram_gb is None or p_ram == ram_gb)) else 1
-            )
-            exact_chip = 0 if (norm_chip and p_chip == norm_chip) else 1
+        ordered: list[dict[str, Any]] = []
+        for hw_key in sorted(grouped):
+            tier_items = grouped[hw_key]
+            elig_buckets: dict[int, list[tuple[dict[str, Any], dict[str, Any], float, int]]] = {}
+            for item in tier_items:
+                p, util, _, _ = item
+                if util["eligible"]:
+                    eb = 0
+                elif (
+                    req_mode == "copilot"
+                    and target_headroom_tier is None
+                    and util["effective_headroom_tier"] == "solo_desktop"
+                    and util.get("eligible_base_no_headroom")
+                    and not get_profile_requirements(p)["requires_sudo"]
+                ):
+                    eb = 1
+                else:
+                    eb = 2
+                elig_buckets.setdefault(eb, []).append(item)
 
-            if ram_gb is not None:
-                verified_fit = 0 if p_ram <= ram_gb else 1
-                ram_dist = abs(ram_gb - p_ram)
-            else:
-                verified_fit = 0
-                ram_dist = 0
-
-            p_bw = resolve_chip_ceilings(str(p.get("chip", "")), ram_gb=p_ram)[0]
-            if target_bw is not None:
-                bw_metric = abs(p_bw - target_bw)
-            else:
-                bw_metric = -p_bw
-
-            # Disk fit tie-breaker: prefer profiles that fit available disk when free_disk_gb is given
-            disk_need = p.get("install_disk_gb", p.get("disk_gb"))
-            min_free = disk_space_thresholds(
-                disk_need if isinstance(disk_need, (int, float)) and not isinstance(disk_need, bool) else None
-            )["min_free_disk_gib"]
-            disk_fit = int(free_disk_gb is not None and min_free is not None and float(free_disk_gb) < min_free)
-
-            if eff_priority == "speed":
-                return (
-                    disk_fit,
-                    exact_chip_ram,
-                    0 if is_usable else 1,
-                    verified_fit,
-                    ram_dist,
-                    exact_chip,
-                    1 if (req_sudo and (ram_gb or 0) <= 24) else 0,
-                    -perf,
-                    prio_rank,
-                    bw_metric,
-                )
-            if eff_priority in ("quality", "long-context"):
-                return (
-                    disk_fit,
-                    exact_chip_ram,
-                    0 if is_usable else 1,
-                    verified_fit,
-                    ram_dist,
-                    exact_chip,
-                    1 if (req_sudo and (ram_gb or 0) <= 24) else 0,
-                    prio_rank,
-                    bw_metric,
-                    -perf,
-                )
-
-            return (
-                disk_fit,
-                exact_chip_ram,
-                0 if is_usable else 1,
-                verified_fit,
-                ram_dist,
-                exact_chip,
-                bw_metric if norm_chip else (0 if is_tier_rec else 1),
-                0 if is_tier_rec else 1,
-                1 if (req_sudo and (ram_gb or 0) <= 24) else 0,
-                bw_metric,
-                -perf,
-            )
-
-        return sorted(cands, key=_sort_key)
+            for eb in sorted(elig_buckets):
+                bucket = elig_buckets[eb]
+                if eff_priority == "speed":
+                    bucket.sort(
+                        key=lambda it: (
+                            -it[2],
+                            it[3],
+                            -float(it[1]["utility_score"]),
+                            str(it[0].get("profile_id") or ""),
+                        )
+                    )
+                    ordered.extend(it[0] for it in bucket)
+                elif eff_priority in ("quality", "long-context"):
+                    bucket.sort(
+                        key=lambda it: (
+                            it[3],
+                            -float(it[1]["utility_score"]),
+                            -it[2],
+                            str(it[0].get("profile_id") or ""),
+                        )
+                    )
+                    ordered.extend(it[0] for it in bucket)
+                else:
+                    ordered.extend(_sort_single_model_deadband(bucket))
+        return ordered
 
 
 def public_plan_id(slug: str, profile_id: str) -> str:
@@ -1012,55 +1534,189 @@ def recommend_top_picks_for_host(
     records: list[ModelRecord],
     ram_gb: int,
     chip_family: Optional[str] = None,
-    *,
-    macos_version: Optional[str] = None,
-    free_disk_gb: Optional[float] = None,
     priority: str = "balanced",
+    macos_version: Optional[str] = None,
     gpu_cores: Optional[int] = None,
+    free_disk_gb: Optional[float] = None,
     chassis: Optional[str] = None,
     mac_slug: Optional[str] = None,
+    *,
+    usage_mode: str = "copilot",
+    category_filter: Optional[str] = None,
+    diagnostics: Optional[dict[str, Any]] = None,
 ) -> list[dict[str, Any]]:
-    """Compute 3-4 curated beginner 'Best Picks' cards for a given `(chip_family, ram_gb, macos_version)` host.
+    """Compute curated v3.0 'Best Picks' cards for a given `(chip_family, ram_gb, macos_version, usage_mode)` host.
 
     Shared by `m2m recommend`, `m2m quickstart`, `m2m_recommend_models` (MCP), and `model2metal.dev`.
     """
     norm_chip = normalize_chip_family(chip_family or "")
-    matched: list[tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]]] = []
+    req_mode = str(usage_mode or "copilot").strip().lower()
+    if req_mode not in ("copilot", "dedicated"):
+        raise ValueError(f"invalid usage_mode '{usage_mode}' (expected 'copilot' or 'dedicated')")
+    eff_priority = (
+        priority
+        if priority in ("balanced", "quality", "speed", "long-context", "coding-agent")
+        else "balanced"
+    )
+    cat_filter = str(category_filter).strip().lower() if category_filter else None
+
+    inferred_root = _infer_records_repo_root(records)
+    verified_host = is_verified_host_tier(
+        norm_chip or None,
+        ram_gb,
+        gpu_cores,
+        chassis=chassis,
+        mac_slug=mac_slug,
+        all_records=records,
+        repo_root=inferred_root,
+    )
+
+    if diagnostics is not None:
+        diagnostics["verified_host"] = verified_host
+        diagnostics["requested_usage_mode"] = req_mode
+        diagnostics["priority"] = eff_priority
+        diagnostics.setdefault("empty_slots", {})
+        diagnostics.setdefault("modality_anchors", {})
+
+    # Collect hardware-, OS-, disk-, swap-, usability-, and sudo-safe candidates per model.
+    per_model_candidates: list[tuple[ModelRecord, list[dict[str, Any]]]] = []
     for r in records:
+        if cat_filter and r.category != cat_filter:
+            continue
         if r.min_ram_gb > ram_gb:
             continue
-        # Beginner 'Best Picks' strictly exclude experimental/unusable slow profiles (D-20261211-02).
-        profs = r.recommended_profiles(
+        active_profs = [p for p in r.profiles if not _is_superseded(p)]
+        if norm_chip:
+            exact_local = [
+                p for p in active_profs
+                if hardware_match(p, norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug) == "same_tier"
+            ]
+            if exact_local and not any(classify_usability_tier(r.category, p)["is_recommendable"] for p in exact_local):
+                continue
+
+        safe_profs: list[dict[str, Any]] = []
+        for p in active_profs:
+            if not is_profile_safe_for_ram(p, ram_gb):
+                continue
+            reqs = get_profile_requirements(p)
+            if macos_version and is_macos_at_least(macos_version, reqs["min_macos"]) is False:
+                continue
+            if norm_chip and is_chip_at_least(norm_chip, reqs["min_chip"]) is False:
+                continue
+            if check_profile_compatibility(p, free_disk_gb=free_disk_gb)["disk_status"] == "insufficient":
+                continue
+            if ram_gb <= 24 and reqs["requires_sudo"]:
+                continue
+            if not classify_usability_tier(r.category, p)["is_recommendable"]:
+                continue
+            if str(p.get("role_tag") or "").strip() == "experimental":
+                continue
+            sw = classify_swap_state(p)
+            spec_ver = str(p.get("bench_spec_version") or "").strip()
+            if sw["state"] in ("scoped_experimental_swap", "invalid"):
+                continue
+            if spec_ver in ("2.0", "3.0") and sw["state"] != "zero_swap":
+                continue
+            if verified_host:
+                if hardware_match(p, norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug) == "reference":
+                    continue
+            safe_profs.append(p)
+
+        if safe_profs:
+            per_model_candidates.append((r, safe_profs))
+
+    # For unverified hosts with an explicit chip_family, lock each modality group to its single
+    # nearest-bandwidth compliant non-experimental hardware tier (100% invariant to priority & usage_mode).
+    if not verified_host and norm_chip:
+        target_bw = resolve_chip_ceilings(norm_chip, ram_gb=ram_gb)[0]
+        modality_groups: tuple[tuple[str, tuple[str, ...]], ...] = (
+            ("llm_vlm", ("llm", "vlm")),
+            ("image", ("image",)),
+            ("video", ("video",)),
+        )
+        anchor_hw_by_cat: dict[str, tuple[Any, ...]] = {}
+        for gname, cats in modality_groups:
+            best_hw_key: Optional[tuple[Any, ...]] = None
+            for r, profs in per_model_candidates:
+                if r.category not in cats:
+                    continue
+                for p in profs:
+                    # Only consider profiles that pass mode-independent fidelity/speed baseline so an anchor
+                    # tier is never a dead tier whose profiles all fail quality or speed floors.
+                    probe_u = compute_profile_utility(
+                        r.category,
+                        r.meta,
+                        p,
+                        ram_gb=ram_gb,
+                        usage_mode="dedicated",
+                        priority="balanced",
+                    )
+                    if not probe_u.get("eligible_base_no_headroom"):
+                        continue
+                    hw_k = _reference_hardware_tier_key(
+                        p,
+                        norm_chip,
+                        ram_gb,
+                        target_bw,
+                        free_disk_gb,
+                        True,
+                        gpu_cores=gpu_cores,
+                        chassis=chassis,
+                        mac_slug=mac_slug,
+                    )
+                    if best_hw_key is None or hw_k < best_hw_key:
+                        best_hw_key = hw_k
+            if best_hw_key is not None:
+                hw_ident = best_hw_key[9:12]  # (p_chip, p_ram, p_gpu_cores)
+                for c in cats:
+                    anchor_hw_by_cat[c] = hw_ident
+                if diagnostics is not None:
+                    diagnostics["modality_anchors"][gname] = {
+                        "chip_family": hw_ident[0],
+                        "ram_gb": hw_ident[1],
+                        "gpu_cores": hw_ident[2],
+                    }
+
+        anchored_models: list[tuple[ModelRecord, list[dict[str, Any]]]] = []
+        for r, profs in per_model_candidates:
+            anchor = anchor_hw_by_cat.get(r.category)
+            if anchor is None:
+                continue
+            kept = [
+                p for p in profs
+                if (
+                    normalize_chip_family(str(p.get("chip", ""))),
+                    int(p.get("ram_gb") or 0),
+                    int(_extract_profile_gpu_cores(p) or 0),
+                )
+                == anchor
+            ]
+            if kept:
+                anchored_models.append((r, kept))
+        per_model_candidates = anchored_models
+
+    # Pre-compute single-model ranked order per model so rf/tp recalculation & alt_quality stay exact.
+    tier_profs_by_slug: dict[str, list[dict[str, Any]]] = {}
+    base_rf_tp_by_slug: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    for r, profs in per_model_candidates:
+        ordered = r.recommended_profiles(
             ram_gb=ram_gb,
             chip_family=norm_chip or None,
             include_experimental=False,
             macos_version=macos_version,
             free_disk_gb=free_disk_gb,
-            priority=priority,
+            priority=eff_priority,
+            gpu_cores=gpu_cores,
+            chassis=chassis,
+            mac_slug=mac_slug,
+            usage_mode=req_mode,
         )
-        profs = [
-            p for p in profs
-            if check_profile_compatibility(p, free_disk_gb=free_disk_gb)["disk_status"] != "insufficient"
-            and classify_swap_state(p)["state"] != "scoped_experimental_swap"
-            and not (ram_gb <= 24 and get_profile_requirements(p)["requires_sudo"])
-        ]
-        if not profs:
-            continue
-        best = profs[0]
-        rf = compute_profile_roofline(r.category, r.meta, best)
-        tp = compute_three_point_ruler(r.category, best, rf, r.meta)
-        matched.append((r, best, rf, tp, profs))
-
-    # On a bare-metal verified Mac tier (exact chip_family + ram_gb matches exist),
-    # keep Beginner 'Best Picks' grounded strictly in that tier's own verified models
-    # rather than mixing in faster cross-chip reference profiles (e.g. M6 NAX on M4).
-    if norm_chip:
-        exact_matched = [
-            item for item in matched
-            if hardware_match(item[1], norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug) != "reference"
-        ]
-        if exact_matched:
-            matched = exact_matched
+        allowed_ids = {str(p.get("profile_id") or "") for p in profs}
+        tier_profs = [p for p in ordered if str(p.get("profile_id") or "") in allowed_ids] or profs
+        tier_profs_by_slug[r.slug] = tier_profs
+        rf0 = compute_profile_roofline(r.category, r.meta, tier_profs[0])
+        tp0 = compute_three_point_ruler(r.category, tier_profs[0], rf0, r.meta)
+        base_rf_tp_by_slug[r.slug] = (rf0, tp0)
 
     def _to_card(
         slot: str,
@@ -1068,32 +1724,59 @@ def recommend_top_picks_for_host(
         badge_zh: str,
         reason_en: str,
         reason_zh: str,
-        item: tuple[ModelRecord, dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]],
+        cand: dict[str, Any],
+        *,
+        legacy_ctx_fallback: bool = False,
+        fallback_tier: Optional[str] = None,
     ) -> dict[str, Any]:
-        rec, prof, rf, tp, all_profs = item
-        m = prof.get("metrics") or {}
-        hp = extract_headline_perf(rec.category, prof)
-        hs = extract_headline_speedup(rec.category, prof)
+        rec: ModelRecord = cand["rec"]
+        chosen_prof: dict[str, Any] = cand["prof"]
+        util: dict[str, Any] = cand["util"]
+        plan: dict[str, Any] = util["plan"]
+        tier_profs = tier_profs_by_slug.get(rec.slug, [chosen_prof])
+
+        # Recalculate rf & tp whenever chosen_prof != tier_profs[0]
+        if tier_profs and chosen_prof.get("profile_id") == tier_profs[0].get("profile_id"):
+            rf, tp = base_rf_tp_by_slug[rec.slug]
+        else:
+            rf = compute_profile_roofline(rec.category, rec.meta, chosen_prof)
+            tp = compute_three_point_ruler(rec.category, chosen_prof, rf, rec.meta)
+
+        m = chosen_prof.get("metrics") or {}
+        hp = extract_headline_perf(rec.category, chosen_prof)
+        hs = extract_headline_speedup(rec.category, chosen_prof)
         if rec.category in ("llm", "vlm"):
             tg = float(hp["value"] or 0.0)
             headline_metric = f"{tg:.1f} tok/s"
         else:
             gs = float(hp["value"] or 0.0)
             headline_metric = f"{gs:.2f}s" if gs < 100 else f"{gs:.1f}s"
-        b_src = hs.get("stock_source") or str((prof.get("baseline") or {}).get("source") or "")
+        b_src = hs.get("stock_source") or str((chosen_prof.get("baseline") or {}).get("source") or "")
         b_label = tp.get("baseline_short_label") or extract_baseline_short_label(str(b_src))
         raw_sp = hs.get("vs_stock") if hs.get("vs_stock") is not None else (
             hs.get("primary") if hs.get("primary") is not None else tp.get("speedup")
         )
         speedup_val = round(float(raw_sp), 2) if raw_sp is not None else tp.get("speedup")
-        ut = classify_usability_tier(rec.category, prof)
-        reqs = get_profile_requirements(prof)
-        disk_raw = prof.get("install_disk_gb", prof.get("disk_gb"))
+        ut = classify_usability_tier(rec.category, chosen_prof)
+        reqs = get_profile_requirements(chosen_prof)
+        disk_raw = chosen_prof.get("install_disk_gb", chosen_prof.get("disk_gb"))
         disk_th = disk_space_thresholds(
             disk_raw if isinstance(disk_raw, (int, float)) and not isinstance(disk_raw, bool) else None
         )
-        tested_macos_raw = prof.get("tested_macos", prof.get("macos"))
+        tested_macos_raw = chosen_prof.get("tested_macos", chosen_prof.get("macos"))
         tested_macos = str(tested_macos_raw).strip() if tested_macos_raw not in (None, "") else None
+        resolved_qq = _resolve_profile_qq_for_scoring(rec.meta, chosen_prof)
+        ctx_info = compute_usable_context(chosen_prof, rec.meta, resolved_qq, ram_gb=ram_gb)
+
+        fb_from_cop = bool(plan.get("fallback_from_copilot"))
+        if req_mode == "copilot":
+            ht_suffix = " --headroom-tier solo_desktop" if fb_from_cop else ""
+            deploy_cmd = (
+                f"m2m deploy {rec.slug} --usage-mode copilot --profile {chosen_prof['profile_id']}{ht_suffix} --cn"
+            )
+        else:
+            deploy_cmd = f"m2m deploy {rec.slug} --usage-mode dedicated --profile {chosen_prof['profile_id']} --cn"
+
         card: dict[str, Any] = {
             "slot": slot,
             "badge_en": badge_en,
@@ -1104,26 +1787,26 @@ def recommend_top_picks_for_host(
             "name": rec.name,
             "category": rec.category,
             "aa_score": rec.meta.get("aa_score"),
-            "profile_id": prof["profile_id"],
-            "plan_id": public_plan_id(rec.slug, prof["profile_id"]),
-            "chip": prof["chip"],
-            "ram_gb": int(prof["ram_gb"]),
+            "profile_id": chosen_prof["profile_id"],
+            "plan_id": public_plan_id(rec.slug, chosen_prof["profile_id"]),
+            "chip": chosen_prof["chip"],
+            "ram_gb": int(chosen_prof["ram_gb"]),
             "hardware_match": hardware_match(
-                prof, norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug
+                chosen_prof, norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug
             ),
             "hardware_match_evidence": classify_hardware_match(
-                prof, norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug
+                chosen_prof, norm_chip, ram_gb, gpu_cores, chassis=chassis, mac_slug=mac_slug
             ),
             "disk_gb": disk_th["install_disk_gb"],
             "install_disk_gb": disk_th["install_disk_gb"],
             "min_free_disk_gib": disk_th["min_free_disk_gib"],
             "recommended_free_disk_gib": disk_th["recommended_free_disk_gib"],
-            "engine": prof.get("engine", ""),
-            "quantization": prof.get("quantization", ""),
+            "engine": chosen_prof.get("engine", ""),
+            "quantization": chosen_prof.get("quantization", ""),
             "bench_spec_version": hp["spec_version"],
             "spec_badge": hp["spec_badge"],
-            "precision_tier": infer_precision_tier(prof),
-            "role_tag": prof.get("role_tag") or "daily-best",
+            "precision_tier": infer_precision_tier(chosen_prof),
+            "role_tag": chosen_prof.get("role_tag") or "daily-best",
             "min_macos": reqs["min_macos"],
             "tested_macos": tested_macos,
             "min_chip": reqs["min_chip"],
@@ -1139,60 +1822,189 @@ def recommend_top_picks_for_host(
             "pure_opt_pct": hs.get("pure_opt_pct"),
             "baseline_short_label": b_label,
             "zero_sudo": not reqs["requires_sudo"],
-            "deploy_cmd": f"m2m deploy {rec.slug} --profile {prof['profile_id']} --cn",
+            "deploy_cmd": deploy_cmd,
+            # v3.0 required selection & headroom contract fields
+            "requested_usage_mode": req_mode,
+            "headroom_tier": plan["effective_headroom_tier"],
+            "effective_ctx": plan["scored_effective_ctx"],
+            "usable_ctx": plan["usable_ctx"],
+            "copilot_usable_ctx": plan["copilot_usable_ctx"],
+            "fallback_from_copilot": fb_from_cop,
+            "legacy_ctx_fallback": bool(legacy_ctx_fallback),
+            "fallback_tier": fallback_tier,
+            "quality_ctx_source": ctx_info["quality_ctx_source"],
         }
-        # Surface companion high-precision / compat alternatives for the same hardware tier when available
+
         same_tier = [
-            p for p in all_profs
-            if p["profile_id"] != prof["profile_id"]
-            and int(p.get("ram_gb") or 0) == int(prof["ram_gb"])
-            and normalize_chip_family(str(p.get("chip", ""))) == normalize_chip_family(str(prof["chip"]))
+            p for p in tier_profs
+            if p["profile_id"] != chosen_prof["profile_id"]
+            and int(p.get("ram_gb") or 0) == int(chosen_prof["ram_gb"])
+            and normalize_chip_family(str(p.get("chip", ""))) == normalize_chip_family(str(chosen_prof["chip"]))
         ]
-        hp_comp = next((p for p in same_tier if p.get("role_tag") == "high-precision" and not get_profile_requirements(p)["requires_sudo"]), None)
+        hp_comp = next(
+            (p for p in same_tier if p.get("role_tag") == "high-precision" and not get_profile_requirements(p)["requires_sudo"]),
+            None,
+        )
         if hp_comp and rec.category in ("llm", "vlm"):
             htg = float(extract_headline_perf(rec.category, hp_comp)["value"] or 0.0)
             card["alt_quality_profile_id"] = hp_comp["profile_id"]
             card["alt_quality_metric"] = f"{htg:.1f} tok/s"
         return card
 
-    picks: list[dict[str, Any]] = []
-    llms = [x for x in matched if x[0].category in ("llm", "vlm")]
-    imgs = [x for x in matched if x[0].category == "image"]
-    vids = [x for x in matched if x[0].category == "video"]
-
-    # 1. Best Overall Flagship LLM: highest AA intelligence among fluent (>= 35 tok/s) LLMs
-    #    (When priority="quality", consider all smooth/usable LLMs so higher-precision tiers aren't skipped.)
-    if priority == "quality":
-        fluent_llms = llms
-    else:
-        fluent_llms = [
-            x for x in llms
-            if float(extract_headline_perf(x[0].category, x[1])["value"] or 0.0) >= 35.0
-        ] or llms
-    best_overall = None
-    if fluent_llms:
-        best_overall = max(
-            fluent_llms,
+    def _select_deadband_llm(pool: list[dict[str, Any]]) -> dict[str, Any]:
+        u_max = max(float(x["util"]["utility_score"]) for x in pool)
+        equiv = [x for x in pool if float(x["util"]["utility_score"]) >= 0.985 * u_max] if u_max > 0.0 else pool
+        return min(
+            equiv,
             key=lambda x: (
-                float(x[0].meta.get("aa_score") or 0.0),
-                _primary_perf_score("llm", x[1]),
+                x["util"]["kld_for_tiebreak"] if x["util"]["kld_for_tiebreak"] is not None else float("inf"),
+                -(x["util"]["scored_effective_ctx"] or 0),
+                -(x["util"]["net_user_app_gib"] if x["util"]["net_user_app_gib"] is not None else -999.0),
+                -float(x["util"]["tg_eff"] or 0.0),
+                x["rec"].slug,
+                str(x["prof"].get("profile_id") or ""),
             ),
         )
+
+    def _select_fastest_llm(pool: list[dict[str, Any]]) -> dict[str, Any]:
+        return min(
+            pool,
+            key=lambda x: (
+                -float(x["util"]["tg_eff"] or 0.0),
+                -(x["util"]["scored_effective_ctx"] or 0),
+                x["rec"].slug,
+                str(x["prof"].get("profile_id") or ""),
+            ),
+        )
+
+    picks: list[dict[str, Any]] = []
+
+    # --- 1 & 2. LLM / VLM slots (shared 4-level pool ladder for both best_overall_llm and fastest_llm) ---
+    llm_models = [(r, profs) for r, profs in per_model_candidates if r.category in ("llm", "vlm")]
+    llm_active_pool: list[dict[str, Any]] = []
+    llm_legacy_fb = False
+    llm_fb_tier: Optional[str] = None
+
+    if llm_models:
+        if req_mode == "copilot":
+            cop_32k: list[dict[str, Any]] = []
+            solo_32k: list[dict[str, Any]] = []
+            cop_16k: list[dict[str, Any]] = []
+            solo_16k: list[dict[str, Any]] = []
+            cop_4k: list[dict[str, Any]] = []
+            solo_4k: list[dict[str, Any]] = []
+
+            for r, profs in llm_models:
+                for p in profs:
+                    if get_profile_requirements(p)["requires_sudo"]:
+                        continue
+                    u_cop = compute_profile_utility(
+                        r.category,
+                        r.meta,
+                        p,
+                        ram_gb=ram_gb,
+                        usage_mode="copilot",
+                        priority=eff_priority,
+                        target_headroom_tier=None,
+                    )
+                    c_cop = u_cop["scored_effective_ctx"]
+                    if u_cop["eligible"] and isinstance(c_cop, int):
+                        item = {"rec": r, "prof": p, "util": u_cop}
+                        if c_cop >= 32768:
+                            cop_32k.append(item)
+                        elif c_cop >= 16384:
+                            cop_16k.append(item)
+                        elif c_cop >= 4096:
+                            cop_4k.append(item)
+
+                    u_solo = compute_profile_utility(
+                        r.category,
+                        r.meta,
+                        p,
+                        ram_gb=ram_gb,
+                        usage_mode="copilot",
+                        priority=eff_priority,
+                        target_headroom_tier="solo_desktop",
+                    )
+                    c_solo = u_solo["scored_effective_ctx"]
+                    if (
+                        u_solo["eligible"]
+                        and u_solo["effective_headroom_tier"] == "solo_desktop"
+                        and isinstance(c_solo, int)
+                    ):
+                        item_s = {"rec": r, "prof": p, "util": u_solo}
+                        if c_solo >= 32768:
+                            solo_32k.append(item_s)
+                        elif c_solo >= 16384:
+                            solo_16k.append(item_s)
+                        elif c_solo >= 4096:
+                            solo_4k.append(item_s)
+
+            ladder = (
+                (cop_32k, False, None),
+                (solo_32k, False, "solo_desktop_32k"),
+                (cop_16k, True, "copilot_16k"),
+                (solo_16k, True, "solo_desktop_16k"),
+                (cop_4k, True, "legacy_4k_copilot"),
+                (solo_4k, True, "legacy_4k_solo_desktop"),
+            )
+            for cand_pool, is_leg, fb_tag in ladder:
+                if cand_pool:
+                    llm_active_pool = cand_pool
+                    llm_legacy_fb = is_leg
+                    llm_fb_tier = fb_tag
+                    break
+        else:
+            ded_32k: list[dict[str, Any]] = []
+            ded_16k: list[dict[str, Any]] = []
+            ded_4k: list[dict[str, Any]] = []
+            for r, profs in llm_models:
+                for p in profs:
+                    u_ded = compute_profile_utility(
+                        r.category,
+                        r.meta,
+                        p,
+                        ram_gb=ram_gb,
+                        usage_mode="dedicated",
+                        priority=eff_priority,
+                    )
+                    c_ded = u_ded["scored_effective_ctx"]
+                    if u_ded["eligible"] and isinstance(c_ded, int):
+                        item_d = {"rec": r, "prof": p, "util": u_ded}
+                        if c_ded >= 32768:
+                            ded_32k.append(item_d)
+                        elif c_ded >= 16384:
+                            ded_16k.append(item_d)
+                        elif c_ded >= 4096:
+                            ded_4k.append(item_d)
+            for cand_pool, is_leg, fb_tag in (
+                (ded_32k, False, None),
+                (ded_16k, True, "dedicated_16k"),
+                (ded_4k, True, "legacy_4k_dedicated"),
+            ):
+                if cand_pool:
+                    llm_active_pool = cand_pool
+                    llm_legacy_fb = is_leg
+                    llm_fb_tier = fb_tag
+                    break
+
+    best_overall: Optional[dict[str, Any]] = None
+    if llm_active_pool:
+        best_overall = _select_deadband_llm(llm_active_pool)
         picks.append(
             _to_card(
                 slot="best_overall_llm",
                 badge_en="Best Overall LLM",
                 badge_zh="综合最强主力 LLM",
-                reason_en="Top intelligence among fluent models that run zero-swap on this Mac",
-                reason_zh="本机流畅可跑模型中综合智力最高，日常问答与编程首选",
-                item=best_overall,
+                reason_en="Top utility & intelligence among verified zero-swap models for this Mac",
+                reason_zh="本机零换页实测中综合效用与智力最高，日常问答与编程首选",
+                cand=best_overall,
+                legacy_ctx_fallback=llm_legacy_fb,
+                fallback_tier=llm_fb_tier,
             )
         )
-
-    # 2. Fastest Instant-Reply LLM: highest single-stream tok/s (distinct from #1 when possible)
-    if llms:
-        fastest_llm = max(llms, key=lambda x: _primary_perf_score("llm", x[1]))
-        if best_overall is None or fastest_llm[0].slug != best_overall[0].slug:
+        fastest = _select_fastest_llm(llm_active_pool)
+        if fastest["rec"].slug != best_overall["rec"].slug:
             picks.append(
                 _to_card(
                     slot="fastest_llm",
@@ -1200,41 +2012,143 @@ def recommend_top_picks_for_host(
                     badge_zh="极致流速秒回 LLM",
                     reason_en="Highest verified token generation speed for instant responses & batch workloads",
                     reason_zh="本机实测生成速度最快，适合极速秒回与多并发场景",
-                    item=fastest_llm,
+                    cand=fastest,
+                    legacy_ctx_fallback=llm_legacy_fb,
+                    fallback_tier=llm_fb_tier,
                 )
             )
+    elif diagnostics is not None and (cat_filter is None or cat_filter in ("llm", "vlm")):
+        diagnostics["empty_slots"]["best_overall_llm"] = "no_eligible_llm_profiles_for_host_and_mode"
 
-    # 3. Fastest Local Image Generation
-    if imgs:
-        fastest_img = max(imgs, key=lambda x: _primary_perf_score("image", x[1]))
-        picks.append(
-            _to_card(
-                slot="fastest_image",
-                badge_en="Fastest Local Image",
-                badge_zh="本机最快本地生图",
-                reason_en="Fastest bare-metal 1024x1024 generation with zero swap",
-                reason_zh="本机最快 1024×1024 零换页出图，显存占用极低",
-                item=fastest_img,
-            )
-        )
+    # --- 3. Fastest Local Image Generation ---
+    img_models = [(r, profs) for r, profs in per_model_candidates if r.category == "image"]
+    if img_models:
+        img_pool: list[dict[str, Any]] = []
+        img_fb_tier: Optional[str] = None
+        if req_mode == "copilot":
+            cop_imgs: list[dict[str, Any]] = []
+            solo_imgs: list[dict[str, Any]] = []
+            for r, profs in img_models:
+                for p in profs:
+                    if get_profile_requirements(p)["requires_sudo"]:
+                        continue
+                    u_c = compute_profile_utility(r.category, r.meta, p, ram_gb=ram_gb, usage_mode="copilot", priority=eff_priority)
+                    if u_c["eligible"]:
+                        cop_imgs.append({"rec": r, "prof": p, "util": u_c})
+                    u_s = compute_profile_utility(
+                        r.category, r.meta, p, ram_gb=ram_gb, usage_mode="copilot", priority=eff_priority, target_headroom_tier="solo_desktop"
+                    )
+                    if u_s["eligible"] and u_s["effective_headroom_tier"] == "solo_desktop":
+                        solo_imgs.append({"rec": r, "prof": p, "util": u_s})
+            if cop_imgs:
+                img_pool = cop_imgs
+            elif solo_imgs:
+                img_pool = solo_imgs
+                img_fb_tier = "solo_desktop"
+        else:
+            for r, profs in img_models:
+                for p in profs:
+                    u_d = compute_profile_utility(r.category, r.meta, p, ram_gb=ram_gb, usage_mode="dedicated", priority=eff_priority)
+                    if u_d["eligible"]:
+                        img_pool.append({"rec": r, "prof": p, "util": u_d})
 
-    # 4. Runnable Local Video Generation (with realistic expectation note on 24 GB)
-    if vids:
-        fastest_vid = max(vids, key=lambda x: _primary_perf_score("video", x[1]))
-        gs = float(extract_headline_perf("video", fastest_vid[1])["value"] or 0.0)
-        mins = round(gs / 60.0, 1)
-        note_en = f"Zero-swap 480p local video (~{mins} min/clip on this tier)" if gs >= 300 else "Fast bare-metal local video generation"
-        note_zh = f"零换页本地生成 480p 视频（该档位约 {mins} 分钟/条，适合离线尝鲜）" if gs >= 300 else "裸金属加速本地视频生成"
-        picks.append(
-            _to_card(
-                slot="runnable_video",
-                badge_en="Local Video",
-                badge_zh="可玩本地视频",
-                reason_en=note_en,
-                reason_zh=note_zh,
-                item=fastest_vid,
+        if img_pool:
+            fastest_img = min(
+                img_pool,
+                key=lambda x: (
+                    float(x["util"]["gen_s"]) if x["util"]["gen_s"] is not None else 999999.0,
+                    -float(x["util"]["utility_score"]),
+                    x["rec"].slug,
+                    str(x["prof"].get("profile_id") or ""),
+                ),
             )
-        )
+            picks.append(
+                _to_card(
+                    slot="fastest_image",
+                    badge_en="Fastest Local Image",
+                    badge_zh="本机最快本地生图",
+                    reason_en="Fastest bare-metal 1024x1024 generation with zero swap",
+                    reason_zh="本机最快 1024×1024 零换页出图，显存占用极低",
+                    cand=fastest_img,
+                    legacy_ctx_fallback=False,
+                    fallback_tier=img_fb_tier,
+                )
+            )
+        elif diagnostics is not None:
+            diagnostics["empty_slots"]["fastest_image"] = "no_eligible_image_profiles_for_host_and_mode"
+    elif diagnostics is not None and (cat_filter is None or cat_filter == "image"):
+        diagnostics["empty_slots"]["fastest_image"] = "no_verified_image_profiles_for_host"
+
+    # --- 4. Runnable Local Video Generation ---
+    vid_models = [(r, profs) for r, profs in per_model_candidates if r.category == "video"]
+    if vid_models:
+        vid_pool: list[dict[str, Any]] = []
+        vid_fb_tier: Optional[str] = None
+        if req_mode == "copilot":
+            cop_vids: list[dict[str, Any]] = []
+            solo_vids: list[dict[str, Any]] = []
+            for r, profs in vid_models:
+                for p in profs:
+                    if get_profile_requirements(p)["requires_sudo"]:
+                        continue
+                    u_c = compute_profile_utility(r.category, r.meta, p, ram_gb=ram_gb, usage_mode="copilot", priority=eff_priority)
+                    if u_c["eligible"]:
+                        cop_vids.append({"rec": r, "prof": p, "util": u_c})
+                    u_s = compute_profile_utility(
+                        r.category, r.meta, p, ram_gb=ram_gb, usage_mode="copilot", priority=eff_priority, target_headroom_tier="solo_desktop"
+                    )
+                    if u_s["eligible"] and u_s["effective_headroom_tier"] == "solo_desktop":
+                        solo_vids.append({"rec": r, "prof": p, "util": u_s})
+            if cop_vids:
+                vid_pool = cop_vids
+            elif solo_vids:
+                vid_pool = solo_vids
+                vid_fb_tier = "solo_desktop"
+        else:
+            for r, profs in vid_models:
+                for p in profs:
+                    u_d = compute_profile_utility(r.category, r.meta, p, ram_gb=ram_gb, usage_mode="dedicated", priority=eff_priority)
+                    if u_d["eligible"]:
+                        vid_pool.append({"rec": r, "prof": p, "util": u_d})
+
+        if vid_pool:
+            fastest_vid = min(
+                vid_pool,
+                key=lambda x: (
+                    float(x["util"]["gen_s"]) if x["util"]["gen_s"] is not None else 999999.0,
+                    -float(x["util"]["utility_score"]),
+                    x["rec"].slug,
+                    str(x["prof"].get("profile_id") or ""),
+                ),
+            )
+            gs = float(extract_headline_perf("video", fastest_vid["prof"])["value"] or 0.0)
+            mins = round(gs / 60.0, 1)
+            note_en = (
+                f"Zero-swap 480p local video (~{mins} min/clip on this tier)"
+                if gs >= 300
+                else "Fast bare-metal local video generation"
+            )
+            note_zh = (
+                f"零换页本地生成 480p 视频（该档位约 {mins} 分钟/条，适合离线尝鲜）"
+                if gs >= 300
+                else "裸金属加速本地视频生成"
+            )
+            picks.append(
+                _to_card(
+                    slot="runnable_video",
+                    badge_en="Local Video",
+                    badge_zh="可玩本地视频",
+                    reason_en=note_en,
+                    reason_zh=note_zh,
+                    cand=fastest_vid,
+                    legacy_ctx_fallback=False,
+                    fallback_tier=vid_fb_tier,
+                )
+            )
+        elif diagnostics is not None:
+            diagnostics["empty_slots"]["runnable_video"] = "no_eligible_video_profiles_for_host_and_mode"
+    elif diagnostics is not None and (cat_filter is None or cat_filter == "video"):
+        diagnostics["empty_slots"]["runnable_video"] = "no_verified_video_profiles_for_host"
 
     return picks
 
@@ -1257,7 +2171,7 @@ def load_machine_ledgers(root: Optional[Path] = None) -> dict[str, dict[str, Any
         return {}
     ledgers: dict[str, dict[str, Any]] = {}
     for mf in sorted(machines_dir.glob("*.yaml")):
-        doc = yaml.safe_load(mf.read_text(encoding="utf-8"))
+        doc = load_yaml_safe(mf.read_text(encoding="utf-8"))
         if isinstance(doc, dict):
             mid = str(doc.get("machine_id") or mf.stem).strip()
             if mid:
@@ -1334,6 +2248,131 @@ def _attach_machine_and_os_metadata(
         profile["gpu_cores"] = int(ledger["gpu_cores"])
 
 
+PRIVATE_CATALOG_KEYS: frozenset[str] = frozenset(
+    {"recipe", "flags", "notes", "launch_cmd", "engine", "quantization"}
+)
+
+_PUBLIC_CATALOG_QQ_VARIANT_KEYS: tuple[str, ...] = (
+    "passed",
+    "quality_eval_version",
+    "eval_mode",
+    "ref_kind",
+    "precision_tier",
+    "fine_tune_derivative",
+    "kld_cross_base",
+    "fidelity_grade",
+    "recovery_pct",
+    "recovery_ci95_pct",
+    "paired_delta_ci95_pct",
+    "min_dim_recovery_pct",
+    "lcb_pass_pct",
+    "bfcl_pass_pct",
+    "reason_pass_pct",
+    "ifeval_pass_pct",
+    "lcb_recovery_pct",
+    "bfcl_recovery_pct",
+    "reason_recovery_pct",
+    "ifeval_recovery_pct",
+    "abs_score_pct",
+    "kld_4domain",
+    "kld_wiki",
+    "kld",
+    "kld_code",
+    "top1_agreement_pct",
+    "non_thinking_truncation_rate_pct",
+    "ppl_delta_pct",
+    "retention_pct",
+    "humaneval_pass_pct",
+    "gsm8k_pass_pct",
+    "humaneval_retention_pct",
+    "gsm8k_retention_pct",
+    "ssim",
+    "lpips",
+    "vmaf",
+)
+
+_PUBLIC_CATALOG_QQ_MODIFIER_KEYS: tuple[str, ...] = (
+    "passed",
+    "logit_kld_delta",
+    "ssim",
+    "lpips",
+    "is_uniform_4bit_kv",
+    "verified_max_ctx",
+    "policy_max_ctx",
+    "ifeval_16k_delta_pp",
+)
+
+
+def _project_catalog_resolved_quality(
+    resolved_qq: dict[str, Any] | None,
+    profile: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Whitelist-project resolved quant quality for Wheel `catalog.json` with zero private keys."""
+    out: dict[str, Any] = {}
+    proj_mods: list[dict[str, Any]] = []
+
+    if isinstance(resolved_qq, dict):
+        var_src = resolved_qq.get("variant")
+        if isinstance(var_src, dict):
+            proj_var: dict[str, Any] = {
+                "_pre_resolved": True,
+                "match_source": "pre_resolved_catalog",
+            }
+            for k in _PUBLIC_CATALOG_QQ_VARIANT_KEYS:
+                if k in var_src and var_src[k] is not None:
+                    proj_var[k] = var_src[k]
+            out["variant"] = proj_var
+
+        raw_mods = resolved_qq.get("runtime_modifiers")
+        if isinstance(raw_mods, list):
+            for mod in raw_mods:
+                if not isinstance(mod, dict):
+                    continue
+                pm: dict[str, Any] = {}
+                for k in _PUBLIC_CATALOG_QQ_MODIFIER_KEYS:
+                    if k in mod and mod[k] is not None:
+                        pm[k] = mod[k]
+                if "logit_kld_delta" not in pm and "kld_delta" in mod and mod["kld_delta"] is not None:
+                    pm["logit_kld_delta"] = mod["kld_delta"]
+                if pm:
+                    proj_mods.append(pm)
+
+    if _is_uniform_4bit_kv_recipe(profile):
+        has_kv_cap = any(
+            (m.get("verified_max_ctx") is not None)
+            or (m.get("policy_max_ctx") is not None)
+            or (
+                isinstance(m.get("ifeval_16k_delta_pp"), (int, float))
+                and not isinstance(m.get("ifeval_16k_delta_pp"), bool)
+                and float(m["ifeval_16k_delta_pp"]) <= -8.0
+            )
+            or (m.get("is_uniform_4bit_kv") is True)
+            for m in proj_mods
+        )
+        if not has_kv_cap:
+            if proj_mods:
+                proj_mods[0]["is_uniform_4bit_kv"] = True
+            else:
+                proj_mods.append({"passed": True, "is_uniform_4bit_kv": True})
+
+    if proj_mods:
+        out["runtime_modifiers"] = proj_mods
+
+    return out or None
+
+
+def _assert_no_private_catalog_keys(obj: Any, *, context: str = "") -> None:
+    """Recursively assert that no dict anywhere in a public catalog profile entry leaks PRIVATE_CATALOG_KEYS."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in PRIVATE_CATALOG_KEYS:
+                raise AssertionError(f"Private key '{k}' leaked into public catalog entry ({context})")
+            _assert_no_private_catalog_keys(v, context=f"{context}.{k}")
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            _assert_no_private_catalog_keys(item, context=f"{context}[{idx}]")
+
+
 def build_public_catalog(repo: Optional[Path] = None) -> list[dict[str, Any]]:
     """Build the stripped public index embedded into wheel/uvx builds (no private recipes or flags)."""
     records = load_registry(find_repo_root(repo), include_superseded=False)
@@ -1342,11 +2381,40 @@ def build_public_catalog(repo: Optional[Path] = None) -> list[dict[str, Any]]:
         profiles: list[dict[str, Any]] = []
         for p in rec.profiles:
             reqs = infer_profile_requirements(None, p)
-            entry = {k: p[k] for k in PUBLIC_CATALOG_PROFILE_FIELDS if k in p}
+            resolved_qq = (
+                p.get("_quant_quality")
+                if isinstance(p.get("_quant_quality"), dict)
+                else resolve_profile_quant_quality(rec.meta, p)
+            )
+            proj_qq = _project_catalog_resolved_quality(resolved_qq, p)
+            eff_ram = int(p.get("ram_gb") or 0) or None
+            ctx_info = compute_usable_context(p, rec.meta, resolved_qq, ram_gb=eff_ram)
+            hr_info = classify_multitask_headroom(p, eff_ram, rec.category, target_ctx=ctx_info["usable_ctx"])
+            ws_whole = resolve_effective_working_set_gib(p, eff_ram)
+            sw_state = classify_swap_state(p)["state"]
+            eff_thinking = is_thinking_default_model(rec.meta, p, resolved_qq)
+
+            entry: dict[str, Any] = {k: p[k] for k in PUBLIC_CATALOG_PROFILE_FIELDS if k in p}
             entry.setdefault("min_macos", reqs["min_macos"])
             entry.setdefault("min_chip", reqs["min_chip"])
             entry.setdefault("requires_sudo", reqs["requires_sudo"])
             entry.setdefault("precision_tier", infer_precision_tier(p))
+            entry["_catalog_qq_resolved"] = True
+            entry["public_resolved_quality"] = proj_qq
+            entry["effective_thinking"] = bool(eff_thinking)
+            entry["swap_state"] = sw_state
+            entry["recipe_ctx_cap"] = ctx_info["recipe_ctx_cap"]
+            if ws_whole is not None:
+                entry["effective_working_set_gib"] = ws_whole
+            entry["usable_ctx"] = ctx_info["usable_ctx"]
+            entry["copilot_usable_ctx"] = ctx_info["copilot_usable_ctx"]
+            entry["quality_ctx_cap"] = ctx_info["quality_ctx_cap"]
+            entry["quality_ctx_source"] = ctx_info["quality_ctx_source"]
+            entry["recommended_max_input_tokens"] = ctx_info["recommended_max_input_tokens"]
+            entry["ctx_tier"] = ctx_info["ctx_tier"]
+            entry["headroom_tier"] = hr_info["headroom_tier"]
+
+            _assert_no_private_catalog_keys(entry, context=f"{rec.slug}/{p.get('profile_id')}")
             profiles.append(entry)
         out.append({
             "slug": rec.slug,
@@ -1368,7 +2436,11 @@ def load_registry(root: Optional[Path] = None, *, include_superseded: bool = Fal
                 if include_superseded or not _is_superseded(p)
             ]
             for p in profs:
-                _attach_quant_quality(meta_obj, p)
+                if p.get("_catalog_qq_resolved") is True:
+                    if isinstance(p.get("public_resolved_quality"), dict):
+                        p["_quant_quality"] = p["public_resolved_quality"]
+                else:
+                    _attach_quant_quality(meta_obj, p)
             out_records.append(
                 ModelRecord(
                     slug=rec["slug"],
@@ -1392,12 +2464,12 @@ def load_registry(root: Optional[Path] = None, *, include_superseded: bool = Fal
             meta_file = mdir / "meta.yaml"
             if not meta_file.is_file():
                 continue
-            meta = yaml.safe_load(meta_file.read_text(encoding="utf-8"))
+            meta = load_yaml_safe(meta_file.read_text(encoding="utf-8"))
             profiles: list[dict[str, Any]] = []
             pdir = mdir / "profiles"
             if pdir.is_dir():
                 for pf in sorted(pdir.glob("*.yaml")):
-                    p = yaml.safe_load(pf.read_text(encoding="utf-8"))
+                    p = load_yaml_safe(pf.read_text(encoding="utf-8"))
                     if not isinstance(p, dict):
                         continue
                     if not include_superseded and _is_superseded(p):
@@ -1415,10 +2487,56 @@ def load_registry(root: Optional[Path] = None, *, include_superseded: bool = Fal
 def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord], list[str]]:
     """Validate EVERY model, profile (active + superseded), M2M-OCP gate, and machine ledger on disk."""
     repo = find_repo_root(root)
+    ledgers = load_machine_ledgers(repo)
+    by_slug_pid, unique_by_hw = _index_machine_ledgers(ledgers)
     models_dir = repo / "models"
     errors: list[str] = []
     records: list[ModelRecord] = []
     seen_slugs: set[str] = set()
+
+    def _run_validate_profile(
+        prof_obj: Any,
+        cat_name: str,
+        pf_path: Path,
+        meta_obj: dict[str, Any] | None,
+        rqq: dict[str, Any] | None,
+    ) -> list[str]:
+        try:
+            return validate_profile(prof_obj, cat_name, pf_path, meta=meta_obj, resolved_qq=rqq)
+        except TypeError:
+            return validate_profile(prof_obj, cat_name, pf_path)
+
+    def _run_validate_ocp_gates(
+        prof_obj: dict[str, Any],
+        cat_name: str,
+        pf_path: Path,
+        *,
+        peer_profiles: list[dict[str, Any]],
+        roofline_info: dict[str, Any],
+        enforce_on_v1: bool,
+        meta_obj: dict[str, Any] | None,
+        rqq: dict[str, Any] | None,
+    ) -> list[str]:
+        try:
+            return validate_ocp_gates(
+                prof_obj,
+                cat_name,
+                pf_path,
+                peer_profiles=peer_profiles,
+                roofline_info=roofline_info,
+                enforce_on_v1=enforce_on_v1,
+                meta=meta_obj,
+                resolved_qq=rqq,
+            )
+        except TypeError:
+            return validate_ocp_gates(
+                prof_obj,
+                cat_name,
+                pf_path,
+                peer_profiles=peer_profiles,
+                roofline_info=roofline_info,
+                enforce_on_v1=enforce_on_v1,
+            )
 
     for cat_dir in sorted(p for p in models_dir.iterdir() if p.is_dir()):
         if cat_dir.name not in VALID_CATEGORIES:
@@ -1432,9 +2550,10 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
                 continue
             if not readme_file.is_file():
                 errors.append(f"{mdir}: missing README.md")
-            meta = yaml.safe_load(meta_file.read_text(encoding="utf-8"))
+            meta = load_yaml_safe(meta_file.read_text(encoding="utf-8"))
             errors.extend(validate_meta(meta, meta_file))
-            slug = str(meta.get("slug", mdir.name)) if isinstance(meta, dict) else mdir.name
+            meta_dict = meta if isinstance(meta, dict) else {}
+            slug = str(meta_dict.get("slug", mdir.name)) if meta_dict else mdir.name
             if slug in seen_slugs:
                 errors.append(f"{meta_file}: duplicate model slug '{slug}'")
             seen_slugs.add(slug)
@@ -1445,17 +2564,24 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
                 errors.append(f"{mdir}: must contain at least one profile under profiles/*.yaml")
 
             # Load ALL YAML files (equivalent to include_superseded=True) so superseded files are validated too.
+            # Attach resolved quant quality BEFORE calling validate_profile so v3.0 fidelity & KV gates run accurately.
             all_profile_entries: list[tuple[Path, dict[str, Any]]] = []
             for pf in pfiles:
-                prof = yaml.safe_load(pf.read_text(encoding="utf-8"))
-                errors.extend(validate_profile(prof, cat_dir.name, pf))
+                prof = load_yaml_safe(pf.read_text(encoding="utf-8"))
                 if not isinstance(prof, dict):
+                    errors.extend(_run_validate_profile(prof, cat_dir.name, pf, meta_dict or None, None))
                     continue
+                resolved_qq: dict[str, Any] | None = None
+                if isinstance(meta, dict):
+                    _attach_quant_quality(meta, prof)
+                    raw_qq = prof.get("_quant_quality")
+                    resolved_qq = raw_qq if isinstance(raw_qq, dict) else None
+                errors.extend(_run_validate_profile(prof, cat_dir.name, pf, meta_dict or None, resolved_qq))
                 prof["_file"] = str(pf.relative_to(repo))
                 if (space := install_disk_gb(mdir.name, prof)) is not None:
                     prof["install_disk_gb"] = space
+                _attach_machine_and_os_metadata(mdir.name, prof, by_slug_pid, unique_by_hw)
                 if isinstance(meta, dict):
-                    _attach_quant_quality(meta, prof)
                     qq_ref = prof.get("quant_quality_ref")
                     if qq_ref not in (None, "") and isinstance(meta.get("quant_quality"), dict):
                         if "_quant_quality" not in prof:
@@ -1508,6 +2634,30 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
 
             active_profiles = [p for _, p in active_entries]
 
+            # Hard error if > 1 active profile marks `tier_recommended: true` on the same (model, machine)
+            tier_rec_by_machine: dict[tuple[Any, ...], list[str]] = {}
+            for _, prof in active_entries:
+                if prof.get("tier_recommended") is not True:
+                    continue
+                mid = str(prof.get("machine_id") or "").strip()
+                if mid:
+                    mkey: tuple[Any, ...] = ("machine_id", mid)
+                else:
+                    mkey = (
+                        "hw",
+                        normalize_chip_family(str(prof.get("chip") or "")),
+                        int(prof.get("ram_gb") or 0),
+                        _extract_profile_gpu_cores(prof),
+                        str(prof.get("mac_slug") or "").strip().lower() or None,
+                    )
+                tier_rec_by_machine.setdefault(mkey, []).append(str(prof.get("profile_id") or ""))
+            for mkey, pids in tier_rec_by_machine.items():
+                if len(pids) > 1:
+                    errors.append(
+                        f"{mdir}: multiple active profiles marked tier_recommended=true for machine {mkey}: "
+                        f"{pids} (at most 1 active tier_recommended=true is allowed per (model, machine))"
+                    )
+
             # Enforce D-20261211-02 & v2.2 §2.1 on active profiles: meta.yaml min_ram_gb cannot rely solely
             # on experimental or State-2 scoped-swap profiles.
             min_ram_val = meta.get("min_ram_gb") if isinstance(meta, dict) else None
@@ -1524,17 +2674,20 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
                     )
 
             # Enforce M2M-OCP Gate 3 (<60% bottleneck_audit) & Gate 4 (daily-best rationality) across active profiles
-            meta_dict = meta if isinstance(meta, dict) else {}
             for pf, prof in active_entries:
                 rf_info = compute_profile_roofline(cat_dir.name, meta_dict, prof)
+                raw_qq = prof.get("_quant_quality")
+                resolved_qq = raw_qq if isinstance(raw_qq, dict) else None
                 errors.extend(
-                    validate_ocp_gates(
+                    _run_validate_ocp_gates(
                         prof,
                         cat_dir.name,
                         pf,
                         peer_profiles=active_profiles,
                         roofline_info=rf_info,
                         enforce_on_v1=False,
+                        meta_obj=meta_dict or None,
+                        rqq=resolved_qq,
                     )
                 )
 
@@ -1545,7 +2698,7 @@ def validate_repository(root: Optional[Path] = None) -> tuple[list[ModelRecord],
     machines_dir = repo / "machines"
     if machines_dir.is_dir():
         for mf in sorted(machines_dir.glob("*.yaml")):
-            ledger = yaml.safe_load(mf.read_text(encoding="utf-8"))
+            ledger = load_yaml_safe(mf.read_text(encoding="utf-8"))
             errors.extend(validate_machine_ledger(ledger, mf, known_model_slugs=seen_slugs))
 
     return records, errors

@@ -12,6 +12,8 @@ import threading
 import time
 from typing import Any, Callable
 
+from ..schema import OS_WIRED_BASE_GIB, interpolate_memory_budget_gib
+
 _THERMAL_RANK: dict[str, int] = {
     "nominal": 0,
     "fair": 1,
@@ -364,6 +366,16 @@ def vm_wired_gb() -> float:
     return float(stat["wired_gb"])
 
 
+def capture_idle_base_wired_bytes(vm_stat_fn: Callable[[], dict[str, Any]] | None = None) -> int | None:
+    """Capture pre-launch host idle Wired Memory in exact bytes (returns None if vm_stat is invalid)."""
+    try:
+        stat = (vm_stat_fn or read_vm_stat)()
+    except Exception:
+        return None
+    ok, _err, _wgb, wbytes, _sw, _po, _cb = _validate_vm_sample(stat)
+    return int(wbytes) if (ok and wbytes is not None) else None
+
+
 def process_tree_rss_gb(root_pid: int) -> float:
     """Return aggregated RSS in GB (`1e9` decimal bytes) across `root_pid` and all descendant processes."""
     try:
@@ -610,6 +622,8 @@ class WiredMemorySampler:
         reset_interval_fn: Callable[[int], bool] | None = None,
         rusage_interval_s: float = 0.05,
         reset_interval_on_enter: bool = True,
+        idle_base_wired_bytes: int | None = None,
+        ram_gb: int | None = None,
     ):
         self.pid = int(pid) if (pid is not None and int(pid) > 0) else os.getpid()
         self._explicit_pid = pid is not None and int(pid) > 0
@@ -617,6 +631,12 @@ class WiredMemorySampler:
         self.interval_s = max(0.02, float(interval_s))
         self.rusage_interval_s = max(0.01, min(self.interval_s, float(rusage_interval_s)))
         self._reset_interval_on_enter = bool(reset_interval_on_enter)
+        self.idle_base_wired_bytes: int | None = (
+            int(idle_base_wired_bytes) if _is_nonneg_int(idle_base_wired_bytes) else None
+        )
+        self.ram_gb: int | None = (
+            int(ram_gb) if (_is_nonneg_int(ram_gb) and int(ram_gb) > 0) else None
+        )
         self._vm_stat_fn = vm_stat_fn or read_vm_stat
         self._rss_fn = rss_fn or process_tree_rss_gb
         self._therm_fn = therm_fn or read_thermal_state
@@ -1014,6 +1034,30 @@ class WiredMemorySampler:
                 else None
             )
 
+            idle_wired_bytes = self.idle_base_wired_bytes
+            idle_wired_gb: float | None = (
+                round(idle_wired_bytes / 1e9, 2) if idle_wired_bytes is not None else None
+            )
+            net_delta_wired_gib: float | None = None
+            if vm_ok and idle_wired_bytes is not None and self.peak_wired_bytes is not None:
+                net_delta_wired_gib = round(
+                    max(0.0, (float(self.peak_wired_bytes) - float(idle_wired_bytes)) / (1024 ** 3)),
+                    4,
+                )
+
+            ws_parts: list[float] = []
+            if peak_fp_gib is not None:
+                ws_parts.append(float(peak_fp_gib))
+            if net_delta_wired_gib is not None:
+                ws_parts.append(max(0.0, float(net_delta_wired_gib)))
+            elif vm_ok and self.peak_wired_bytes is not None:
+                os_base = interpolate_memory_budget_gib(
+                    OS_WIRED_BASE_GIB,
+                    self.ram_gb if (self.ram_gb is not None and self.ram_gb > 0) else 24,
+                )
+                ws_parts.append(max(0.1, (float(self.peak_wired_bytes) / (1024 ** 3)) - os_base))
+            effective_working_set_gib: float | None = round(max(ws_parts), 4) if ws_parts else None
+
             diskio_delta: int | None = None
             gen_disk_read_mb_s: float | None = None
             if self.rusage_valid:
@@ -1034,6 +1078,11 @@ class WiredMemorySampler:
                 "peak_wired_gb": round(self.peak_wired_gb, 2) if self.peak_wired_gb is not None else None,
                 "base_wired_bytes": self.base_wired_bytes if vm_ok else None,
                 "peak_wired_bytes": self.peak_wired_bytes if vm_ok else None,
+                "idle_base_wired_bytes": idle_wired_bytes,
+                "idle_base_wired_gb": idle_wired_gb,
+                "net_delta_wired_gib": net_delta_wired_gib,
+                "effective_working_set_gib": effective_working_set_gib,
+                "ram_gb": self.ram_gb,
                 "compressor_delta_mb": compressor_delta_mb,
                 "peak_rss_gb": round(self.peak_rss_gb, 2),
                 "target_pid": self.pid,

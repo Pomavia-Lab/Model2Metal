@@ -42,11 +42,13 @@ from .schema import (
     extract_headline_perf,
     extract_headline_speedup,
     infer_precision_tier,
+    resolve_effective_execution_plan,
 )
 from .verify import chat_local, verify_local_endpoint
 
 ROLE_LABELS_ZH: dict[str, str] = {
     "daily-best": "日常首选",
+    "dedicated-max": "专机满血",
     "speed-max": "极速/高并发",
     "long-ctx": "长上下文",
     "high-precision": "高精度",
@@ -88,7 +90,7 @@ def _fmt_metric_summary(category: str, p: dict) -> str:
             pp_lbl = _pp_label_from_key(hp.get("pp_fallback_key"))
         tg = hp.get("value")
         spec_ver = hp.get("spec_version", "1.0")
-        tg_tag = f" ({hp['spec_badge']})" if spec_ver in ("1.1", "2.0") and hp.get("spec_badge") else ""
+        tg_tag = f" ({hp['spec_badge']})" if spec_ver in ("1.1", "2.0", "3.0") and hp.get("spec_badge") else ""
         return f"{pp_lbl} {pp} tok/s | TG {tg} tok/s{tg_tag} | Peak {w_str}"
     t = hp.get("value")
     res = m.get("resolution", "")
@@ -224,10 +226,15 @@ def cmd_recommend(args: argparse.Namespace) -> int:
     if free_disk is None and not simulating and hw.os_name == "Darwin":
         free_disk = hw.free_disk_gb
     priority = str(getattr(args, "priority", "balanced") or "balanced")
+    usage_mode = str(getattr(args, "usage_mode", None) or "copilot").strip().lower()
+    headroom_tier = getattr(args, "headroom_tier", None) or None
 
-    records = load_registry()
-    if args.category:
-        records = [r for r in records if r.category == args.category]
+    all_records = load_registry()
+    records = [r for r in all_records if r.category == args.category] if args.category else all_records
+
+    eff_gpu_cores = None if simulating else getattr(hw, "gpu_cores", None)
+    eff_chassis = None if simulating else getattr(hw, "chassis", None)
+    eff_mac_slug = None if simulating else getattr(hw, "mac_slug", None)
 
     runnable_items = []
     too_big = []
@@ -241,6 +248,11 @@ def cmd_recommend(args: argparse.Namespace) -> int:
             macos_version=eff_macos,
             free_disk_gb=free_disk,
             priority=priority,
+            gpu_cores=eff_gpu_cores,
+            chassis=eff_chassis,
+            mac_slug=eff_mac_slug,
+            usage_mode=usage_mode,
+            target_headroom_tier=headroom_tier,
         )
         if best and (compat := check_profile_compatibility(best[0], free_disk_gb=free_disk))["disk_status"] == "insufficient":
             too_big.append((r, compat["disk_warning"]))
@@ -251,18 +263,21 @@ def cmd_recommend(args: argparse.Namespace) -> int:
 
     chip_banner = f"{chip_fam} · {ram} GB" if chip_fam else f"{ram} GB"
     os_banner = f" · macOS {eff_macos}" if eff_macos else ""
-    print(f"=== Model2Metal Recommendations for {chip_banner}{os_banner} Apple Silicon ({len(runnable_items)} runnable, {len(too_big)} require more RAM/OS) ===\n")
+    mode_banner = f" · {usage_mode}" if usage_mode else ""
+    print(f"=== Model2Metal Recommendations for {chip_banner}{os_banner}{mode_banner} Apple Silicon ({len(runnable_items)} runnable, {len(too_big)} require more RAM/OS) ===\n")
 
     picks = recommend_top_picks_for_host(
-        records,
+        all_records,
         ram_gb=ram,
         chip_family=chip_fam,
         macos_version=eff_macos,
         free_disk_gb=free_disk,
         priority=priority,
-        gpu_cores=None if simulating else getattr(hw, "gpu_cores", None),
-        chassis=None if simulating else getattr(hw, "chassis", None),
-        mac_slug=None if simulating else getattr(hw, "mac_slug", None),
+        gpu_cores=eff_gpu_cores,
+        chassis=eff_chassis,
+        mac_slug=eff_mac_slug,
+        usage_mode=usage_mode,
+        category_filter=args.category,
     )
     if picks and not args.category:
         print("👑 Best Picks for This Mac:")
@@ -278,9 +293,16 @@ def cmd_recommend(args: argparse.Namespace) -> int:
             pt_short = str(pt_info["short"]) if isinstance(pt_info, dict) and pt_info.get("short") else pt
             pt_txt = f" | {pt_short}" if pt_short else ""
             aa_txt = f" | AA {pk['aa_score']}" if pk.get("aa_score") and pk["category"] in ("llm", "vlm") else ""
+            ctx_val = pk.get("effective_ctx")
+            ctx_txt = (
+                f" | ctx {ctx_val // 1024}K"
+                if isinstance(ctx_val, int) and ctx_val >= 1024 and ctx_val % 1024 == 0
+                else (f" | ctx {ctx_val}" if isinstance(ctx_val, int) and ctx_val > 0 else "")
+            )
+            fb_txt = " | [Light-Background solo_desktop]" if pk.get("fallback_from_copilot") else ""
             os_tag = f" | macOS {pk['min_macos']}+" + (f" ({pk['min_chip'].upper()}+)" if pk.get("min_chip", "m1") != "m1" else "")
             print(f"  {idx}. [{pk['badge_en']} / {pk['badge_zh']}] {pk['name']} ({pk['slug']})")
-            print(f"     {pk['headline_metric']}{sp_txt}{pt_txt}{aa_txt}{os_tag} | Profile: {pk['profile_id']}")
+            print(f"     {pk['headline_metric']}{sp_txt}{pt_txt}{aa_txt}{ctx_txt}{fb_txt}{os_tag} | Profile: {pk['profile_id']}")
         print()
 
     for r, p in runnable_items:
@@ -320,10 +342,15 @@ def cmd_show(args: argparse.Namespace) -> int:
     if not match:
         print(f"Model '{args.slug}' not found. Run `m2m list` to see available slugs.", file=sys.stderr)
         return 1
-    result = call_tool_impl("m2m_get_model_recipe", {
+    show_args: dict = {
         "slug": match.slug, "profile_id": args.profile, "ram_gb": args.ram, "chip": args.chip,
         "macos_version": getattr(args, "macos", ""),
-    })
+    }
+    if getattr(args, "usage_mode", None):
+        show_args["usage_mode"] = args.usage_mode
+    if getattr(args, "headroom_tier", None):
+        show_args["headroom_tier"] = args.headroom_tier
+    result = call_tool_impl("m2m_get_model_recipe", show_args)
     print(f"# {match.name} ({match.category}/{match.slug})")
     print(f"Source  : {match.meta['source_repo']} (https://huggingface.co/{match.meta['source_repo']})")
     print(f"License : {match.meta['license']} | Min RAM: {match.min_ram_gb} GB")
@@ -339,8 +366,16 @@ def cmd_show(args: argparse.Namespace) -> int:
         utag = f" [{ut['emoji']} {ut['label_en']}]"
         print(f"## Profile: {p['profile_id']}{star}{rtag}{ptag}{stag}{utag}")
         print(f"   Hardware : {p['chip']} ({p['ram_gb']} GB) | Engine: {p['engine']} | Quant: {p['quantization']} | Mode: {p.get('mode', '—')}")
+        if p.get("requested_usage_mode") or p.get("headroom_tier") or p.get("effective_ctx"):
+            um_txt = p.get("requested_usage_mode") or "copilot"
+            ht_txt = p.get("headroom_tier") or "—"
+            ctx_txt = p.get("effective_ctx") or "—"
+            print(f"   Execution: usage_mode={um_txt} | headroom={ht_txt} | effective_ctx={ctx_txt}")
         print(f"   Verified : {p.get('verified_by', 'Pomavia Lab')} ({p.get('verified_date', '—')}) | Contributor: {p.get('contributor', '@hiddendevj')}")
         print(f"   Perf     : {_fmt_metric_summary(match.category, p)}")
+        for adj in p.get("runtime_adjustments") or []:
+            if adj.get("warning") or adj.get("flag") == "headroom_tier_fallback":
+                print(f"   Warning  : [{adj.get('flag')}] {adj.get('reason') or adj.get('adjusted')}")
         if hs.get("vs_controlled") is not None and hs.get("pure_opt_pct") is not None:
             stk_part = f"{hs['vs_stock']:.2f}x vs Stock | " if hs.get("vs_stock") is not None else ""
             print(f"   Speedup  : {stk_part}{hs['vs_controlled']:.2f}x vs Controlled ({hs['pure_opt_pct']:+.1f}% Pure Opt)")
@@ -527,6 +562,9 @@ def cmd_deploy(args: argparse.Namespace) -> int:
         temp_key_set = True
 
     local_weights = bool(getattr(args, "local_weights", False))
+    explicit_usage_mode = getattr(args, "usage_mode", None)
+    eff_usage_mode = str(explicit_usage_mode or "copilot").strip().lower()
+    req_headroom_tier = getattr(args, "headroom_tier", None) or None
     runner_script = ""
     try:
         dl_args: dict = {
@@ -536,6 +574,10 @@ def cmd_deploy(args: argparse.Namespace) -> int:
             "execute": not args.dry_run,
             "skip_main_download": local_weights,
         }
+        if explicit_usage_mode is not None:
+            dl_args["usage_mode"] = eff_usage_mode
+        if req_headroom_tier is not None:
+            dl_args["headroom_tier"] = req_headroom_tier
         if profile_override is not None:
             dl_args["profile_override"] = profile_override
         if getattr(args, "macos", ""):
@@ -563,6 +605,12 @@ def cmd_deploy(args: argparse.Namespace) -> int:
                     subprocess.check_call(icmd, shell=True, env=child_env(), stdin=subprocess.DEVNULL)
 
         dl_res = call_tool_impl("m2m_download_model", dl_args)
+        for adj in dl_res.get("runtime_adjustments") or []:
+            if adj.get("flag") == "headroom_tier_fallback" or adj.get("warning"):
+                print(
+                    f"[Model2Metal Warning · {adj.get('flag')}] {adj.get('reason') or adj.get('adjusted')}",
+                    file=sys.stderr,
+                )
         print(json.dumps(dl_res, indent=2, ensure_ascii=False))
         if dl_res.get("error"):
             return 2
@@ -576,6 +624,18 @@ def cmd_deploy(args: argparse.Namespace) -> int:
                 "model_dir": dest_dir,
                 "use_cn_mirror": args.cn,
             }
+            if explicit_usage_mode is not None:
+                setup_args["usage_mode"] = eff_usage_mode
+            resolved_ht = req_headroom_tier
+            if (
+                resolved_ht is None
+                and eff_usage_mode == "copilot"
+                and dl_res.get("fallback_from_copilot")
+                and dl_res.get("headroom_tier") == "solo_desktop"
+            ):
+                resolved_ht = "solo_desktop"
+            if resolved_ht is not None:
+                setup_args["headroom_tier"] = resolved_ht
             if profile_override is not None:
                 setup_args["profile_override"] = profile_override
             if getattr(args, "macos", ""):
@@ -650,6 +710,10 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
     if getattr(args, "profile", None) and not getattr(args, "slug", None):
         raise ValueError("--profile requires --slug.")
 
+    explicit_usage_mode = getattr(args, "usage_mode", None)
+    usage_mode = str(explicit_usage_mode or "copilot").strip().lower()
+    eff_headroom_tier = getattr(args, "headroom_tier", None) or None
+
     use_local_weights = bool(getattr(args, "local_weights", False))
     explicit_dest = Path(os.path.expanduser(str(args.dest))).resolve() if getattr(args, "dest", "") else None
     dest_root = explicit_dest.parent if explicit_dest else Path(os.path.expanduser(args.dest_root)).resolve()
@@ -693,16 +757,52 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
                 raise ValueError(" ".join(chk["incompatible_reasons"]))
             if not use_local_weights and chk["disk_status"] == "insufficient":
                 raise ValueError(chk["disk_warning"])
+            if usage_mode == "copilot" and chk["requires_sudo"] and (explicit_usage_mode is not None or eff_headroom_tier is not None or ram <= 24):
+                raise ValueError(
+                    f"Profile '{prof['profile_id']}' requires sudo sysctl tuning and cannot run in copilot mode. "
+                    "Pass --usage-mode dedicated to override."
+                )
+            if usage_mode == "copilot" and eff_headroom_tier is None and not chk["requires_sudo"]:
+                plan_chk = resolve_effective_execution_plan(
+                    rec.category, rec.meta, prof, ram_gb=ram, requested_usage_mode="copilot", allow_manual_fallback_ctx=True
+                )
+                if plan_chk["effective_headroom_tier"] == "solo_desktop" and plan_chk["within_authorized_budget"]:
+                    eff_headroom_tier = "solo_desktop"
         else:
-            cands = rec.recommended_profiles(ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos, free_disk_gb=eff_free_disk_for_filter, priority=getattr(args, "priority", "balanced"))
+            cands = rec.recommended_profiles(
+                ram_gb=ram,
+                chip_family=chip_fam,
+                macos_version=eff_macos,
+                free_disk_gb=eff_free_disk_for_filter,
+                priority=getattr(args, "priority", "balanced"),
+                gpu_cores=ctx["gpu_cores"],
+                chassis=ctx["chassis"],
+                mac_slug=ctx["mac_slug"],
+                usage_mode=usage_mode,
+                target_headroom_tier=eff_headroom_tier,
+            )
             if not cands:
                 raise ValueError("No compatible daily profile for this Mac / macOS. Try m2m recommend.")
             prof = cands[0]
+            if usage_mode == "copilot" and eff_headroom_tier is None and not get_profile_requirements(prof)["requires_sudo"]:
+                plan_chk = resolve_effective_execution_plan(
+                    rec.category, rec.meta, prof, ram_gb=ram, requested_usage_mode="copilot", allow_manual_fallback_ctx=True
+                )
+                if plan_chk["effective_headroom_tier"] == "solo_desktop" and plan_chk["within_authorized_budget"]:
+                    eff_headroom_tier = "solo_desktop"
         selected = {"slug": rec.slug, "name": rec.name, "profile_id": prof["profile_id"], "category": rec.category}
     else:
         picks = recommend_top_picks_for_host(
-            records, ram_gb=ram, chip_family=chip_fam, macos_version=eff_macos,
-            free_disk_gb=eff_free_disk_for_filter, priority=getattr(args, "priority", "balanced"),
+            records,
+            ram_gb=ram,
+            chip_family=chip_fam,
+            macos_version=eff_macos,
+            free_disk_gb=eff_free_disk_for_filter,
+            priority=getattr(args, "priority", "balanced"),
+            gpu_cores=ctx["gpu_cores"],
+            chassis=ctx["chassis"],
+            mac_slug=ctx["mac_slug"],
+            usage_mode=usage_mode,
         )
         print("  👑 为这台 Mac 精选的抄作业首选（直接输入编号开始）：" if is_zh else "  👑 Curated Best Picks for Your Mac:")
         if not picks:
@@ -737,6 +837,13 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         except ValueError:
             idx = 1
         selected = picks[idx - 1]
+        if (
+            usage_mode == "copilot"
+            and eff_headroom_tier is None
+            and (selected.get("fallback_from_copilot") or selected.get("headroom_tier") == "solo_desktop")
+            and not selected.get("requires_sudo")
+        ):
+            eff_headroom_tier = "solo_desktop"
 
     slug = selected["slug"]
     model_dir = explicit_dest if explicit_dest is not None else (dest_root / slug)
@@ -760,6 +867,8 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
             "ram_gb": ram,
             **({"chip": chip_fam} if chip_fam else {}),
             **({"macos_version": eff_macos} if eff_macos else {}),
+            **({"usage_mode": usage_mode} if (explicit_usage_mode is not None or eff_headroom_tier is not None) else {}),
+            **({"headroom_tier": eff_headroom_tier} if eff_headroom_tier is not None else {}),
             "profile_id": selected["profile_id"],
             "use_cn_mirror": args.cn,
         }
@@ -806,6 +915,10 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
             check = preview["disk_check"]
             print("  磁盘需求" if is_zh else "  Disk required", check.get("required_gb"), "GB",
                   check.get("status", ""), check.get("warning") or "")
+        for adj in preview.get("runtime_adjustments") or []:
+            if adj.get("flag") == "headroom_tier_fallback" or adj.get("warning"):
+                lbl = "  内存余量提示" if is_zh else "  Headroom Warning"
+                print(f"{lbl} [{adj.get('flag')}]: {adj.get('reason') or adj.get('adjusted')}")
         if args.dry_run:
             print()
             print(
@@ -998,7 +1111,7 @@ def cmd_challenge(args: argparse.Namespace) -> int:
     if is_llm:
         tg = args.tg if args.tg > 0 else round(hint_val * 1.12, 1) if hint_val > 0 else 60.0
         pp = args.pp if args.pp > 0 else 2500.0
-        if spec_ver in ("1.1", "2.0"):
+        if spec_ver in ("1.1", "2.0", "3.0"):
             metrics = {"pp_4k_tok_s": pp, "tg_avg_tok_s": tg}
         else:
             metrics = {"pp_4k_tok_s": pp, "tg_peak_tok_s": tg}
@@ -1081,7 +1194,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     rc.add_argument("--ram", type=int, default=0, help="Target Unified Memory in GB.")
     rc.add_argument("--chip", default="", help="Target Apple Silicon chip family (e.g. m4-pro, m4, m5-ultra).")
     rc.add_argument("--macos", default="", help="Target macOS version (e.g. 15.3, 26.4, 27.2.1).")
-    rc.add_argument("--priority", choices=["balanced", "quality", "speed", "long-context"], default="balanced", help="Ranking preference.")
+    rc.add_argument("--priority", choices=["balanced", "quality", "speed", "long-context", "coding-agent"], default="balanced", help="Ranking preference.")
+    rc.add_argument("--usage-mode", choices=["copilot", "dedicated"], default="copilot", help="Target host usage mode (default: copilot).")
+    rc.add_argument("--headroom-tier", choices=["copilot", "solo_desktop"], default=None, help="Optional zero-sudo headroom tier override for copilot mode.")
     rc.add_argument("--category", choices=["llm", "vlm", "image", "video"])
     rc.add_argument("--free-disk", type=float, help="Available free disk space in GB for headroom checks.")
     rc.add_argument("--show-all", action="store_true", help="Also display skipped models with reasons.")
@@ -1091,6 +1206,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     sh.add_argument("--profile", default="", help="Select a specific profile_id from m2m recommend.")
     sh.add_argument("--ram", type=int, default=0, help="Target unified memory in GB.")
     sh.add_argument("--chip", default="", help="Target Apple Silicon chip family.")
+    sh.add_argument("--usage-mode", choices=["copilot", "dedicated"], default=None, help="Target host usage mode (default: copilot).")
+    sh.add_argument("--headroom-tier", choices=["copilot", "solo_desktop"], default=None, help="Optional zero-sudo headroom tier override for copilot mode.")
     sh.add_argument("slug", help="Model slug (e.g. qwen4-35b-a3b, deepseek-v4.1-flash, minimax-h3).")
 
     vp = sub.add_parser("validate", help="Validate all model meta.yaml and profile YAML files.")
@@ -1120,6 +1237,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     dp.add_argument("--ram", type=int, default=0, help="Target Unified Memory in GB (defaults to detected RAM).")
     dp.add_argument("--macos", default="", help="Target macOS version (e.g. 15.6, 26.4).")
     dp.add_argument("--profile", default="", help="Optional specific profile_id override.")
+    dp.add_argument("--usage-mode", choices=["copilot", "dedicated"], default=None, help="Target host usage mode (default: copilot).")
+    dp.add_argument("--headroom-tier", choices=["copilot", "solo_desktop"], default=None, help="Optional zero-sudo headroom tier override for copilot mode.")
     dp.add_argument(
         "--local-weights",
         "--skip-download",
@@ -1138,7 +1257,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     qs = sub.add_parser("quickstart", help="Zero-config interactive Mac deployment wizard (no Cursor/Claude needed).")
     qs.add_argument("--slug", default="", help="Target model slug to deploy directly.")
     qs.add_argument("--profile", default="", help="Target profile_id to keep exact selection.")
-    qs.add_argument("--priority", choices=["balanced", "quality", "speed", "long-context"], default="balanced")
+    qs.add_argument("--priority", choices=["balanced", "quality", "speed", "long-context", "coding-agent"], default="balanced")
+    qs.add_argument("--usage-mode", choices=["copilot", "dedicated"], default=None, help="Target host usage mode (default: copilot).")
+    qs.add_argument("--headroom-tier", choices=["copilot", "solo_desktop"], default=None, help="Optional zero-sudo headroom tier override for copilot mode.")
     qs.add_argument("--cn", action="store_true", help="Enable Mainland China hf-mirror.com & PyPI mirror acceleration & Chinese UI.")
     qs.add_argument("--chip", default="", help="Override Apple Silicon chip family (e.g. m4-pro, m4, m5-ultra).")
     qs.add_argument("--ram", type=int, default=0, help="Override Unified Memory in GB.")
@@ -1190,7 +1311,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ch.add_argument("--engine", default="oMLX 0.8.3", help="Inference engine & version.")
     ch.add_argument("--quant", default="MLX 4-bit", help="Quantization / precision label.")
     ch.add_argument("--sudo", action="store_true", help="Mark candidate as requiring sudo sysctl Metal limit tuning.")
-    ch.add_argument("--spec-version", choices=["1.0", "1.1", "2.0"], default="1.0", help="Benchmark spec generation.")
+    ch.add_argument("--spec-version", choices=["1.0", "1.1", "2.0", "3.0"], default="1.0", help="Benchmark spec generation.")
     ch.add_argument("--cmd-str", default="", help="Exact reproducible launch command or omlx-recipe.")
     ch.add_argument("--write", action="store_true", help="Write the generated profile YAML into models/<cat>/<slug>/profiles/.")
 

@@ -32,6 +32,7 @@ from .registry import (
     find_repo_root,
     install_disk_gb,
     load_registry,
+    load_yaml_safe,
     resolve_profile_quant_quality,
 )
 from .roofline import compute_profile_roofline
@@ -44,11 +45,19 @@ from .schema import (
     VALID_FIDELITY_GRADES,
     VALID_MACHINE_MODEL_STATES,
     VALID_PRECISION_TIERS,
+    _ctx_metric_tag,
+    _extract_measured_metric_tiers,
+    classify_swap_state,
     classify_usability_tier,
+    compute_usable_context,
     evaluate_v21_fidelity,
     extract_headline_perf,
     extract_max_context_tokens,
+    extract_server_ctx_limit_from_recipe_or_cmd,
+    extract_splash_max_memory_mib,
     infer_precision_tier,
+    is_preallocated_or_capped_ctx_profile,
+    is_valid_v3_warm_reuse_evidence,
     validate_machine_ledger,
     validate_ocp_gates,
     validate_profile,
@@ -311,13 +320,88 @@ def validate_supply_chain_lock(
         contrib = str(cand.get("contributor") or "").strip().lower()
         is_external_contrib = bool(contrib and contrib not in _INTERNAL_LAB_HANDLES)
         if explicit_hf and _is_third_party_hf_repo(explicit_hf, meta):
-            if (spec_ver == "2.0" or is_external_contrib or has_non_legacy_patch) and not has_valid_hf_rev:
+            if (spec_ver in ("2.0", "3.0") or is_external_contrib or has_non_legacy_patch) and not has_valid_hf_rev:
                 errs.append(
                     f"supply-chain lock: Pomavia Lab verified profile using third-party repo '{explicit_hf}' "
                     "must pin an immutable hex 'hf_revision' commit SHA"
                 )
 
     return errs
+
+
+def _track_role_slot(profile: dict[str, Any]) -> str:
+    """Bucket an active profile into its Gate 5 role slot (`daily_slot`, `dedicated_slot`, or `experimental_slot`)."""
+    role = str(profile.get("role_tag") or "").strip().lower()
+    if role == "experimental":
+        return "experimental_slot"
+    if role in ("dedicated-max", "long-ctx"):
+        return "dedicated_slot"
+    return "daily_slot"
+
+
+def _effective_usable_ctx_for_evolution(
+    category: str,
+    profile: dict[str, Any],
+    meta: dict[str, Any] | None = None,
+) -> int | None:
+    """Resolve usable context tokens for Gate 5 dual-role complementarity and context expansion comparisons."""
+    if category not in ("llm", "vlm"):
+        return None
+    comp_u = compute_usable_context(profile, meta)["usable_ctx"]
+    if comp_u is not None:
+        return int(comp_u)
+    decl_u = profile.get("usable_ctx")
+    if isinstance(decl_u, int) and not isinstance(decl_u, bool) and decl_u > 0:
+        return int(decl_u)
+    return extract_max_context_tokens(profile)
+
+
+def _dedicated_complements_daily(
+    category: str,
+    ded_profile: dict[str, Any],
+    daily_profile: dict[str, Any],
+    meta: dict[str, Any] | None = None,
+) -> tuple[bool, float, int | None, int | None]:
+    """Return `(is_complementary, ded_vs_daily_speed_pct, ded_usable_ctx, daily_usable_ctx)`."""
+    ded_val, _, higher, _ = _primary_score(category, ded_profile)
+    daily_val, _, _, _ = _primary_score(category, daily_profile)
+    if higher:
+        speed_gain_pct = round(((ded_val - daily_val) / max(1e-6, daily_val)) * 100.0, 2)
+    else:
+        speed_gain_pct = round(((daily_val - ded_val) / max(1e-6, daily_val)) * 100.0, 2)
+
+    ded_ctx = _effective_usable_ctx_for_evolution(category, ded_profile, meta)
+    daily_ctx = _effective_usable_ctx_for_evolution(category, daily_profile, meta)
+    strictly_larger_ctx = bool(
+        category in ("llm", "vlm")
+        and ded_ctx is not None
+        and daily_ctx is not None
+        and ded_ctx > daily_ctx
+    )
+    complements = bool(strictly_larger_ctx or speed_gain_pct >= MIN_SPEED_IMPROVEMENT_PCT)
+    return complements, speed_gain_pct, ded_ctx, daily_ctx
+
+
+def _daily_dominates_dedicated(
+    category: str,
+    daily_profile: dict[str, Any],
+    ded_profile: dict[str, Any],
+    meta: dict[str, Any] | None = None,
+) -> bool:
+    """Return True only when a `daily_slot` profile completely dominates an existing `dedicated_slot` peer."""
+    complements, _, ded_ctx, daily_ctx = _dedicated_complements_daily(category, ded_profile, daily_profile, meta)
+    if complements:
+        return False
+    daily_val, _, higher, _ = _primary_score(category, daily_profile)
+    ded_val, _, _, _ = _primary_score(category, ded_profile)
+    if higher:
+        daily_vs_ded_pct = round(((daily_val - ded_val) / max(1e-6, ded_val)) * 100.0, 2)
+    else:
+        daily_vs_ded_pct = round(((ded_val - daily_val) / max(1e-6, ded_val)) * 100.0, 2)
+    ctx_ge = (category not in ("llm", "vlm")) or (
+        daily_ctx is not None and ded_ctx is not None and daily_ctx >= ded_ctx
+    )
+    return bool(ctx_ge and daily_vs_ded_pct >= -2.0)
 
 
 def compare_same_track_evolution(
@@ -327,9 +411,11 @@ def compare_same_track_evolution(
     *,
     is_in_place_update: bool = False,
     existing_same_id: dict[str, Any] | None = None,
+    meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Evaluate 4D Same-Track Fair Evolution (`NEW_TRACK_UNLOCKED`, `IN_PLACE_UPDATE`,
-    `SUPERSEDES_CHAMPION`, `SPEC_UPGRADE_ELIGIBLE`, or `BELOW_CHAMPION`).
+    """Evaluate 4D Same-Track Fair Evolution (`NEW_TRACK_UNLOCKED`, `ROLE_COMPLEMENT_UNLOCKED`,
+    `IN_PLACE_UPDATE`, `SUPERSEDES_CHAMPION`, `SPEC_UPGRADE_ELIGIBLE`,
+    `DUPLICATE_TRACK_ROLE_CONFLICT`, or `BELOW_CHAMPION`).
     """
     cand_pid = str(cand.get("profile_id") or "")
     cand_ram = int(cand.get("ram_gb") or 0) if _is_num(cand.get("ram_gb")) else 0
@@ -337,6 +423,7 @@ def compare_same_track_evolution(
     cand_track = profile_track_key(cand)
     cand_chip_fam, _, cand_prec_tier, cand_req_sudo = cand_track
     cand_val, unit, higher, cand_spec = _primary_score(category, cand)
+    cand_slot = _track_role_slot(cand)
 
     other_peers = [
         p
@@ -345,6 +432,17 @@ def compare_same_track_evolution(
         and str(p.get("status", "active") or "active") != "superseded"
         and profile_track_key(p) == cand_track
     ]
+
+    if existing_same_id is None and cand_pid:
+        existing_same_id = next(
+            (
+                p
+                for p in active_peers
+                if p.get("profile_id") == cand_pid
+                and str(p.get("status", "active") or "active") != "superseded"
+            ),
+            None,
+        )
 
     if is_in_place_update:
         prev_val = None
@@ -357,6 +455,138 @@ def compare_same_track_evolution(
                     delta_pct = round(((cand_val - prev_val) / max(1e-6, prev_val)) * 100.0, 2)
                 else:
                     delta_pct = round(((prev_val - cand_val) / max(1e-6, prev_val)) * 100.0, 2)
+
+        def _norm_role(p: dict[str, Any] | None) -> str:
+            return str((p or {}).get("role_tag") or "").strip().lower()
+
+        # Guard illegal experimental promotion on in-place update
+        if cand_slot == "experimental_slot" and (
+            cand.get("tier_recommended") is True or cand.get("recommended") is True
+        ):
+            return {
+                "classification": "BELOW_CHAMPION",
+                "passed": False,
+                "beats_record": False,
+                "spec_upgrade_eligible": False,
+                "delta_pct": delta_pct,
+                "code_py_delta_pct": None,
+                "candidate_val": cand_val,
+                "reigning_val": prev_val,
+                "reigning_by": existing_same_id.get("contributor") if existing_same_id else cand.get("contributor"),
+                "reigning_spec": prev_spec,
+                "reigning_profile_id": cand_pid,
+                "unit": unit,
+                "superseded_candidates": [],
+                "verdict": (
+                    f"IN_PLACE_UPDATE REJECTED: experimental profile '{cand_pid}' cannot set "
+                    "tier_recommended/recommended=true"
+                ),
+            }
+
+        # Apply strict final-set slot uniqueness & dual-slot complementarity re-validation
+        # whenever v3.0, dedicated-max, a role/slot mutation, or a non-existing id is involved,
+        # while keeping unmodified legacy 1.0/1.1/2.0 multi-profile tracks green under certify --machine --all.
+        cand_spec_norm = str(cand.get("bench_spec_version") or "1.0").strip()
+        has_v3_in_track = (cand_spec_norm == "3.0") or any(
+            str(p.get("bench_spec_version") or "1.0").strip() == "3.0" for p in other_peers
+        )
+        has_dedicated_max_in_track = (_norm_role(cand) == "dedicated-max") or any(
+            _norm_role(p) == "dedicated-max" for p in other_peers
+        )
+        role_or_slot_changed = bool(
+            existing_same_id is not None
+            and (
+                _norm_role(existing_same_id) != _norm_role(cand)
+                or _track_role_slot(existing_same_id) != cand_slot
+            )
+        )
+        enforce_strict_in_place = bool(
+            other_peers
+            and (
+                has_v3_in_track
+                or has_dedicated_max_in_track
+                or role_or_slot_changed
+                or existing_same_id is None
+            )
+        )
+
+        if enforce_strict_in_place:
+            final_set = [cand, *other_peers]
+            daily_in_final = [p for p in final_set if _track_role_slot(p) == "daily_slot"]
+            ded_in_final = [p for p in final_set if _track_role_slot(p) == "dedicated_slot"]
+
+            if len(daily_in_final) > 1:
+                dup_ids = [str(p.get("profile_id") or "") for p in daily_in_final]
+                return {
+                    "classification": "DUPLICATE_TRACK_ROLE_CONFLICT",
+                    "passed": False,
+                    "beats_record": False,
+                    "spec_upgrade_eligible": False,
+                    "delta_pct": delta_pct,
+                    "code_py_delta_pct": None,
+                    "candidate_val": cand_val,
+                    "reigning_val": prev_val,
+                    "reigning_by": existing_same_id.get("contributor") if existing_same_id else cand.get("contributor"),
+                    "reigning_spec": prev_spec,
+                    "reigning_profile_id": cand_pid,
+                    "unit": unit,
+                    "superseded_candidates": [],
+                    "verdict": (
+                        f"DUPLICATE_TRACK_ROLE_CONFLICT: multiple active profiles occupy daily_slot in the same "
+                        f"4D track after in-place update: {dup_ids}"
+                    ),
+                }
+
+            if len(ded_in_final) > 1:
+                dup_ids = [str(p.get("profile_id") or "") for p in ded_in_final]
+                return {
+                    "classification": "DUPLICATE_TRACK_ROLE_CONFLICT",
+                    "passed": False,
+                    "beats_record": False,
+                    "spec_upgrade_eligible": False,
+                    "delta_pct": delta_pct,
+                    "code_py_delta_pct": None,
+                    "candidate_val": cand_val,
+                    "reigning_val": prev_val,
+                    "reigning_by": existing_same_id.get("contributor") if existing_same_id else cand.get("contributor"),
+                    "reigning_spec": prev_spec,
+                    "reigning_profile_id": cand_pid,
+                    "unit": unit,
+                    "superseded_candidates": [],
+                    "verdict": (
+                        f"DUPLICATE_TRACK_ROLE_CONFLICT: multiple active profiles occupy dedicated_slot in the same "
+                        f"4D track after in-place update: {dup_ids}"
+                    ),
+                }
+
+            if len(daily_in_final) == 1 and len(ded_in_final) == 1:
+                daily_p = daily_in_final[0]
+                ded_p = ded_in_final[0]
+                complements, sp_pct, ded_ctx, daily_ctx = _dedicated_complements_daily(
+                    category, ded_p, daily_p, meta
+                )
+                if not complements:
+                    return {
+                        "classification": "BELOW_CHAMPION",
+                        "passed": False,
+                        "beats_record": False,
+                        "spec_upgrade_eligible": False,
+                        "delta_pct": sp_pct,
+                        "code_py_delta_pct": None,
+                        "candidate_val": cand_val,
+                        "reigning_val": _primary_score(category, daily_p)[0],
+                        "reigning_by": daily_p.get("contributor"),
+                        "reigning_spec": _primary_score(category, daily_p)[3],
+                        "reigning_profile_id": str(daily_p.get("profile_id") or ""),
+                        "unit": unit,
+                        "superseded_candidates": [],
+                        "verdict": (
+                            f"IN_PLACE_UPDATE REJECTED: dedicated_slot profile '{ded_p.get('profile_id')}' "
+                            f"(ctx={ded_ctx}, speed {sp_pct:+.1f}% vs daily_slot '{daily_p.get('profile_id')}' "
+                            f"ctx={daily_ctx}) no longer provides strictly larger usable_ctx or >= +5.0% speedup"
+                        ),
+                    }
+
         return {
             "classification": "IN_PLACE_UPDATE",
             "passed": True,
@@ -396,10 +626,175 @@ def compare_same_track_evolution(
             ),
         }
 
+    # Partition same-4D-track peers into same-slot rivals vs cross-slot complementary peers
+    same_slot_peers = [p for p in other_peers if _track_role_slot(p) == cand_slot]
+    cross_slot_peers = [
+        p
+        for p in other_peers
+        if _track_role_slot(p) != cand_slot and _track_role_slot(p) != "experimental_slot"
+    ]
+
+    if cand_slot == "dedicated_slot":
+        daily_peers = [p for p in cross_slot_peers if _track_role_slot(p) == "daily_slot"]
+        for dp in daily_peers:
+            complements, sp_pct, ded_ctx, daily_ctx = _dedicated_complements_daily(category, cand, dp, meta)
+            if not complements:
+                dp_val, _, _, dp_spec = _primary_score(category, dp)
+                return {
+                    "classification": "BELOW_CHAMPION",
+                    "passed": False,
+                    "beats_record": False,
+                    "spec_upgrade_eligible": False,
+                    "delta_pct": sp_pct,
+                    "code_py_delta_pct": None,
+                    "candidate_val": cand_val,
+                    "reigning_val": dp_val,
+                    "reigning_by": dp.get("contributor", "@hiddendevj"),
+                    "reigning_spec": dp_spec,
+                    "reigning_profile_id": str(dp.get("profile_id") or ""),
+                    "unit": unit,
+                    "superseded_candidates": [],
+                    "verdict": (
+                        f"DOES NOT COMPLEMENT DAILY CHAMPION: dedicated_slot '{cand_pid}' "
+                        f"(ctx={ded_ctx}, {cand_val:g} {unit} [{sp_pct:+.1f}%]) must provide strictly larger "
+                        f"usable_ctx (> {daily_ctx}) or >= +5.0% speed over daily_slot '{dp.get('profile_id')}'"
+                    ),
+                }
+
+        if not same_slot_peers:
+            if daily_peers:
+                ref_dp = (
+                    max(daily_peers, key=lambda p: _primary_score(category, p)[0])
+                    if higher
+                    else min(daily_peers, key=lambda p: _primary_score(category, p)[0])
+                )
+                _, sp_pct, ded_ctx, daily_ctx = _dedicated_complements_daily(category, cand, ref_dp, meta)
+                dp_val, _, _, dp_spec = _primary_score(category, ref_dp)
+                return {
+                    "classification": "ROLE_COMPLEMENT_UNLOCKED",
+                    "passed": True,
+                    "beats_record": True,
+                    "spec_upgrade_eligible": False,
+                    "delta_pct": sp_pct,
+                    "code_py_delta_pct": None,
+                    "candidate_val": cand_val,
+                    "reigning_val": dp_val,
+                    "reigning_by": ref_dp.get("contributor", "@hiddendevj"),
+                    "reigning_spec": dp_spec,
+                    "reigning_profile_id": str(ref_dp.get("profile_id") or ""),
+                    "unit": unit,
+                    "superseded_candidates": [],
+                    "verdict": (
+                        f"ROLE_COMPLEMENT_UNLOCKED (dedicated_slot '{cand_pid}' complements daily_slot "
+                        f"'{ref_dp.get('profile_id')}': ctx {daily_ctx}->{ded_ctx}, speed {sp_pct:+.1f}%)"
+                    ),
+                }
+            sudo_lbl = " · sudo" if cand_req_sudo else ""
+            return {
+                "classification": "NEW_TRACK_UNLOCKED",
+                "passed": True,
+                "beats_record": True,
+                "spec_upgrade_eligible": False,
+                "delta_pct": 100.0,
+                "code_py_delta_pct": None,
+                "candidate_val": cand_val,
+                "reigning_val": None,
+                "reigning_by": None,
+                "reigning_spec": None,
+                "reigning_profile_id": None,
+                "unit": unit,
+                "superseded_candidates": [],
+                "verdict": (
+                    f"NEW CHIP / PRECISION TRACK UNLOCKED "
+                    f"({cand.get('chip')} [{cand_chip_fam}] · {cand_ram} GB · {cand_prec_tier}{sudo_lbl})"
+                ),
+            }
+
+    elif cand_slot == "daily_slot" and not same_slot_peers:
+        ded_peers = [p for p in cross_slot_peers if _track_role_slot(p) == "dedicated_slot"]
+        if ded_peers:
+            ref_ded = (
+                max(ded_peers, key=lambda p: _primary_score(category, p)[0])
+                if higher
+                else min(ded_peers, key=lambda p: _primary_score(category, p)[0])
+            )
+            ded_val, _, _, ded_spec = _primary_score(category, ref_ded)
+            if higher:
+                d_pct = round(((cand_val - ded_val) / max(1e-6, ded_val)) * 100.0, 2)
+            else:
+                d_pct = round(((ded_val - cand_val) / max(1e-6, ded_val)) * 100.0, 2)
+            dominated_ded_ids = [
+                str(dp.get("profile_id") or "")
+                for dp in ded_peers
+                if str(dp.get("profile_id") or "") and _daily_dominates_dedicated(category, cand, dp, meta)
+            ]
+            return {
+                "classification": "ROLE_COMPLEMENT_UNLOCKED",
+                "passed": True,
+                "beats_record": True,
+                "spec_upgrade_eligible": False,
+                "delta_pct": d_pct,
+                "code_py_delta_pct": None,
+                "candidate_val": cand_val,
+                "reigning_val": ded_val,
+                "reigning_by": ref_ded.get("contributor", "@hiddendevj"),
+                "reigning_spec": ded_spec,
+                "reigning_profile_id": str(ref_ded.get("profile_id") or ""),
+                "unit": unit,
+                "superseded_candidates": dominated_ded_ids,
+                "verdict": (
+                    f"ROLE_COMPLEMENT_UNLOCKED (daily_slot '{cand_pid}' unlocks copilot-budgeted slot alongside "
+                    f"dedicated_slot '{ref_ded.get('profile_id')}' at {cand_val:g} {unit})"
+                ),
+            }
+        sudo_lbl = " · sudo" if cand_req_sudo else ""
+        return {
+            "classification": "NEW_TRACK_UNLOCKED",
+            "passed": True,
+            "beats_record": True,
+            "spec_upgrade_eligible": False,
+            "delta_pct": 100.0,
+            "code_py_delta_pct": None,
+            "candidate_val": cand_val,
+            "reigning_val": None,
+            "reigning_by": None,
+            "reigning_spec": None,
+            "reigning_profile_id": None,
+            "unit": unit,
+            "superseded_candidates": [],
+            "verdict": (
+                f"NEW CHIP / PRECISION TRACK UNLOCKED "
+                f"({cand.get('chip')} [{cand_chip_fam}] · {cand_ram} GB · {cand_prec_tier}{sudo_lbl})"
+            ),
+        }
+
+    elif not same_slot_peers:
+        sudo_lbl = " · sudo" if cand_req_sudo else ""
+        return {
+            "classification": "NEW_TRACK_UNLOCKED",
+            "passed": True,
+            "beats_record": True,
+            "spec_upgrade_eligible": False,
+            "delta_pct": 100.0,
+            "code_py_delta_pct": None,
+            "candidate_val": cand_val,
+            "reigning_val": None,
+            "reigning_by": None,
+            "reigning_spec": None,
+            "reigning_profile_id": None,
+            "unit": unit,
+            "superseded_candidates": [],
+            "verdict": (
+                f"NEW CHIP / PRECISION TRACK UNLOCKED "
+                f"({cand.get('chip')} [{cand_chip_fam}] · {cand_ram} GB · {cand_prec_tier}{sudo_lbl})"
+            ),
+        }
+
+    # Same-slot competition strictly within `same_slot_peers`
     reigning = (
-        max(other_peers, key=lambda p: _primary_score(category, p)[0])
+        max(same_slot_peers, key=lambda p: _primary_score(category, p)[0])
         if higher
-        else min(other_peers, key=lambda p: _primary_score(category, p)[0])
+        else min(same_slot_peers, key=lambda p: _primary_score(category, p)[0])
     )
     prev_val, _, _, prev_spec = _primary_score(category, reigning)
     prev_by = reigning.get("contributor", "@hiddendevj")
@@ -429,18 +824,19 @@ def compare_same_track_evolution(
         and (wired_saved_gb >= 1.0 or (wired_saved_gb / float(prev_wired)) >= 0.05)
     )
 
-    cand_ctx = extract_max_context_tokens(cand)
-    prev_ctx = extract_max_context_tokens(reigning)
+    cand_ctx = _effective_usable_ctx_for_evolution(category, cand, meta)
+    prev_ctx = _effective_usable_ctx_for_evolution(category, reigning, meta)
     expands_context = bool(cand_ctx is not None and prev_ctx is not None and cand_ctx > prev_ctx)
 
-    is_cross_gen_v2 = cand_spec == "2.0" and prev_spec in ("1.0", "1.1")
+    is_cross_gen_v1_to_v23 = cand_spec in ("2.0", "3.0") and prev_spec in ("1.0", "1.1")
+    is_cross_gen_v3 = cand_spec == "3.0" and prev_spec == "2.0"
     code_py_delta_pct: float | None = None
     spec_upgrade_eligible = False
 
     if beats_speed:
         beats_record = True
         verdict = f"NEW SPEED RECORD (+{delta_pct:.1f}% vs {prev_val:g} {unit} by {prev_by})"
-    elif is_cross_gen_v2:
+    elif is_cross_gen_v1_to_v23:
         tg_by_task = cand_metrics.get("tg_by_task") if isinstance(cand_metrics.get("tg_by_task"), dict) else {}
         cand_code_py = tg_by_task.get("code_py")
         prev_task_map = prev_metrics.get("tg_by_task") if isinstance(prev_metrics.get("tg_by_task"), dict) else {}
@@ -480,8 +876,8 @@ def compare_same_track_evolution(
                 else ""
             )
             verdict = (
-                f"SPEC_UPGRADE_ELIGIBLE (v2.0 5-task avg {cand_val:g} {unit}{code_note} vs legacy "
-                f"v{prev_spec} {prev_val:g} {unit} by {prev_by}; queued for Lab same-caliber v2.0 re-verification)"
+                f"SPEC_UPGRADE_ELIGIBLE (v{cand_spec} 5-task avg {cand_val:g} {unit}{code_note} vs legacy "
+                f"v{prev_spec} {prev_val:g} {unit} by {prev_by}; queued for Lab same-caliber v{cand_spec} re-verification)"
             )
     elif unlocks_lower_ram:
         beats_record = True
@@ -495,6 +891,13 @@ def compare_same_track_evolution(
     elif expands_context and delta_pct >= -2.0:
         beats_record = True
         verdict = f"NEW CONTEXT RECORD (expands zero-swap context {prev_ctx} -> {cand_ctx} tokens)"
+    elif is_cross_gen_v3:
+        beats_record = False
+        spec_upgrade_eligible = True
+        verdict = (
+            f"SPEC_UPGRADE_ELIGIBLE (v3.0 5-task avg {cand_val:g} {unit} [{delta_pct:+.1f}%] vs "
+            f"v2.0 {prev_val:g} {unit} by {prev_by}; eligible for v3.0 same-slot protocol upgrade)"
+        )
     else:
         beats_record = False
         verdict = (
@@ -506,12 +909,18 @@ def compare_same_track_evolution(
         classification = "SUPERSEDES_CHAMPION"
         passed = True
         superseded_ids = [prev_pid] if prev_pid else []
-        for peer in other_peers:
+        for peer in same_slot_peers:
             pid_other = str(peer.get("profile_id") or "")
             if pid_other and pid_other not in superseded_ids:
                 p_val, _, _, _ = _primary_score(category, peer)
                 if (higher and cand_val >= p_val) or (not higher and cand_val <= p_val):
                     superseded_ids.append(pid_other)
+        if cand_slot == "daily_slot":
+            for dp in cross_slot_peers:
+                if _track_role_slot(dp) == "dedicated_slot":
+                    dp_id = str(dp.get("profile_id") or "")
+                    if dp_id and dp_id not in superseded_ids and _daily_dominates_dedicated(category, cand, dp, meta):
+                        superseded_ids.append(dp_id)
     elif spec_upgrade_eligible:
         classification = "SPEC_UPGRADE_ELIGIBLE"
         passed = True
@@ -570,19 +979,473 @@ def _is_git_tracked_in_head(repo: Path, target_file: Path) -> bool:
         return False
 
 
+def _load_git_head_profile_if_modified(repo: Path, target_file: Path) -> dict[str, Any] | None:
+    """If `target_file` is tracked in HEAD and locally modified, return its parsed HEAD YAML mapping."""
+    if not (repo / ".git").exists():
+        return None
+    try:
+        rel = target_file.resolve().relative_to(repo.resolve()).as_posix()
+        st = subprocess.run(
+            ["git", "-C", str(repo), "status", "--porcelain", "--", rel],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+        )
+        line = st.stdout.splitlines()[0] if st.stdout.splitlines() else ""
+        if not line or line.startswith(("A ", "??")):
+            return None
+        show = subprocess.run(
+            ["git", "-C", str(repo), "show", f"HEAD:{rel}"],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+        )
+        if show.returncode != 0 or not show.stdout.strip():
+            return None
+        loaded = load_yaml_safe(show.stdout)
+        return loaded if isinstance(loaded, dict) else None
+    except Exception:
+        return None
+
+
+def _v3_tier_reserve_toks(ctx_target: int) -> int:
+    if ctx_target >= 65536:
+        return 512
+    if ctx_target >= 32768:
+        return 384
+    if ctx_target >= 16384:
+        return 224
+    return 128
+
+
+def _extract_report_tier_warm_triple(
+    report: dict[str, Any],
+    tier_ctx: int,
+    entry: dict[str, Any],
+) -> tuple[Any, Any, Any]:
+    """Extract `(ttft_warm_ms, warm_cached_tokens, warm_prompt_tokens)` for `tier_ctx` from a `.report.json`."""
+    tag = _ctx_metric_tag(tier_ctx)
+
+    def _from_warm_dict(wd: dict[str, Any]) -> tuple[Any, Any, Any]:
+        ms = wd.get("ttft_warm_ms")
+        if ms is None:
+            ms = wd.get("ttft_warm_reuse_ms")
+        if ms is None:
+            ms = wd.get(f"ttft_warm_{tag}_ms")
+        cached = wd.get("warm_cached_tokens")
+        if cached is None:
+            cached = wd.get("cached_tokens")
+        if cached is None:
+            cached = wd.get(f"warm_cached_tokens_{tag}")
+        prompt = wd.get("warm_prompt_tokens")
+        if prompt is None:
+            prompt = wd.get("prompt_tokens")
+        if prompt is None:
+            prompt = wd.get(f"warm_prompt_tokens_{tag}")
+        return ms, cached, prompt
+
+    t2_in_entry = entry.get("turn2_warm_reuse")
+    if isinstance(t2_in_entry, dict):
+        triple = _from_warm_dict(t2_in_entry)
+        if any(v is not None for v in triple):
+            return triple
+
+    ms_e = entry.get("ttft_warm_ms")
+    if ms_e is None:
+        ms_e = entry.get("ttft_warm_reuse_ms")
+    if ms_e is None:
+        ms_e = entry.get(f"ttft_warm_{tag}_ms")
+    c_e = entry.get("warm_cached_tokens")
+    if c_e is None:
+        c_e = entry.get(f"warm_cached_tokens_{tag}")
+    p_e = entry.get("warm_prompt_tokens")
+    if p_e is None:
+        p_e = entry.get(f"warm_prompt_tokens_{tag}")
+    if any(v is not None for v in (ms_e, c_e, p_e)):
+        return ms_e, c_e, p_e
+
+    for top_k in ("turn2_warm_reuse_by_tier", "turn2_warm_reuse"):
+        top_blk = report.get(top_k)
+        if not isinstance(top_blk, dict):
+            continue
+        by_t = top_blk.get(str(tier_ctx)) if str(tier_ctx) in top_blk else top_blk.get(tier_ctx)
+        if isinstance(by_t, dict):
+            triple = _from_warm_dict(by_t)
+            if any(v is not None for v in triple):
+                return triple
+        if top_blk.get("anchor_ctx_tokens") == tier_ctx:
+            triple = _from_warm_dict(top_blk)
+            if any(v is not None for v in triple):
+                return triple
+
+    rep_metrics = report.get("metrics")
+    if isinstance(rep_metrics, dict):
+        ms_m = rep_metrics.get(f"ttft_warm_{tag}_ms")
+        c_m = rep_metrics.get(f"warm_cached_tokens_{tag}")
+        p_m = rep_metrics.get(f"warm_prompt_tokens_{tag}")
+        if any(v is not None for v in (ms_m, c_m, p_m)):
+            return ms_m, c_m, p_m
+
+    return None, None, None
+
+
+def _discover_companion_report(
+    p_path: Path,
+    pid: str,
+    benv: Any,
+    explicit_report: dict[str, Any] | Path | str | None,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Resolve explicit or sibling `.report.json` companion for v3.0 Gate 1 audit."""
+    if explicit_report is not None:
+        if isinstance(explicit_report, dict):
+            return explicit_report, []
+        rep_p = Path(explicit_report)
+        if not rep_p.is_file():
+            return None, [f"{p_path}: Gate 1 — explicit bench_report '{rep_p}' does not exist"]
+        try:
+            loaded = json.loads(rep_p.read_text(encoding="utf-8"))
+        except Exception as exc:
+            return None, [f"{p_path}: Gate 1 — failed to parse companion report '{rep_p}': {exc}"]
+        if not isinstance(loaded, dict):
+            return None, [f"{p_path}: Gate 1 — companion report '{rep_p}' root must be a JSON object"]
+        return loaded, []
+
+    candidates: list[Path] = [p_path.with_suffix(".report.json")]
+    if pid and p_path.stem != pid:
+        candidates.append(p_path.parent / f"{pid}.report.json")
+    if isinstance(benv, dict) and isinstance(benv.get("report_path"), str) and benv["report_path"].strip():
+        rp = Path(benv["report_path"].strip())
+        candidates.append(rp if rp.is_absolute() else (p_path.parent / rp))
+
+    for cand_p in candidates:
+        if cand_p.is_file():
+            try:
+                loaded = json.loads(cand_p.read_text(encoding="utf-8"))
+            except Exception as exc:
+                return None, [f"{p_path}: Gate 1 — failed to parse companion report '{cand_p}': {exc}"]
+            if not isinstance(loaded, dict):
+                return None, [f"{p_path}: Gate 1 — companion report '{cand_p}' root must be a JSON object"]
+            return loaded, []
+    return None, []
+
+
+def _validate_v3_companion_report(
+    cand: dict[str, Any],
+    eff_cat: str,
+    p_path: Path,
+    report: dict[str, Any],
+) -> list[str]:
+    """Enforce v3.0 Gate 1 `.report.json` equivalence, calibration, per-tier completeness & warm consistency."""
+    errs: list[str] = []
+    benv = cand.get("bench_env") if isinstance(cand.get("bench_env"), dict) else {}
+    metrics_d = cand.get("metrics") if isinstance(cand.get("metrics"), dict) else {}
+    recipe = cand.get("recipe") if isinstance(cand.get("recipe"), dict) else {}
+    launch_cmd = str(recipe.get("launch_cmd") or "")
+
+    # 1. Version, mode, diagnostic flag, and evidence hash parity
+    rep_ver = str(report.get("bench_spec_version") or "").strip()
+    if rep_ver and rep_ver != "3.0":
+        errs.append(
+            f"{p_path}: Gate 1 — companion report bench_spec_version '{rep_ver}' disagrees with v3.0 profile"
+        )
+    rep_mode = str(report.get("mode") or "").strip().lower()
+    if rep_mode != "full":
+        errs.append(
+            f"{p_path}: Gate 1 — companion report mode '{report.get('mode')}' must be 'full' for v3.0 certification"
+        )
+    if report.get("remote_diagnostic") is True:
+        errs.append(
+            f"{p_path}: Gate 1 — companion report has remote_diagnostic=true and cannot pass v3.0 certification"
+        )
+    rep_sha = str(report.get("evidence_sha256") or "").strip()
+    yaml_sha = str(benv.get("evidence_sha256") or "").strip()
+    if rep_sha and yaml_sha and rep_sha != yaml_sha:
+        errs.append(
+            f"{p_path}: Gate 1 — companion report evidence_sha256 ({rep_sha}) disagrees with YAML bench_env.evidence_sha256 ({yaml_sha})"
+        )
+
+    if eff_cat in ("image", "video"):
+        rep_tm = report.get("timing_mode")
+        if rep_tm is not None and str(rep_tm).strip() != str(cand.get("timing_mode") or "").strip():
+            errs.append(
+                f"{p_path}: Gate 1 — companion report timing_mode '{rep_tm}' disagrees with YAML timing_mode '{cand.get('timing_mode')}'"
+            )
+        rep_benv = report.get("bench_env")
+        if isinstance(rep_benv, dict):
+            r_sw = rep_benv.get("swapouts_delta")
+            if not isinstance(r_sw, int) or isinstance(r_sw, bool) or r_sw != 0:
+                errs.append(
+                    f"{p_path}: Gate 1 — companion media report bench_env.swapouts_delta ({r_sw!r}) must be 0"
+                )
+        rep_m = report.get("metrics")
+        if isinstance(rep_m, dict):
+            for mk in ("gen_s", "effective_working_set_gib"):
+                if not _is_pos_num(rep_m.get(mk)):
+                    errs.append(f"{p_path}: Gate 1 — companion media report missing positive metrics.{mk}")
+                elif _is_pos_num(metrics_d.get(mk)):
+                    rv, yv = float(rep_m[mk]), float(metrics_d[mk])
+                    if abs(yv - rv) > max(0.05, 0.01 * rv):
+                        errs.append(
+                            f"{p_path}: Gate 1 — YAML metrics.{mk}={yv} disagrees with companion report {rv}"
+                        )
+        return errs
+
+    # 2. Preallocated / capped engine startup fingerprint equivalence
+    if is_preallocated_or_capped_ctx_profile(cand):
+        try:
+            recipe_ctx = extract_server_ctx_limit_from_recipe_or_cmd(launch_cmd, recipe, profile=cand)
+        except ValueError:
+            recipe_ctx = None
+        try:
+            recipe_mem_mib = extract_splash_max_memory_mib(launch_cmd, recipe)
+        except ValueError:
+            recipe_mem_mib = None
+
+        tested_ctx = report.get("tested_server_ctx_limit")
+        if not isinstance(tested_ctx, int) or isinstance(tested_ctx, bool) or tested_ctx <= 0:
+            errs.append(
+                f"{p_path}: Gate 1 — v3.0 preallocated/capped engine companion report missing positive integer 'tested_server_ctx_limit'"
+            )
+        elif recipe_ctx is None or recipe_ctx != tested_ctx:
+            errs.append(
+                f"{p_path}: Gate 1 — preallocated engine recipe context ({recipe_ctx}) must equal companion report tested_server_ctx_limit ({tested_ctx})"
+            )
+
+        tested_mem = report.get("tested_max_memory_mib")
+        if tested_mem is not None and (not isinstance(tested_mem, int) or isinstance(tested_mem, bool) or tested_mem <= 0):
+            errs.append(
+                f"{p_path}: Gate 1 — companion report tested_max_memory_mib ({tested_mem!r}) must be a positive integer or null"
+            )
+        elif recipe_mem_mib != tested_mem:
+            errs.append(
+                f"{p_path}: Gate 1 — preallocated engine recipe --max-memory ({recipe_mem_mib} MiB) must equal "
+                f"companion report tested_max_memory_mib ({tested_mem} MiB)"
+            )
+
+    # 3. Per-tier context_curve calibration, lower bound, completeness & warm-reuse consistency
+    cc = report.get("context_curve")
+    if not isinstance(cc, dict) or not cc:
+        errs.append(f"{p_path}: Gate 1 — v3.0 LLM/VLM companion report must include non-empty 'context_curve'")
+        return errs
+
+    curve_by_ctx: dict[int, dict[str, Any]] = {}
+    for raw_k, raw_v in cc.items():
+        if isinstance(raw_k, int) and not isinstance(raw_k, bool) and raw_k > 0:
+            t_int = int(raw_k)
+        elif isinstance(raw_k, str) and raw_k.strip().isdigit() and int(raw_k.strip()) > 0:
+            t_int = int(raw_k.strip())
+        else:
+            errs.append(f"{p_path}: Gate 1 — companion report context_curve has invalid tier key {raw_k!r}")
+            continue
+        if not isinstance(raw_v, dict):
+            errs.append(f"{p_path}: Gate 1 — companion report context_curve[{t_int}] must be a mapping")
+            continue
+        curve_by_ctx[t_int] = raw_v
+
+    max_z_raw = cand.get("max_zero_swap_ctx")
+    max_z_ctx = (
+        int(max_z_raw)
+        if isinstance(max_z_raw, int) and not isinstance(max_z_raw, bool) and max_z_raw >= 16384
+        else None
+    )
+    yaml_tiers = _extract_measured_metric_tiers(metrics_d)
+    required_tiers: set[int] = {4096}
+    if max_z_ctx is not None:
+        required_tiers.add(max_z_ctx)
+        required_tiers.update(t for t in yaml_tiers if 4096 <= t <= max_z_ctx)
+    else:
+        required_tiers.update(t for t in yaml_tiers if t >= 4096)
+
+    for req_t in sorted(required_tiers):
+        if req_t not in curve_by_ctx:
+            errs.append(
+                f"{p_path}: Gate 1 — companion report context_curve missing required passed tier {req_t}"
+            )
+
+    tiers_to_audit = sorted(
+        t for t in curve_by_ctx if (max_z_ctx is None or t <= max_z_ctx) or (t in required_tiers)
+    )
+    for t in tiers_to_audit:
+        entry = curve_by_ctx[t]
+        tag = _ctx_metric_tag(t)
+
+        # (a) effective_prompt_target lower bound & <= 2.0% prompt token tolerance
+        nom_raw = entry.get("nominal_target_tokens")
+        if nom_raw is not None:
+            if not isinstance(nom_raw, int) or isinstance(nom_raw, bool) or nom_raw != t:
+                errs.append(
+                    f"{p_path}: Gate 1 — context_curve[{t}].nominal_target_tokens ({nom_raw!r}) must equal {t}"
+                )
+
+        eff_target_raw = entry.get("effective_prompt_target")
+        if eff_target_raw is None:
+            eff_target_raw = entry.get("nominal_target_tokens")
+        if eff_target_raw is None:
+            eff_target_raw = entry.get("target_tokens")
+        if eff_target_raw is None:
+            eff_target_raw = t
+
+        min_eff_target = max(1, t - _v3_tier_reserve_toks(t) - 128)
+        eff_target_ok = False
+        if not isinstance(eff_target_raw, int) or isinstance(eff_target_raw, bool) or eff_target_raw <= 0:
+            errs.append(
+                f"{p_path}: Gate 1 — context_curve[{t}].effective_prompt_target ({eff_target_raw!r}) must be a positive integer"
+            )
+        elif eff_target_raw > t:
+            errs.append(
+                f"{p_path}: Gate 1 — context_curve[{t}].effective_prompt_target ({eff_target_raw}) cannot exceed nominal tier {t}"
+            )
+        elif eff_target_raw < min_eff_target:
+            errs.append(
+                f"{p_path}: Gate 1 — context_curve[{t}].effective_prompt_target ({eff_target_raw}) violates anti-short-prompt "
+                f"lower bound >= {min_eff_target} (nominal {t} - reserve {_v3_tier_reserve_toks(t)} - 128)"
+            )
+        else:
+            eff_target_ok = True
+
+        ptoks = entry.get("prompt_tokens")
+        if not isinstance(ptoks, int) or isinstance(ptoks, bool) or ptoks <= 0:
+            errs.append(
+                f"{p_path}: Gate 1 — context_curve[{t}].prompt_tokens ({ptoks!r}) must be a positive integer"
+            )
+        elif eff_target_ok:
+            err_pct = (abs(ptoks - eff_target_raw) / float(eff_target_raw)) * 100.0
+            if err_pct > 2.0 + 1e-6:
+                errs.append(
+                    f"{p_path}: Gate 1 — context_curve[{t}] prompt_tokens={ptoks} deviates {err_pct:.2f}% (> 2.0%) "
+                    f"from effective_prompt_target={eff_target_raw}"
+                )
+
+        if entry.get("within_tolerance") is False:
+            errs.append(f"{p_path}: Gate 1 — context_curve[{t}].within_tolerance is false")
+
+        cached_cold = entry.get("cached_tokens")
+        if cached_cold is not None:
+            if not isinstance(cached_cold, int) or isinstance(cached_cold, bool) or cached_cold < 0 or cached_cold >= 64:
+                errs.append(
+                    f"{p_path}: Gate 1 — context_curve[{t}].cached_tokens ({cached_cold!r}) violates cold-cache gate (< 64)"
+                )
+
+        # (b) Per-tier (PP / TG / TTFT / ws / swapouts) completeness & YAML parity
+        for rk, yk, abs_tol in (
+            ("pp_tok_s", f"pp_{tag}_tok_s", 0.25),
+            ("tg_tok_s", f"tg_{tag}_tok_s", 0.25),
+            ("ttft_s", f"ttft_{tag}_s", 0.05),
+        ):
+            rv = entry.get(rk)
+            if not _is_pos_num(rv):
+                errs.append(f"{p_path}: Gate 1 — context_curve[{t}] missing positive '{rk}'")
+            elif _is_pos_num(metrics_d.get(yk)):
+                yv = float(metrics_d[yk])
+                rf = float(rv)
+                if abs(yv - rf) > max(abs_tol, 0.01 * rf):
+                    errs.append(
+                        f"{p_path}: Gate 1 — YAML metrics.{yk}={yv} disagrees with companion report context_curve[{t}].{rk}={rf}"
+                    )
+
+        ws_val = None
+        for ws_k in ("effective_working_set_gib", "ws_gib", f"ws_{tag}_gib"):
+            if _is_pos_num(entry.get(ws_k)):
+                ws_val = float(entry[ws_k])
+                break
+        if ws_val is None:
+            errs.append(
+                f"{p_path}: Gate 1 — context_curve[{t}] missing positive working-set field (effective_working_set_gib / ws_gib)"
+            )
+        elif _is_pos_num(metrics_d.get(f"ws_{tag}_gib")):
+            y_ws = float(metrics_d[f"ws_{tag}_gib"])
+            if abs(y_ws - ws_val) > max(0.05, 0.01 * ws_val):
+                errs.append(
+                    f"{p_path}: Gate 1 — YAML metrics.ws_{tag}_gib={y_ws} disagrees with companion report context_curve[{t}] working set {ws_val}"
+                )
+
+        sw_present = False
+        sw_val = None
+        for sw_k in ("swapouts_delta", "tier_swapouts_delta", "swapouts"):
+            if sw_k in entry and entry[sw_k] is not None:
+                sw_present = True
+                sw_val = entry[sw_k]
+                break
+        if not sw_present:
+            errs.append(
+                f"{p_path}: Gate 1 — context_curve[{t}] missing per-tier swapouts_delta / swapouts telemetry"
+            )
+        elif not isinstance(sw_val, int) or isinstance(sw_val, bool) or sw_val != 0:
+            errs.append(
+                f"{p_path}: Gate 1 — context_curve[{t}] swapouts ({sw_val!r}) must be 0 for passed zero-swap tier"
+            )
+
+        # (c) Warm-reuse evidence & YAML/report warm token consistency
+        y_ms = metrics_d.get(f"ttft_warm_{tag}_ms")
+        y_cached = metrics_d.get(f"warm_cached_tokens_{tag}")
+        y_prompt = metrics_d.get(f"warm_prompt_tokens_{tag}")
+        yaml_has_warm = any(v is not None for v in (y_ms, y_cached, y_prompt))
+
+        r_ms, r_cached, r_prompt = _extract_report_tier_warm_triple(report, t, entry)
+        rep_has_warm = any(v is not None for v in (r_ms, r_cached, r_prompt))
+
+        if yaml_has_warm:
+            if not rep_has_warm or any(v is None for v in (r_ms, r_cached, r_prompt)):
+                errs.append(
+                    f"{p_path}: Gate 1 — YAML declares warm-reuse metrics for tier {t} without matching complete warm-reuse telemetry in companion report"
+                )
+            else:
+                if y_cached != r_cached:
+                    errs.append(
+                        f"{p_path}: Gate 1 — YAML metrics.warm_cached_tokens_{tag}={y_cached!r} disagrees with "
+                        f"companion report warm_cached_tokens={r_cached!r} for tier {t}"
+                    )
+                if y_prompt != r_prompt:
+                    errs.append(
+                        f"{p_path}: Gate 1 — YAML metrics.warm_prompt_tokens_{tag}={y_prompt!r} disagrees with "
+                        f"companion report warm_prompt_tokens={r_prompt!r} for tier {t}"
+                    )
+                if _is_pos_num(y_ms) and _is_pos_num(r_ms):
+                    if abs(float(y_ms) - float(r_ms)) > max(1.0, 0.01 * float(r_ms)):
+                        errs.append(
+                            f"{p_path}: Gate 1 — YAML metrics.ttft_warm_{tag}_ms={y_ms} disagrees with "
+                            f"companion report ttft_warm_ms={r_ms} for tier {t}"
+                        )
+                elif y_ms != r_ms:
+                    errs.append(
+                        f"{p_path}: Gate 1 — invalid ttft_warm_ms parity for tier {t} (yaml={y_ms!r}, report={r_ms!r})"
+                    )
+
+        tier_ttft_val = entry.get("ttft_s") if _is_pos_num(entry.get("ttft_s")) else metrics_d.get(f"ttft_{tag}_s")
+        usable_bound = cand.get("usable_ctx")
+        needs_warm_relaxation = bool(
+            _is_pos_num(tier_ttft_val)
+            and 30.0 < float(tier_ttft_val) <= 60.0
+            and (not isinstance(usable_bound, int) or isinstance(usable_bound, bool) or t <= usable_bound)
+        )
+        if needs_warm_relaxation:
+            if not is_valid_v3_warm_reuse_evidence(t, r_ms, r_cached, r_prompt):
+                errs.append(
+                    f"{p_path}: Gate 1 — companion report tier {t} relies on warm relaxation (ttft={tier_ttft_val}s) "
+                    f"but fails integer warm-reuse predicate (ttft_warm_ms={r_ms!r}, cached={r_cached!r}, prompt={r_prompt!r})"
+                )
+            if not yaml_has_warm or not is_valid_v3_warm_reuse_evidence(t, y_ms, y_cached, y_prompt):
+                errs.append(
+                    f"{p_path}: Gate 1 — YAML tier {t} relies on warm relaxation (ttft={tier_ttft_val}s) "
+                    f"but fails integer warm-reuse predicate"
+                )
+
+    return errs
+
+
 def _load_single_model_record(repo: Path, category: str, slug: str) -> ModelRecord | None:
     mdir = repo / "models" / category / slug
     meta_file = mdir / "meta.yaml"
     if not meta_file.is_file():
         return None
-    meta = yaml.safe_load(meta_file.read_text(encoding="utf-8"))
+    meta = load_yaml_safe(meta_file.read_text(encoding="utf-8"))
     if not isinstance(meta, dict):
         return None
     profiles: list[dict[str, Any]] = []
     pdir = mdir / "profiles"
     if pdir.is_dir():
         for pf in sorted(pdir.glob("*.yaml")):
-            p = yaml.safe_load(pf.read_text(encoding="utf-8"))
+            p = load_yaml_safe(pf.read_text(encoding="utf-8"))
             if not isinstance(p, dict):
                 continue
             p["_file"] = str(pf.relative_to(repo))
@@ -677,7 +1540,7 @@ def _resolve_profile_context(
         if in_repo_cat and in_repo_slug:
             meta_file = inferred_repo / "models" / in_repo_cat / in_repo_slug / "meta.yaml"
             if meta_file.is_file():
-                loaded_meta = yaml.safe_load(meta_file.read_text(encoding="utf-8"))
+                loaded_meta = load_yaml_safe(meta_file.read_text(encoding="utf-8"))
                 if isinstance(loaded_meta, dict):
                     meta = loaded_meta
 
@@ -767,11 +1630,11 @@ def _find_matching_machine_ledger(
         return None
     direct = mdir / f"{chip_family}-{ram_gb}g.yaml"
     if direct.is_file():
-        loaded = yaml.safe_load(direct.read_text(encoding="utf-8"))
+        loaded = load_yaml_safe(direct.read_text(encoding="utf-8"))
         if isinstance(loaded, dict):
             return loaded
     for mf in sorted(mdir.glob("*.yaml")):
-        loaded = yaml.safe_load(mf.read_text(encoding="utf-8"))
+        loaded = load_yaml_safe(mf.read_text(encoding="utf-8"))
         if (
             isinstance(loaded, dict)
             and normalize_chip_family(str(loaded.get("chip") or "")) == chip_family
@@ -1012,6 +1875,8 @@ def certify_profile(
     slug: str | None = None,
     category: str | None = None,
     in_place: bool = False,
+    bench_report: dict[str, Any] | Path | str | None = None,
+    peer_profiles: list[dict[str, Any]] | None = None,
     _preloaded_records: list[ModelRecord] | None = None,
 ) -> dict[str, Any]:
     """Run Layer 1 Five-Gate M2M-OCP certification on a single Profile YAML."""
@@ -1044,7 +1909,7 @@ def certify_profile(
         }
 
     try:
-        cand = yaml.safe_load(p_path.read_text(encoding="utf-8"))
+        cand = load_yaml_safe(p_path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         cand = None
         yaml_err = f"{p_path}: invalid YAML syntax: {exc}"
@@ -1115,27 +1980,44 @@ def certify_profile(
     if is_in_profiles_dir and rec is None and not (repo / "models" / eff_cat / eff_slug / "meta.yaml").is_file():
         g1_errs.append(f"{p_path}: parent model '{eff_cat}/{eff_slug}' is missing meta.yaml")
 
-    raw_schema_errs = validate_profile(cand, eff_cat, schema_check_path)
+    # Resolve two-layer quant_quality BEFORE schema & OCP validation so v3.0 gates inspect real fidelity.
+    meta_has_qq = isinstance(meta.get("quant_quality"), dict) and bool(meta.get("quant_quality"))
+    resolved_qq = resolve_profile_quant_quality(meta, cand) if meta_has_qq else None
+
+    raw_schema_errs = validate_profile(
+        cand,
+        eff_cat,
+        schema_check_path,
+        meta=meta,
+        resolved_qq=resolved_qq,
+    )
     for err in raw_schema_errs:
         low_e = err.lower()
         if "ablation_steps" in low_e or "occam's razor" in low_e:
             g3_errs.append(err)
-        elif "minimum usability gate" in low_e or "quality_check" in low_e:
+        elif (
+            "minimum usability gate" in low_e
+            or "quality_check" in low_e
+            or "fidelity_status" in low_e
+            or "unregistered lossy" in low_e
+        ):
             g2_errs.append(err)
-        elif "experimental profile" in low_e and ("recommended" in low_e or "daily-best" in low_e):
+        elif ("experimental profile" in low_e or "l1_constrained_16k" in low_e) and (
+            "recommended" in low_e or "daily-best" in low_e
+        ):
             g4_errs.append(err)
         else:
             g1_errs.append(err)
 
     # === Gate 1: Physical Reality & Supply-Chain Reproducibility ===
     benv = cand.get("bench_env")
-    if spec_ver == "2.0":
+    if spec_ver in ("2.0", "3.0"):
         if not isinstance(benv, dict):
-            g1_errs.append(f"{p_path}: Gate 1 — v2.0 profile must include a 'bench_env' telemetry mapping")
+            g1_errs.append(f"{p_path}: Gate 1 — v{spec_ver} profile must include a 'bench_env' telemetry mapping")
         else:
             if eff_cat in ("llm", "vlm") and benv.get("prompt_token_tolerance_pct") is None:
                 g1_errs.append(
-                    f"{p_path}: Gate 1 — v2.0 LLM/VLM bench_env must record prompt_token_tolerance_pct <= 2.0"
+                    f"{p_path}: Gate 1 — v{spec_ver} LLM/VLM bench_env must record prompt_token_tolerance_pct <= 2.0"
                 )
     if isinstance(benv, dict):
         if benv.get("telemetry_valid") is False:
@@ -1152,8 +2034,10 @@ def certify_profile(
                 )
             elif ts_str == "serious":
                 g1_warns.append(f"{p_path}: Gate 1 — bench_env.thermal_state is 'serious' (verify passive cooling margin)")
-        elif spec_ver == "2.0":
-            g1_errs.append(f"{p_path}: Gate 1 — v2.0 bench_env must record pmset thermal_state in {list(VALID_THERMAL_STATES)}")
+        elif spec_ver in ("2.0", "3.0"):
+            g1_errs.append(
+                f"{p_path}: Gate 1 — v{spec_ver} bench_env must record pmset thermal_state in {list(VALID_THERMAL_STATES)}"
+            )
 
         ev_ref = benv.get("evidence_ref")
         if ev_ref not in (None, ""):
@@ -1165,6 +2049,12 @@ def certify_profile(
                 g1_errs.append(
                     f"{p_path}: Gate 1 — bench_env.evidence_sha256 (64-char hex SHA256) is required when evidence_ref is set"
                 )
+
+    if spec_ver == "3.0":
+        companion_report, rep_load_errs = _discover_companion_report(p_path, pid, benv, bench_report)
+        g1_errs.extend(rep_load_errs)
+        if companion_report is not None:
+            g1_errs.extend(_validate_v3_companion_report(cand, eff_cat, p_path, companion_report))
 
     raw_yaml_str = p_path.read_text(encoding="utf-8")
     if _HOST_PATH_LEAK_RE.search(raw_yaml_str):
@@ -1231,8 +2121,6 @@ def certify_profile(
     has_lossy_kv, has_surgery = _profile_uses_lossy_kv_or_surgery(cand)
     needs_qq = is_sub4bit or has_lossy_kv or has_surgery
     explicit_qq_ref = str(cand.get("quant_quality_ref") or "").strip()
-    meta_has_qq = isinstance(meta.get("quant_quality"), dict) and bool(meta.get("quant_quality"))
-    resolved_qq = resolve_profile_quant_quality(meta, cand) if meta_has_qq else None
 
     if explicit_qq_ref and meta_has_qq and resolved_qq is None:
         g2_errs.append(
@@ -1241,18 +2129,18 @@ def certify_profile(
     if resolved_qq is not None:
         g2_errs.extend(_check_quant_quality_floors(eff_cat, resolved_qq, p_path))
         if is_sub4bit and resolved_qq.get("variant_id") is None and isinstance(meta["quant_quality"].get("variants"), (dict, list)):
-            if spec_ver == "2.0" and evidence_tier == "lab-audited":
+            if spec_ver in ("2.0", "3.0") and evidence_tier == "lab-audited":
                 g2_errs.append(
-                    f"{p_path}: Gate 2 — <4-bit ({track_prec}) v2.0 lab-audited profile failed to match a weight variant in meta.yaml quant_quality.variants"
+                    f"{p_path}: Gate 2 — <4-bit ({track_prec}) v{spec_ver} lab-audited profile failed to match a weight variant in meta.yaml quant_quality.variants"
                 )
         if (has_lossy_kv or has_surgery) and not resolved_qq.get("runtime_modifiers"):
             if (
-                spec_ver == "2.0"
+                spec_ver in ("2.0", "3.0")
                 and evidence_tier == "lab-audited"
                 and isinstance(meta["quant_quality"].get("runtime_modifiers"), (dict, list))
             ):
                 g2_errs.append(
-                    f"{p_path}: Gate 2 — lossy KV / weight-surgery v2.0 lab-audited profile failed to match meta.yaml quant_quality.runtime_modifiers"
+                    f"{p_path}: Gate 2 — lossy KV / weight-surgery v{spec_ver} lab-audited profile failed to match meta.yaml quant_quality.runtime_modifiers"
                 )
     elif needs_qq:
         reasons_qq = []
@@ -1263,7 +2151,7 @@ def certify_profile(
         if has_surgery:
             reasons_qq.append("weight surgery")
         reason_str = ", ".join(reasons_qq)
-        if (spec_ver == "2.0" and evidence_tier == "lab-audited") or meta_has_qq:
+        if (spec_ver in ("2.0", "3.0") and evidence_tier == "lab-audited") or meta_has_qq:
             g2_errs.append(
                 f"{p_path}: Gate 2 — profile uses {reason_str} and requires matching fidelity card in "
                 f"models/{eff_cat}/{eff_slug}/meta.yaml -> quant_quality"
@@ -1316,6 +2204,20 @@ def certify_profile(
     active_model_peers: list[dict[str, Any]] = [
         p for p in (rec.profiles if rec else []) if str(p.get("status", "active") or "active") != "superseded"
     ]
+    if peer_profiles is not None:
+        merged_by_id: dict[str, dict[str, Any]] = {
+            str(p.get("profile_id") or f"_idx_{i}"): p for i, p in enumerate(active_model_peers)
+        }
+        for i, pp in enumerate(peer_profiles):
+            if not isinstance(pp, dict):
+                continue
+            pp_id = str(pp.get("profile_id") or f"_extra_{i}")
+            if str(pp.get("status", "active") or "active") == "superseded":
+                merged_by_id.pop(pp_id, None)
+            else:
+                merged_by_id[pp_id] = pp
+        active_model_peers = list(merged_by_id.values())
+
     ocp_rf_input = {**rf, "primary_pct": eff_primary_pct}
     ocp_errs = validate_ocp_gates(
         cand,
@@ -1324,6 +2226,8 @@ def certify_profile(
         peer_profiles=active_model_peers,
         roofline_info=ocp_rf_input,
         enforce_on_v1=False,
+        meta=meta,
+        resolved_qq=resolved_qq,
     )
     for err in ocp_errs:
         if "Gate 3" in err:
@@ -1357,10 +2261,15 @@ def certify_profile(
         if not isinstance(cand["notes"], str) or not cand["notes"].strip():
             g4_errs.append(f"{p_path}: Gate 4 — notes must be a non-empty string when declared")
 
-    if is_daily_primary and spec_ver == "2.0":
-        if not _is_pos_num(metrics_d.get("peak_wired_gb")) and not _is_pos_num(metrics_d.get("peak_mlx_gb")):
+    if is_daily_primary and spec_ver in ("2.0", "3.0"):
+        has_mem_disclosure = (
+            _is_pos_num(metrics_d.get("peak_wired_gb"))
+            or _is_pos_num(metrics_d.get("peak_mlx_gb"))
+            or (spec_ver == "3.0" and _is_pos_num(metrics_d.get("effective_working_set_gib")))
+        )
+        if not has_mem_disclosure:
             g4_errs.append(
-                f"{p_path}: Gate 4 — v2.0 daily-best/tier_recommended profile must disclose measured peak_wired_gb (4D memory trade-off)"
+                f"{p_path}: Gate 4 — v{spec_ver} daily-best/tier_recommended profile must disclose measured peak_wired_gb (4D memory trade-off)"
             )
         if (is_sub4bit or has_lossy_kv) and not any(
             cand.get(k) for k in ("notes", "tradeoffs", "four_d_tradeoffs", "trade_offs")
@@ -1397,14 +2306,21 @@ def certify_profile(
         and repo_pfile is not None
         and p_path.resolve() != repo_pfile
     )
+    tracked_in_head = False
+    if not (in_place or external_same_id or admitted_in_ledger or superseded_points_here or (isinstance(benv, dict) and bool(benv.get("in_place_update")))):
+        tracked_in_head = bool(is_in_profiles_dir and _is_git_tracked_in_head(repo, p_path))
     detected_in_place = bool(
         in_place
         or external_same_id
         or admitted_in_ledger
         or superseded_points_here
         or (isinstance(benv, dict) and bool(benv.get("in_place_update")))
-        or (is_in_profiles_dir and _is_git_tracked_in_head(repo, p_path))
+        or tracked_in_head
     )
+    if tracked_in_head and is_in_profiles_dir:
+        head_doc = _load_git_head_profile_if_modified(repo, p_path)
+        if head_doc is not None:
+            existing_same_id = head_doc
 
     if is_superseded_doc:
         evo = {
@@ -1425,6 +2341,7 @@ def certify_profile(
             active_model_peers,
             is_in_place_update=detected_in_place,
             existing_same_id=existing_same_id,
+            meta=meta,
         )
         if not evo["passed"]:
             g5_errs.append(f"{p_path}: Gate 5 — {evo['verdict']}")
@@ -1719,7 +2636,7 @@ def certify_machine(
         }
 
     try:
-        ledger = yaml.safe_load(ledger_path.read_text(encoding="utf-8"))
+        ledger = load_yaml_safe(ledger_path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         return {
             "passed": False,
@@ -1795,6 +2712,7 @@ def certify_machine(
         if not pids:
             errors.append(f"{ledger_path}: models.admitted['{mslug}'] must list at least one admitted profile_id")
             continue
+        tier_rec_pids: list[str] = []
         daily_primary_pids: list[str] = []
         for pid in pids:
             pfile = repo / "models" / rec.category / mslug / "profiles" / f"{pid}.yaml"
@@ -1803,9 +2721,10 @@ def certify_machine(
                     f"{ledger_path}: admitted profile '{pid}' for model '{mslug}' does not exist at {pfile.relative_to(repo)}"
                 )
                 continue
-            pdoc = yaml.safe_load(pfile.read_text(encoding="utf-8"))
+            pdoc = load_yaml_safe(pfile.read_text(encoding="utf-8"))
             if isinstance(pdoc, dict):
-                if str(pdoc.get("status", "active") or "active") == "superseded":
+                is_superseded_p = str(pdoc.get("status", "active") or "active") == "superseded"
+                if is_superseded_p:
                     errors.append(
                         f"{ledger_path}: admitted profile '{pid}' for model '{mslug}' has status='superseded' (must admit active champion)"
                     )
@@ -1816,7 +2735,9 @@ def certify_machine(
                         f"{ledger_path}: admitted profile '{pid}' hardware ({p_chip_fam} {p_ram}GB) "
                         f"does not match machine ledger ({machine_chip_fam} {machine_ram}GB)"
                     )
-                if pdoc.get("tier_recommended") is True or pdoc.get("role_tag") == "daily-best":
+                if not is_superseded_p and pdoc.get("tier_recommended") is True:
+                    tier_rec_pids.append(pid)
+                if not is_superseded_p and (pdoc.get("tier_recommended") is True or pdoc.get("role_tag") == "daily-best"):
                     daily_primary_pids.append(pid)
 
             prep = certify_profile(
@@ -1834,7 +2755,12 @@ def certify_machine(
                     errors.append(f"admitted profile '{mslug}/{pid}' failed Gate check: {pe}")
             warnings.extend(prep["warnings"])
 
-        if len(daily_primary_pids) > 1:
+        if len(tier_rec_pids) > 1:
+            errors.append(
+                f"{ledger_path}: model '{mslug}' has multiple active tier_recommended=true profiles on {machine_id}: "
+                f"{tier_rec_pids} (at most 1 allowed)"
+            )
+        elif len(daily_primary_pids) > 1:
             warnings.append(
                 f"{ledger_path}: model '{mslug}' has multiple daily-best/tier_recommended profiles on {machine_id}: {daily_primary_pids}"
             )
@@ -1932,7 +2858,7 @@ def certify_all_machines(
         mrep = certify_machine(mf, repo_root=repo, machines_dir=mdir)
         machine_reports.append(mrep)
         try:
-            loaded = yaml.safe_load(mf.read_text(encoding="utf-8"))
+            loaded = load_yaml_safe(mf.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 raw_ledgers[mrep["machine_id"]] = loaded
         except Exception:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import py_compile
 import sys
 from pathlib import Path
 from typing import Any
@@ -15,7 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from model2metal.registry import ModelRecord, find_repo_root, load_registry, validate_repository
+from model2metal.registry import ModelRecord, find_repo_root, load_registry, load_yaml_safe, validate_repository
 from model2metal.schema import FORBIDDEN_INTERNAL_TERMS, validate_machine_ledger
 
 SCAN_SUFFIXES = {".md", ".yaml", ".yml", ".py", ".sh", ".toml", ".patch", ".diff"}
@@ -106,7 +105,7 @@ def validate_repo_tree(repo: Path) -> tuple[list[ModelRecord], list[str]]:
             if not mf.is_file() or mf.suffix.lower() not in {".yaml", ".yml"}:
                 continue
             try:
-                mdata: Any = yaml.safe_load(mf.read_text(encoding="utf-8"))
+                mdata: Any = load_yaml_safe(mf.read_text(encoding="utf-8"))
             except yaml.YAMLError as exc:
                 errs.append(f"{mf.relative_to(repo).as_posix()}: invalid YAML: {exc}")
                 continue
@@ -121,13 +120,14 @@ def validate_repo_tree(repo: Path) -> tuple[list[ModelRecord], list[str]]:
         if any(part.startswith(".") or part == "__pycache__" or part.endswith(".egg-info") for part in rel_parts):
             continue
         try:
-            py_compile.compile(str(py_file), doraise=True)
-        except py_compile.PyCompileError as exc:
+            raw_source = py_file.read_bytes()
+            compile(raw_source, str(py_file), "exec")
+        except (SyntaxError, ValueError) as exc:
             errs.append(f"{rel}: syntax error: {exc}")
             continue
         if rel.startswith(("models/", "model2metal/patches/")):
             is_patch_mod = rel.startswith("model2metal/patches/") or "/patches/" in rel
-            tree = ast.parse(py_file.read_text(encoding="utf-8"))
+            tree = ast.parse(raw_source, filename=str(py_file))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in BANNED_CALLS:
                     errs.append(f"{rel}:{node.lineno}: forbidden dynamic code execution '{node.func.id}()' in patch/model script")

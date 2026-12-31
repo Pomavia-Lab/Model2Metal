@@ -247,6 +247,16 @@ def test_ocp_specification_required_sections_and_schema_enums() -> None:
         "Scenario C",
         "--update-profile",
         "--incremental-model",
+        # v3.0 Unified Context, Headroom & Dual-Role Protocol
+        "effective_working_set_gib",
+        "usable_ctx",
+        "copilot_usable_ctx",
+        "headroom_tier",
+        "dedicated-max",
+        "L1_constrained_16k",
+        "ROLE_COMPLEMENT_UNLOCKED",
+        "DUPLICATE_TRACK_ROLE_CONFLICT",
+        "tested_server_ctx_limit",
     )
     for phrase in required_phrases:
         assert phrase in text, f"OPTIMIZATION_AND_CERTIFICATION.md missing required specification item: {phrase!r}"
@@ -390,10 +400,14 @@ def test_yaml_reference_snippets_pass_v2_schema_validation() -> None:
             assert ocp_errs == [], f"Profile YAML snippet '{parsed['profile_id']}' failed validate_ocp_gates: {ocp_errs}"
             validated_counts["image_profile" if is_media else "llm_profile"] += 1
 
-    assert validated_counts["llm_profile"] >= 2
+    assert validated_counts["llm_profile"] >= 3
     assert validated_counts["image_profile"] >= 1
     assert validated_counts["meta"] >= 1
     assert validated_counts["machine_ledger"] >= 1
+    assert any(
+        (yaml.safe_load(b) or {}).get("bench_spec_version") == "3.0"
+        for b in ocp_yaml_blocks
+    ), "Expected at least one schema-valid v3.0 YAML reference snippet in OPTIMIZATION_AND_CERTIFICATION.md"
 
 
 def test_cli_examples_align_with_bench_and_certify_contracts() -> None:

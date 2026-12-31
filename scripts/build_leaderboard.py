@@ -143,7 +143,7 @@ def _precision_badge(prof: dict[str, Any]) -> str:
 
 
 def _pick_best_profile(cat: str, profs: list[dict[str, Any]]) -> dict[str, Any]:
-    def _sort_key(p: dict[str, Any]) -> tuple[int, int, float]:
+    def _sort_key(p: dict[str, Any]) -> tuple[int, int, int, float]:
         hp = extract_headline_perf(cat, p)
         val = hp.get("value")
         if hp.get("higher_is_better", cat in ("llm", "vlm")):
@@ -153,6 +153,7 @@ def _pick_best_profile(cat: str, profs: list[dict[str, Any]]) -> dict[str, Any]:
         return (
             0 if classify_usability_tier(cat, p)["is_recommendable"] else 1,
             0 if p.get("recommended") else (1 if p.get("tier_recommended") else 2),
+            1 if str(p.get("role_tag") or "") == "dedicated-max" else 0,
             perf_rank,
         )
 
@@ -311,7 +312,9 @@ def _best_tg(prof_or_metrics: dict[str, Any], category: str = "llm") -> tuple[st
     spec_ver = str(hp.get("spec_version") or prof.get("bench_spec_version") or "1.0")
     badge = str(hp.get("spec_badge") or "").strip()
     if not badge:
-        if spec_ver == "2.0":
+        if spec_ver == "3.0":
+            badge = "v3 (5-task avg)"
+        elif spec_ver == "2.0":
             badge = "v2 (5-task avg)"
         elif spec_ver == "1.1":
             badge = "v1.1 (avg)"
@@ -468,6 +471,8 @@ def _profile_link(rec: ModelRecord, prof: dict[str, Any], *, medium: str = "lead
         prefix = "🟠 "
     elif prof.get("recommended") or prof.get("tier_recommended"):
         prefix = "⭐ "
+    elif str(prof.get("role_tag") or "") == "dedicated-max":
+        prefix = "⚡ "
     else:
         prefix = ""
     return f"{prefix}[`{prof['profile_id']}`]({rel}) · [Result]({_result_url(rec, prof, medium=medium)})"
@@ -1699,6 +1704,8 @@ def _local_profile_link(rec: ModelRecord, prof: dict[str, Any]) -> str:
         prefix = "🟠 "
     elif prof.get("recommended") or prof.get("tier_recommended"):
         prefix = "⭐ "
+    elif str(prof.get("role_tag") or "") == "dedicated-max":
+        prefix = "⚡ "
     else:
         prefix = ""
     pid = str(prof["profile_id"])

@@ -237,7 +237,7 @@ def _base_v2_image_profile(**overrides: Any) -> dict[str, Any]:
 
 
 def test_v2_constants_and_13_public_stage_keys() -> None:
-    assert VALID_BENCH_SPEC_VERSIONS == ("1.0", "1.1", "2.0")
+    assert VALID_BENCH_SPEC_VERSIONS == ("1.0", "1.1", "2.0", "3.0")
     assert VALID_EVIDENCE_TIERS == ("standard", "lab-audited")
     assert VALID_PROFILE_STATUSES == ("active", "superseded")
     assert VALID_PRECISION_TIERS == ("lossless", "8bit", "6bit", "5bit", "4bit", "3bit", "2bit", "sub2bit")
@@ -302,7 +302,7 @@ def test_existing_245_profiles_zero_breakage_and_ocp_compat() -> None:
             rf = compute_profile_roofline(cat, meta, prof)
             tp = compute_three_point_ruler(cat, prof, rf, meta)
             expected_spec = str(prof.get("bench_spec_version") or "1.0")
-            assert expected_spec in ("1.0", "1.1", "2.0")
+            assert expected_spec in ("1.0", "1.1", "2.0", "3.0")
             assert rf["spec_version"] == expected_spec
             assert tp["spec_version"] == expected_spec
             assert "requires_bottleneck_audit" in rf

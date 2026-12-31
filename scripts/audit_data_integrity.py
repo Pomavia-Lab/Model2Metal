@@ -166,9 +166,9 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
             missing_bench_env_count += 1
             if spec_ver == "1.0":
                 swap_state_counts["legacy_unstructured"] += 1
-            elif spec_ver == "2.0":
+            elif spec_ver in ("2.0", "3.0"):
                 v2_0_missing_bench_env.append(rel)
-                invalid_swap_profiles.append(f"{rel}: v2.0 profile missing bench_env")
+                invalid_swap_profiles.append(f"{rel}: v{spec_ver} profile missing bench_env")
             else:
                 invalid_swap_profiles.append(f"{rel}: v{spec_ver} profile missing bench_env")
         elif not isinstance(benv, dict):
@@ -181,7 +181,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
                 if spec_ver == "1.0":
                     swap_state_counts["legacy_unstructured"] += 1
                 else:
-                    if spec_ver == "2.0":
+                    if spec_ver in ("2.0", "3.0"):
                         v2_0_missing_bench_env.append(rel)
                     invalid_swap_profiles.append(f"{rel}: v{spec_ver} bench_env.swapouts_delta is null")
             elif not _is_num(sw) or float(sw) < 0.0:
@@ -198,10 +198,10 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
             else:
                 scope_ok = isinstance(scope, str) and bool(_SWAP_SCOPE_RE.match(scope.strip()))
                 if phase is not None:
-                    # State 1B: scoped_init_swap (multi-stage image/video init-only swap, non-v2.0, usable/smooth)
+                    # State 1B: scoped_init_swap (multi-stage image/video init-only swap, non-v2.0/v3.0, usable/smooth)
                     init_scope_ok = isinstance(scope, str) and bool(_INIT_SWAP_SCOPE_RE.match(scope.strip()))
                     if (
-                        spec_ver != "2.0"
+                        spec_ver not in ("2.0", "3.0")
                         and str(phase).strip() == "init_only"
                         and init_scope_ok
                         and category in ("image", "video")
@@ -225,7 +225,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
                             f"(spec={spec_ver}, cat={category}, tier={ut['tier']}, swap_scope={scope!r}, swap_phase={phase!r})"
                         )
                 elif (
-                    spec_ver != "2.0"
+                    spec_ver not in ("2.0", "3.0")
                     and scope_ok
                     and ut["tier"] == "experimental"
                     and doc.get("recommended") is not True
@@ -275,7 +275,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
             has_avg = _is_pos_num(metrics.get("tg_avg_tok_s"))
             if not has_avg:
                 llm_missing_tg_avg_count += 1
-                if spec_ver in ("1.1", "2.0"):
+                if spec_ver in ("1.1", "2.0", "3.0"):
                     v1_1_or_v2_llm_missing_tg_avg.append(rel)
 
         # Ablation Steps Audit
@@ -298,7 +298,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
                         ablation_mixed_metric_conflicts.append(
                             f"{rel}[{idx}]: step declares tg_avg_tok_s without profile-level tg_avg_tok_s"
                         )
-                    if spec_ver in ("1.1", "2.0") and has_s_peak and not has_s_avg:
+                    if spec_ver in ("1.1", "2.0", "3.0") and has_s_peak and not has_s_avg:
                         ablation_mixed_metric_conflicts.append(
                             f"{rel}[{idx}]: v{spec_ver} step uses tg_peak_tok_s without tg_avg_tok_s"
                         )
@@ -350,12 +350,12 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
     if v1_0_forged_zero_swap:
         errors.append(f"Forged swapouts_delta=0 on {len(v1_0_forged_zero_swap)} v1.0 profile(s): {v1_0_forged_zero_swap[:5]}")
     if v2_0_missing_bench_env:
-        errors.append(f"Missing bench_env on {len(v2_0_missing_bench_env)} v2.0 profile(s): {v2_0_missing_bench_env[:5]}")
+        errors.append(f"Missing bench_env on {len(v2_0_missing_bench_env)} v2.0/v3.0 profile(s): {v2_0_missing_bench_env[:5]}")
     if invalid_swap_profiles:
         errors.append(f"Invalid 3-state swap contract on {len(invalid_swap_profiles)} profile(s): {invalid_swap_profiles[:5]}")
     if v1_1_or_v2_llm_missing_tg_avg:
         errors.append(
-            f"Missing tg_avg_tok_s on {len(v1_1_or_v2_llm_missing_tg_avg)} v1.1/v2.0 LLM profile(s): {v1_1_or_v2_llm_missing_tg_avg[:5]}"
+            f"Missing tg_avg_tok_s on {len(v1_1_or_v2_llm_missing_tg_avg)} v1.1/v2.0/v3.0 LLM profile(s): {v1_1_or_v2_llm_missing_tg_avg[:5]}"
         )
     if ablation_mixed_metric_conflicts:
         errors.append(
@@ -402,6 +402,7 @@ def audit_repository_integrity(repo_root: Path | str | None = None) -> dict[str,
             "v1_0_profiles": spec_counts.get("1.0", 0),
             "v1_1_profiles": spec_counts.get("1.1", 0),
             "v2_0_profiles": spec_counts.get("2.0", 0),
+            "v3_0_profiles": spec_counts.get("3.0", 0),
             "missing_bench_env_profiles": missing_bench_env_count,
             "v1_0_recommendations_preserved": v1_0_recs_count,
             "v1_0_recommendations_by_machine": dict(sorted(v1_0_recs_by_machine.items())),
@@ -454,7 +455,7 @@ def _print_human(report: dict[str, Any]) -> None:
     print(f"=== Model2Metal Data Integrity Audit: {status} ===")
     print(
         f"Profiles      : {c['active_profiles']} active / {c['total_profiles']} total "
-        f"(v1.0={c['v1_0_profiles']}, v1.1={c['v1_1_profiles']}, v2.0={c['v2_0_profiles']})"
+        f"(v1.0={c['v1_0_profiles']}, v1.1={c['v1_1_profiles']}, v2.0={c['v2_0_profiles']}, v3.0={c['v3_0_profiles']})"
     )
     print(
         f"v1.0 Legacy   : {c['missing_bench_env_profiles']} missing bench_env | "
