@@ -37,7 +37,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from model2metal.hardware import normalize_chip_family
-from model2metal.registry import find_repo_root, load_registry
+from model2metal.registry import find_repo_root, load_registry, resolve_profile_quant_quality
 from model2metal.roofline import compute_profile_roofline
 from model2metal.schema import (
     PRECISION_TIER_BADGES,
@@ -1870,11 +1870,13 @@ def run_backfill(
             old_perf = extract_headline_perf(rec.category, p)
             old_ut = classify_usability_tier(rec.category, p)["tier"]
 
-            # Preserve native M2M-OCP v2.0 profiles verbatim; backfill_v1_1 only upgrades legacy v1.0/v1.1 profiles.
-            if str(p.get("bench_spec_version") or "") == "2.0":
+            # Preserve native M2M-OCP >=v2.0 profiles (v2.0, v3.0, and unknown future versions) verbatim;
+            # backfill_v1_1 only upgrades legacy v1.0/v1.1 profiles.
+            raw_spec_ver = str(p.get("bench_spec_version") or "").strip()
+            if raw_spec_ver not in ("", "1.0", "1.1"):
                 p["_matched_raw"] = None
                 p["_mid"] = mid
-                p["_exp_id"] = "v2.0"
+                p["_exp_id"] = f"v{raw_spec_ver}"
                 p["_old_perf_val"] = old_perf["value"]
                 p["_old_perf_key"] = old_perf["metric_key"]
                 p["_old_ut"] = old_ut
@@ -2280,6 +2282,8 @@ def run_backfill(
     ablation_count = 0
     bottleneck_count = 0
     v2_0_count = 0
+    v3_0_count = 0
+    other_high_ver_count = 0
     v1_1_count = 0
     v1_0_count = 0
     validation_errors: list[str] = []
@@ -2295,6 +2299,10 @@ def run_backfill(
             spec_ver = str(p.get("bench_spec_version") or "1.0")
             if spec_ver == "2.0":
                 v2_0_count += 1
+            elif spec_ver == "3.0":
+                v3_0_count += 1
+            elif p.get("_preserve_v2"):
+                other_high_ver_count += 1
             elif spec_ver == "1.1":
                 v1_1_count += 1
             else:
@@ -2389,7 +2397,18 @@ def run_backfill(
                     bottleneck_count += 1
 
             clean_p = _order_profile_keys(p)
-            p_errs = validate_profile(clean_p, rec.category, pfile)
+            resolved_qq_p = (
+                resolve_profile_quant_quality(rec.meta, clean_p)
+                if isinstance(rec.meta.get("quant_quality"), dict)
+                else None
+            )
+            p_errs = validate_profile(
+                clean_p,
+                rec.category,
+                pfile,
+                meta=rec.meta,
+                resolved_qq=resolved_qq_p,
+            )
             g_errs = validate_ocp_gates(
                 clean_p,
                 rec.category,
@@ -2397,6 +2416,8 @@ def run_backfill(
                 peer_profiles=active_peers,
                 roofline_info=rf,
                 enforce_on_v1=False,
+                meta=rec.meta,
+                resolved_qq=resolved_qq_p,
             )
             validation_errors.extend(p_errs)
             validation_errors.extend(g_errs)
@@ -2408,10 +2429,10 @@ def run_backfill(
                     "category": rec.category,
                     "machine_id": mid,
                     "experiment": p["_exp_id"],
-                    "profile_id": clean_p["profile_id"],
+                    "profile_id": clean_p.get("profile_id", pfile.stem),
                     "file": pfile.relative_to(repo).as_posix(),
-                    "bench_spec_version": clean_p["bench_spec_version"],
-                    "precision_tier": clean_p["precision_tier"],
+                    "bench_spec_version": clean_p.get("bench_spec_version", "1.0"),
+                    "precision_tier": clean_p.get("precision_tier") or infer_precision_tier(clean_p),
                     "is_primary": is_primary,
                     "before_headline": p["_old_perf_val"],
                     "after_headline": headline_val,
@@ -2478,8 +2499,9 @@ def run_backfill(
         "summary": {
             "total_models": len(records),
             "total_profiles_scanned": sum(len(r.profiles) for r in records),
-            "active_profiles_after_backfill": v2_0_count + v1_1_count + v1_0_count,
+            "active_profiles_after_backfill": v2_0_count + v3_0_count + other_high_ver_count + v1_1_count + v1_0_count,
             "v2_0_preserved_profiles": v2_0_count,
+            "v3_0_preserved_profiles": v3_0_count,
             "v1_1_upgraded_profiles": v1_1_count,
             "v1_0_enriched_profiles": v1_0_count,
             "primary_ablation_waterfalls_populated": ablation_count,

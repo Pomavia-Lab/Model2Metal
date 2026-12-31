@@ -1,7 +1,7 @@
-# Model2Metal Open Certification Protocol (`M2M-OCP` v2)
+# Model2Metal Open Certification Protocol (`M2M-OCP` v2 / v3)
 
-> **Specification Status**: Authoritative `v2.0` Protocol & CLI Reference  
-> **Scope**: `m2m bench` (`llm` · `image` · `video`), `m2m certify` (`--profile` · `--machine`), Profile YAML `v2.0`, Two-Layer `quant_quality`, and `machines/<chip>-<ram>g.yaml` Grand-Slam Ledgers.  
+> **Specification Status**: Authoritative `v2.0` / `v3.0` Protocol & CLI Reference  
+> **Scope**: `m2m bench` (`llm` · `image` · `video`), `m2m certify` (`--profile` · `--machine`), Profile YAML `v2.0` / `v3.0`, Two-Layer `quant_quality`, and `machines/<chip>-<ram>g.yaml` Grand-Slam Ledgers.  
 > **Related Guides**: [Contributor Workflow (`CONTRIBUTING.md`)](../CONTRIBUTING.md) · [3-Minute Quickstart (`QUICKSTART.md`)](QUICKSTART.md) · [System Baseline Law 01](laws/01-system-baseline.md)
 
 ---
@@ -141,6 +141,7 @@ Model2Metal isolates benchmark generations explicitly so legacy single-prompt pe
 | `"1.0"` | `v1 (peak)` | `tg_peak_tok_s` | Historical early lab records (`E-001`–`E-005`) predating per-request raw JSONL telemetry; transparently badged as `v1 (peak)` until refreshed on bare metal. |
 | `"1.1"` | `v1.1 (avg)` | `tg_avg_tok_s` | Lossless multi-prompt mean (`tg_avg_tok_s`, `tg_median_tok_s`) and `ttft_*` recomputed directly from sanitized cold-cache zero-swap raw JSONL logs (`E-006`–`E-010`) with Release `evidence_sha256`. Never interpolated or disguised as `"2.0"`. |
 | `"2.0"` | `v2 (5-task avg)` | `tg_avg_tok_s` | Native `m2m bench` standard: 5 heterogeneous task buckets (`tg_by_task`), `±2.0%` binary token calibration, speculative first-chunk formula, zero-swap/cold-cache/thermal audit, and M2M-OCP 5-gate certification. |
+| `"3.0"` | `v3 (5-task avg)` | `tg_avg_tok_s` | Unified context, multitask headroom & fidelity protocol (`--mode full` only): dual-caliber `effective_working_set_gib`, per-tier `(PP, TG, TTFT, ws, swapouts)` adaptive curve, integer warm-reuse evidence, preallocated report equivalence (`tested_server_ctx_limit` / `tested_max_memory_mib`), measured `fidelity_status == "passed"`, and Gate 5 dual-role coexistence (`daily-best` + `dedicated-max`). |
 
 ---
 
@@ -160,11 +161,11 @@ m2m certify --profile models/llm/qwen4-35b-a3b/profiles/m1-max-64g-oq4h-dflash2.
 
 | Gate | Anti-Patterns Blocked | Automated Pass Criteria (`m2m certify --profile` & CI) |
 | :--- | :--- | :--- |
-| **Gate 1: Physical Reality & Supply-Chain Repro** | Warm prefix-cache leakage, hidden NVMe swap bursts, 1-prompt speculative cherry-picking, ice-pack thermal gaming, mutable external git forks or swapped HF weights | • Passes `schema.validate_profile`<br>• `bench_env.swapouts_delta == 0` and `cold_cache_violations == 0` (`cached_tokens < 64`)<br>• v2.0 `prompt_token_tolerance_pct <= 2.0` + recorded `thermal_state`<br>• Same-caliber `speedup_vs_stock` / `speedup_vs_controlled` within `±0.03` (and matching `timing_mode` on Image/Video)<br>• Zero `git clone` or unpinned `git+https://` in `recipe`; `git-diff` patches archived in-repo (`models/<cat>/<slug>/patches/*.patch` or `model2metal/patches/*.patch`) with 40-char hex `base_commit`; third-party weights pin hex `hf_revision`; sanitized `<M2M_WORK>/` evidence binds 64-hex `evidence_sha256` |
-| **Gate 2: Intelligence & Media Fidelity** | Ultra-low-bit (`1.5-bit`) or aggressive lossy KV configs that score high `tok/s` while collapsing into n-gram repetition loops, broken reasoning, blank/NaN images, or silent/frozen video | • Exceeds `D-20261211-02` `unusable` floor (LLM `TG >= 8` & `PP@4K >= 30`; Image `<= 300s`; Video `<= 1800s`)<br>• `quality_check.passed == true` + runtime 5-task `ngram_loop_rate == 0` (Image: non-zero pixel `std`; Video: keyframe `motion_diff` + non-empty audio RMS)<br>• Profiles using `< 4-bit` weights (`3bit`, `2bit`, `sub2bit`), `< 16-bit` lossy KV, or weight surgery resolve against two-layer `meta.yaml -> quant_quality` (`variants` + `runtime_modifiers`) and satisfy fidelity floors |
+| **Gate 1: Physical Reality & Supply-Chain Repro** | Warm prefix-cache leakage, hidden NVMe swap bursts, 1-prompt speculative cherry-picking, ice-pack thermal gaming, mutable external git forks or swapped HF weights, or chimera recipe/report mismatches | • Passes `schema.validate_profile`<br>• `bench_env.swapouts_delta == 0` and `cold_cache_violations == 0` (`cached_tokens < 64`)<br>• v2.0/v3.0 `prompt_token_tolerance_pct <= 2.0` + recorded `thermal_state`<br>• v3.0 companion `.report.json` enforces preallocated equivalence (`recipe_ctx == tested_server_ctx_limit` and Splash `--max-memory == tested_max_memory_mib`), per-tier `effective_prompt_target` `<= 2.0%` + anti-short-prompt lower bound, per-tier `(PP/TG/TTFT/ws/swapouts)` completeness, and integer warm-reuse token consistency<br>• Same-caliber `speedup_vs_stock` / `speedup_vs_controlled` within `±0.03` (and matching `timing_mode` on Image/Video)<br>• Zero `git clone` or unpinned `git+https://` in `recipe`; `git-diff` patches archived in-repo (`models/<cat>/<slug>/patches/*.patch` or `model2metal/patches/*.patch`) with 40-char hex `base_commit`; third-party weights pin hex `hf_revision`; sanitized `<M2M_WORK>/` evidence binds 64-hex `evidence_sha256` |
+| **Gate 2: Intelligence & Media Fidelity** | Ultra-low-bit (`1.5-bit`) or aggressive lossy KV configs that score high `tok/s` while collapsing into n-gram repetition loops, broken reasoning, blank/NaN images, silent/frozen video, or unregistered lossy runtime flags | • Exceeds `D-20261211-02` `unusable` floor (LLM `TG >= 8` & `PP@4K >= 30`; Image `<= 300s`; Video `<= 1800s`)<br>• `quality_check.passed == true` + runtime 5-task `ngram_loop_rate == 0` (Image: non-zero pixel `std`; Video: keyframe `motion_diff` + non-empty audio RMS)<br>• Profiles using `< 4-bit` weights (`3bit`, `2bit`, `sub2bit`), `< 16-bit` lossy KV, or weight surgery resolve against two-layer `meta.yaml -> quant_quality` (`variants` + `runtime_modifiers`) and satisfy fidelity floors<br>• v3.0 requires measured `fidelity_status == "passed"` (rejects unmeasured variants and unregistered lossy runtime flags such as `-ctk q4_0` without a matching modifier) |
 | **Gate 3: SKU Roofline Squeeze & Occam's Razor** | Submitting unoptimized stock runs as "optimal" (e.g., forgetting Apple7/8 `FP16` cast, skipping speculative drafters, or ignoring faster engines), or stacking placebo flags | • Calibrates physical DRAM bandwidth & TFLOPS against exact `(chip_family, gpu_cores)` SKU (e.g., 30C vs 38C `M2 Max`, 32C vs 40C `M4 Max`)<br>• `η >= 75%` (or hybrid NVMe offload `>= 85%` of calibrated `nvme_read_gbs` / `>= 95%` of `8.90 GB/s` ceiling) -> certified **Silicon Limit**<br>• `η < 60%` (`kernel_bottleneck`) -> **requires** non-empty `bottleneck_audit` documenting multi-engine & hardware-path comparison, and sets `community_bounty_target: true`<br>• **Occam's Razor**: every step in `ablation_steps` must yield a net-positive gain in speed, `peak_wired_gb`, `swapouts`, or context; `ablation_steps[-1]` matches headline metric (`±0.05`) with `swapouts: 0` |
-| **Gate 4: `daily-best` Anti-Gaming Sanity** | Promoting geek-only benchmark configs as default out-of-box recommendations (requiring `sudo sysctl`, amputating context to `2K/4K`, or letting `1.75-bit` displace an already smooth `4-bit` profile) | Enforces **5 hard rules** whenever `tier_recommended: true` or `role_tag: daily-best`:<br>1. Usability tier is `🟢 smooth` or `🟡 usable` (`experimental` forbidden)<br>2. **`requires_sudo: false`** (`sudo` cliff profiles are parallel companions only)<br>3. Zero-swap context `max_zero_swap_ctx >= 8192` (`< 24 GB` RAM) or `>= 16384` (`>= 24 GB` RAM)<br>4. `< 3-bit` (`2bit`, `sub2bit`) cannot claim `daily-best` if an active zero-`sudo` `>= 4-bit` peer on the same `(chip_family, ram_gb)` is already `🟢 smooth`<br>5. Structured 4D trade-off disclosure (fidelity, Wired/disk footprint, long-ctx/concurrency/TTFT, deployment complexity) |
-| **Gate 5: 4D Same-Track Fair Evolution** | `1.75-bit sudo` configs on newer chips unfairly rejecting `4-bit` zero-`sudo` PRs on older chips, or stale historical profiles cluttering leaderboards after engine upgrades | • Competes strictly inside the **4D Track `(chip_family, ram_gb, precision_tier, requires_sudo)`**<br>• Classifies candidate as `NEW_TRACK_UNLOCKED`, `IN_PLACE_UPDATE`, `SUPERSEDES_CHAMPION` (`>= 5%` speed gain, or `>= -2%` speed with lower `min_ram_gb`, `>= 1.0 GB` / `5%` Wired savings, or larger zero-swap context), `SPEC_UPGRADE_ELIGIBLE` (cross-spec `v2.0` vs `v1.0`/`v1.1` `code_py` bucket alignment), or `BELOW_CHAMPION`<br>• Dethroned profiles transition to `status: superseded` + `superseded_by: <new_profile_id>` (`load_registry()` filters `superseded` by default while preserving permanent `@contributor` history) |
+| **Gate 4: `daily-best` Anti-Gaming Sanity** | Promoting geek-only benchmark configs as default out-of-box recommendations (requiring `sudo sysctl`, amputating context to `2K/4K`, exhausting multitasking RAM, or letting `1.75-bit` displace an already smooth `4-bit` profile) | Enforces **5 hard rules** whenever `tier_recommended: true` or `role_tag: daily-best`:<br>1. Usability tier is `🟢 smooth` or `🟡 usable` (`experimental` forbidden)<br>2. **`requires_sudo: false`** (`sudo` cliff profiles are parallel companions only)<br>3. Context & multitasking headroom: v1.1/v2.0 requires `max_zero_swap_ctx >= 8192` (`< 24 GB`) or `>= 16384` (`>= 24 GB`); **v3.0** requires `usable_ctx >= 32768`, non-null `copilot_usable_ctx` within the `copilot` working-set budget, and forces `L1_constrained_16k` (`16384 <= usable_ctx < 32768`) to set `tier_recommended: false` and `recommended: false`<br>4. Precision / fidelity integrity: v1.1/v2.0 blocks `< 3-bit` when an active zero-`sudo` `>= 4-bit` peer on the same `(chip_family, ram_gb)` is already `🟢 smooth`; **v3.0** enforces measured `fidelity_status == "passed"`<br>5. Structured 4D trade-off disclosure (fidelity, Wired/disk footprint, long-ctx/concurrency/TTFT, deployment complexity) |
+| **Gate 5: 4D Same-Track Fair Evolution** | `1.75-bit sudo` configs on newer chips unfairly rejecting `4-bit` zero-`sudo` PRs on older chips, redundant duplicate-slot profiles, in-place bypass edits, or stale historical profiles cluttering leaderboards after engine upgrades | • Competes strictly inside the **4D Track `(chip_family, ram_gb, precision_tier, requires_sudo)`** partitioned into orthogonal **`daily_slot`** (`daily-best`, etc.) vs **`dedicated_slot`** (`dedicated-max`, `long-ctx`)<br>• Classifies candidate as `NEW_TRACK_UNLOCKED`, `ROLE_COMPLEMENT_UNLOCKED` (complementary `dedicated-max` with strictly larger `usable_ctx` or `>= +5.0%` speed coexisting alongside `daily-best`, without superseding `daily-best`), `IN_PLACE_UPDATE` (re-validating slot uniqueness `DUPLICATE_TRACK_ROLE_CONFLICT` and dual-slot complementarity on v3.0 / `dedicated-max` / role mutations), `SUPERSEDES_CHAMPION` (`>= 5%` speed gain, or `>= -2%` speed with lower `min_ram_gb`, `>= 1.0 GB` / `5%` Wired savings, or larger usable context), `SPEC_UPGRADE_ELIGIBLE` (cross-spec `v2.0`/`v3.0` vs legacy `v1.0`/`v1.1` or `v2.0 -> v3.0`), or `BELOW_CHAMPION`<br>• Machine certification enforces at most **one** active `tier_recommended: true` profile per `(model, machine)` as a hard error; dethroned profiles transition to `status: superseded` + `superseded_by: <new_profile_id>` |
 
 ### 3.2 Two-Layer `quant_quality` Architecture (`variants` + `runtime_modifiers`)
 
@@ -268,7 +269,7 @@ The incremental radar inspects every `machines/*.yaml` ledger against calibrated
 
 ```yaml
 profile_id: m1-max-64g-oq4h-dflash2
-bench_spec_version: "2.0"            # "1.0" | "1.1" | "2.0"
+bench_spec_version: "2.0"            # "1.0" | "1.1" | "2.0" | "3.0"
 evidence_tier: lab-audited           # standard | lab-audited
 status: active                       # active | superseded
 superseded_by: null                  # set to new profile_id ONLY when status == superseded
@@ -286,7 +287,7 @@ hf_repo: Pomavia/Qwen4-35B-A3B-oQ4h-FP16
 hf_revision: "a1b2c3d4e5f60123456789abcdef0123456789ab"
 quant_quality_ref: oq4h-mtp-fp16     # optional override; auto-matched via (hf_repo, quantization) when omitted
 tier_recommended: true
-role_tag: daily-best                 # daily-best | speed-max | long-ctx | high-precision | low-ram | compat | experimental
+role_tag: daily-best                 # daily-best | dedicated-max | speed-max | long-ctx | high-precision | low-ram | compat | experimental
 requires_sudo: false                 # Gate 4: MUST be false whenever tier_recommended=true or role_tag=daily-best
 bottleneck_audit: null               # Gate 3: REQUIRED non-empty string/mapping when Roofline primary_pct < 60%
 contributor: "@hiddendevj"
@@ -565,3 +566,118 @@ Every `ablation_steps[]` entry declares:
 | 13 | `dit_quant_and_metal_fa` | Metal FlashAttention + Low-Bit DiT Quantization |
 
 *(In the Apache-2.0 GitHub repository, `ablation_steps[].summary` and `recipe.patches` remain 100% open-source; on public static web views, only the 13 `public_stage_key` labels and numeric telemetry are projected.)*
+
+---
+
+## 6. M2M-OCP `v3.0` Unified Context, Multitask Headroom & Dual-Role Protocol
+
+`bench_spec_version: "3.0"` extends `v2.0` for unified real-world deployment on Apple Silicon without breaking any existing `"1.0"`, `"1.1"`, or `"2.0"` profiles:
+
+### 6.1 Dual-Caliber Working Set, Context Walls & Derived Fields
+
+| Field / Concept | Scope | Specification |
+| :--- | :--- | :--- |
+| `metrics.effective_working_set_gib` & `ws_stage1_gib` / `ws_{tag}_gib` | All `v3.0` profiles | Dual-caliber working set (`max(peak_true_footprint_gib, net_delta_wired_gib)`) that eliminates `mmap` false-low footprint readings (`llama.cpp`) and enforces per-tier cumulative monotonicity. |
+| `usable_ctx` & `copilot_usable_ctx` | `v3.0` LLM / VLM | Computed strictly from the contiguous measured zero-swap interactive prefix (`4096` + `>=16384` tiers with complete `(pp, tg, ttft, ws)` and valid integer warm-reuse evidence whenever `30s < TTFT <= 60s`), capped by `quality_ctx_cap` and explicit `recipe` context limits. |
+| `quality_ctx_cap` & `quality_ctx_source` | `v3.0` LLM / VLM | Honest 5-state context quality cap provenance (`verified`, `provisional_kv_degradation_cap`, `provisional_4bit_kv_cap`, `provisional_model_policy_cap`, `unverified_native_cap`). |
+| `ctx_tier` & `recommended_max_input_tokens` | `v3.0` LLM / VLM | Buckets `usable_ctx` into `L1_constrained_16k` (`16384 <= usable_ctx < 32768`, forced `tier_recommended: false` & `recommended: false`), `L2_office_agent_32k`, `L3_deep_prod_64k_128k`, and `L4_workstation_256k_plus`. |
+| `headroom_tier` | All `v3.0` profiles | Forward authorization budget tier (`copilot`, `solo_desktop`, `dedicated_server`): zero-`sudo` profiles can never borrow `sudo` memory ceilings, and `daily-best` LLM/VLM profiles must fit within the `copilot` working-set budget at `>= 32768` tokens. |
+| Preallocated Report Equivalence & Warm-Reuse Parity | `v3.0` Gate 1 | Companion `.report.json` must record `mode: "full"`, matching `tested_server_ctx_limit == recipe_ctx`, matching Splash `tested_max_memory_mib`, per-tier `effective_prompt_target` within `<= 2.0%` above the anti-short-prompt lower bound, complete `(PP/TG/TTFT/ws/swapouts==0)`, and exact integer warm-reuse token parity (`warm_cached_tokens`, `warm_prompt_tokens`, `ttft_warm_ms`). |
+| Dual-Role Orthogonal Coexistence (`daily-best` + `dedicated-max`) | Gate 5 | A single 4D track can hold at most one `daily_slot` (`daily-best`, `tier_recommended: true`) and one complementary `dedicated_slot` (`dedicated-max` / `long-ctx` with strictly larger `usable_ctx` or `>= +5.0%` speed -> `ROLE_COMPLEMENT_UNLOCKED`). Duplicate slots (`DUPLICATE_TRACK_ROLE_CONFLICT`) or in-place updates that break complementarity are rejected. |
+
+### 6.2 Reference `v3.0` LLM Profile YAML (`bench_spec_version: "3.0"`)
+
+```yaml
+profile_id: m4-pro-24g-oq4h-v3
+bench_spec_version: "3.0"
+evidence_tier: lab-audited
+status: active
+superseded_by: null
+chip: Apple M4 Pro
+gpu_cores: 16
+ram_gb: 24
+macos: "26.4"
+min_macos: "15.0"
+engine: oMLX 0.8.6rc2
+quantization: "oQ4h-mtp Trellis v2 + incoai DFlash2 Q4"
+precision_tier: 4bit
+mode: table-offload
+max_zero_swap_ctx: 65536
+usable_ctx: 65536
+copilot_usable_ctx: 65536
+quality_ctx_cap: 131072
+quality_ctx_source: unverified_native_cap
+recommended_max_input_tokens: 57344
+ctx_tier: L3_deep_prod_64k_128k
+headroom_tier: copilot
+hf_repo: Pomavia/Qwen4-35B-A3B-oQ4h-FP16
+hf_revision: "a1b2c3d4e5f60123456789abcdef0123456789ab"
+tier_recommended: true
+role_tag: daily-best
+requires_sudo: false
+contributor: "@hiddendevj"
+verified_by: "Pomavia Lab"
+verified_date: "2026-12-31"
+
+bench_env:
+  timing_source: client_sse_usage
+  sampling: "temp=0.0 (greedy) + temp=0.7 verification"
+  tasks: ["code_py", "code_rust", "math_reason", "prose_en", "structured_json"]
+  max_tokens: 384
+  prompt_token_tolerance_pct: 1.4
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  tested_server_ctx_limit: 65536
+  evidence_ref: "release:evidence-v3/m4-pro-24g-qwen4.sanitized.jsonl"
+  evidence_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+metrics:
+  tg_avg_tok_s: 64.0
+  tg_median_tok_s: 64.0
+  tg_peak_tok_s: 70.0
+  tg_peak_task: "code_py"
+  tg_by_task:
+    code_py: 70.0
+    code_rust: 66.0
+    math_reason: 64.0
+    structured_json: 62.0
+    prose_en: 58.0
+  ws_stage1_gib: 13.8
+  pp_4k_tok_s: 620.0
+  tg_4k_tok_s: 62.0
+  ttft_4k_s: 6.6
+  ws_4k_gib: 14.0
+  pp_32k_tok_s: 560.0
+  tg_32k_tok_s: 54.0
+  ttft_32k_s: 24.5
+  ws_32k_gib: 14.8
+  pp_64k_tok_s: 510.0
+  tg_64k_tok_s: 48.0
+  ttft_64k_s: 29.0
+  ws_64k_gib: 15.4
+  effective_working_set_gib: 15.4
+  peak_wired_gb: 15.4
+  speedup_vs_stock: 1.60
+  speedup_vs_controlled: 1.28
+
+baselines:
+  stock:
+    tg_avg_tok_s: 40.0
+    pp_4k_tok_s: 410.0
+    peak_wired_gb: 16.2
+    source: "llama.cpp b13171 stock UD-Q4_K_XL on same M4 Pro 24GB"
+  controlled:
+    tg_avg_tok_s: 50.0
+    pp_4k_tok_s: 590.0
+    peak_wired_gb: 15.2
+    source: "oMLX 0.8.6rc2 same oQ4h-mtp without DFlash2"
+
+quality_check:
+  passed: true
+  summary: "5/5 multi-task verified, 0% n-gram loop rate, v3.0 copilot-budgeted 64K zero-swap"
+
+recipe:
+  launch_cmd: "omlx serve --model Pomavia/Qwen4-35B-A3B-oQ4h-FP16 --max-context 65536 --port 8000"
+```

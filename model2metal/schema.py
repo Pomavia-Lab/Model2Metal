@@ -1,8 +1,11 @@
 """Strict schema validation for Model2Metal model metadata, v2 hardware profiles, M2M-OCP gates, and machine ledgers."""
 from __future__ import annotations
 
+import base64
+import json
 import math
 import re
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +20,160 @@ VALID_CATEGORIES = {"llm", "vlm", "image", "video"}
 VALID_MODES = {"pure-ram", "table-offload", "moe-offload", "double-hybrid", "distilled", "training-free-cache", "baseline"}
 VALID_PATCH_KINDS = {"python-hook", "git-diff", "metal-kernel", "weight-surgery"}
 VALID_BASELINE_PRIMARY = {"tg", "pp", "tg_64k", "gen_s"}
-VALID_ROLE_TAGS = {"daily-best", "speed-max", "long-ctx", "high-precision", "low-ram", "compat", "experimental"}
+VALID_ROLE_TAGS = {"daily-best", "dedicated-max", "speed-max", "long-ctx", "high-precision", "low-ram", "compat", "experimental"}
 VALID_USABILITY_TIERS = ("smooth", "usable", "experimental", "unusable")
 
-# === v2 Core Contract Enumerations & Badges ===
-VALID_BENCH_SPEC_VERSIONS = ("1.0", "1.1", "2.0")
+# === v2 / v3 Core Contract Enumerations, Memory Budgets & Badges ===
+VALID_BENCH_SPEC_VERSIONS = ("1.0", "1.1", "2.0", "3.0")
+VALID_HEADROOM_TIERS = (
+    "copilot",
+    "solo_desktop",
+    "dedicated_server",
+    "over_zero_sudo_budget",
+    "over_sudo_budget",
+)
+VALID_CERTIFIED_HEADROOM_TIERS = ("copilot", "solo_desktop", "dedicated_server")
+VALID_CTX_TIERS = (
+    "L1_legacy_constrained",
+    "L1_constrained_16k",
+    "L2_office_agent_32k",
+    "L3_deep_prod_64k_128k",
+    "L4_workstation_256k_plus",
+)
+VALID_FIDELITY_STATUSES = ("passed", "failed", "unmeasured", "legacy_unmapped")
+VALID_QUALITY_CTX_SOURCES = (
+    "verified",
+    "provisional_kv_degradation_cap",
+    "provisional_4bit_kv_cap",
+    "provisional_model_policy_cap",
+    "unverified_native_cap",
+)
+V3_PROFILE_DERIVED_TOP_FIELDS = (
+    "usable_ctx",
+    "copilot_usable_ctx",
+    "quality_ctx_cap",
+    "quality_ctx_source",
+    "recommended_max_input_tokens",
+    "ctx_tier",
+    "headroom_tier",
+)
+
+COPILOT_MAX_WORKING_SET_GIB: dict[int, float] = {
+    16: 10.00,
+    18: 11.50,
+    24: 15.80,
+    32: 22.50,
+    36: 25.50,
+    48: 34.50,
+    64: 49.00,
+    96: 76.00,
+    128: 105.00,
+    192: 152.00,
+    256: 187.50,
+    512: 392.00,
+}
+COPILOT_MAX_PROC_FOOTPRINT_GIB = COPILOT_MAX_WORKING_SET_GIB
+
+DEDICATED_ZERO_SUDO_MAX_WORKING_SET_GIB: dict[int, float] = {
+    16: 11.50,
+    18: 12.90,
+    24: 17.30,
+    32: 24.30,
+    36: 27.35,
+    48: 36.50,
+    64: 50.60,
+    96: 77.80,
+    128: 105.00,
+    192: 152.00,
+    256: 187.50,
+    512: 392.00,
+}
+ZERO_SUDO_MAX_WORKING_SET_GIB = DEDICATED_ZERO_SUDO_MAX_WORKING_SET_GIB
+
+DEDICATED_SUDO_MAX_WORKING_SET_GIB: dict[int, float] = {
+    16: 13.10,
+    18: 14.55,
+    24: 19.50,
+    32: 27.30,
+    36: 31.20,
+    48: 40.00,
+    64: 56.60,
+    96: 84.00,
+    128: 117.20,
+    192: 172.00,
+    256: 237.50,
+    512: 476.00,
+}
+
+OS_WIRED_BASE_GIB: dict[int, float] = {
+    16: 2.10,
+    18: 2.10,
+    24: 2.10,
+    32: 2.40,
+    36: 2.40,
+    48: 2.40,
+    64: 2.80,
+    96: 2.80,
+    128: 2.80,
+    192: 2.80,
+    256: 2.80,
+    512: 2.80,
+}
+
+OS_TOTAL_RESERVE_GIB: dict[int, float] = {
+    16: 2.50,
+    18: 2.50,
+    24: 2.50,
+    32: 2.50,
+    36: 2.50,
+    48: 3.00,
+    64: 3.00,
+    96: 4.00,
+    128: 4.00,
+    192: 4.00,
+    256: 4.00,
+    512: 4.00,
+}
+
+PRECISION_TIER_PRIORS: dict[str, float] = {
+    "lossless": 1.00,
+    "8bit": 0.99,
+    "6bit": 0.98,
+    "5bit": 0.97,
+    "4bit": 0.95,
+    "3bit": 0.91,
+    "2bit": 0.86,
+    "sub2bit": 0.78,
+}
+
+MEDIA_FIDELITY_GRADE_FACTORS: dict[int, float] = {
+    1: 1.00,
+    2: 0.96,
+    3: 0.90,
+    4: 0.82,
+}
+
+
+def interpolate_memory_budget_gib(table: dict[int, float], ram_gb: int | float) -> float:
+    """Lookup memory budget in GiB with linear interpolation and head/tail proportional scaling."""
+    r = float(ram_gb)
+    if not math.isfinite(r) or r <= 0.0:
+        return 0.0
+    if int(r) in table and float(int(r)) == r:
+        return float(table[int(r)])
+    keys = sorted(table.keys())
+    min_k, max_k = keys[0], keys[-1]
+    if r < min_k:
+        return round(float(table[min_k]) * (r / float(min_k)), 4)
+    if r > max_k:
+        return round(float(table[max_k]) * (r / float(max_k)), 4)
+    for lo, hi in zip(keys, keys[1:]):
+        if lo <= r <= hi:
+            if hi == lo:
+                return float(table[lo])
+            t = (r - lo) / float(hi - lo)
+            return round(float(table[lo]) + t * (float(table[hi]) - float(table[lo])), 4)
+    return float(table[max_k])
 VALID_QUALITY_EVAL_VERSIONS = ("2.0", "2.1")
 VALID_REF_KINDS = ("local_bf16", "local_q8", "official_api", "none_absolute_only")
 VALID_EVAL_MODES = ("full", "kld_fastpass", "absolute_only")
@@ -281,6 +433,13 @@ def classify_swap_state(profile: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(profile, dict):
         return {"state": "invalid", "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
     if "bench_env" not in profile or profile["bench_env"] is None:
+        if profile.get("_catalog_qq_resolved") is True:
+            st = profile.get("swap_state")
+            if st == "zero_swap":
+                return {"state": "zero_swap", "swapouts_delta": 0, "swap_scope": None, "zero_swap_verified": True}
+            if st in ("scoped_init_swap", "scoped_experimental_swap", "legacy_unstructured"):
+                return {"state": str(st), "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
+            return {"state": "invalid", "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
         return {"state": "legacy_unstructured", "swapouts_delta": None, "swap_scope": None, "zero_swap_verified": False}
     benv = profile["bench_env"]
     if not isinstance(benv, dict):
@@ -413,11 +572,16 @@ def extract_headline_perf(category: str, profile: dict[str, Any]) -> dict[str, A
 
         tg_val: float | None = None
         tg_key: str | None = None
-        mode_tag = "avg" if spec_version in ("1.1", "2.0") else "peak"
+        mode_tag = "avg" if spec_version in ("1.1", "2.0", "3.0") else "peak"
 
-        has_avg = _is_num(metrics.get("tg_avg_tok_s"))
+        has_avg = _is_pos_num(metrics.get("tg_avg_tok_s")) if spec_version == "3.0" else _is_num(metrics.get("tg_avg_tok_s"))
         has_peak = _is_num(metrics.get("tg_peak_tok_s"))
-        if (spec_version in ("1.1", "2.0") and has_avg) or (has_avg and not has_peak):
+        if spec_version == "3.0":
+            if has_avg:
+                tg_val = float(metrics["tg_avg_tok_s"])
+                tg_key = "tg_avg_tok_s"
+            mode_tag = "avg"
+        elif (spec_version in ("1.1", "2.0") and has_avg) or (has_avg and not has_peak):
             tg_val = float(metrics["tg_avg_tok_s"])
             tg_key = "tg_avg_tok_s"
             mode_tag = "avg"
@@ -436,7 +600,9 @@ def extract_headline_perf(category: str, profile: dict[str, Any]) -> dict[str, A
                         mode_tag = "avg" if k == "tg_avg_tok_s" else "peak"
                         break
 
-        if spec_version == "2.0":
+        if spec_version == "3.0":
+            spec_badge = "v3 (5-task avg)"
+        elif spec_version == "2.0":
             spec_badge = "v2 (5-task avg)"
         elif spec_version == "1.1":
             spec_badge = "v1.1 (avg)"
@@ -921,6 +1087,14 @@ def _validate_quant_quality_entry(
         errs.append(f"{path}: {label}.passed must be a boolean")
     if "fine_tune_derivative" in entry and entry["fine_tune_derivative"] is not None and not isinstance(entry["fine_tune_derivative"], bool):
         errs.append(f"{path}: {label}.fine_tune_derivative must be a boolean")
+    for bool_k in ("kld_cross_base", "is_uniform_4bit_kv"):
+        if bool_k in entry and entry[bool_k] is not None and not isinstance(entry[bool_k], bool):
+            errs.append(f"{path}: {label}.{bool_k} must be a boolean")
+    for ctx_k in ("verified_max_ctx", "policy_max_ctx"):
+        if ctx_k in entry and entry[ctx_k] is not None:
+            cv = entry[ctx_k]
+            if not isinstance(cv, int) or isinstance(cv, bool) or cv < 4096:
+                errs.append(f"{path}: {label}.{ctx_k} must be an int >= 4096")
 
     # v2.1 enums and formatted identifiers
     qver = entry.get("quality_eval_version")
@@ -957,6 +1131,7 @@ def _validate_quant_quality_entry(
         "eval_sampling",
         "ref_provider",
         "derivative_base",
+        "tested_engine_version",
     ):
         if str_k in entry and entry[str_k] is not None:
             if not isinstance(entry[str_k], str) or not entry[str_k].strip():
@@ -977,6 +1152,7 @@ def _validate_quant_quality_entry(
         "bfcl_recovery_raw_pct",
         "reason_recovery_raw_pct",
         "ifeval_recovery_raw_pct",
+        "paired_delta_ci95_pct",
     ):
         if non_neg_k in entry and entry[non_neg_k] is not None:
             if not _is_num(entry[non_neg_k]) or float(entry[non_neg_k]) < 0.0:
@@ -1162,6 +1338,23 @@ def validate_meta(meta: dict[str, Any], path: Path) -> list[str]:
         nmc = meta["native_max_ctx"]
         if not isinstance(nmc, int) or isinstance(nmc, bool) or nmc < 2048:
             errs.append(f"{path}: native_max_ctx must be an int >= 2048")
+    if "default_thinking" in meta and meta["default_thinking"] is not None:
+        if not isinstance(meta["default_thinking"], bool):
+            errs.append(f"{path}: default_thinking must be a boolean")
+    if "long_ctx_quality" in meta and meta["long_ctx_quality"] is not None:
+        lcq = meta["long_ctx_quality"]
+        if not isinstance(lcq, dict) or not lcq:
+            errs.append(f"{path}: long_ctx_quality must be a non-empty mapping")
+        else:
+            for ctx_k in ("verified_max_ctx", "policy_max_ctx"):
+                if ctx_k in lcq and lcq[ctx_k] is not None:
+                    cv = lcq[ctx_k]
+                    if not isinstance(cv, int) or isinstance(cv, bool) or cv < 4096:
+                        errs.append(f"{path}: long_ctx_quality.{ctx_k} must be an int >= 4096")
+            for str_k in ("suite_version", "summary"):
+                if str_k in lcq and lcq[str_k] is not None:
+                    if not isinstance(lcq[str_k], str) or not lcq[str_k].strip():
+                        errs.append(f"{path}: long_ctx_quality.{str_k} must be a non-empty string")
     if "aa_score" in meta and (not isinstance(meta["aa_score"], (int, float)) or isinstance(meta["aa_score"], bool)):
         errs.append(f"{path}: aa_score must be numeric")
     if "quant_quality" in meta and meta["quant_quality"] is not None:
@@ -1184,7 +1377,7 @@ def _has_valid_bottleneck_audit(profile: dict[str, Any]) -> bool:
 
 def _extract_step_perf(category: str, step: dict[str, Any], spec_ver: str) -> float | None:
     if category in ("llm", "vlm"):
-        if spec_ver in ("1.1", "2.0"):
+        if spec_ver in ("1.1", "2.0", "3.0"):
             return float(step["tg_avg_tok_s"]) if _is_pos_num(step.get("tg_avg_tok_s")) else None
         for k in ("tg_avg_tok_s", "tg_peak_tok_s", "tg_tok_s", "tg_4k_tok_s", "tg_1k_tok_s"):
             if _is_pos_num(step.get(k)):
@@ -1228,10 +1421,19 @@ def _step_has_net_positive_gain(category: str, prev: dict[str, Any], curr: dict[
     return False
 
 
-def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list[str]:
+def validate_profile(
+    profile: dict[str, Any],
+    category: str,
+    path: Path,
+    *,
+    meta: dict[str, Any] | None = None,
+    resolved_qq: dict[str, Any] | None = None,
+) -> list[str]:
     errs: list[str] = []
     if not isinstance(profile, dict):
         return [f"{path}: root must be a YAML mapping"]
+    if "_catalog_qq_resolved" in profile:
+        errs.append(f"{path}: source profile YAML cannot declare internal catalog key '_catalog_qq_resolved'")
     for key in ("profile_id", "chip", "ram_gb", "engine", "quantization", "mode", "metrics", "quality_check", "recipe"):
         if key not in profile or profile[key] in (None, ""):
             errs.append(f"{path}: missing required key '{key}'")
@@ -1348,6 +1550,33 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
         if not _has_valid_bottleneck_audit(profile):
             errs.append(f"{path}: bottleneck_audit must be a non-empty string or structured mapping")
 
+    # === Optional v3.0 Derived Top-Level Fields ===
+    for ctx_field in ("usable_ctx", "copilot_usable_ctx", "quality_ctx_cap"):
+        if ctx_field in profile and profile[ctx_field] is not None:
+            cv = profile[ctx_field]
+            if not isinstance(cv, int) or isinstance(cv, bool) or cv < 512:
+                errs.append(f"{path}: {ctx_field} must be an int >= 512")
+    if "recommended_max_input_tokens" in profile and profile["recommended_max_input_tokens"] is not None:
+        rmi = profile["recommended_max_input_tokens"]
+        if not isinstance(rmi, int) or isinstance(rmi, bool) or rmi < 1:
+            errs.append(f"{path}: recommended_max_input_tokens must be an int >= 1")
+    if "quality_ctx_source" in profile and profile["quality_ctx_source"] is not None:
+        qcs = profile["quality_ctx_source"]
+        if not isinstance(qcs, str) or qcs not in VALID_QUALITY_CTX_SOURCES:
+            errs.append(
+                f"{path}: invalid quality_ctx_source '{qcs}' (valid: {list(VALID_QUALITY_CTX_SOURCES)})"
+            )
+    if "ctx_tier" in profile and profile["ctx_tier"] is not None:
+        ct = profile["ctx_tier"]
+        if not isinstance(ct, str) or ct not in VALID_CTX_TIERS:
+            errs.append(f"{path}: invalid ctx_tier '{ct}' (valid: {list(VALID_CTX_TIERS)})")
+    if "headroom_tier" in profile and profile["headroom_tier"] is not None:
+        ht = profile["headroom_tier"]
+        if not isinstance(ht, str) or ht not in VALID_CERTIFIED_HEADROOM_TIERS:
+            errs.append(
+                f"{path}: invalid headroom_tier '{ht}' (valid certified tiers: {list(VALID_CERTIFIED_HEADROOM_TIERS)})"
+            )
+
     # === Precompute Usability Tier for 3-State Swap Gate ===
     metrics = profile.get("metrics")
     ut_pre: dict[str, Any] | None = None
@@ -1371,16 +1600,16 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
             raw_scope = benv.get("swap_scope")
             raw_phase = benv.get("swap_phase")
             if raw_sw is None:
-                if spec_ver in ("1.1", "2.0"):
+                if spec_ver in ("1.1", "2.0", "3.0"):
                     errs.append(
                         f"{path}: v{spec_ver} bench_env.swapouts_delta cannot be missing or null "
                         "(State 3 legacy unstructured swap is only allowed on v1.0)"
                     )
                 else:
                     has_v2_marker = (
-                        (isinstance(metrics, dict) and metrics.get("tg_by_task") is not None)
+                        (isinstance(metrics, dict) and (metrics.get("tg_by_task") is not None or metrics.get("ws_stage1_gib") is not None))
                         or str(benv.get("timing_source") or "").strip().lower() in ("m2m_bench_v2", "m2m_bench")
-                        or str(benv.get("protocol_version") or "").strip().startswith("2")
+                        or str(benv.get("protocol_version") or "").strip().startswith(("2", "3"))
                         or benv.get("cold_cache_violations") is not None
                         or benv.get("prompt_token_tolerance_pct") is not None
                     )
@@ -1419,9 +1648,9 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                             f"{path}: bench_env.swapouts_delta > 0 ({sw_int}) requires non-empty "
                             f"bench_env.swap_scope matching {SWAP_SCOPE_RE.pattern}"
                         )
-                    if spec_ver == "2.0":
+                    if spec_ver in ("2.0", "3.0"):
                         errs.append(
-                            f"{path}: v2.0 certified profile requires bench_env.swapouts_delta == 0 (got {sw_int})"
+                            f"{path}: v{spec_ver} certified profile requires bench_env.swapouts_delta == 0 (got {sw_int})"
                         )
                     if raw_phase is not None:
                         # State 1B: scoped one-time initialization swap (multi-stage image/video only, non-v2.0)
@@ -1462,22 +1691,22 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
             if "cold_cache_violations" in benv and benv["cold_cache_violations"] is not None:
                 if not isinstance(benv["cold_cache_violations"], int) or isinstance(benv["cold_cache_violations"], bool) or benv["cold_cache_violations"] != 0:
                     errs.append(f"{path}: bench_env.cold_cache_violations must be 0")
-            elif spec_ver == "2.0" and category in ("llm", "vlm"):
-                errs.append(f"{path}: v2.0 LLM/VLM bench_env must declare cold_cache_violations: 0")
+            elif spec_ver in ("2.0", "3.0") and category in ("llm", "vlm"):
+                errs.append(f"{path}: v{spec_ver} LLM/VLM bench_env must declare cold_cache_violations: 0")
 
             if "prompt_token_tolerance_pct" in benv and benv["prompt_token_tolerance_pct"] is not None:
                 ptol = benv["prompt_token_tolerance_pct"]
                 if not _is_num(ptol) or float(ptol) < 0.0:
                     errs.append(f"{path}: bench_env.prompt_token_tolerance_pct must be a number >= 0.0")
-                elif spec_ver == "2.0" and float(ptol) > 2.0:
-                    errs.append(f"{path}: v2.0 bench_env.prompt_token_tolerance_pct ({ptol}) must be <= 2.0")
+                elif spec_ver in ("2.0", "3.0") and float(ptol) > 2.0:
+                    errs.append(f"{path}: v{spec_ver} bench_env.prompt_token_tolerance_pct ({ptol}) must be <= 2.0")
 
             if "evidence_sha256" in benv and benv["evidence_sha256"] is not None:
                 esha = str(benv["evidence_sha256"]).strip()
                 if not HEX_SHA256_RE.match(esha):
                     errs.append(f"{path}: bench_env.evidence_sha256 must be a 64-char hex SHA256 digest")
     else:
-        if spec_ver in ("1.1", "2.0"):
+        if spec_ver in ("1.1", "2.0", "3.0"):
             errs.append(
                 f"{path}: v{spec_ver} profile requires bench_env with valid swapouts_delta "
                 "(missing/null bench_env is only allowed on legacy v1.0)"
@@ -1493,18 +1722,25 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
         if category in ("llm", "vlm"):
             if not any(k.startswith("pp_") for k in metrics) or not any(k.startswith("tg_") for k in metrics):
                 errs.append(f"{path}: LLM/VLM profile metrics must include at least one pp_* and one tg_* key")
-            if spec_ver in ("1.1", "2.0") and not _is_pos_num(metrics.get("tg_avg_tok_s")):
+            if spec_ver in ("1.1", "2.0", "3.0") and not _is_pos_num(metrics.get("tg_avg_tok_s")):
                 errs.append(f"{path}: v{spec_ver} LLM/VLM metrics must include positive numeric 'tg_avg_tok_s'")
-            if spec_ver == "2.0":
+            if spec_ver in ("2.0", "3.0"):
                 tbt = metrics.get("tg_by_task")
                 if not isinstance(tbt, dict):
-                    errs.append(f"{path}: v2.0 LLM/VLM metrics.tg_by_task must be a mapping of 5 standard tasks")
+                    errs.append(f"{path}: v{spec_ver} LLM/VLM metrics.tg_by_task must be a mapping of 5 standard tasks")
                 else:
                     missing_tasks = [t for t in REQUIRED_V2_LLM_TASKS if not _is_pos_num(tbt.get(t))]
                     if missing_tasks:
                         errs.append(
-                            f"{path}: v2.0 LLM/VLM metrics.tg_by_task missing positive tok/s for required task(s): {missing_tasks}"
+                            f"{path}: v{spec_ver} LLM/VLM metrics.tg_by_task missing positive tok/s for required task(s): {missing_tasks}"
                         )
+                    elif spec_ver == "3.0" and _is_pos_num(metrics.get("tg_avg_tok_s")):
+                        mean_tbt = sum(float(tbt[t]) for t in REQUIRED_V2_LLM_TASKS) / float(len(REQUIRED_V2_LLM_TASKS))
+                        if abs(float(metrics["tg_avg_tok_s"]) - mean_tbt) > 0.15:
+                            errs.append(
+                                f"{path}: v3.0 LLM/VLM metrics.tg_avg_tok_s ({metrics['tg_avg_tok_s']}) disagrees with "
+                                f"5-task tg_by_task mean ({mean_tbt:.2f})"
+                            )
             elif "tg_by_task" in metrics and metrics["tg_by_task"] is not None:
                 if not isinstance(metrics["tg_by_task"], dict) or not all(
                     _is_pos_num(v) for v in metrics["tg_by_task"].values()
@@ -1513,16 +1749,16 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
         elif category in ("image", "video"):
             if "gen_s" not in metrics and "total_s" not in metrics:
                 errs.append(f"{path}: Image/Video profile metrics must include gen_s or total_s")
-            if spec_ver == "2.0":
+            if spec_ver in ("2.0", "3.0"):
                 if profile.get("timing_mode") not in VALID_TIMING_MODES:
                     errs.append(
-                        f"{path}: v2.0 Image/Video profile must declare timing_mode in {list(VALID_TIMING_MODES)}"
+                        f"{path}: v{spec_ver} Image/Video profile must declare timing_mode in {list(VALID_TIMING_MODES)}"
                     )
                 if not _is_pos_num(metrics.get("gen_s")):
-                    errs.append(f"{path}: v2.0 Image/Video metrics must include positive numeric 'gen_s'")
+                    errs.append(f"{path}: v{spec_ver} Image/Video metrics must include positive numeric 'gen_s'")
                 if not _is_pos_num(metrics.get("cold_e2e_s")) or not _is_pos_num(metrics.get("warm_gen_s")):
                     errs.append(
-                        f"{path}: v2.0 Image/Video metrics must include positive numeric 'cold_e2e_s' and 'warm_gen_s'"
+                        f"{path}: v{spec_ver} Image/Video metrics must include positive numeric 'cold_e2e_s' and 'warm_gen_s'"
                     )
                 elif _is_pos_num(metrics.get("gen_s")) and profile.get("timing_mode") in VALID_TIMING_MODES:
                     tm = profile["timing_mode"]
@@ -1598,7 +1834,7 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                 decl_sp = metrics.get(sp_key) if isinstance(metrics, dict) else None
 
                 if category in ("llm", "vlm"):
-                    if spec_ver in ("1.1", "2.0"):
+                    if spec_ver in ("1.1", "2.0", "3.0"):
                         base_tg = blk.get("tg_avg_tok_s")
                         if not _is_pos_num(base_tg):
                             errs.append(
@@ -1670,7 +1906,7 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                     )
                 s_perf = _extract_step_perf(category, st_item, spec_ver)
                 if s_perf is None:
-                    req_m = "tg_avg_tok_s" if (category in ("llm", "vlm") and spec_ver in ("1.1", "2.0")) else (
+                    req_m = "tg_avg_tok_s" if (category in ("llm", "vlm") and spec_ver in ("1.1", "2.0", "3.0")) else (
                         "tg_avg_tok_s/tg_peak_tok_s" if category in ("llm", "vlm") else "gen_s"
                     )
                     errs.append(f"{path}: ablation_steps[{idx}] missing positive {req_m}")
@@ -1711,6 +1947,7 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
         errs.append(f"{path}: quality_check must contain boolean 'passed' and non-empty 'summary'")
 
     recipe = profile.get("recipe")
+    recipe_ctx_val: int | None = None
     if not isinstance(recipe, dict) or not any(k in recipe for k in ("omlx_recipe", "launch_cmd", "script", "flags", "patches")):
         errs.append(f"{path}: recipe must provide at least one of omlx_recipe, launch_cmd, script, flags, or patches")
     else:
@@ -1731,6 +1968,185 @@ def validate_profile(profile: dict[str, Any], category: str, path: Path) -> list
                     bsha = str(pt["base_commit"]).strip()
                     if not re.match(r"^[0-9a-fA-F]{40}$", bsha):
                         errs.append(f"{path}: recipe.patches[{idx}].base_commit must be a 40-char hex git commit SHA")
+
+        # Validate absence of duplicate or conflicting window / --max-memory flags
+        try:
+            recipe_ctx_val = extract_server_ctx_limit_from_recipe_or_cmd(
+                str(recipe.get("launch_cmd") or ""),
+                recipe,
+                profile=profile,
+            )
+        except ValueError as exc:
+            recipe_ctx_val = None
+            errs.append(f"{path}: {exc}")
+        try:
+            extract_splash_max_memory_mib(str(recipe.get("launch_cmd") or ""), recipe)
+        except ValueError as exc:
+            errs.append(f"{path}: {exc}")
+
+    # === v3.0 Exclusive Structural, Working-Set, Warm-Reuse, Preallocated & Fidelity Gates ===
+    if spec_ver == "3.0":
+        sw_st = classify_swap_state(profile)
+        if sw_st["state"] != "zero_swap":
+            errs.append(
+                f"{path}: v3.0 profile requires zero_swap state (got '{sw_st['state']}')"
+            )
+        if isinstance(metrics, dict):
+            if not _is_pos_num(metrics.get("effective_working_set_gib")):
+                errs.append(f"{path}: v3.0 profile metrics must include positive numeric 'effective_working_set_gib'")
+            if category in ("llm", "vlm"):
+                if not _is_pos_num(metrics.get("ws_stage1_gib")):
+                    errs.append(f"{path}: v3.0 LLM/VLM profile metrics must include positive numeric 'ws_stage1_gib'")
+                mctx_decl = profile.get("max_zero_swap_ctx")
+                mctx_ok = isinstance(mctx_decl, int) and not isinstance(mctx_decl, bool) and mctx_decl >= 16384
+                if not mctx_ok:
+                    errs.append(
+                        f"{path}: v3.0 LLM/VLM profile requires declared max_zero_swap_ctx >= 16384 (got {mctx_decl!r})"
+                    )
+                metric_tiers = _extract_measured_metric_tiers(metrics)
+                if mctx_ok:
+                    stray_tiers = sorted(t for t in metric_tiers if t > int(mctx_decl))
+                    if stray_tiers:
+                        errs.append(
+                            f"{path}: v3.0 profile contains stray context curve keys above max_zero_swap_ctx "
+                            f"({mctx_decl}): {stray_tiers}"
+                        )
+                    req_tiers = sorted({4096, int(mctx_decl)} | {t for t in metric_tiers if 4096 <= t <= int(mctx_decl)})
+                    for t in req_tiers:
+                        tag = _ctx_metric_tag(t)
+                        missing_k = [
+                            mk
+                            for mk in (f"pp_{tag}_tok_s", f"tg_{tag}_tok_s", f"ttft_{tag}_s", f"ws_{tag}_gib")
+                            if not _is_pos_num(metrics.get(mk))
+                        ]
+                        if missing_k:
+                            errs.append(
+                                f"{path}: v3.0 tier {t} missing required positive metric(s): {missing_k}"
+                            )
+                        w_keys = (f"ttft_warm_{tag}_ms", f"warm_cached_tokens_{tag}", f"warm_prompt_tokens_{tag}")
+                        present_w = [wk for wk in w_keys if metrics.get(wk) is not None]
+                        if present_w:
+                            if len(present_w) != 3:
+                                errs.append(
+                                    f"{path}: v3.0 tier {t} warm-reuse evidence incomplete (present={present_w}, need all 3: {list(w_keys)})"
+                                )
+                            else:
+                                w_ms, w_c, w_p = metrics[w_keys[0]], metrics[w_keys[1]], metrics[w_keys[2]]
+                                if not _is_pos_num(w_ms):
+                                    errs.append(f"{path}: v3.0 metrics.{w_keys[0]} must be a positive number")
+                                if not isinstance(w_c, int) or isinstance(w_c, bool) or w_c < 0:
+                                    errs.append(f"{path}: v3.0 metrics.{w_keys[1]} must be a non-negative integer")
+                                if not isinstance(w_p, int) or isinstance(w_p, bool) or w_p < 0:
+                                    errs.append(f"{path}: v3.0 metrics.{w_keys[2]} must be a non-negative integer")
+                                if (
+                                    isinstance(w_c, int)
+                                    and not isinstance(w_c, bool)
+                                    and isinstance(w_p, int)
+                                    and not isinstance(w_p, bool)
+                                    and w_c > w_p
+                                ):
+                                    errs.append(
+                                        f"{path}: v3.0 tier {t} warm_cached_tokens ({w_c}) cannot exceed warm_prompt_tokens ({w_p})"
+                                    )
+
+                ctx_info = compute_usable_context(profile, meta, resolved_qq)
+                eff_usable = ctx_info["usable_ctx"]
+                eff_cop = ctx_info["copilot_usable_ctx"]
+
+                if eff_usable is None or eff_usable < 16384:
+                    errs.append(
+                        f"{path}: v3.0 LLM/VLM profile requires usable_ctx >= 16384 "
+                        f"(computed={eff_usable}, limiting_wall={ctx_info['limiting_wall']})"
+                    )
+                else:
+                    # Verify warm-reuse triples for any tier <= eff_usable in (30s, 60s]
+                    for t in ctx_info["passed_interactive_tiers"]:
+                        if t > eff_usable:
+                            continue
+                        tag = _ctx_metric_tag(t)
+                        ttft_v = metrics.get(f"ttft_{tag}_s")
+                        if _is_pos_num(ttft_v) and 30.0 < float(ttft_v) <= 60.0:
+                            if not is_valid_v3_warm_reuse_evidence(
+                                t,
+                                metrics.get(f"ttft_warm_{tag}_ms"),
+                                metrics.get(f"warm_cached_tokens_{tag}"),
+                                metrics.get(f"warm_prompt_tokens_{tag}"),
+                            ):
+                                errs.append(
+                                    f"{path}: v3.0 tier {t} relies on warm relaxation (ttft={ttft_v}s) without valid integer warm-reuse triple"
+                                )
+
+                decl_usable = profile.get("usable_ctx")
+                if isinstance(decl_usable, int) and not isinstance(decl_usable, bool):
+                    if eff_usable is None or decl_usable > eff_usable:
+                        errs.append(
+                            f"{path}: declared usable_ctx ({decl_usable}) exceeds computed v3.0 usable_ctx ({eff_usable})"
+                        )
+                    elif meta is not None and resolved_qq is not None and decl_usable != eff_usable:
+                        errs.append(
+                            f"{path}: declared usable_ctx ({decl_usable}) disagrees with computed v3.0 usable_ctx ({eff_usable})"
+                        )
+                decl_cop = profile.get("copilot_usable_ctx")
+                if isinstance(decl_cop, int) and not isinstance(decl_cop, bool):
+                    if eff_cop is None or decl_cop > eff_cop:
+                        errs.append(
+                            f"{path}: declared copilot_usable_ctx ({decl_cop}) exceeds computed v3.0 copilot_usable_ctx ({eff_cop})"
+                        )
+
+                if is_preallocated_or_capped_ctx_profile(profile):
+                    if recipe_ctx_val is None:
+                        errs.append(
+                            f"{path}: v3.0 preallocated/capped engine profile must declare explicit context window flag in recipe"
+                        )
+                    elif mctx_ok and int(mctx_decl) > recipe_ctx_val:
+                        errs.append(
+                            f"{path}: v3.0 preallocated profile max_zero_swap_ctx ({mctx_decl}) cannot exceed recipe context limit ({recipe_ctx_val})"
+                        )
+                    elif eff_usable is not None and recipe_ctx_val is not None and eff_usable > recipe_ctx_val:
+                        errs.append(
+                            f"{path}: v3.0 preallocated profile usable_ctx ({eff_usable}) cannot exceed recipe context limit ({recipe_ctx_val})"
+                        )
+
+                is_constrained_16k = (
+                    (eff_usable is not None and 16384 <= eff_usable < 32768)
+                    or ctx_info.get("ctx_tier") == "L1_constrained_16k"
+                    or profile.get("ctx_tier") == "L1_constrained_16k"
+                )
+                if is_constrained_16k:
+                    if profile.get("tier_recommended") is not False:
+                        errs.append(
+                            f"{path}: v3.0 L1_constrained_16k profile (16384 <= usable_ctx < 32768) must set tier_recommended: false"
+                        )
+                    if profile.get("recommended") is not False:
+                        errs.append(
+                            f"{path}: v3.0 L1_constrained_16k profile (16384 <= usable_ctx < 32768) must set recommended: false"
+                        )
+            elif category in ("image", "video"):
+                hr_media = classify_multitask_headroom(profile, category=category)
+                if not hr_media["within_authorized_budget"]:
+                    errs.append(
+                        f"{path}: v3.0 {category} profile exceeds authorized memory budget "
+                        f"({hr_media['headroom_tier']}: ws={hr_media['working_set_gib']} GiB > {hr_media['authorized_budget_gib']} GiB)"
+                    )
+
+        # Fidelity gate on v3.0 (enforced when meta/resolved_qq/_quant_quality available; unregistered lossy flags ALWAYS rejected)
+        if meta is not None or resolved_qq is not None or isinstance(profile.get("_quant_quality"), dict):
+            fid = evaluate_fidelity_from_resolved_qq(category, meta, profile, resolved_qq)
+            if fid["fidelity_status"] != "passed":
+                flag_note = (
+                    f"; unregistered_lossy_flags={fid['unregistered_lossy_flags']}"
+                    if fid.get("unregistered_lossy_flags")
+                    else ""
+                )
+                errs.append(
+                    f"{path}: v3.0 profile requires fidelity_status=='passed' (got '{fid['fidelity_status']}'{flag_note})"
+                )
+        else:
+            unreg_flags = detect_unregistered_lossy_runtime_flags(category, profile, None)
+            if unreg_flags:
+                errs.append(
+                    f"{path}: v3.0 profile contains unregistered lossy runtime flag(s) (fidelity_status='unmeasured'): {unreg_flags}"
+                )
 
     if "usability_tier" in profile and profile["usability_tier"] is not None:
         ut_decl = str(profile["usability_tier"])
@@ -1779,6 +2195,1263 @@ def _profile_requires_sudo_flag(profile: dict[str, Any]) -> bool:
     return False
 
 
+_PYTHON_DASH_C_RE = re.compile(r"""\bpython3?(?:\.\d+)?\s+-c\s+(?:'[^']*'|"[^"]*")""")
+_CLI_SERVER_CTX_FLAG_RE = re.compile(
+    r"(?<!\S)(?:-c|--ctx-size|--max-context|--max-model-len|--context-length)(?:=|\s+)(\d+)\b"
+)
+_SPLASH_MAX_MEM_FLAG_RE = re.compile(r"(?<!\S)--max-memory(?:=|\s+)(\d+(?:\.\d+)?)([GgMm])\b")
+_RECIPE_WINDOW_KEYS = (
+    "max_context_window",
+    "max_context",
+    "max-context",
+    "ctx_size",
+    "ctx-size",
+    "max_model_len",
+    "context_length",
+    "ctx",
+)
+_STANDARD_CTX_LADDER: tuple[int, ...] = (
+    4096,
+    8192,
+    16384,
+    32768,
+    65536,
+    131072,
+    262144,
+    524288,
+    1048576,
+)
+_ANY_CTX_METRIC_RE = re.compile(
+    r"^(?:pp|tg|ttft|ws|ttft_warm|warm_cached_tokens|warm_prompt_tokens)_(?:(\d+)k|(\d+)tok)(?:_(?:tok_s|s|gib|ms))?$"
+)
+
+
+def _ctx_metric_tag(ctx: int) -> str:
+    return f"{ctx // 1024}k" if (ctx > 0 and ctx % 1024 == 0) else f"{ctx}tok"
+
+
+def _decode_omlx_recipe_stdlib(recipe_str: str) -> dict[str, Any]:
+    raw = str(recipe_str or "").strip()
+    if not raw or not raw.startswith("omlx-recipe:1:"):
+        return {}
+    b64 = raw.split("omlx-recipe:1:", 1)[1].strip()
+    if not b64:
+        return {}
+    padded = b64 + ("=" * (-len(b64) % 4))
+    try:
+        payload = zlib.decompress(base64.urlsafe_b64decode(padded))
+        parsed = json.loads(payload.decode("utf-8"))
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception as exc:
+        raise ValueError(f"invalid omlx_recipe payload: {exc}") from exc
+
+
+def _parse_pos_int_window(val: Any) -> int | None:
+    if isinstance(val, int) and not isinstance(val, bool) and val > 0:
+        return int(val)
+    if isinstance(val, str) and val.strip().isdigit() and int(val.strip()) > 0:
+        return int(val.strip())
+    return None
+
+
+def extract_server_ctx_limit_from_recipe_or_cmd(
+    launch_cmd: str = "",
+    recipe: dict[str, Any] | None = None,
+    *,
+    profile: dict[str, Any] | None = None,
+) -> int | None:
+    """Extract explicit context window limit from CLI flags, recipe.flags, omlx_recipe, or pre-baked Wheel catalog."""
+    rec = recipe if isinstance(recipe, dict) else (
+        profile.get("recipe") if isinstance(profile, dict) and isinstance(profile.get("recipe"), dict) else {}
+    )
+    eff_cmd = str(launch_cmd or rec.get("launch_cmd") or "").strip()
+    if eff_cmd:
+        eff_cmd = re.sub(r"\s+#\s+.*$", "", eff_cmd).strip()
+        stripped_cmd = _PYTHON_DASH_C_RE.sub(" python3_inline ", eff_cmd)
+        cli_vals = [int(m.group(1)) for m in _CLI_SERVER_CTX_FLAG_RE.finditer(stripped_cmd) if int(m.group(1)) > 0]
+        if len(cli_vals) > 1 and len(set(cli_vals)) > 1:
+            raise ValueError(f"conflicting context window flags in launch_cmd: {cli_vals}")
+        if len(cli_vals) > 1:
+            raise ValueError(f"duplicate context window flags in launch_cmd: {cli_vals}")
+    else:
+        cli_vals = []
+
+    flags = rec.get("flags") if isinstance(rec.get("flags"), dict) else {}
+    flag_vals: list[int] = []
+    for fk in _RECIPE_WINDOW_KEYS:
+        if fk in flags and flags[fk] is not None:
+            pv = _parse_pos_int_window(flags[fk])
+            if pv is not None:
+                flag_vals.append(pv)
+    if len(set(flag_vals)) > 1:
+        raise ValueError(f"conflicting context window keys in recipe.flags: {flag_vals}")
+    flags_ctx = flag_vals[0] if flag_vals else None
+
+    omlx_ctx: int | None = None
+    raw_omlx = rec.get("omlx_recipe")
+    if isinstance(raw_omlx, str) and raw_omlx.strip():
+        dec = _decode_omlx_recipe_stdlib(raw_omlx)
+        omlx_vals: list[int] = []
+        for fk in _RECIPE_WINDOW_KEYS:
+            if fk in dec and dec[fk] is not None:
+                pv = _parse_pos_int_window(dec[fk])
+                if pv is not None:
+                    omlx_vals.append(pv)
+        if len(set(omlx_vals)) > 1:
+            raise ValueError(f"conflicting context window keys in recipe.omlx_recipe: {omlx_vals}")
+        omlx_ctx = omlx_vals[0] if omlx_vals else None
+
+    if flags_ctx is not None and omlx_ctx is not None and flags_ctx != omlx_ctx:
+        raise ValueError(
+            f"conflicting context window between recipe.flags ({flags_ctx}) and recipe.omlx_recipe ({omlx_ctx})"
+        )
+
+    if cli_vals:
+        return cli_vals[0]
+    if flags_ctx is not None:
+        return flags_ctx
+    if omlx_ctx is not None:
+        return omlx_ctx
+
+    if isinstance(profile, dict):
+        cap = profile.get("recipe_ctx_cap")
+        if isinstance(cap, int) and not isinstance(cap, bool) and cap > 0:
+            return int(cap)
+    return None
+
+
+def _splash_mem_token_to_mib(val_str: str, unit_str: str) -> int:
+    val = float(val_str)
+    unit = unit_str.upper()
+    return int(round(val * (1000 ** 3) / (1024 ** 2))) if unit == "G" else int(round(val))
+
+
+def extract_splash_max_memory_mib(
+    launch_cmd: str = "",
+    recipe: dict[str, Any] | None = None,
+) -> int | None:
+    """Extract Splash `--max-memory` normalized to MiB; raises ValueError on duplicate/conflicting flags."""
+    rec = recipe if isinstance(recipe, dict) else {}
+    eff_cmd = str(launch_cmd or rec.get("launch_cmd") or "").strip()
+    if eff_cmd:
+        eff_cmd = re.sub(r"\s+#\s+.*$", "", eff_cmd).strip()
+        hits = [_splash_mem_token_to_mib(m.group(1), m.group(2)) for m in _SPLASH_MAX_MEM_FLAG_RE.finditer(eff_cmd)]
+        if len(hits) > 1:
+            raise ValueError(f"duplicate or conflicting --max-memory flags in launch_cmd: {hits}")
+        if hits:
+            return hits[0]
+    flags = rec.get("flags") if isinstance(rec.get("flags"), dict) else {}
+    raw_mm = flags.get("max_memory") if "max_memory" in flags else flags.get("max-memory")
+    if raw_mm is not None:
+        m = re.match(r"^\s*(\d+(?:\.\d+)?)\s*([GgMm])?\s*$", str(raw_mm))
+        if m:
+            return _splash_mem_token_to_mib(m.group(1), m.group(2) or "M")
+    return None
+
+
+def is_preallocated_or_capped_ctx_profile(profile: dict[str, Any]) -> bool:
+    """Return True for preallocated or hard memory-pool capped engines (`llama.cpp`, `vllm-mlx`, `Splash`)."""
+    if not isinstance(profile, dict):
+        return False
+    eng_low = str(profile.get("engine") or "").lower()
+    rec = profile.get("recipe") if isinstance(profile.get("recipe"), dict) else {}
+    cmd_low = str(rec.get("launch_cmd") or rec.get("script") or "").lower().strip()
+    if "splash" in eng_low or cmd_low.startswith("splash ") or " splash serve" in f" {cmd_low}":
+        return True
+    if "llama.cpp" in eng_low or "llama-server" in cmd_low or "llama-cli" in cmd_low:
+        return True
+    if "vllm-mlx" in eng_low or "vllm_mlx" in eng_low or "vllm-mlx" in cmd_low or "vllm_mlx" in cmd_low:
+        return True
+    return False
+
+
+def is_thinking_default_model(
+    meta: dict[str, Any] | None,
+    profile: dict[str, Any],
+    resolved_qq: dict[str, Any] | None = None,
+) -> bool:
+    """Determine whether `profile` runs with Chain-of-Thought thinking enabled by default."""
+    if isinstance(profile, dict) and isinstance(profile.get("effective_thinking"), bool):
+        return bool(profile["effective_thinking"])
+
+    rec = profile.get("recipe") if isinstance(profile, dict) and isinstance(profile.get("recipe"), dict) else {}
+    cmd_low = str(rec.get("launch_cmd") or "").lower()
+    if (
+        "--nothink" in cmd_low
+        or "--no-think" in cmd_low
+        or "--default-reasoning-effort none" in cmd_low
+        or "--default-reasoning-effort=none" in cmd_low
+        or "--reasoning-budget 0" in cmd_low
+        or "--reasoning-budget=0" in cmd_low
+    ):
+        return False
+
+    flags = rec.get("flags") if isinstance(rec.get("flags"), dict) else {}
+    if isinstance(flags.get("enable_thinking"), bool):
+        return bool(flags["enable_thinking"])
+
+    raw_omlx = rec.get("omlx_recipe")
+    if isinstance(raw_omlx, str) and raw_omlx.strip():
+        try:
+            dec = _decode_omlx_recipe_stdlib(raw_omlx)
+        except ValueError:
+            dec = {}
+        if isinstance(dec.get("enable_thinking"), bool):
+            return bool(dec["enable_thinking"])
+
+    if isinstance(meta, dict) and isinstance(meta.get("default_thinking"), bool):
+        return bool(meta["default_thinking"])
+
+    eff_qq = resolved_qq
+    if eff_qq is None and isinstance(profile, dict):
+        eff_qq = (
+            profile.get("public_resolved_quality")
+            if profile.get("_catalog_qq_resolved") is True
+            else profile.get("_quant_quality")
+        )
+    variant = eff_qq.get("variant") if isinstance(eff_qq, dict) and isinstance(eff_qq.get("variant"), dict) else eff_qq
+    eval_sampling = str((variant or {}).get("eval_sampling") or "") if isinstance(variant, dict) else ""
+    if eval_sampling and re.search(r"\bthink=(?:all|code)\b", eval_sampling, flags=re.IGNORECASE):
+        return True
+    return False
+
+
+def is_valid_v3_warm_reuse_evidence(
+    tier_ctx: int,
+    ttft_warm_ms: Any,
+    warm_cached_tokens: Any,
+    warm_prompt_tokens: Any,
+) -> bool:
+    """Single authoritative integer predicate for v3.0 Turn-2 KV prefix warm-reuse evidence."""
+    if not isinstance(tier_ctx, int) or isinstance(tier_ctx, bool) or tier_ctx <= 0:
+        return False
+    if not _is_pos_num(ttft_warm_ms):
+        return False
+    w_ms = float(ttft_warm_ms)
+    if not (0.0 < w_ms <= 2000.0):
+        return False
+    if not isinstance(warm_prompt_tokens, int) or isinstance(warm_prompt_tokens, bool):
+        return False
+    if not isinstance(warm_cached_tokens, int) or isinstance(warm_cached_tokens, bool):
+        return False
+    if warm_prompt_tokens < 1:
+        return False
+    if 100 * warm_prompt_tokens < 85 * int(tier_ctx):
+        return False
+    if not (0 <= warm_cached_tokens <= warm_prompt_tokens):
+        return False
+    if 100 * warm_cached_tokens < 80 * warm_prompt_tokens:
+        return False
+    return True
+
+
+def _extract_measured_metric_tiers(metrics: dict[str, Any]) -> set[int]:
+    tiers: set[int] = set()
+    for key, val in metrics.items():
+        if val is None or isinstance(val, bool):
+            continue
+        m = _ANY_CTX_METRIC_RE.match(str(key))
+        if not m:
+            continue
+        if m.group(1) is not None:
+            tiers.add(int(m.group(1)) * 1024)
+        elif m.group(2) is not None:
+            tiers.add(int(m.group(2)))
+    return tiers
+
+
+def resolve_effective_working_set_gib(
+    profile: dict[str, Any],
+    ram_gb: int | None = None,
+    *,
+    target_ctx: int | None = None,
+) -> float | None:
+    """Compute dual-caliber cumulative working set in binary GiB (fail-closed on v3.0 missing tier metrics)."""
+    if not isinstance(profile, dict):
+        return None
+    metrics = profile.get("metrics") if isinstance(profile.get("metrics"), dict) else {}
+    benv = profile.get("bench_env") if isinstance(profile.get("bench_env"), dict) else {}
+    spec_ver = str(profile.get("bench_spec_version") or "").strip()
+
+    lab_ram = int(profile["ram_gb"]) if _is_pos_num(profile.get("ram_gb")) else 0
+    if lab_ram <= 0 and ram_gb is not None and _is_pos_num(ram_gb):
+        lab_ram = int(ram_gb)
+
+    ws_parts: list[float] = []
+    for fp_src in (metrics.get("peak_true_footprint_gib"), benv.get("peak_true_footprint_gib")):
+        if _is_pos_num(fp_src):
+            ws_parts.append(float(fp_src))
+
+    net_delta = (
+        metrics.get("net_delta_wired_gib")
+        if _is_num(metrics.get("net_delta_wired_gib"))
+        else benv.get("net_delta_wired_gib")
+    )
+    if _is_num(net_delta):
+        ws_parts.append(max(0.0, float(net_delta)))
+    else:
+        idle_b = (
+            metrics.get("idle_base_wired_bytes")
+            if _is_nonneg_int_num(metrics.get("idle_base_wired_bytes"))
+            else benv.get("idle_base_wired_bytes")
+        )
+        peak_b = (
+            metrics.get("peak_wired_bytes")
+            if _is_nonneg_int_num(metrics.get("peak_wired_bytes"))
+            else benv.get("peak_wired_bytes")
+        )
+        idle_gb = (
+            metrics.get("idle_base_wired_gb")
+            if _is_num(metrics.get("idle_base_wired_gb"))
+            else benv.get("idle_base_wired_gb")
+        )
+        peak_gb = metrics.get("peak_wired_gb") if _is_pos_num(metrics.get("peak_wired_gb")) else None
+        if _is_nonneg_int_num(idle_b) and _is_nonneg_int_num(peak_b):
+            ws_parts.append(max(0.0, (float(peak_b) - float(idle_b)) / (1024 ** 3)))
+        elif _is_num(idle_gb) and peak_gb is not None:
+            ws_parts.append(max(0.0, (float(peak_gb) - float(idle_gb)) * 1e9 / (1024 ** 3)))
+        elif peak_gb is not None:
+            os_base = interpolate_memory_budget_gib(OS_WIRED_BASE_GIB, lab_ram if lab_ram > 0 else 24)
+            ws_parts.append(max(0.1, float(peak_gb) * 1e9 / (1024 ** 3) - os_base))
+
+    for explicit_ws in (metrics.get("effective_working_set_gib"), profile.get("effective_working_set_gib")):
+        if _is_pos_num(explicit_ws):
+            ws_parts.append(float(explicit_ws))
+
+    whole_ws = round(max(ws_parts), 4) if ws_parts else None
+
+    if target_ctx is None:
+        if spec_ver == "3.0" and whole_ws is None:
+            return None
+        return whole_ws
+
+    if not isinstance(target_ctx, int) or isinstance(target_ctx, bool) or target_ctx <= 0:
+        return None
+
+    metric_tiers = _extract_measured_metric_tiers(metrics)
+    if spec_ver == "3.0":
+        if not _is_pos_num(metrics.get("ws_stage1_gib")):
+            return None
+        req_tiers = sorted({t for t in metric_tiers if 4096 <= t <= target_ctx} | {target_ctx})
+        acc = [float(metrics["ws_stage1_gib"])]
+        for t in req_tiers:
+            ws_val = metrics.get(f"ws_{_ctx_metric_tag(t)}_gib")
+            if not _is_pos_num(ws_val):
+                return None
+            acc.append(float(ws_val))
+        return round(max(acc), 4)
+
+    # Legacy 1.0 - 2.0 profiles
+    le_vals: list[float] = []
+    if _is_pos_num(metrics.get("ws_stage1_gib")):
+        le_vals.append(float(metrics["ws_stage1_gib"]))
+    tier_ws_le = [
+        float(metrics[f"ws_{_ctx_metric_tag(t)}_gib"])
+        for t in sorted(metric_tiers)
+        if t <= target_ctx and _is_pos_num(metrics.get(f"ws_{_ctx_metric_tag(t)}_gib"))
+    ]
+    if tier_ws_le:
+        return round(max(le_vals + tier_ws_le), 4)
+    for t in sorted(t for t in metric_tiers if t > target_ctx):
+        ws_gt = metrics.get(f"ws_{_ctx_metric_tag(t)}_gib")
+        if _is_pos_num(ws_gt):
+            return round(max(le_vals + [float(ws_gt)]), 4)
+    return whole_ws
+
+
+_LOSSLESS_KV_TOKENS = frozenset({"f16", "fp16", "bf16", "f32", "fp32", "none", "false"})
+
+
+def _modifier_covers_kv_token(mod: dict[str, Any], token: str) -> bool:
+    tok = re.sub(r"[^a-z0-9]+", "", token.lower())
+    if not tok:
+        return False
+    blob = " ".join(
+        str(mod.get(k) or "")
+        for k in ("id", "kind", "kv_format", "match", "pattern", "summary")
+    ).lower()
+    norm_blob = re.sub(r"[^a-z0-9]+", "", blob)
+    if tok in norm_blob:
+        return True
+    if tok in ("tq4", "turboquant4", "4", "4bit") and ("tq4" in norm_blob or "turboquant" in norm_blob):
+        return True
+    if tok in ("tq8", "turboquant8", "8", "8bit") and ("tq8" in norm_blob or "turboquant" in norm_blob):
+        return True
+    return False
+
+
+def _modifier_covers_draft_quant(mod: dict[str, Any]) -> bool:
+    blob = " ".join(
+        str(mod.get(k) or "")
+        for k in ("id", "kind", "match", "pattern", "summary")
+    ).lower()
+    return ("dflash" in blob or "draft" in blob) and any(x in blob for x in ("quant", "bit", "q4", "4bit", "q2", "q3", "q6"))
+
+
+def detect_unregistered_lossy_runtime_flags(
+    category: str,
+    profile: dict[str, Any],
+    resolved_qq: dict[str, Any] | None,
+) -> list[str]:
+    """Detect lossy KV cache or <8-bit draft quantization flags not covered by registered runtime_modifiers."""
+    if not isinstance(profile, dict) or profile.get("_catalog_qq_resolved") is True:
+        return []
+    if str(category or profile.get("category") or "").strip().lower() not in ("llm", "vlm"):
+        return []
+    rec = profile.get("recipe")
+    if not isinstance(rec, dict):
+        return []
+
+    eff_qq = resolved_qq if isinstance(resolved_qq, dict) else (
+        profile.get("_quant_quality") if isinstance(profile.get("_quant_quality"), dict) else {}
+    )
+    mods = [m for m in (eff_qq.get("runtime_modifiers") or []) if isinstance(m, dict)]
+
+    cmd = re.sub(r"\s+#\s+.*$", "", str(rec.get("launch_cmd") or "")).strip()
+    flags = rec.get("flags") if isinstance(rec.get("flags"), dict) else {}
+    try:
+        omlx_dec = _decode_omlx_recipe_stdlib(str(rec.get("omlx_recipe") or ""))
+    except ValueError:
+        omlx_dec = {}
+
+    unregistered: list[str] = []
+    lossy_kv_tokens: list[tuple[str, str]] = []
+
+    for m in re.finditer(r"(?<!\S)-(ctk|ctv)(?:=|\s+)([A-Za-z0-9_.-]+)", cmd):
+        val = m.group(2).strip().lower()
+        if val not in _LOSSLESS_KV_TOKENS:
+            lossy_kv_tokens.append((f"-{m.group(1)} {val}", val))
+
+    for fk in ("ctk", "ctv"):
+        fval = flags.get(fk)
+        if isinstance(fval, str) and fval.strip().lower() not in _LOSSLESS_KV_TOKENS:
+            vlow = fval.strip().lower()
+            lossy_kv_tokens.append((f"flags.{fk}={vlow}", vlow))
+
+    for m in re.finditer(r"(?<!\S)--kv-format(?:=|\s+)([A-Za-z0-9_.-]+)", cmd):
+        val = m.group(1).strip().lower()
+        if val not in _LOSSLESS_KV_TOKENS:
+            lossy_kv_tokens.append((f"--kv-format {val}", val))
+
+    f_kv = flags.get("kv_format") if "kv_format" in flags else flags.get("kv-format")
+    if isinstance(f_kv, str) and f_kv.strip().lower() not in _LOSSLESS_KV_TOKENS:
+        vlow = f_kv.strip().lower()
+        lossy_kv_tokens.append((f"flags.kv_format={vlow}", vlow))
+
+    tq_flag = flags.get("turboquant_kv")
+    if tq_flag not in (None, False, "", "false", "none"):
+        tq_tok = str(tq_flag).strip().lower() if isinstance(tq_flag, str) else "tq4"
+        lossy_kv_tokens.append((f"flags.turboquant_kv={tq_flag}", tq_tok))
+    elif omlx_dec.get("turboquant_kv_enabled") is True:
+        bits = omlx_dec.get("turboquant_kv_bits")
+        tq_tok = f"tq{int(float(bits))}" if _is_pos_num(bits) else "turboquant"
+        lossy_kv_tokens.append((f"omlx.turboquant_kv_enabled ({tq_tok})", tq_tok))
+
+    seen_kv_toks: set[str] = set()
+    for desc, tok in lossy_kv_tokens:
+        if tok in seen_kv_toks:
+            continue
+        seen_kv_toks.add(tok)
+        if not any(_modifier_covers_kv_token(mod, tok) for mod in mods):
+            unregistered.append(f"unregistered lossy KV cache flag: {desc}")
+
+    draft_bits_candidates: list[float] = []
+    for dk in ("dflash_draft_quant_bits", "dflash_draft_quant_weight_bits"):
+        if _is_pos_num(flags.get(dk)):
+            draft_bits_candidates.append(float(flags[dk]))
+        if _is_pos_num(omlx_dec.get(dk)):
+            draft_bits_candidates.append(float(omlx_dec[dk]))
+    if draft_bits_candidates and min(draft_bits_candidates) < 8.0:
+        min_b = min(draft_bits_candidates)
+        if not any(_modifier_covers_draft_quant(mod) for mod in mods):
+            unregistered.append(f"unregistered lossy draft quantization: bits={min_b:g} < 8")
+
+    return unregistered
+
+
+def evaluate_fidelity_from_resolved_qq(
+    category: str,
+    meta: dict[str, Any] | None,
+    profile: dict[str, Any],
+    resolved_qq: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Evaluate tri-state fidelity admission, cross-base KLD exclusion, and composite fidelity factor."""
+    cat = str(category or (profile or {}).get("category") or (meta or {}).get("category") or "llm").strip().lower()
+    prof = profile if isinstance(profile, dict) else {}
+    spec_ver = str(prof.get("bench_spec_version") or "").strip()
+    prec_tier = infer_precision_tier(prof)
+    base_aa = float(meta["aa_score"]) if isinstance(meta, dict) and _is_num(meta.get("aa_score")) else None
+
+    eff_qq = resolved_qq
+    if eff_qq is None:
+        if prof.get("_catalog_qq_resolved") is True:
+            eff_qq = prof.get("public_resolved_quality")
+        elif isinstance(prof.get("_quant_quality"), dict):
+            eff_qq = prof["_quant_quality"]
+
+    variant: dict[str, Any] | None = None
+    mods: list[dict[str, Any]] = []
+    if isinstance(eff_qq, dict):
+        if isinstance(eff_qq.get("variant"), dict):
+            variant = eff_qq["variant"]
+        elif any(
+            k in eff_qq
+            for k in (
+                "recovery_pct",
+                "retention_pct",
+                "humaneval_retention_pct",
+                "kld_4domain",
+                "kld_wiki",
+                "ssim",
+                "lpips",
+                "quality_eval_version",
+            )
+        ):
+            variant = eff_qq
+        if isinstance(eff_qq.get("runtime_modifiers"), list):
+            mods = [m for m in eff_qq["runtime_modifiers"] if isinstance(m, dict)]
+
+    unreg_flags = detect_unregistered_lossy_runtime_flags(cat, prof, eff_qq) if spec_ver == "3.0" else []
+
+    var_failed = variant is not None and variant.get("passed") is False
+    mod_failed = any(m.get("passed") is False for m in mods)
+    if var_failed or mod_failed:
+        fidelity_status = "failed"
+    elif spec_ver == "3.0":
+        if (
+            variant is not None
+            and variant.get("passed") is True
+            and all(m.get("passed") is True for m in mods)
+            and not unreg_flags
+        ):
+            fidelity_status = "passed"
+        else:
+            fidelity_status = "unmeasured"
+    else:
+        if variant is not None:
+            fidelity_status = "passed" if variant.get("passed") is True else "unmeasured"
+        else:
+            fidelity_status = "legacy_unmapped"
+
+    delta_d_mod = sum(
+        max(0.0, float(m["logit_kld_delta"] if _is_num(m.get("logit_kld_delta")) else m["kld_delta"]))
+        for m in mods
+        if _is_num(m.get("logit_kld_delta")) or _is_num(m.get("kld_delta"))
+    )
+
+    qsuite_4dim_pct: float | None = None
+    coding_agent_abs_pct: float | None = None
+    kld_comparable = False
+    kld_total: float | None = None
+    kld_for_tiebreak: float | None = None
+    fidelity_factor = 0.0
+    fidelity_source = "unmeasured"
+
+    if cat in ("image", "video"):
+        media_grades: list[int] = []
+        media_eval_failed = False
+        for entry in ([variant] if variant is not None else []) + mods:
+            if not isinstance(entry, dict):
+                continue
+            has_media_m = _is_num(entry.get("ssim")) or _is_num(entry.get("lpips"))
+            if has_media_m:
+                ev = evaluate_v21_fidelity(entry, category=cat)
+                if not ev["passed"]:
+                    media_eval_failed = True
+                elif ev["grade"] is not None:
+                    media_grades.append(int(ev["grade"]))
+            elif isinstance(entry.get("fidelity_grade"), int) and entry["fidelity_grade"] in VALID_FIDELITY_GRADES:
+                media_grades.append(int(entry["fidelity_grade"]))
+        if media_eval_failed:
+            fidelity_status = "failed"
+        if fidelity_status == "failed":
+            fidelity_factor = 0.0
+            fidelity_source = "failed"
+        elif media_grades:
+            worst_g = max(media_grades)
+            fidelity_factor = MEDIA_FIDELITY_GRADE_FACTORS[worst_g]
+            fidelity_source = "v21_media_fidelity"
+        elif spec_ver == "3.0" and fidelity_status != "passed":
+            fidelity_factor = 0.0
+            fidelity_source = "unmeasured"
+        else:
+            fidelity_factor = 1.00 if prec_tier == "lossless" else 0.95
+            fidelity_source = "media_precision_prior"
+    else:
+        if variant is not None:
+            dim_vals = [
+                variant.get(k)
+                for k in ("lcb_pass_pct", "bfcl_pass_pct", "reason_pass_pct", "ifeval_pass_pct")
+            ]
+            if all(_is_num(v) for v in dim_vals):
+                qsuite_4dim_pct = round(sum(float(v) for v in dim_vals) / 4.0, 2)
+            elif _is_num(variant.get("abs_score_pct")):
+                qsuite_4dim_pct = round(float(variant["abs_score_pct"]), 2)
+            if _is_num(variant.get("lcb_pass_pct")) and _is_num(variant.get("bfcl_pass_pct")):
+                coding_agent_abs_pct = round(
+                    0.5 * float(variant["lcb_pass_pct"]) + 0.5 * float(variant["bfcl_pass_pct"]),
+                    2,
+                )
+
+        is_cross_base = bool(
+            variant is not None
+            and (
+                variant.get("fine_tune_derivative") is True
+                or variant.get("kld_cross_base") is True
+                or str(variant.get("ref_kind") or "").strip() in ("official_api", "none_absolute_only")
+            )
+        )
+        if is_cross_base:
+            d_base = 0.0
+            kld_comparable = False
+            kld_total = round(delta_d_mod, 6) if delta_d_mod > 0.0 else None
+            kld_for_tiebreak = None
+        else:
+            raw_kld = None
+            if variant is not None:
+                for kk in ("kld_4domain", "kld_wiki", "kld"):
+                    if _is_num(variant.get(kk)):
+                        raw_kld = float(variant[kk])
+                        break
+            if raw_kld is not None:
+                d_base = max(0.0, raw_kld)
+                kld_comparable = True
+                kld_total = round(d_base + delta_d_mod, 6)
+                kld_for_tiebreak = kld_total
+            else:
+                d_base = 0.0
+                kld_comparable = False
+                kld_total = round(delta_d_mod, 6) if delta_d_mod > 0.0 else None
+                kld_for_tiebreak = None
+
+        mod_decay = math.exp(-0.50 * delta_d_mod)
+        prior_val = PRECISION_TIER_PRIORS.get(prec_tier, 0.95)
+
+        if fidelity_status == "failed":
+            fidelity_factor = 0.0
+            fidelity_source = "failed"
+        elif spec_ver == "3.0" and fidelity_status != "passed":
+            fidelity_factor = 0.0
+            fidelity_source = "unmeasured"
+        elif variant is not None and variant.get("passed") is True:
+            is_v21 = str(variant.get("quality_eval_version") or "").strip() == "2.1"
+            has_v21_rec = _is_num(variant.get("recovery_pct"))
+            if is_v21 and has_v21_rec:
+                r_mean = float(variant["recovery_pct"])
+                if _is_num(variant.get("min_dim_recovery_pct")):
+                    r_min = float(variant["min_dim_recovery_pct"])
+                else:
+                    dim_recs = [
+                        float(variant[dk])
+                        for dk in ("lcb_recovery_pct", "bfcl_recovery_pct", "reason_recovery_pct", "ifeval_recovery_pct")
+                        if _is_num(variant.get(dk))
+                    ]
+                    r_min = min(dim_recs) if dim_recs else r_mean
+                f_task = (0.70 * r_mean + 0.30 * r_min) / 100.0
+                f_cap = 0.93 if (variant.get("fine_tune_derivative") is True) else 1.00
+                f_kld = math.exp(-0.50 * d_base)
+                raw_f = min(f_task, f_kld, f_cap) * mod_decay
+                fidelity_factor = round(max(0.0, min(1.0, raw_f)), 6)
+                fidelity_source = "v21_measured"
+            else:
+                ret_vals: list[float] = []
+                if _is_num(variant.get("retention_pct")):
+                    ret_vals.append(float(variant["retention_pct"]))
+                else:
+                    for rk in ("humaneval_retention_pct", "gsm8k_retention_pct"):
+                        if _is_num(variant.get(rk)):
+                            ret_vals.append(float(variant[rk]))
+                if ret_vals:
+                    ret_mean = (sum(ret_vals) / len(ret_vals)) / 100.0
+                    base_f = min(ret_mean, prior_val)
+                    if not is_cross_base and _is_num(variant.get("kld_wiki")):
+                        base_f *= math.exp(-0.50 * max(0.0, float(variant["kld_wiki"])))
+                    elif not is_cross_base and _is_num(variant.get("kld_4domain")):
+                        base_f *= math.exp(-0.50 * max(0.0, float(variant["kld_4domain"])))
+                    fidelity_factor = round(max(0.0, min(1.0, base_f * mod_decay)), 6)
+                    fidelity_source = "v20_retention_prior_bounded"
+                else:
+                    base_f = prior_val
+                    if not is_cross_base and d_base > 0.0:
+                        base_f = min(base_f, math.exp(-0.50 * d_base))
+                    fidelity_factor = round(max(0.0, min(1.0, base_f * mod_decay)), 6)
+                    fidelity_source = "precision_tier_prior"
+        elif fidelity_status == "unmeasured":
+            fidelity_factor = 0.0
+            fidelity_source = "unmeasured"
+        else:
+            # legacy_unmapped 1.0 - 2.0 profiles
+            fidelity_factor = round(max(0.0, min(1.0, prior_val * mod_decay)), 6)
+            fidelity_source = "precision_tier_prior"
+
+    fidelity_adjusted_aa = round(base_aa * fidelity_factor, 2) if base_aa is not None else None
+    return {
+        "fidelity_status": fidelity_status,
+        "fidelity_source": fidelity_source,
+        "fidelity_factor": fidelity_factor,
+        "kld_total": kld_total,
+        "kld_comparable": kld_comparable,
+        "kld_for_tiebreak": kld_for_tiebreak,
+        "base_aa_score": base_aa,
+        "qsuite_4dim_pct": qsuite_4dim_pct,
+        "coding_agent_abs_pct": coding_agent_abs_pct,
+        "fidelity_adjusted_aa": fidelity_adjusted_aa,
+        "unregistered_lossy_flags": unreg_flags,
+    }
+
+
+def classify_multitask_headroom(
+    profile: dict[str, Any],
+    ram_gb: int | None = None,
+    category: str = "llm",
+    *,
+    target_ctx: int | None = None,
+) -> dict[str, Any]:
+    """Classify working-set headroom strictly forward from `requires_sudo` (zero-sudo never borrows sudo budget)."""
+    prof = profile if isinstance(profile, dict) else {}
+    eff_ram = int(ram_gb) if (ram_gb is not None and _is_pos_num(ram_gb)) else (
+        int(prof["ram_gb"]) if _is_pos_num(prof.get("ram_gb")) else 24
+    )
+    req_sudo = _profile_requires_sudo_flag(prof)
+    spec_ver = str(prof.get("bench_spec_version") or "").strip()
+
+    copilot_cap = interpolate_memory_budget_gib(COPILOT_MAX_WORKING_SET_GIB, eff_ram)
+    zero_sudo_cap = interpolate_memory_budget_gib(DEDICATED_ZERO_SUDO_MAX_WORKING_SET_GIB, eff_ram)
+    sudo_cap = interpolate_memory_budget_gib(DEDICATED_SUDO_MAX_WORKING_SET_GIB, eff_ram)
+    os_total_res = interpolate_memory_budget_gib(OS_TOTAL_RESERVE_GIB, eff_ram)
+    auth_budget_gib = sudo_cap if req_sudo else zero_sudo_cap
+
+    eff_target_ctx = target_ctx if str(category or "llm").strip().lower() in ("llm", "vlm") else None
+    ws_gib = resolve_effective_working_set_gib(prof, eff_ram, target_ctx=eff_target_ctx)
+
+    if ws_gib is None:
+        if spec_ver == "3.0":
+            tier = "over_sudo_budget" if req_sudo else "over_zero_sudo_budget"
+            copilot_ok = False
+            within_auth = False
+        else:
+            tier = "dedicated_server" if req_sudo else "copilot"
+            copilot_ok = not req_sudo
+            within_auth = True
+        net_user_app = None
+    else:
+        net_user_app = round(float(eff_ram) - os_total_res - float(ws_gib), 4)
+        if not req_sudo:
+            if ws_gib <= copilot_cap + 1e-9:
+                tier = "copilot"
+                copilot_ok = True
+                within_auth = True
+            elif ws_gib <= zero_sudo_cap + 1e-9:
+                tier = "solo_desktop"
+                copilot_ok = False
+                within_auth = True
+            else:
+                tier = "over_zero_sudo_budget"
+                copilot_ok = False
+                within_auth = False
+        else:
+            copilot_ok = False
+            if ws_gib <= sudo_cap + 1e-9:
+                tier = "dedicated_server"
+                within_auth = True
+            else:
+                tier = "over_sudo_budget"
+                within_auth = False
+
+    return {
+        "headroom_tier": tier,
+        "copilot_eligible": copilot_ok,
+        "within_authorized_budget": within_auth,
+        "working_set_gib": ws_gib,
+        "copilot_budget_gib": copilot_cap,
+        "authorized_budget_gib": auth_budget_gib,
+        "dedicated_zero_sudo_budget_gib": zero_sudo_cap,
+        "dedicated_sudo_budget_gib": sudo_cap,
+        "net_user_app_gib": net_user_app,
+        "requires_sudo": req_sudo,
+        "ram_gb": eff_ram,
+    }
+
+
+def _is_uniform_4bit_kv_recipe(profile: dict[str, Any]) -> bool:
+    rec = profile.get("recipe") if isinstance(profile.get("recipe"), dict) else {}
+    cmd = re.sub(r"\s+#\s+.*$", "", str(rec.get("launch_cmd") or "")).lower()
+    flags = rec.get("flags") if isinstance(rec.get("flags"), dict) else {}
+    try:
+        omlx_dec = _decode_omlx_recipe_stdlib(str(rec.get("omlx_recipe") or ""))
+    except ValueError:
+        omlx_dec = {}
+
+    ctk_m = re.search(r"(?<!\S)-ctk(?:=|\s+)([a-z0-9_.-]+)", cmd)
+    ctv_m = re.search(r"(?<!\S)-ctv(?:=|\s+)([a-z0-9_.-]+)", cmd)
+    ctk = ctk_m.group(1) if ctk_m else str(flags.get("ctk") or "").strip().lower()
+    ctv = ctv_m.group(1) if ctv_m else str(flags.get("ctv") or "").strip().lower()
+    if ctk or ctv:
+        is_k4 = any(tok in ctk for tok in ("q4", "iq4", "fp4", "int4", "4bit"))
+        v_lossless_or_8 = (not ctv) or (ctv in _LOSSLESS_KV_TOKENS) or any(tok in ctv for tok in ("q8", "int8", "fp8", "8bit"))
+        if is_k4 and not v_lossless_or_8:
+            return True
+
+    kv_m = re.search(r"(?<!\S)--kv-format(?:=|\s+)([a-z0-9_.-]+)", cmd)
+    kv_fmt = kv_m.group(1) if kv_m else str(flags.get("kv_format") or flags.get("kv-format") or "").strip().lower()
+    if kv_fmt and any(tok in kv_fmt for tok in ("nvfp4", "fp4", "q4", "int4", "tq4", "4bit")):
+        return True
+
+    tq_flag = str(flags.get("turboquant_kv") or "").strip().lower()
+    if tq_flag in ("tq4", "4", "4bit"):
+        return True
+    if omlx_dec.get("turboquant_kv_enabled") is True and _is_pos_num(omlx_dec.get("turboquant_kv_bits")):
+        if float(omlx_dec["turboquant_kv_bits"]) <= 4.5:
+            return True
+    return False
+
+
+def _classify_ctx_tier(ctx: int | None) -> str:
+    if ctx is None or ctx < 16384:
+        return "L1_legacy_constrained"
+    if ctx < 32768:
+        return "L1_constrained_16k"
+    if ctx < 65536:
+        return "L2_office_agent_32k"
+    if ctx < 262144:
+        return "L3_deep_prod_64k_128k"
+    return "L4_workstation_256k_plus"
+
+
+def compute_recommended_max_input_tokens(ctx: int | None, *, is_thinking: bool) -> int | None:
+    """Compute safe max input token budget dynamically for the active `ctx` window."""
+    if not isinstance(ctx, int) or isinstance(ctx, bool) or ctx <= 0:
+        return None
+    if is_thinking:
+        reserve = min(ctx // 2, max(6144, min(16384, ctx // 4)))
+    else:
+        reserve = min(ctx // 2, max(4096, min(12288, ctx // 5)))
+    return max(1, int(ctx - reserve))
+
+
+def compute_usable_context(
+    profile: dict[str, Any],
+    meta: dict[str, Any] | None = None,
+    resolved_qq: dict[str, Any] | None = None,
+    *,
+    ram_gb: int | None = None,
+) -> dict[str, Any]:
+    """Derive `usable_ctx` and `copilot_usable_ctx` strictly from the contiguous measured interactive tier set."""
+    prof = profile if isinstance(profile, dict) else {}
+    cat = str(prof.get("category") or (meta or {}).get("category") or "llm").strip().lower()
+    if cat in ("image", "video"):
+        return {
+            "max_zero_swap_ctx": None,
+            "recipe_ctx_cap": None,
+            "measured_tiers": [],
+            "passed_interactive_tiers": [],
+            "interactive_ctx": None,
+            "quality_ctx_cap": None,
+            "quality_ctx_source": None,
+            "usable_ctx": None,
+            "copilot_usable_ctx": None,
+            "ctx_tier": None,
+            "limiting_wall": None,
+            "recommended_max_input_tokens": None,
+        }
+
+    spec_ver = str(prof.get("bench_spec_version") or "").strip()
+    norm_ver = _normalize_spec_version(prof)
+    eff_ram = int(ram_gb) if (ram_gb is not None and _is_pos_num(ram_gb)) else (
+        int(prof["ram_gb"]) if _is_pos_num(prof.get("ram_gb")) else 24
+    )
+    req_sudo = _profile_requires_sudo_flag(prof)
+    metrics = prof.get("metrics") if isinstance(prof.get("metrics"), dict) else {}
+    rec = prof.get("recipe") if isinstance(prof.get("recipe"), dict) else {}
+
+    eff_qq = resolved_qq
+    if eff_qq is None:
+        if prof.get("_catalog_qq_resolved") is True:
+            eff_qq = prof.get("public_resolved_quality")
+        elif isinstance(prof.get("_quant_quality"), dict):
+            eff_qq = prof["_quant_quality"]
+
+    is_thinking = is_thinking_default_model(meta, prof, eff_qq)
+    tg_floor = 22.0 if is_thinking else 15.0
+
+    try:
+        recipe_ctx_cap = extract_server_ctx_limit_from_recipe_or_cmd(
+            str(rec.get("launch_cmd") or ""),
+            rec,
+            profile=prof,
+        )
+    except ValueError:
+        recipe_ctx_cap = None
+
+    max_ctx = extract_max_context_tokens(prof)
+    metric_tiers = _extract_measured_metric_tiers(metrics)
+
+    measured_set: set[int] = set()
+    if max_ctx is not None and max_ctx >= 4096:
+        measured_set.add(4096)
+        measured_set.add(int(max_ctx))
+        for t in _STANDARD_CTX_LADDER:
+            if t <= max_ctx and t in metric_tiers:
+                measured_set.add(t)
+        for t in metric_tiers:
+            if 4096 <= t <= max_ctx:
+                measured_set.add(t)
+        if (
+            spec_ver != "3.0"
+            and norm_ver in ("1.0", "1.1")
+            and recipe_ctx_cap is not None
+            and 4096 <= recipe_ctx_cap < max_ctx
+        ):
+            measured_set.add(int(recipe_ctx_cap))
+    measured_tiers = sorted(measured_set)
+
+    def _v3_tier_passes(c: int) -> bool:
+        tag = _ctx_metric_tag(c)
+        pp_v = metrics.get(f"pp_{tag}_tok_s")
+        tg_v = metrics.get(f"tg_{tag}_tok_s")
+        ttft_v = metrics.get(f"ttft_{tag}_s")
+        ws_v = metrics.get(f"ws_{tag}_gib")
+        if not (_is_pos_num(pp_v) and _is_pos_num(tg_v) and _is_pos_num(ttft_v) and _is_pos_num(ws_v)):
+            return False
+        hr_c = classify_multitask_headroom(prof, eff_ram, cat, target_ctx=c)
+        if hr_c["working_set_gib"] is None or not hr_c["within_authorized_budget"]:
+            return False
+        if float(tg_v) < tg_floor:
+            return False
+        ttft_f = float(ttft_v)
+        if ttft_f <= 30.0:
+            return True
+        if ttft_f <= 60.0:
+            return is_valid_v3_warm_reuse_evidence(
+                c,
+                metrics.get(f"ttft_warm_{tag}_ms"),
+                metrics.get(f"warm_cached_tokens_{tag}"),
+                metrics.get(f"warm_prompt_tokens_{tag}"),
+            )
+        return False
+
+    def _legacy_tier_passes(c: int) -> bool:
+        tag = _ctx_metric_tag(c)
+        ttft_v = metrics.get(f"ttft_{tag}_s")
+        if _is_pos_num(ttft_v):
+            ttft_f = float(ttft_v)
+            if ttft_f <= 30.0:
+                ttft_ok = True
+            elif ttft_f <= 60.0:
+                if norm_ver == "2.0":
+                    w_tier = metrics.get(f"ttft_warm_{tag}_ms")
+                    w_global = metrics.get("ttft_warm_reuse_ms")
+                    w_ms = w_tier if _is_pos_num(w_tier) else w_global
+                    ttft_ok = bool(_is_pos_num(w_ms) and float(w_ms) <= 2000.0)
+                else:
+                    ttft_ok = True
+            else:
+                ttft_ok = False
+        else:
+            pp_est: float | None = None
+            for pp_k in (f"pp_{tag}_tok_s", "pp_4k_tok_s", "pp_1k_tok_s", "pp_tok_s"):
+                if _is_pos_num(metrics.get(pp_k)):
+                    pp_est = float(metrics[pp_k])
+                    break
+            if pp_est is None:
+                for mk, mv in metrics.items():
+                    if str(mk).startswith("pp_") and _is_pos_num(mv):
+                        pp_est = float(mv)
+                        break
+            ttft_ok = bool(pp_est is not None and pp_est > 0.0 and (float(c) / pp_est) <= 60.0)
+        if not ttft_ok:
+            return False
+
+        tg_v = metrics.get(f"tg_{tag}_tok_s")
+        if _is_pos_num(tg_v) and float(tg_v) < tg_floor:
+            return False
+        return True
+
+    passed_interactive_tiers: list[int] = []
+    if spec_ver == "3.0":
+        sw_ok = classify_swap_state(prof)["state"] == "zero_swap"
+        if sw_ok and max_ctx is not None and max_ctx >= 16384 and _v3_tier_passes(4096):
+            for c in measured_tiers:
+                if c < 16384:
+                    continue
+                if _v3_tier_passes(c):
+                    passed_interactive_tiers.append(c)
+                else:
+                    break
+    else:
+        for c in measured_tiers:
+            if _legacy_tier_passes(c):
+                passed_interactive_tiers.append(c)
+            else:
+                break
+
+    interactive_ctx = max(passed_interactive_tiers) if passed_interactive_tiers else None
+
+    # 5-state quality_ctx_cap & quality_ctx_source
+    lcq = meta.get("long_ctx_quality") if isinstance(meta, dict) and isinstance(meta.get("long_ctx_quality"), dict) else {}
+    model_cap: int | None = None
+    model_src = "unverified_native_cap"
+    if _parse_pos_int_window(lcq.get("verified_max_ctx")) is not None:
+        model_cap = _parse_pos_int_window(lcq.get("verified_max_ctx"))
+        model_src = "verified"
+    elif _parse_pos_int_window(lcq.get("policy_max_ctx")) is not None:
+        model_cap = _parse_pos_int_window(lcq.get("policy_max_ctx"))
+        model_src = "provisional_model_policy_cap"
+    elif isinstance(meta, dict) and _parse_pos_int_window(meta.get("native_max_ctx")) is not None:
+        model_cap = _parse_pos_int_window(meta.get("native_max_ctx"))
+        model_src = "unverified_native_cap"
+
+    mods = [m for m in ((eff_qq or {}).get("runtime_modifiers") or []) if isinstance(m, dict)] if isinstance(eff_qq, dict) else []
+    kv_candidates: list[tuple[int, str]] = []
+    for mod in mods:
+        v_cap = _parse_pos_int_window(mod.get("verified_max_ctx"))
+        p_cap = _parse_pos_int_window(mod.get("policy_max_ctx"))
+        if v_cap is not None:
+            kv_candidates.append((v_cap, "verified"))
+        elif p_cap is not None:
+            kv_candidates.append((p_cap, "provisional_model_policy_cap"))
+        elif _is_num(mod.get("ifeval_16k_delta_pp")) and float(mod["ifeval_16k_delta_pp"]) <= -8.0:
+            kv_candidates.append((32768, "provisional_kv_degradation_cap"))
+        elif mod.get("is_uniform_4bit_kv") is True:
+            kv_candidates.append((65536, "provisional_4bit_kv_cap"))
+
+    if not kv_candidates and _is_uniform_4bit_kv_recipe(prof):
+        kv_candidates.append((65536, "provisional_4bit_kv_cap"))
+
+    # Source honesty priority on equal caps: provisional/unverified beats verified
+    _SRC_TIE_PRIORITY = {
+        "provisional_kv_degradation_cap": 0,
+        "provisional_4bit_kv_cap": 1,
+        "provisional_model_policy_cap": 2,
+        "unverified_native_cap": 3,
+        "verified": 4,
+    }
+    cap_candidates: list[tuple[int, str]] = []
+    if model_cap is not None:
+        cap_candidates.append((model_cap, model_src))
+    cap_candidates.extend(kv_candidates)
+
+    if cap_candidates:
+        cap_candidates.sort(key=lambda item: (item[0], _SRC_TIE_PRIORITY.get(item[1], 3)))
+        quality_ctx_cap, quality_ctx_source = cap_candidates[0]
+    else:
+        quality_ctx_cap = None
+        quality_ctx_source = "unverified_native_cap"
+
+    eff_caps = [x for x in (quality_ctx_cap, recipe_ctx_cap) if isinstance(x, int) and x > 0]
+    eff_cap = min(eff_caps) if eff_caps else None
+
+    usable_ctx = max((c for c in passed_interactive_tiers if eff_cap is None or c <= eff_cap), default=None)
+
+    limiting_wall: str | None = None
+    if usable_ctx is None:
+        limiting_wall = "interactive_wall" if (max_ctx is not None and max_ctx >= 4096) else "physical_wall"
+    elif interactive_ctx is not None and usable_ctx < interactive_ctx:
+        if recipe_ctx_cap is not None and recipe_ctx_cap <= (quality_ctx_cap if quality_ctx_cap is not None else recipe_ctx_cap):
+            limiting_wall = "recipe_cap"
+        else:
+            limiting_wall = "quality_cap"
+    elif max_ctx is not None and interactive_ctx is not None and interactive_ctx < max_ctx:
+        limiting_wall = "interactive_wall"
+    else:
+        limiting_wall = "physical_wall"
+
+    copilot_cap = interpolate_memory_budget_gib(COPILOT_MAX_WORKING_SET_GIB, eff_ram)
+    if req_sudo or usable_ctx is None:
+        copilot_usable_ctx = None
+    else:
+        copilot_usable_ctx = max(
+            (
+                c
+                for c in passed_interactive_tiers
+                if c <= usable_ctx
+                and (ws_c := resolve_effective_working_set_gib(prof, eff_ram, target_ctx=c)) is not None
+                and ws_c <= copilot_cap + 1e-9
+            ),
+            default=None,
+        )
+
+    ctx_tier = _classify_ctx_tier(usable_ctx)
+    rec_input = compute_recommended_max_input_tokens(usable_ctx, is_thinking=is_thinking)
+
+    return {
+        "max_zero_swap_ctx": max_ctx,
+        "recipe_ctx_cap": recipe_ctx_cap,
+        "measured_tiers": measured_tiers,
+        "passed_interactive_tiers": passed_interactive_tiers,
+        "interactive_ctx": interactive_ctx,
+        "quality_ctx_cap": quality_ctx_cap,
+        "quality_ctx_source": quality_ctx_source,
+        "usable_ctx": usable_ctx,
+        "copilot_usable_ctx": copilot_usable_ctx,
+        "ctx_tier": ctx_tier,
+        "limiting_wall": limiting_wall,
+        "recommended_max_input_tokens": rec_input,
+    }
+
+
+def resolve_effective_execution_plan(
+    category: str,
+    meta: dict[str, Any] | None,
+    profile: dict[str, Any],
+    *,
+    ram_gb: int | None = None,
+    requested_usage_mode: str = "copilot",
+    target_headroom_tier: str | None = None,
+    force_target_ctx: int | None = None,
+    allow_manual_fallback_ctx: bool = False,
+    resolved_qq: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Determine final execution context window FIRST, then evaluate memory headroom & eligibility at that window."""
+    prof = profile if isinstance(profile, dict) else {}
+    cat = str(category or prof.get("category") or (meta or {}).get("category") or "llm").strip().lower()
+    req_mode = str(requested_usage_mode or "copilot").strip().lower()
+    if req_mode not in ("copilot", "dedicated"):
+        raise ValueError(f"invalid requested_usage_mode '{requested_usage_mode}' (expected 'copilot' or 'dedicated')")
+    if target_headroom_tier is not None and target_headroom_tier not in ("copilot", "solo_desktop", "dedicated_server"):
+        raise ValueError(f"invalid target_headroom_tier '{target_headroom_tier}'")
+
+    eff_ram = int(ram_gb) if (ram_gb is not None and _is_pos_num(ram_gb)) else (
+        int(prof["ram_gb"]) if _is_pos_num(prof.get("ram_gb")) else 24
+    )
+    req_sudo = _profile_requires_sudo_flag(prof)
+
+    if cat in ("image", "video"):
+        if force_target_ctx is not None:
+            raise ValueError(f"force_target_ctx is not supported for {cat} profiles")
+        hr = classify_multitask_headroom(prof, eff_ram, cat)
+        ht = hr["headroom_tier"]
+        if req_mode == "copilot":
+            if target_headroom_tier == "solo_desktop":
+                fallback = ht == "solo_desktop"
+                eligible = bool((not req_sudo) and ht in ("copilot", "solo_desktop") and hr["within_authorized_budget"])
+                mem_budget = hr["dedicated_zero_sudo_budget_gib"] if fallback else hr["copilot_budget_gib"]
+            else:
+                fallback = ht == "solo_desktop"
+                eligible = bool((not req_sudo) and ht == "copilot" and hr["within_authorized_budget"])
+                mem_budget = hr["copilot_budget_gib"]
+        else:
+            fallback = False
+            eligible = bool(hr["within_authorized_budget"] and not (eff_ram <= 24 and req_sudo))
+            mem_budget = hr["authorized_budget_gib"]
+
+        return {
+            "requested_usage_mode": req_mode,
+            "effective_headroom_tier": ht,
+            "effective_ctx": None,
+            "scored_effective_ctx": None,
+            "deploy_target_ctx": None,
+            "usable_ctx": None,
+            "copilot_usable_ctx": None,
+            "memory_budget_gib": mem_budget,
+            "within_authorized_budget": hr["within_authorized_budget"],
+            "ws_at_effective_ctx_gib": hr["working_set_gib"],
+            "net_user_app_gib": hr["net_user_app_gib"],
+            "fallback_from_copilot": fallback,
+            "unusable_ctx_fallback": False,
+            "eligible_for_requested_mode": eligible,
+            "recommended_max_input_tokens": None,
+        }
+
+    ctx_info = compute_usable_context(prof, meta, resolved_qq, ram_gb=eff_ram)
+    usable_ctx = ctx_info["usable_ctx"]
+    copilot_usable_ctx = ctx_info["copilot_usable_ctx"]
+    passed_tiers = ctx_info["passed_interactive_tiers"]
+    recipe_ctx_cap = ctx_info["recipe_ctx_cap"]
+    max_ctx = ctx_info["max_zero_swap_ctx"]
+
+    if force_target_ctx is not None:
+        if (
+            not isinstance(force_target_ctx, int)
+            or isinstance(force_target_ctx, bool)
+            or force_target_ctx <= 0
+            or usable_ctx is None
+            or force_target_ctx > usable_ctx
+            or force_target_ctx not in passed_tiers
+        ):
+            raise ValueError(
+                f"invalid force_target_ctx={force_target_ctx!r}: must belong to passed_interactive_tiers={passed_tiers} "
+                f"and be <= usable_ctx={usable_ctx}"
+            )
+
+    if req_mode == "copilot" and target_headroom_tier != "solo_desktop" and not req_sudo:
+        scored_ctx = force_target_ctx if force_target_ctx is not None else (
+            copilot_usable_ctx if copilot_usable_ctx is not None else usable_ctx
+        )
+        hr = classify_multitask_headroom(prof, eff_ram, cat, target_ctx=scored_ctx)
+        ht = hr["headroom_tier"]
+        if scored_ctx is not None and ht == "copilot" and hr["within_authorized_budget"]:
+            fallback = False
+            eligible = True
+        else:
+            fallback = ht == "solo_desktop"
+            eligible = False
+        mem_budget = hr["copilot_budget_gib"]
+    elif req_mode == "copilot" and target_headroom_tier == "solo_desktop":
+        scored_ctx = force_target_ctx if force_target_ctx is not None else usable_ctx
+        hr = classify_multitask_headroom(prof, eff_ram, cat, target_ctx=scored_ctx)
+        ht = hr["headroom_tier"]
+        fallback = ht == "solo_desktop"
+        eligible = bool(
+            scored_ctx is not None
+            and (not req_sudo)
+            and ht in ("copilot", "solo_desktop")
+            and hr["within_authorized_budget"]
+        )
+        mem_budget = hr["dedicated_zero_sudo_budget_gib"] if fallback else hr["copilot_budget_gib"]
+    elif req_mode == "copilot" and req_sudo:
+        scored_ctx = force_target_ctx if force_target_ctx is not None else usable_ctx
+        hr = classify_multitask_headroom(prof, eff_ram, cat, target_ctx=scored_ctx)
+        ht = hr["headroom_tier"]
+        fallback = False
+        eligible = False
+        mem_budget = hr["copilot_budget_gib"]
+    else:
+        # dedicated mode
+        scored_ctx = force_target_ctx if force_target_ctx is not None else usable_ctx
+        hr = classify_multitask_headroom(prof, eff_ram, cat, target_ctx=scored_ctx)
+        ht = hr["headroom_tier"]
+        fallback = False
+        eligible = bool(
+            scored_ctx is not None
+            and hr["within_authorized_budget"]
+            and not (eff_ram <= 24 and req_sudo)
+        )
+        mem_budget = hr["authorized_budget_gib"]
+
+    if scored_ctx is not None:
+        deploy_target_ctx: int | None = scored_ctx
+        unusable_ctx_fallback = False
+    elif allow_manual_fallback_ctx:
+        fb_cands = [x for x in (recipe_ctx_cap, max_ctx, 4096) if isinstance(x, int) and x > 0]
+        deploy_target_ctx = min(fb_cands) if fb_cands else 4096
+        unusable_ctx_fallback = True
+    else:
+        deploy_target_ctx = None
+        unusable_ctx_fallback = True
+
+    is_thinking = is_thinking_default_model(meta, prof, resolved_qq)
+    rec_input = compute_recommended_max_input_tokens(scored_ctx, is_thinking=is_thinking)
+
+    return {
+        "requested_usage_mode": req_mode,
+        "effective_headroom_tier": ht,
+        "effective_ctx": scored_ctx,
+        "scored_effective_ctx": scored_ctx,
+        "deploy_target_ctx": deploy_target_ctx,
+        "usable_ctx": usable_ctx,
+        "copilot_usable_ctx": copilot_usable_ctx,
+        "memory_budget_gib": mem_budget,
+        "within_authorized_budget": hr["within_authorized_budget"],
+        "ws_at_effective_ctx_gib": hr["working_set_gib"],
+        "net_user_app_gib": hr["net_user_app_gib"],
+        "fallback_from_copilot": fallback,
+        "unusable_ctx_fallback": unusable_ctx_fallback,
+        "eligible_for_requested_mode": eligible,
+        "recommended_max_input_tokens": rec_input,
+    }
+
+
 def validate_ocp_gates(
     profile: dict[str, Any],
     category: str,
@@ -1787,6 +3460,8 @@ def validate_ocp_gates(
     peer_profiles: list[dict[str, Any]] | None = None,
     roofline_info: dict[str, Any] | None = None,
     enforce_on_v1: bool = False,
+    meta: dict[str, Any] | None = None,
+    resolved_qq: dict[str, Any] | None = None,
 ) -> list[str]:
     """Validate M2M-OCP Gate 3 (Roofline squeeze / bottleneck_audit) and Gate 4 (daily-best recommendation sanity)."""
     errs: list[str] = []
@@ -1797,10 +3472,10 @@ def validate_ocp_gates(
         return []
 
     spec_ver = _normalize_spec_version(profile)
-    enforce_full = (spec_ver in ("1.1", "2.0")) or bool(enforce_on_v1)
+    enforce_full = (spec_ver in ("1.1", "2.0", "3.0")) or bool(enforce_on_v1)
     is_daily_primary = (profile.get("tier_recommended") is True) or (profile.get("role_tag") == "daily-best")
 
-    # Gate 4 (always safe across all 245 v1.0 profiles + v1.1/v2.0): zero-sudo and smooth/usable floor on daily-best.
+    # Gate 4 (always safe across all 245 v1.0 profiles + v1.1/v2.0/v3.0): zero-sudo and smooth/usable floor on daily-best.
     if is_daily_primary:
         if _profile_requires_sudo_flag(profile):
             errs.append(
@@ -1820,16 +3495,76 @@ def validate_ocp_gates(
     if rf is None:
         from .roofline import compute_profile_roofline
 
-        rf = compute_profile_roofline(category, {}, profile)
+        rf = compute_profile_roofline(category, meta or {}, profile)
     primary_pct = rf.get("primary_pct") if isinstance(rf, dict) else None
     if _is_num(primary_pct) and float(primary_pct) < 60.0 and not _has_valid_bottleneck_audit(profile):
         errs.append(
             f"{path}: M2M-OCP Gate 3 violation — Roofline primary_pct={float(primary_pct):.1f}% < 60.0% requires non-empty 'bottleneck_audit'"
         )
 
-    # Gate 4 (v1.1 / v2.0 / enforce_on_v1): LLM zero-swap context floor & >=4-bit smooth priority over <3-bit.
+    # Gate 4: v3.0 copilot-budgeted >=32K & measured fidelity gate vs legacy v1.1/v2.0 rules.
     if is_daily_primary:
         ram_gb = int(profile.get("ram_gb") or 0) if _is_num(profile.get("ram_gb")) else 0
+        if spec_ver == "3.0":
+            if category in ("llm", "vlm"):
+                ctx_info = compute_usable_context(profile, meta, resolved_qq, ram_gb=ram_gb or None)
+                u_ctx = ctx_info["usable_ctx"]
+                c_ctx = ctx_info["copilot_usable_ctx"]
+                if u_ctx is None or u_ctx < 32768:
+                    errs.append(
+                        f"{path}: M2M-OCP Gate 4 violation — v3.0 LLM/VLM tier_recommended/daily-best requires "
+                        f"usable_ctx >= 32768 (got {u_ctx})"
+                    )
+                if c_ctx is None:
+                    errs.append(
+                        f"{path}: M2M-OCP Gate 4 violation — v3.0 LLM/VLM tier_recommended/daily-best requires "
+                        "non-null copilot_usable_ctx within copilot working-set budget"
+                    )
+                rec = profile.get("recipe") if isinstance(profile.get("recipe"), dict) else {}
+                try:
+                    recipe_ctx = extract_server_ctx_limit_from_recipe_or_cmd(
+                        str(rec.get("launch_cmd") or ""),
+                        rec,
+                        profile=profile,
+                    )
+                except ValueError:
+                    recipe_ctx = None
+                if not is_preallocated_or_capped_ctx_profile(profile):
+                    if recipe_ctx is not None and c_ctx is not None and recipe_ctx > c_ctx:
+                        errs.append(
+                            f"{path}: M2M-OCP Gate 4 violation — v3.0 dynamic daily-best recipe context ({recipe_ctx}) "
+                            f"exceeds copilot_usable_ctx ({c_ctx})"
+                        )
+                else:
+                    max_ctx = extract_max_context_tokens(profile)
+                    bound_cands = [x for x in (recipe_ctx, max_ctx) if isinstance(x, int) and x > 0]
+                    bound_ctx = min(bound_cands) if bound_cands else None
+                    if bound_ctx is not None:
+                        hr_b = classify_multitask_headroom(profile, ram_gb or None, category, target_ctx=bound_ctx)
+                        if hr_b["working_set_gib"] is None or hr_b["working_set_gib"] > hr_b["copilot_budget_gib"] + 1e-9:
+                            errs.append(
+                                f"{path}: M2M-OCP Gate 4 violation — v3.0 preallocated daily-best working set at "
+                                f"ctx={bound_ctx} ({hr_b['working_set_gib']} GiB) exceeds copilot cap "
+                                f"({hr_b['copilot_budget_gib']} GiB)"
+                            )
+
+            # v3.0 replaces `<3-bit` name rule with measured `fidelity_status == "passed"`
+            if meta is not None or resolved_qq is not None or isinstance(profile.get("_quant_quality"), dict):
+                fid = evaluate_fidelity_from_resolved_qq(category, meta, profile, resolved_qq)
+                if fid["fidelity_status"] != "passed":
+                    errs.append(
+                        f"{path}: M2M-OCP Gate 4 violation — v3.0 tier_recommended/daily-best requires "
+                        f"fidelity_status=='passed' (got '{fid['fidelity_status']}')"
+                    )
+            else:
+                unreg_flags = detect_unregistered_lossy_runtime_flags(category, profile, None)
+                if unreg_flags:
+                    errs.append(
+                        f"{path}: M2M-OCP Gate 4 violation — v3.0 tier_recommended/daily-best has unregistered "
+                        f"lossy runtime flag(s): {unreg_flags}"
+                    )
+            return errs
+
         if category in ("llm", "vlm"):
             min_ctx = 16384 if ram_gb >= 24 else 8192
             max_ctx = extract_max_context_tokens(profile)

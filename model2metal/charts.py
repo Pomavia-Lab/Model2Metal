@@ -1824,11 +1824,12 @@ def render_silicon_scaling_svg(
 
     rows: list[dict[str, Any]] = []
     for (cfam, ram), profs in by_tier.items():
-        def _champ_key(p: dict[str, Any]) -> tuple[int, int, float]:
+        def _champ_key(p: dict[str, Any]) -> tuple[int, int, int, float]:
             is_rec = int(bool(p.get("tier_recommended") or p.get("recommended")))
             zero_sudo = int(not get_profile_requirements(p)["requires_sudo"])
+            non_dedicated_only = int(str(p.get("role_tag") or "") != "dedicated-max")
             val = float(extract_headline_perf(cat, p).get("value") or (0.0 if is_llm else 9e9))
-            return (is_rec, zero_sudo, val if is_llm else -val)
+            return (is_rec, zero_sudo, non_dedicated_only, val if is_llm else -val)
 
         champ = max(profs, key=_champ_key)
         hp = extract_headline_perf(cat, champ)
@@ -1851,6 +1852,7 @@ def render_silicon_scaling_svg(
             "val": float(hp["value"] or 0.0),
             "base_val": float(tp["baseline_val"]) if isinstance(tp.get("baseline_val"), (int, float)) else None,
             "spec_ver": hp["spec_version"],
+            "role_tag": str(champ.get("role_tag") or ""),
             "speedup": hs.get("vs_stock") or tp.get("speedup"),
             "eta_pct": float(rf["primary_pct"]),
             "wired_gb": float(wired) if isinstance(wired, (int, float)) else None,
@@ -1974,8 +1976,9 @@ def render_silicon_scaling_svg(
         bw_tuned = max(6.0, min(c_bar_w * 0.47, (sc / max_sc) * c_bar_w))
         body.append(f'<rect x="{c_bar:.1f}" y="{by:.1f}" width="{bw_tuned:.1f}" height="{bh:.1f}" rx="3" fill="{COLOR_M2M_OPT}"/>')
         sp_tag = f" ({r['speedup']:.2f}x)" if isinstance(r["speedup"], (int, float)) else ""
-        v_tag = f" [v{r['spec_ver']}]" if r["spec_ver"] in ("1.1", "2.0") else ""
-        spd_lbl = f"{_fmt_perf_val(cat, r['val'])}{sp_tag}{v_tag}"
+        v_tag = f" [v{r['spec_ver']}]" if r["spec_ver"] in ("1.1", "2.0", "3.0") else ""
+        role_sfx = " [Ded]" if r.get("role_tag") == "dedicated-max" else ""
+        spd_lbl = f"{_fmt_perf_val(cat, r['val'])}{sp_tag}{v_tag}{role_sfx}"
         body.append(
             f'<text class="m" x="{c_bar + bw_tuned + 7 * s:.1f}" y="{by + bh * 0.78:.1f}" '
             f'font-size="{round(9.8 * s, 1)}" font-weight="700" fill="{pal.text_primary}">'

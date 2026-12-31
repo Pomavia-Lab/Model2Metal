@@ -34,10 +34,11 @@ from model2metal.certify import (
     profile_track_key,
     validate_supply_chain_lock,
 )
-from model2metal.registry import find_repo_root, load_registry
+from model2metal.registry import find_repo_root, load_registry, resolve_profile_quant_quality
 from model2metal.roofline import compute_profile_roofline
 from model2metal.schema import (
     extract_headline_perf,
+    validate_ocp_gates,
     validate_profile,
 )
 
@@ -61,8 +62,18 @@ def evaluate_candidate(repo: Path, profile_path: Path) -> dict[str, Any]:
     category, slug = parts[1], parts[2]
 
     cand = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
-    errs = validate_profile(cand, category, profile_path)
-    errs.extend(validate_supply_chain_lock(repo, cand))
+
+    all_records = {r.slug: r for r in load_registry(repo, include_superseded=True)}
+    rec = all_records.get(slug)
+    if not rec:
+        raise ValueError(f"Unknown model slug: {slug}")
+
+    active_peers = [p for p in rec.profiles if str(p.get("status", "active") or "active") != "superseded"]
+    meta_has_qq = isinstance(rec.meta.get("quant_quality"), dict) and bool(rec.meta.get("quant_quality"))
+    resolved_qq = resolve_profile_quant_quality(rec.meta, cand) if meta_has_qq else None
+
+    errs = validate_profile(cand, category, profile_path, meta=rec.meta, resolved_qq=resolved_qq)
+    errs.extend(validate_supply_chain_lock(repo, cand, meta=rec.meta))
 
     qc = cand.get("quality_check") or {}
     if not qc.get("passed"):
@@ -71,11 +82,6 @@ def evaluate_candidate(repo: Path, profile_path: Path) -> dict[str, Any]:
     if not contributor.startswith("@") or len(contributor) < 2:
         errs.append("contributor must be a GitHub handle starting with '@' (e.g. '@alice')")
 
-    records = {r.slug: r for r in load_registry(repo, include_superseded=False)}
-    rec = records.get(slug)
-    if not rec:
-        raise ValueError(f"Unknown model slug: {slug}")
-
     cand_ram = int(cand.get("ram_gb", 0))
     cand_min_ram = int(cand.get("min_ram_gb", cand_ram))
     cand_track = profile_track_key(cand)
@@ -83,8 +89,27 @@ def evaluate_candidate(repo: Path, profile_path: Path) -> dict[str, Any]:
     cand_val, unit, _, cand_spec = _primary_score(category, cand)
     cand_rf = compute_profile_roofline(category, rec.meta, cand)
 
-    evo = compare_same_track_evolution(category, cand, rec.profiles, is_in_place_update=False)
-    beats_record = bool(evo["beats_record"])
+    errs.extend(
+        validate_ocp_gates(
+            cand,
+            category,
+            profile_path,
+            peer_profiles=active_peers,
+            roofline_info=cand_rf,
+            enforce_on_v1=False,
+            meta=rec.meta,
+            resolved_qq=resolved_qq,
+        )
+    )
+
+    evo = compare_same_track_evolution(
+        category,
+        cand,
+        active_peers,
+        is_in_place_update=False,
+        meta=rec.meta,
+    )
+    beats_record = bool(evo["beats_record"]) or evo.get("classification") == "ROLE_COMPLEMENT_UNLOCKED"
     spec_upgrade_eligible = bool(evo["spec_upgrade_eligible"])
     delta_pct = float(evo["delta_pct"])
     code_py_delta_pct = evo["code_py_delta_pct"]
@@ -138,6 +163,8 @@ def evaluate_candidate(repo: Path, profile_path: Path) -> dict[str, Any]:
         "roofline_gate": cand_rf["gate"],
         "beats_record": beats_record,
         "spec_upgrade_eligible": spec_upgrade_eligible,
+        "evolution_status": evo.get("classification"),
+        "superseded_candidates": list(evo.get("superseded_candidates") or []),
         "schema_ok": len(errs) == 0,
         "errors": errs,
         "auto_merge_eligible": eligible,
