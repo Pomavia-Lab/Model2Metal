@@ -1,0 +1,106 @@
+profile_id: m5-ultra-96g-pih3-4step-2stage-768p-5s
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 96
+macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: lossless
+timing_mode: cold_e2e
+hf_repo: MiniMaxAI/MiniMax-H3
+hf_revision: 12253298adb81e36757eabebb81d2ba1c0cc70cc
+engine: PyTorch 2.16.0 MPS + LakonLab pi-H3 1.5 (True 2-Stage Subprocess-Evict + Rank-8
+  AdaLN Fold)
+quantization: BF16 100% Lossless + 95KB Rank-8 AdaLN Fold (2-Stage Subprocess Evict,
+  4-step DWD + 32 kHz Stereo AAC)
+disk_gb: 142.0
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w3_h3vid_pih3_4step_2stage_768p_5s_zs.sanitized.jsonl
+  evidence_sha256: f09ecea2901dc133e1ccd1eedb85f07c1b1b2380057e978eb467623425b85726
+metrics:
+  resolution: 1344x768
+  steps: 4
+  gen_s: 210.15
+  cold_e2e_s: 210.15
+  warm_gen_s: 210.15
+  peak_wired_gb: 79.49
+  speedup_vs_baseline: 10.62
+  speedup_vs_stock: 10.62
+  total_s: 210.15
+  frames: 124
+  fps: 24.0
+  duration_s: 5.17
+baselines:
+  stock:
+    gen_s: 2232.0
+    timing_mode: cold_e2e
+    peak_wired_gb: 147.3
+    source: Official 50-step CFG MiniMax-H3 BF16 PyTorch MPS @ 1344x768 124f (2,232.0s
+      / 37.2 min; requires 147.3-166.2 GB Wired -> OOM on 96GB)
+baseline:
+  gen_s: 2232.0
+  peak_wired_gb: 147.3
+  source: Official 50-step CFG MiniMax-H3 BF16 PyTorch MPS @ 1344x768 124f (2,232.0s
+    / 37.2 min; requires 147.3-166.2 GB Wired -> OOM on 96GB)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Official 50-step CFG MiniMax-H3 BF16 PyTorch MPS @ 1344x768 124f (2,232.0s
+    / 37.2 min; requires 147.3-166.2 GB Wired -> OOM on 96GB)
+  gen_s: 2232.0
+  swapouts: null
+  peak_wired_gb: 147.3
+- step: 2. Model2Metal Optimal (m5-ultra-96g-pih3-4step-2stage-768p-5s)
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: PyTorch 2.16.0 MPS + LakonLab pi-H3 1.5 (True 2-Stage Subprocess-Evict
+    + Rank-8 AdaLN Fold) · BF16 100% Lossless + 95KB Rank-8 AdaLN Fold (2-Stage Subprocess
+    Evict, 4-step DWD + 32 kHz Stereo AAC) (zero-swap verified)
+  gen_s: 210.15
+  swapouts: 0
+  peak_wired_gb: 79.49
+quality_check:
+  passed: true
+  summary: Valid MP4 124f @ 1344x768 24fps (5.17s) + verified 32 kHz stereo AAC audio
+    (RMS=0.1244, peak=0.8038), visually audited zero artifacts, strictly zero swap
+    in 79.49 GB Wired.
+notes: '96GB Zero-Sudo 100% Lossless BF16 4-Step High-Precision Companion: full 1344x768
+  124f + 32 kHz stereo AAC in 210.15s Usable (3.50 min, 10.62x 50-step MPS) in 79.49
+  GB Wired zero-sudo!'
+recipe:
+  launch_cmd: python3 models/video/minimax-h3/run_h3_2stage.py --mode video-2stage
+    --model ~/Models/MiniMax-H3 --adapter-dir ~/Models/pi-H3 --adapter pi_h3_1_5_4step_dwd_adapter
+    --width 1344 --height 768 --frames 124 --steps 4 --seed 42 --prompt '...' --output
+    out.mp4
+  script: models/video/minimax-h3/run_h3_2stage.py
+  patches:
+  - path: model2metal/patches/minimax_h3_mps.py
+    kind: python-hook
+    target_pkg: lakonlab + diffusers>=0.44
+    description: 16K-token SolH3SwiGLU chunking (< MPSGraph INT_MAX) + 95KB online
+      rank-8 AdaLN folding + arm64 mmcv shim
+bottleneck_audit:
+  roofline_pct: 52.8
+  engines_compared:
+  - PyTorch 2.16.0 MPS + LakonLab pi-H3 1.5 (True 2-Stage Subprocess-Evict + Online
+    Rank-8 AdaLN Fold)
+  - Draw Things CLI v26.1128.0 (FastH3-Omni i8x & i4x)
+  root_cause: '96GB zero-sudo lossless BF16 4-step 768p 5s companion: 210.15s (10.62x
+    50-step MPS) zero-swap (kernel_bottleneck; 119.8 BF16 / 138.0 peak TFLOPS on m5-ultra-96g).'

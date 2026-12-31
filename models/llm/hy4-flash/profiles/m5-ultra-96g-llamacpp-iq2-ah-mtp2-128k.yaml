@@ -1,0 +1,170 @@
+profile_id: m5-ultra-96g-llamacpp-iq2-ah-mtp2-128k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 96
+macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 131072
+hf_repo: AngelSlim/Hy4-flash-GGUF
+hf_revision: c50d4dd30be42f2b91138e5731de0e2f32ad56b2
+engine: llama.cpp + AngelSlim HY4 Metal Patch (Fused MLA + Engram NVMe + MTP K=2)
+quantization: GGUF IQ2_AH + Built-in MTP K=2 (128K, Lossless F16 KV, 64B Engram NVMe,
+  --cache-ram 0)
+disk_gb: 106.0
+mode: table-offload
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.95
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w2_hy4_iq2ah_mtp2_128k_zs_cram0.sanitized.jsonl
+  evidence_sha256: 950df469b6b7e0e491f864a891cc3b63cbbfd0905c5797a2f056651778691bf6
+metrics:
+  tg_avg_tok_s: 64.58
+  tg_median_tok_s: 63.8
+  tg_peak_tok_s: 71.14
+  peak_wired_gb: 84.88
+  speedup_vs_baseline: 1.53
+  speedup_vs_stock: 1.53
+  tg_by_task:
+    code_py: 62.06
+    code_rust: 63.8
+    math_reason: 71.14
+    structured_json: 70.26
+    prose_en: 55.62
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 783.71
+  pp_4k_tok_s: 945.64
+  pp_16k_tok_s: 839.63
+  pp_32k_tok_s: 814.63
+  pp_64k_tok_s: 762.97
+  pp_128k_tok_s: 755.46
+  tg_1k_tok_s: 69.27
+  tg_4k_tok_s: 78.08
+  tg_16k_tok_s: 70.57
+  tg_32k_tok_s: 75.49
+  tg_64k_tok_s: 68.62
+  tg_128k_tok_s: 63.84
+  ttft_1k_s: 1.33
+  ttft_4k_s: 4.34
+  ttft_16k_s: 19.55
+  ttft_32k_s: 40.21
+  ttft_64k_s: 86.03
+  ttft_128k_s: 173.48
+  tg_batch4_tok_s: 114.43
+  ttft_warm_reuse_ms: 1086.6
+  speedup_vs_controlled: 1.5
+baselines:
+  stock:
+    tg_avg_tok_s: 42.1
+    pp_4k_tok_s: 949.18
+    peak_wired_gb: 73.53
+    source: llama-server-hy4 unfused MLA AR baseline (HY4_MLA_DISABLE=1, IQ2_AH, Engram
+      NVMe) on same M5 Ultra 96GB (42.10 avg, 949.2 PP@4K, 73.53 GB Wired)
+  controlled:
+    tg_avg_tok_s: 42.92
+    pp_4k_tok_s: 922.62
+    peak_wired_gb: 75.75
+    source: llama-server-hy4 Fused Metal MLA AR (IQ2_AH, no spec) same-machine (42.92
+      avg, 75.75 GB Wired)
+baseline:
+  tg_tok_s: 42.1
+  pp_tok_s: 949.18
+  pp_context: 4K
+  peak_wired_gb: 73.53
+  source: llama-server-hy4 unfused MLA AR baseline (HY4_MLA_DISABLE=1, IQ2_AH, Engram
+    NVMe) on same M5 Ultra 96GB (42.10 avg, 949.2 PP@4K, 73.53 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama-server-hy4 unfused MLA AR baseline (HY4_MLA_DISABLE=1, IQ2_AH, Engram
+    NVMe) on same M5 Ultra 96GB (42.10 avg, 949.2 PP@4K, 73.53 GB Wired)
+  tg_avg_tok_s: 42.1
+  swapouts: 0
+  pp_4k_tok_s: 949.18
+  peak_wired_gb: 73.53
+- step: 2. Controlled Engine / Precision Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: llama-server-hy4 Fused Metal MLA AR (IQ2_AH, no spec) same-machine (42.92
+    avg, 75.75 GB Wired)
+  tg_avg_tok_s: 42.92
+  swapouts: 0
+  pp_4k_tok_s: 922.62
+  peak_wired_gb: 75.75
+- step: 3. Model2Metal Optimal (m5-ultra-96g-llamacpp-iq2-ah-mtp2-128k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: llama.cpp + AngelSlim HY4 Metal Patch (Fused MLA + Engram NVMe + MTP K=2)
+    · GGUF IQ2_AH + Built-in MTP K=2 (128K, Lossless F16 KV, 64B Engram NVMe, --cache-ram
+    0) (zero-swap verified)
+  tg_avg_tok_s: 64.58
+  swapouts: 0
+  pp_4k_tok_s: 945.64
+  peak_wired_gb: 84.88
+  max_zero_swap_ctx: 131072
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, Gate 2 audited 15/16
+    HumanEval (93.8%) + 20/20 GSM8K (100.0%) + PPL 13.4455/1.8052, swapouts_delta=0
+    across 1K-128K + C=4 in 84.88 GB Wired.
+notes: 'WORLD-FIRST 128GB -> 96GB ZERO-SUDO SMOOTH CROSS-TIER UNLOCK OF 288B HY4-FLASH!
+  Offloading 64B Engram to NVMe + --cache-ram 0 --no-cache-idle-slots --fit off cuts
+  compressor pressure -81.1% (4,867 -> 918 MiB) to fit 224B IQ2_AH MoE + 128K lossless
+  F16 KV cleanly zero-sudo at 64.58 avg (1.53x unfused AR, +44.2% faster than M4 Max
+  128GB Q4_K_M!) / 71.14 peak / 945.6 PP@4K / 63.84 TG@128K / 114.43 C=4. Verified
+  max zero-swap context: 131,072 tokens zero-sudo (native max 1,048,576; see sudo
+  256K companion).'
+recipe:
+  launch_cmd: llama-server-hy4 -m Hy4-flash-IQ2_AH-00001-of-00002.gguf -ot 'per_layer_token_embd\.weight=CPU'
+    --engram-ssd-offload -ngl 999 -fa on -c 131072 -np 4 -ctk f16 -ctv f16 --cache-ram
+    0 --no-cache-idle-slots --fit off --jinja --spec-type draft-mtp --spec-draft-n-max
+    2 --host 127.0.0.1 --port 8000
+  flags:
+    ot: per_layer_token_embd\.weight=CPU
+    engram_ssd_offload: true
+    fa: 'on'
+    ctk: f16
+    ctv: f16
+    cache_ram: 0
+    no_cache_idle_slots: true
+    fit: 'off'
+    spec_type: draft-mtp
+    spec_draft_n_max: 2
+    ctx: 131072
+    np: 4
+  patches:
+  - path: models/llm/hy4-flash/patches/hy4-flash-mac-minimal.patch
+    kind: git-diff
+    base_commit: 2cbca389f515df455412dafa07e2b1359cc72a6d
+    target_repo: ggml-org/llama.cpp
+    description: AngelSlim HY4-Flash Apple Silicon Metal Fused MLA, Engram NVMe offload,
+      and MTP K=2 speculative decoding patch.
+bottleneck_audit:
+  roofline_pct: 26.1
+  engines_compared:
+  - llama.cpp + AngelSlim HY4 Metal Patch (MTP K=2 --cache-ram 0 vs default cache-ram
+    vs DFly K=4 vs Fused AR vs Unfused AR)
+  root_cause: 'World-first 128GB->96GB zero-sudo Smooth unlock of 288B HY4-Flash:
+    64.6 avg / 63.8 TG@128K / 114.4 C=4 zero-swap (kernel_bottleneck; measured DRAM
+    BW 927.9 GB/s / 1,228.0 GB/s theoretical on m5-ultra-96g).'

@@ -1,0 +1,138 @@
+profile_id: m5-ultra-96g-llamacpp-ud-q4-k-xl-256k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 24
+macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 262144
+hf_repo: unsloth/gemma-4-26B-A4B-it-GGUF
+hf_revision: c099eb48e663fd284577b04978a94ffccb261841
+engine: llama.cpp b13597 (Metal FlashAttention + -kvu Unified KV)
+quantization: GGUF UD-Q4_K_XL (256K, Lossless F16 KV, -kvu)
+disk_gb: 16.5
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: low-ram
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 0.55
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w1_gemma4_llamacpp_ud_q4xl.sanitized.jsonl
+  evidence_sha256: e1ec781d0e855f54f240dde06ab83dcecc8e09cf924cd4aa03ea11230205d937
+metrics:
+  tg_avg_tok_s: 135.11
+  tg_median_tok_s: 135.29
+  tg_peak_tok_s: 135.41
+  peak_wired_gb: 36.6
+  speedup_vs_baseline: 0.56
+  speedup_vs_stock: 0.56
+  tg_by_task:
+    code_py: 134.36
+    code_rust: 135.36
+    math_reason: 135.29
+    structured_json: 135.41
+    prose_en: 135.14
+  tg_peak_task: structured_json
+  pp_1k_tok_s: 3941.46
+  pp_4k_tok_s: 4209.23
+  pp_16k_tok_s: 4441.33
+  pp_32k_tok_s: 3979.75
+  pp_64k_tok_s: 3071.55
+  pp_128k_tok_s: 2086.44
+  pp_256k_tok_s: 1244.09
+  tg_1k_tok_s: 135.98
+  tg_4k_tok_s: 137.53
+  tg_16k_tok_s: 120.16
+  tg_32k_tok_s: 104.92
+  tg_64k_tok_s: 83.21
+  tg_128k_tok_s: 61.91
+  tg_256k_tok_s: 37.43
+  ttft_1k_s: 0.26
+  ttft_4k_s: 0.97
+  ttft_16k_s: 3.69
+  ttft_32k_s: 8.27
+  ttft_64k_s: 21.45
+  ttft_128k_s: 62.87
+  ttft_256k_s: 209.81
+  tg_batch4_tok_s: 348.28
+  ttft_warm_reuse_ms: 390.1
+baselines:
+  stock:
+    tg_avg_tok_s: 242.77
+    pp_4k_tok_s: 8310.97
+    peak_wired_gb: 45.52
+    source: oMLX 0.8.8 MLX 6-bit + DFlash Q4 on same M5 Ultra 96GB (242.77 avg, 45.52
+      GB Wired, 338.8 C=4)
+baseline:
+  tg_tok_s: 242.77
+  pp_tok_s: 8310.97
+  pp_context: 4K
+  peak_wired_gb: 45.52
+  source: oMLX 0.8.8 MLX 6-bit + DFlash Q4 on same M5 Ultra 96GB (242.77 avg, 45.52
+    GB Wired, 338.8 C=4)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.8 MLX 6-bit + DFlash Q4 on same M5 Ultra 96GB (242.77 avg, 45.52
+    GB Wired, 338.8 C=4)
+  tg_avg_tok_s: 242.77
+  swapouts: 0
+  pp_4k_tok_s: 8310.97
+  peak_wired_gb: 45.52
+- step: 2. Model2Metal Optimal (m5-ultra-96g-llamacpp-ud-q4-k-xl-256k)
+  layer: speculative
+  public_stage_key: engine_switch
+  summary: llama.cpp b13597 (Metal FlashAttention + -kvu Unified KV) · GGUF UD-Q4_K_XL
+    (256K, Lossless F16 KV, -kvu) (zero-swap verified)
+  tg_avg_tok_s: 135.11
+  swapouts: 0
+  pp_4k_tok_s: 4209.23
+  peak_wired_gb: 36.6
+  max_zero_swap_ctx: 262144
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, M2M-QSuite v2.1 Grade-1
+    GGUF UD-Q4_K_XL, swapouts_delta=0 across 1K-256K + C=4 in 36.60 GB Wired.
+notes: 'Low-RAM & Highest C=4 Concurrency Champion: -kvu unified KV fits full 256K
+  in just 36.60 GB Wired (-8.92 GB vs MLX 6-bit!) while winning 4-way concurrency
+  at 348.28 tok/s (135.11 C=1, 4,209.2 PP@4K, 37.43 TG@256K). Verified max zero-swap
+  context: 262,144 tokens (native max 262,144).'
+recipe:
+  launch_cmd: llama-server -m gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf -ngl 999 -fa on -kvu
+    -ctk f16 -ctv f16 -c 262144 -np 4 --jinja --host 127.0.0.1 --port 8000
+  flags:
+    ngl: 999
+    fa: 'on'
+    kvu: true
+    ctk: f16
+    ctv: f16
+    ctx: 262144
+    np: 4
+    jinja: true
+bottleneck_audit:
+  roofline_pct: 31.4
+  engines_compared:
+  - oMLX 0.8.8 (MLX 6-bit, MLX 8-bit, 100% Lossless BF16 + DFlash Q4)
+  - llama.cpp b13597 (UD-Q4_K_XL -kvu unified KV)
+  root_cause: '96GB Gemma-4 Low-RAM & C=4 concurrency champion: 348.3 C=4 in 36.60
+    GB Wired zero-swap (kernel_bottleneck; measured DRAM BW 927.9 GB/s / 1,228.0 GB/s
+    theoretical on m5-ultra-96g).'

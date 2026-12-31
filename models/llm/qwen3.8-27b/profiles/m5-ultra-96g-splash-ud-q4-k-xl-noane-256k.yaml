@@ -1,0 +1,135 @@
+profile_id: m5-ultra-96g-splash-ud-q4-k-xl-noane-256k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 32
+macos: '27.2'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 262144
+hf_repo: unsloth/Qwen3.8-27B-GGUF
+hf_revision: 4af51b3542f775b0a8e4b310bfb3f17e01c306c9
+engine: Splash 1.9.1 (Metal 4 + incoai DFlash2 + No-ANE + BF16 KV)
+quantization: GGUF UD-Q4_K_XL + incoai DFlash2 (256K, Lossless BF16 KV)
+disk_gb: 21.2
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: compat
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.42
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w1_qwen38_27b_splash_ud_q4xl_noane.sanitized.jsonl
+  evidence_sha256: 2af368dd9170d7abecda300ecd34975578dd98f021df728b2deae71f831bbfbe
+metrics:
+  tg_avg_tok_s: 207.2
+  tg_median_tok_s: 206.27
+  tg_peak_tok_s: 257.15
+  peak_wired_gb: 67.44
+  speedup_vs_baseline: 1.96
+  speedup_vs_stock: 1.96
+  tg_by_task:
+    code_py: 206.27
+    code_rust: 176.99
+    math_reason: 257.15
+    structured_json: 255.92
+    prose_en: 139.68
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 2175.6
+  pp_4k_tok_s: 2265.67
+  pp_16k_tok_s: 2179.29
+  pp_32k_tok_s: 2058.88
+  pp_64k_tok_s: 1848.86
+  pp_128k_tok_s: 1535.46
+  pp_256k_tok_s: 1137.43
+  tg_1k_tok_s: 296.56
+  tg_4k_tok_s: 281.24
+  tg_16k_tok_s: 280.19
+  tg_32k_tok_s: 239.95
+  tg_64k_tok_s: 239.55
+  tg_128k_tok_s: 236.54
+  tg_256k_tok_s: 176.18
+  ttft_1k_s: 0.47
+  ttft_4k_s: 1.83
+  ttft_16k_s: 7.58
+  ttft_32k_s: 15.99
+  ttft_64k_s: 35.58
+  ttft_128k_s: 85.5
+  ttft_256k_s: 229.34
+  tg_batch4_tok_s: 488.29
+  ttft_warm_reuse_ms: 311.6
+baselines:
+  stock:
+    tg_avg_tok_s: 105.7
+    pp_4k_tok_s: 2197.58
+    peak_wired_gb: 42.74
+    source: oMLX 0.8.8 MLX 8-bit + DFlash2 Q8 on same M5 Ultra 96GB (105.70 avg, 2,197.6
+      PP@4K; 20% loop rate)
+baseline:
+  tg_tok_s: 105.7
+  pp_tok_s: 2197.58
+  pp_context: 4K
+  peak_wired_gb: 42.74
+  source: oMLX 0.8.8 MLX 8-bit + DFlash2 Q8 on same M5 Ultra 96GB (105.70 avg, 2,197.6
+    PP@4K; 20% loop rate)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.8 MLX 8-bit + DFlash2 Q8 on same M5 Ultra 96GB (105.70 avg, 2,197.6
+    PP@4K; 20% loop rate)
+  tg_avg_tok_s: 105.7
+  swapouts: 0
+  pp_4k_tok_s: 2197.58
+  peak_wired_gb: 42.74
+- step: 2. Model2Metal Optimal (m5-ultra-96g-splash-ud-q4-k-xl-noane-256k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Splash 1.9.1 (Metal 4 + incoai DFlash2 + No-ANE + BF16 KV) · GGUF UD-Q4_K_XL
+    + incoai DFlash2 (256K, Lossless BF16 KV) (zero-swap verified)
+  tg_avg_tok_s: 207.2
+  swapouts: 0
+  pp_4k_tok_s: 2265.67
+  peak_wired_gb: 67.44
+  max_zero_swap_ctx: 262144
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, swapouts_delta=0
+    across full native 1K-256K + C=4 in 67.44 GB Wired.
+notes: 'Roofline Optimal GGUF 4-Bit 256K Companion: 207.20 avg / 257.15 peak / 2,265.7
+  PP@4K / 239.55 TG@64K / 176.18 TG@256K / 488.29 C=4 in 67.44 GB Wired. Verified
+  max zero-swap context: 262,144 tokens (native max 262,144).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL --draft-model
+    incoai/Qwen3.8-27B-DFlash2 --disable-ane --kv-format bf16 --state-format fp32
+    --max-context 262144 --host 127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Qwen3.8-27B-DFlash2
+    disable_ane: true
+    kv_format: bf16
+    state_format: fp32
+    max_context: 262144
+bottleneck_audit:
+  roofline_pct: 75.1
+  engines_compared:
+  - Splash 1.9.1 (MLX 4-bit, MLX 8-bit, GGUF UD-Q4_K_XL No-ANE)
+  - 'oMLX 0.8.8 (MLX 8-bit DFlash2: 20% loop rate rejected)'
+  root_cause: 'Roofline Optimal 96GB 27B Dense GGUF UD-Q4_K_XL 256K companion: 207.2
+    avg / 488.3 C=4 (75.1% Roofline) (roofline_optimal; measured DRAM BW 927.9 GB/s
+    / 1,228.0 GB/s theoretical on m5-ultra-96g).'

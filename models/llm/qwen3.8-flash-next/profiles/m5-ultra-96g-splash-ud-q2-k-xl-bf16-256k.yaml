@@ -1,0 +1,136 @@
+profile_id: m5-ultra-96g-splash-ud-q2-k-xl-bf16-256k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 64
+macos: '27.2'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+precision_tier: 2bit
+max_zero_swap_ctx: 262144
+hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
+hf_revision: f5d175de2cf7f720d45d6064019a81fcf056e986
+engine: Splash 1.9.1 (Metal 4 + incoai DFlash2 + Lossless BF16 KV/State)
+quantization: GGUF UD-Q2_K_XL + incoai DFlash2 (256K, Lossless BF16 KV, PLE NVMe)
+disk_gb: 74.1
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: speed-max
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.98
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w2_q38fn_splash_q2kxl_bf16_zs.sanitized.jsonl
+  evidence_sha256: 24d86b8228474291456f6c7190398e6a61681c2358c6003b0827251c05d88075
+metrics:
+  tg_avg_tok_s: 231.74
+  tg_median_tok_s: 208.89
+  tg_peak_tok_s: 327.05
+  peak_wired_gb: 76.23
+  speedup_vs_baseline: 3.48
+  speedup_vs_stock: 3.48
+  tg_by_task:
+    code_py: 208.89
+    code_rust: 194.32
+    math_reason: 327.05
+    structured_json: 254.52
+    prose_en: 173.92
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 5262.39
+  pp_4k_tok_s: 5477.93
+  pp_16k_tok_s: 5621.51
+  pp_32k_tok_s: 5566.5
+  pp_64k_tok_s: 5486.75
+  pp_128k_tok_s: 5375.44
+  pp_256k_tok_s: 5227.48
+  tg_1k_tok_s: 462.96
+  tg_4k_tok_s: 300.46
+  tg_16k_tok_s: 330.04
+  tg_32k_tok_s: 296.14
+  tg_64k_tok_s: 253.25
+  tg_128k_tok_s: 403.79
+  tg_256k_tok_s: 401.66
+  ttft_1k_s: 0.2
+  ttft_4k_s: 0.76
+  ttft_16k_s: 2.94
+  ttft_32k_s: 5.91
+  ttft_64k_s: 11.99
+  ttft_128k_s: 24.42
+  ttft_256k_s: 49.9
+  tg_batch4_tok_s: 499.67
+  ttft_warm_reuse_ms: 152.3
+baselines:
+  stock:
+    tg_avg_tok_s: 66.54
+    pp_4k_tok_s: 1281.08
+    peak_wired_gb: 76.89
+    source: llama.cpp b13597 stock GGUF UD-IQ4_XS (PLE CPU offload, AR) on same M5
+      Ultra 96GB (66.54 avg, 1,281.1 PP@4K, 76.89 GB Wired)
+baseline:
+  tg_tok_s: 66.54
+  pp_tok_s: 1281.08
+  pp_context: 4K
+  peak_wired_gb: 76.89
+  source: llama.cpp b13597 stock GGUF UD-IQ4_XS (PLE CPU offload, AR) on same M5 Ultra
+    96GB (66.54 avg, 1,281.1 PP@4K, 76.89 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13597 stock GGUF UD-IQ4_XS (PLE CPU offload, AR) on same M5
+    Ultra 96GB (66.54 avg, 1,281.1 PP@4K, 76.89 GB Wired)
+  tg_avg_tok_s: 66.54
+  swapouts: 0
+  pp_4k_tok_s: 1281.08
+  peak_wired_gb: 76.89
+- step: 2. Model2Metal Optimal (m5-ultra-96g-splash-ud-q2-k-xl-bf16-256k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Splash 1.9.1 (Metal 4 + incoai DFlash2 + Lossless BF16 KV/State) · GGUF
+    UD-Q2_K_XL + incoai DFlash2 (256K, Lossless BF16 KV, PLE NVMe) (zero-swap verified)
+  tg_avg_tok_s: 231.74
+  swapouts: 0
+  pp_4k_tok_s: 5477.93
+  peak_wired_gb: 76.23
+  max_zero_swap_ctx: 262144
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, Gate 2 2-bit variant
+    verified (93.8% HumanEval), swapouts_delta=0 across full native 1K-256K + C=4
+    in 76.23 GB Wired.
+notes: '180B Speed-Max & Lowest-RAM 256K Companion: 231.74 avg (3.48x Stock) / 327.05
+  peak / 5,477.9 PP@4K / 401.66 TG@256K / 499.67 C=4 in only 76.23 GB Wired (-10.3
+  GB vs UD-Q3_K_XL!). Verified max zero-swap context: 262,144 tokens (native max 262,144).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen3.8-Flash-Next-GGUF:UD-Q2_K_XL --draft-model
+    incoai/Qwen3.8-Flash-Next-DFlash2 --kv-format bf16 --state-format fp32 --ple-memory
+    256M --max-context 262144 --host 127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Qwen3.8-Flash-Next-DFlash2
+    kv_format: bf16
+    state_format: fp32
+    ple_memory: 256M
+    max_context: 262144
+bottleneck_audit:
+  roofline_pct: 34.1
+  engines_compared:
+  - Splash 1.9.1 (UD-IQ4_XS zs/sudo, UD-Q3_K_XL, UD-Q2_K_XL; UD-Q4_K_XL swaps 96K)
+  - 'llama.cpp b13597 (Stock AR & DFlash2: swaps 6.4K)'
+  root_cause: '96GB 180B 2-bit 256K speed-max: 231.7 avg / 327.1 peak / 499.7 C=4
+    in 76.23 GB Wired (kernel_bottleneck; measured DRAM BW 927.9 GB/s / 1,228.0 GB/s
+    theoretical on m5-ultra-96g).'

@@ -1,0 +1,89 @@
+profile_id: m5-ultra-96g-draw-things-i8x
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 24
+macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
+hf_repo: Qwen/Qwen-Image-2.1-Turbo
+hf_revision: fc13ba1986fcb905854dc8de2f52eee395f49b5b
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S) Turbo
+disk_gb: 16.6
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: low-ram
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w3_qwen21_turbo_dt_i8x_zs.sanitized.jsonl
+  evidence_sha256: b6911b067d780a74f0e8769cf77d77a459032bc6f0a8f00537f59cafad500564
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 9.17
+  cold_e2e_s: 18.1
+  warm_gen_s: 9.17
+  peak_wired_gb: 33.76
+  speedup_vs_baseline: 0.64
+  speedup_vs_stock: 0.64
+  cold_total_s: 18.1
+baselines:
+  stock:
+    gen_s: 5.87
+    timing_mode: resident_warm
+    peak_wired_gb: 77.55
+    source: mflux 0.25.0 Resident BF16 Turbo on same M5 Ultra 96GB (5.87s warm, 77.55
+      GB Wired; DT i8x saves -43.79 GB Wired)
+baseline:
+  gen_s: 5.87
+  peak_wired_gb: 77.55
+  source: mflux 0.25.0 Resident BF16 Turbo on same M5 Ultra 96GB (5.87s warm, 77.55
+    GB Wired; DT i8x saves -43.79 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: mflux 0.25.0 Resident BF16 Turbo on same M5 Ultra 96GB (5.87s warm, 77.55
+    GB Wired; DT i8x saves -43.79 GB Wired)
+  gen_s: 5.87
+  swapouts: 0
+  peak_wired_gb: 77.55
+- step: 2. Model2Metal Optimal (m5-ultra-96g-draw-things-i8x)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i8x (8-bit
+    S) Turbo (zero-swap verified)
+  gen_s: 9.17
+  swapouts: 0
+  peak_wired_gb: 33.76
+quality_check:
+  passed: true
+  summary: Valid 1024x1024 PNG (pixel_std=70.61), strictly zero swap in 33.76 GB Wired
+    and 16.6 GB disk.
+notes: 'Low-RAM & Compact Disk Companion: 9.17s warm using less than half the memory
+  (33.76 GB vs 74.61 GB Wired) and 16.6 GB disk.'
+recipe:
+  launch_cmd: draw-things-cli generate --local --model qwen_image_2.1_turbo_i8x.ckpt
+    --steps 8 --cfg 1 --width 1024 --height 1024 --seed 42 --prompt '...' --output
+    out.png
+bottleneck_audit:
+  roofline_pct: 41.7
+  engines_compared:
+  - mflux 0.25.0 + MLX 0.33.0 (Q8 Turbo INT8_QMM=1 vs INT8_QMM=0 vs Resident BF16)
+  - Draw Things CLI v26.1128.0 (i8x Turbo)
+  root_cause: '96GB Qwen-Image-2.1 Draw Things i8x low-RAM companion: 9.17s warm in
+    33.76 GB Wired (kernel_bottleneck; 119.8 BF16 / 138.0 peak TFLOPS on m5-ultra-96g).'

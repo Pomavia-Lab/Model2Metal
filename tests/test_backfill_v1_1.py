@@ -25,6 +25,7 @@ from model2metal.schema import (
 
 EXPECTED_MACHINES = (
     "m5-ultra-256g",
+    "m5-ultra-96g",
     "m4-pro-24g",
     "m4-24g",
     "m4-16g",

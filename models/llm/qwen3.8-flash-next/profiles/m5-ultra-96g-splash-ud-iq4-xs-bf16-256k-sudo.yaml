@@ -1,0 +1,152 @@
+profile_id: m5-ultra-96g-splash-ud-iq4-xs-bf16-256k-sudo
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 96
+macos: '27.2'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: true
+precision_tier: 4bit
+max_zero_swap_ctx: 262144
+hf_repo: unsloth/Qwen3.8-Flash-Next-GGUF
+hf_revision: f5d175de2cf7f720d45d6064019a81fcf056e986
+engine: Splash 1.9.1 (Metal 4 + incoai DFlash2 + Lossless BF16 KV/State, sudo)
+quantization: GGUF UD-IQ4_XS + incoai DFlash2 (256K, Lossless BF16 KV, PLE NVMe, sudo)
+disk_gb: 94.0
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.29
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w2_q38fn_splash_iq4xs_bf16_sudo.sanitized.jsonl
+  evidence_sha256: 841c87129053b279236847ca81c8ff3925eaf8be2dccf64d3283770d0c226e2d
+metrics:
+  tg_avg_tok_s: 223.54
+  tg_median_tok_s: 209.67
+  tg_peak_tok_s: 304.56
+  peak_wired_gb: 90.31
+  speedup_vs_baseline: 3.36
+  speedup_vs_stock: 3.36
+  tg_by_task:
+    code_py: 209.67
+    code_rust: 204.89
+    math_reason: 304.56
+    structured_json: 238.25
+    prose_en: 160.33
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 5175.56
+  pp_4k_tok_s: 5553.31
+  pp_16k_tok_s: 5640.12
+  pp_32k_tok_s: 5591.77
+  pp_64k_tok_s: 5510.05
+  pp_128k_tok_s: 5330.49
+  pp_256k_tok_s: 5093.3
+  tg_1k_tok_s: 379.51
+  tg_4k_tok_s: 313.91
+  tg_16k_tok_s: 273.34
+  tg_32k_tok_s: 330.02
+  tg_64k_tok_s: 314.26
+  tg_128k_tok_s: 404.75
+  tg_256k_tok_s: 396.55
+  ttft_1k_s: 0.2
+  ttft_4k_s: 0.75
+  ttft_16k_s: 2.93
+  ttft_32k_s: 5.89
+  ttft_64k_s: 11.94
+  ttft_128k_s: 24.63
+  ttft_256k_s: 51.22
+  tg_batch4_tok_s: 479.81
+  ttft_warm_reuse_ms: 158.5
+  speedup_vs_controlled: 1.02
+baselines:
+  stock:
+    tg_avg_tok_s: 66.54
+    pp_4k_tok_s: 1281.08
+    peak_wired_gb: 76.89
+    source: llama.cpp b13597 stock GGUF UD-IQ4_XS (PLE CPU offload, AR) on same M5
+      Ultra 96GB (66.54 avg, 1,281.1 PP@4K, 76.89 GB Wired)
+  controlled:
+    tg_avg_tok_s: 218.83
+    pp_4k_tok_s: 5551.03
+    peak_wired_gb: 83.66
+    source: Splash 1.9.1 UD-IQ4_XS zero-sudo 128K same-machine (218.83 avg, 128K cap)
+baseline:
+  tg_tok_s: 66.54
+  pp_tok_s: 1281.08
+  pp_context: 4K
+  peak_wired_gb: 76.89
+  source: llama.cpp b13597 stock GGUF UD-IQ4_XS (PLE CPU offload, AR) on same M5 Ultra
+    96GB (66.54 avg, 1,281.1 PP@4K, 76.89 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13597 stock GGUF UD-IQ4_XS (PLE CPU offload, AR) on same M5
+    Ultra 96GB (66.54 avg, 1,281.1 PP@4K, 76.89 GB Wired)
+  tg_avg_tok_s: 66.54
+  swapouts: 0
+  pp_4k_tok_s: 1281.08
+  peak_wired_gb: 76.89
+- step: 2. Controlled Engine / Precision Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: Splash 1.9.1 UD-IQ4_XS zero-sudo 128K same-machine (218.83 avg, 128K cap)
+  tg_avg_tok_s: 218.83
+  swapouts: 0
+  pp_4k_tok_s: 5551.03
+  peak_wired_gb: 83.66
+- step: 3. Model2Metal Optimal (m5-ultra-96g-splash-ud-iq4-xs-bf16-256k-sudo)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Splash 1.9.1 (Metal 4 + incoai DFlash2 + Lossless BF16 KV/State, sudo)
+    · GGUF UD-IQ4_XS + incoai DFlash2 (256K, Lossless BF16 KV, PLE NVMe, sudo) (zero-swap
+    verified)
+  tg_avg_tok_s: 223.54
+  swapouts: 0
+  pp_4k_tok_s: 5553.31
+  peak_wired_gb: 90.31
+  max_zero_swap_ctx: 262144
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, Gate 2 100%/100%
+    UD-IQ4_XS, swapouts_delta=0 across full native 1K-256K + C=4 in 90.31 GB Wired.
+notes: 'Optional Sudo 4-Bit Full-256K Companion: raising wired cap to 88,064 MiB (86
+  GiB) unlocks full native 262,144-token context at 4-bit UD-IQ4_XS with 223.54 avg
+  / 304.56 peak / 396.55 TG@256K / 479.81 C=4 (+8.0% C=4 vs zero-sudo). Verified max
+  zero-swap context: 262,144 tokens (native max 262,144).'
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=88064 && splash serve --model unsloth/Qwen3.8-Flash-Next-GGUF:UD-IQ4_XS
+    --draft-model incoai/Qwen3.8-Flash-Next-DFlash2 --kv-format bf16 --state-format
+    fp32 --ple-memory 256M --max-context 262144 --host 127.0.0.1 --port 8000
+  flags:
+    wired_limit_mb: 88064
+    draft_model: incoai/Qwen3.8-Flash-Next-DFlash2
+    kv_format: bf16
+    state_format: fp32
+    ple_memory: 256M
+    max_context: 262144
+bottleneck_audit:
+  roofline_pct: 44.2
+  engines_compared:
+  - Splash 1.9.1 (UD-IQ4_XS zs/sudo, UD-Q3_K_XL, UD-Q2_K_XL; UD-Q4_K_XL swaps 96K)
+  - 'llama.cpp b13597 (Stock AR & DFlash2: swaps 6.4K)'
+  root_cause: '96GB 180B sudo 4-bit full-256K companion: 223.5 avg / 396.6 TG@256K
+    / 479.8 C=4 zero-swap (kernel_bottleneck; measured DRAM BW 927.9 GB/s / 1,228.0
+    GB/s theoretical on m5-ultra-96g).'

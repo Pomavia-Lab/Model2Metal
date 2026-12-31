@@ -1,0 +1,169 @@
+profile_id: m5-ultra-96g-llamacpp-iq2-ah-mtp2-256k-sudo
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 96
+macos: '27.2'
+min_macos: '14.0'
+min_chip: m1
+requires_sudo: true
+precision_tier: 2bit
+max_zero_swap_ctx: 262144
+hf_repo: AngelSlim/Hy4-flash-GGUF
+hf_revision: c50d4dd30be42f2b91138e5731de0e2f32ad56b2
+engine: llama.cpp + AngelSlim HY4 Metal Patch (Fused MLA + Engram NVMe + MTP K=2,
+  sudo)
+quantization: GGUF IQ2_AH + Built-in MTP K=2 (256K, Lossless F16 KV, 64B Engram NVMe,
+  sudo --cache-ram 0)
+disk_gb: 106.0
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: long-ctx
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.66
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w2_hy4_iq2ah_mtp2_256k_sudo_cram0.sanitized.jsonl
+  evidence_sha256: f833f03c21382582e12714ed9e4ecd5777ad33e7f0d95d7ba8f12339b8c99719
+metrics:
+  tg_avg_tok_s: 65.94
+  tg_median_tok_s: 68.61
+  tg_peak_tok_s: 74.01
+  peak_wired_gb: 91.2
+  speedup_vs_baseline: 1.57
+  speedup_vs_stock: 1.57
+  tg_by_task:
+    code_py: 74.01
+    code_rust: 59.11
+    math_reason: 70.86
+    structured_json: 68.61
+    prose_en: 57.11
+  tg_peak_task: code_py
+  pp_1k_tok_s: 707.82
+  pp_4k_tok_s: 841.62
+  pp_16k_tok_s: 699.8
+  pp_32k_tok_s: 673.36
+  pp_64k_tok_s: 628.49
+  pp_128k_tok_s: 621.84
+  pp_256k_tok_s: 638.93
+  tg_1k_tok_s: 69.67
+  tg_4k_tok_s: 68.19
+  tg_16k_tok_s: 71.07
+  tg_32k_tok_s: 72.9
+  tg_64k_tok_s: 69.81
+  tg_128k_tok_s: 57.25
+  tg_256k_tok_s: 54.39
+  ttft_1k_s: 1.47
+  ttft_4k_s: 4.88
+  ttft_16k_s: 23.45
+  ttft_32k_s: 48.64
+  ttft_64k_s: 104.43
+  ttft_128k_s: 210.76
+  ttft_256k_s: 406.12
+  tg_batch4_tok_s: 111.36
+  ttft_warm_reuse_ms: 1091.8
+  speedup_vs_controlled: 1.02
+baselines:
+  stock:
+    tg_avg_tok_s: 42.1
+    pp_4k_tok_s: 949.18
+    peak_wired_gb: 73.53
+    source: llama-server-hy4 unfused MLA AR baseline (HY4_MLA_DISABLE=1, IQ2_AH, Engram
+      NVMe) on same M5 Ultra 96GB (42.10 avg, 949.2 PP@4K, 73.53 GB Wired)
+  controlled:
+    tg_avg_tok_s: 64.58
+    pp_4k_tok_s: 945.64
+    peak_wired_gb: 84.88
+    source: llama-server-hy4 IQ2_AH MTP K=2 zero-sudo 128K same-machine (64.58 avg)
+baseline:
+  tg_tok_s: 42.1
+  pp_tok_s: 949.18
+  pp_context: 4K
+  peak_wired_gb: 73.53
+  source: llama-server-hy4 unfused MLA AR baseline (HY4_MLA_DISABLE=1, IQ2_AH, Engram
+    NVMe) on same M5 Ultra 96GB (42.10 avg, 949.2 PP@4K, 73.53 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama-server-hy4 unfused MLA AR baseline (HY4_MLA_DISABLE=1, IQ2_AH, Engram
+    NVMe) on same M5 Ultra 96GB (42.10 avg, 949.2 PP@4K, 73.53 GB Wired)
+  tg_avg_tok_s: 42.1
+  swapouts: 0
+  pp_4k_tok_s: 949.18
+  peak_wired_gb: 73.53
+- step: 2. Controlled Engine / Precision Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: llama-server-hy4 IQ2_AH MTP K=2 zero-sudo 128K same-machine (64.58 avg)
+  tg_avg_tok_s: 64.58
+  swapouts: 0
+  pp_4k_tok_s: 945.64
+  peak_wired_gb: 84.88
+- step: 3. Model2Metal Optimal (m5-ultra-96g-llamacpp-iq2-ah-mtp2-256k-sudo)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: llama.cpp + AngelSlim HY4 Metal Patch (Fused MLA + Engram NVMe + MTP K=2,
+    sudo) · GGUF IQ2_AH + Built-in MTP K=2 (256K, Lossless F16 KV, 64B Engram NVMe,
+    sudo --cache-ram 0) (zero-swap verified)
+  tg_avg_tok_s: 65.94
+  swapouts: 0
+  pp_4k_tok_s: 841.62
+  peak_wired_gb: 91.2
+  max_zero_swap_ctx: 262144
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, Gate 2 audited 93.8%
+    HumanEval / 100.0% GSM8K, swapouts_delta=0 across 1K-256K + C=4 in 91.20 GB Wired.
+notes: 'Optional Sudo 256K Companion for 288B HY4-Flash: raising wired cap to 88,064
+  MiB (86 GiB) doubles lossless F16 KV context 128K -> 256K while lifting decode to
+  65.94 avg (1.57x unfused AR) / 74.01 peak / 54.39 TG@256K / 111.36 C=4 with zero
+  swap. Verified max zero-swap context: 262,144 tokens (native max 1,048,576).'
+recipe:
+  launch_cmd: sudo sysctl iogpu.wired_limit_mb=88064 && llama-server-hy4 -m Hy4-flash-IQ2_AH-00001-of-00002.gguf
+    -ot 'per_layer_token_embd\.weight=CPU' --engram-ssd-offload -ngl 999 -fa on -c
+    262144 -np 4 -ctk f16 -ctv f16 --cache-ram 0 --no-cache-idle-slots --fit off --jinja
+    --spec-type draft-mtp --spec-draft-n-max 2 --host 127.0.0.1 --port 8000
+  flags:
+    wired_limit_mb: 88064
+    ot: per_layer_token_embd\.weight=CPU
+    engram_ssd_offload: true
+    fa: 'on'
+    ctk: f16
+    ctv: f16
+    cache_ram: 0
+    no_cache_idle_slots: true
+    fit: 'off'
+    spec_type: draft-mtp
+    spec_draft_n_max: 2
+    ctx: 262144
+    np: 4
+  patches:
+  - path: models/llm/hy4-flash/patches/hy4-flash-mac-minimal.patch
+    kind: git-diff
+    base_commit: 2cbca389f515df455412dafa07e2b1359cc72a6d
+    target_repo: ggml-org/llama.cpp
+    description: AngelSlim HY4-Flash Apple Silicon Metal Fused MLA, Engram NVMe offload,
+      and MTP K=2 speculative decoding patch.
+bottleneck_audit:
+  roofline_pct: 26.0
+  engines_compared:
+  - llama.cpp + AngelSlim HY4 Metal Patch (MTP K=2 --cache-ram 0 vs default cache-ram
+    vs DFly K=4 vs Fused AR vs Unfused AR)
+  root_cause: '96GB sudo 256K companion for 288B HY4-Flash: 65.9 avg / 54.4 TG@256K
+    / 111.4 C=4 zero-swap (kernel_bottleneck; measured DRAM BW 927.9 GB/s / 1,228.0
+    GB/s theoretical on m5-ultra-96g).'

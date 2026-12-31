@@ -1,0 +1,102 @@
+profile_id: m5-ultra-96g-mflux-8bit-int8qmm
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 24
+macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
+hf_repo: Tongyi-MAI/Z-Image-Turbo
+hf_revision: f332072aa78be7aecdf3ee76d5c247082da564a6
+engine: mflux 0.25.0 (MLX 0.33.0 NAX INT8_QMM=1 Resident 8-bit)
+quantization: MLX 8-bit (gs=64, Apple10 NAX INT8_QMM=1)
+disk_gb: 20.6
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w3_zimage_mflux_q8_int8_1_zs.sanitized.jsonl
+  evidence_sha256: dcbb0cc67208b111dfdbc7cd93223bba16a887dfa14ea70e2fe8b75faf1ed60f
+metrics:
+  resolution: 1024x1024
+  steps: 9
+  gen_s: 4.87
+  cold_e2e_s: 8.55
+  warm_gen_s: 4.87
+  peak_wired_gb: 46.03
+  speedup_vs_baseline: 1.51
+  speedup_vs_stock: 1.51
+  cold_total_s: 8.55
+  speedup_vs_controlled: 1.13
+baselines:
+  stock:
+    gen_s: 7.34
+    timing_mode: resident_warm
+    peak_wired_gb: 22.4
+    source: Draw Things CLI v26.1128.0 i8x on same M5 Ultra 96GB (7.34s warm, 22.40
+      GB Wired)
+  controlled:
+    gen_s: 5.5
+    timing_mode: resident_warm
+    peak_wired_gb: 45.78
+    source: mflux 0.25.0 Q8 (MLX_ENABLE_INT8_QMM=0) on same M5 Ultra 96GB (5.50s warm)
+baseline:
+  gen_s: 7.34
+  peak_wired_gb: 22.4
+  source: Draw Things CLI v26.1128.0 i8x on same M5 Ultra 96GB (7.34s warm, 22.40
+    GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Draw Things CLI v26.1128.0 i8x on same M5 Ultra 96GB (7.34s warm, 22.40
+    GB Wired)
+  gen_s: 7.34
+  swapouts: 0
+  peak_wired_gb: 22.4
+- step: 2. Controlled Engine / Quant Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: mflux 0.25.0 Q8 (MLX_ENABLE_INT8_QMM=0) on same M5 Ultra 96GB (5.50s warm)
+  gen_s: 5.5
+  swapouts: 0
+  peak_wired_gb: 45.78
+- step: 3. Model2Metal Optimal (m5-ultra-96g-mflux-8bit-int8qmm)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: mflux 0.25.0 (MLX 0.33.0 NAX INT8_QMM=1 Resident 8-bit) · MLX 8-bit (gs=64,
+    Apple10 NAX INT8_QMM=1) (zero-swap verified)
+  gen_s: 4.87
+  swapouts: 0
+  peak_wired_gb: 46.03
+quality_check:
+  passed: true
+  summary: Valid 1024x1024 PNG (pixel_std=69.26, SSIM=0.9492 / PSNR=21.48 dB vs lossless
+    BF16), strictly zero swap in 46.03 GB Wired.
+notes: 'M5 Ultra 96GB Z-Image Daily Champion: MLX 0.33.0 INT8_QMM=1 trims latency
+  -11.5% (5.50s -> 4.87s warm / 8.55s cold, 1.51x Draw Things i8x) with SSIM 0.949
+  vs BF16 in 46.03 GB Wired.'
+recipe:
+  launch_cmd: MLX_ENABLE_INT8_QMM=1 mflux-generate-z-image-turbo --steps 9 --width
+    1024 --height 1024 --quantize 8 --seed 42 --prompt '...' --output out.png
+bottleneck_audit:
+  roofline_pct: 76.1
+  engines_compared:
+  - mflux 0.25.0 + MLX 0.33.0 (Q8 INT8_QMM=1 vs INT8_QMM=0 vs Resident BF16)
+  - Draw Things CLI v26.1128.0 (i8x)
+  root_cause: '96GB Z-Image NAX INT8_QMM=1 champion: 4.87s warm (SSIM 0.949, 76.1%
+    Compute Peak) zero-swap (roofline_optimal; 119.8 BF16 / 138.0 peak TFLOPS on m5-ultra-96g).'

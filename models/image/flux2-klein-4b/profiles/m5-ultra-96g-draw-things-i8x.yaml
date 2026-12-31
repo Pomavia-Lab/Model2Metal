@@ -1,0 +1,88 @@
+profile_id: m5-ultra-96g-draw-things-i8x
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 16
+macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: resident_warm
+hf_repo: black-forest-labs/FLUX.2-klein-4B
+hf_revision: e7b7dc27f91deacad38e78976d1f2b499d76a294
+engine: Draw Things CLI v26.1128.0 (Metal FlashAttention)
+quantization: Draw Things i8x (8-bit S)
+disk_gb: 8.1
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: low-ram
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w3_flux2_4b_dt_i8x_zs.sanitized.jsonl
+  evidence_sha256: 0034c22df466b5526b418f2bd82cc744bd0b60a2e96e3c30574419f609ac90a1
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 4.81
+  cold_e2e_s: 21.32
+  warm_gen_s: 4.81
+  peak_wired_gb: 19.07
+  speedup_vs_baseline: 0.43
+  speedup_vs_stock: 0.43
+  cold_total_s: 21.32
+baselines:
+  stock:
+    gen_s: 2.06
+    timing_mode: resident_warm
+    peak_wired_gb: 30.13
+    source: mflux 0.25.0 Resident BF16 on same M5 Ultra 96GB (2.06s warm, 30.13 GB
+      Wired; DT i8x saves -11.06 GB Wired)
+baseline:
+  gen_s: 2.06
+  peak_wired_gb: 30.13
+  source: mflux 0.25.0 Resident BF16 on same M5 Ultra 96GB (2.06s warm, 30.13 GB Wired;
+    DT i8x saves -11.06 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: mflux 0.25.0 Resident BF16 on same M5 Ultra 96GB (2.06s warm, 30.13 GB
+    Wired; DT i8x saves -11.06 GB Wired)
+  gen_s: 2.06
+  swapouts: 0
+  peak_wired_gb: 30.13
+- step: 2. Model2Metal Optimal (m5-ultra-96g-draw-things-i8x)
+  layer: m2m_opt
+  public_stage_key: dit_quant_and_metal_fa
+  summary: Draw Things CLI v26.1128.0 (Metal FlashAttention) · Draw Things i8x (8-bit
+    S) (zero-swap verified)
+  gen_s: 4.81
+  swapouts: 0
+  peak_wired_gb: 19.07
+quality_check:
+  passed: true
+  summary: Valid 1024x1024 PNG (pixel_std=66.18), strictly zero swap in 19.07 GB Wired
+    and 8.1 GB disk.
+notes: 'Low-RAM & Compact Disk Companion: 4.81s warm in just 19.07 GB Wired (-11.1
+  GB vs mflux BF16) and 8.1 GB disk.'
+recipe:
+  launch_cmd: draw-things-cli generate --local --model flux_2_klein_4b_i8x.ckpt --steps
+    4 --cfg 1 --width 1024 --height 1024 --seed 42 --prompt '...' --output out.png
+bottleneck_audit:
+  roofline_pct: 31.6
+  engines_compared:
+  - mflux 0.25.0 + MLX 0.33.0 (Resident BF16, Q8 INT8_QMM=1 vs INT8_QMM=0)
+  - Draw Things CLI v26.1128.0 (i8x)
+  root_cause: '96GB FLUX.2-4B Draw Things i8x low-RAM companion: 4.81s warm in 19.07
+    GB Wired (kernel_bottleneck; 119.8 BF16 / 138.0 peak TFLOPS on m5-ultra-96g).'

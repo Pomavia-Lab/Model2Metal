@@ -474,14 +474,36 @@ def calibrate_and_measure_context_tier(
     tolerance_ratio: float = 0.02,
     max_attempts: int = 12,
     timeout: float = 300.0,
+    max_prompt_tokens: int | None = None,
 ) -> dict[str, Any]:
-    """Binary/secant calibrate prompt slice to `target_tokens ± 2.0%` with fresh UUID nonces, then measure PP/TTFT/TG."""
+    """Binary/secant calibrate prompt slice to `target_tokens ± 2.0%` with fresh UUID nonces, then measure PP/TTFT/TG.
+
+    When `max_prompt_tokens` is set (e.g. `native_max_ctx - 128` during boundary probing), calibration
+    biases the aim point slightly below the ceiling and enforces `prompt_tokens <= max_prompt_tokens`
+    so minor chars-per-token drift cannot overshoot into a spurious HTTP 400 context-overflow error.
+    """
     max_corpus_chars = max(560_000, int(target_tokens * 8))
     corpus = get_calibration_corpus(min_chars=max_corpus_chars)
     corpus_limit = len(corpus)
 
+    eff_max_prompt: int | None = (
+        int(max_prompt_tokens)
+        if (max_prompt_tokens is not None and not isinstance(max_prompt_tokens, bool) and int(max_prompt_tokens) > 0)
+        else None
+    )
+    aim_tokens = target_tokens
+    if eff_max_prompt is not None:
+        headroom = max(1, int(round(target_tokens * min(tolerance_ratio * 0.4, 0.008))))
+        if target_tokens + headroom > eff_max_prompt:
+            tol_floor = max(1, int(round(target_tokens * (1.0 - tolerance_ratio * 0.85))))
+            candidate_aim = eff_max_prompt - headroom
+            if candidate_aim >= tol_floor:
+                aim_tokens = min(eff_max_prompt, candidate_aim)
+            else:
+                aim_tokens = max(1, min(eff_max_prompt, int(round(eff_max_prompt * 0.996))))
+
     # Step 1: Fast /tokenize pre-calibration (zero GPU prefill waste when /tokenize is available)
-    body_chars = max(32, min(corpus_limit, int(round(target_tokens * initial_chars_per_token))))
+    body_chars = max(32, min(corpus_limit, int(round(aim_tokens * initial_chars_per_token))))
     tokenize_probes = 0
     probe_prompt, _ = build_context_prompt_for_chars(body_chars)
     fast_tok = tokenizer.count_tokens(probe_prompt)
@@ -494,16 +516,18 @@ def calibrate_and_measure_context_tier(
             cnt = tokenizer.count_tokens(cand_prompt)
             if cnt is None or cnt <= 0:
                 break
-            err = abs(cnt - target_tokens) / target_tokens
-            if err <= tolerance_ratio * 0.45:
+            under_cap = eff_max_prompt is None or cnt <= eff_max_prompt
+            err_vs_target = abs(cnt - target_tokens) / target_tokens
+            err_vs_aim = abs(cnt - aim_tokens) / max(1, aim_tokens)
+            if under_cap and err_vs_target <= tolerance_ratio * 0.55 and err_vs_aim <= tolerance_ratio * 0.45:
                 break
-            if cnt < target_tokens:
+            if under_cap and cnt < aim_tokens:
                 lo_c = max(lo_c, body_chars)
                 lo_seen = True
             else:
                 hi_c = min(hi_c, body_chars)
                 hi_seen = True
-            prop = int(round(body_chars * (target_tokens / max(1, cnt))))
+            prop = int(round(body_chars * (aim_tokens / max(1, cnt))))
             if lo_seen and hi_seen and lo_c + 1 < hi_c:
                 if lo_c < prop < hi_c:
                     body_chars = prop
@@ -523,6 +547,9 @@ def calibrate_and_measure_context_tier(
 
     best_probe_chars = body_chars
     best_err = 999.0
+    best_under_cap = False
+    http_400_backoffs = 0
+    last_http_err: Exception | None = None
     final_run: dict[str, Any] | None = None
     final_prompt = ""
     final_nonce = ""
@@ -533,20 +560,35 @@ def calibrate_and_measure_context_tier(
         use_full_decode = have_precalibrated or (attempt == max_attempts)
         req_max_toks = decode_max_tokens if use_full_decode else 1
 
-        res = stream_chat_completion(
-            v1_base=v1_base,
-            client=client,
-            tokenizer=tokenizer,
-            model_id=model_id,
-            messages=[{"role": "user", "content": prompt_text}],
-            max_tokens=req_max_toks,
-            temperature=0.0,
-            timeout=timeout,
-        )
+        try:
+            res = stream_chat_completion(
+                v1_base=v1_base,
+                client=client,
+                tokenizer=tokenizer,
+                model_id=model_id,
+                messages=[{"role": "user", "content": prompt_text}],
+                max_tokens=req_max_toks,
+                temperature=0.0,
+                timeout=timeout,
+            )
+        except urllib.error.HTTPError as exc:
+            if eff_max_prompt is not None and exc.code == 400 and http_400_backoffs < 4 and attempt < max_attempts:
+                http_400_backoffs += 1
+                last_http_err = exc
+                hi_chars = min(hi_chars, body_chars)
+                has_hi = True
+                have_precalibrated = False
+                if has_lo and lo_chars + 1 < hi_chars:
+                    body_chars = (lo_chars + hi_chars) // 2
+                else:
+                    body_chars = max(32, int(body_chars * 0.96))
+                continue
+            raise
         ptoks = int(res["prompt_tokens"])
         if not res["cold_cache_ok"]:
             cold_cache_violations += 1
         err_ratio = abs(ptoks - target_tokens) / target_tokens
+        under_cap = eff_max_prompt is None or ptoks <= eff_max_prompt
 
         probes_log.append(
             {
@@ -561,11 +603,12 @@ def calibrate_and_measure_context_tier(
             }
         )
 
-        if err_ratio < best_err:
+        if (under_cap and not best_under_cap) or (under_cap == best_under_cap and err_ratio < best_err):
+            best_under_cap = under_cap
             best_err = err_ratio
             best_probe_chars = body_chars
 
-        if err_ratio <= tolerance_ratio:
+        if under_cap and err_ratio <= tolerance_ratio:
             if use_full_decode:
                 final_run = res
                 final_prompt = prompt_text
@@ -576,14 +619,14 @@ def calibrate_and_measure_context_tier(
             continue
 
         # Update binary/secant search bounds
-        if ptoks < target_tokens:
+        if under_cap and ptoks < aim_tokens:
             lo_chars = max(lo_chars, body_chars)
             has_lo = True
         else:
             hi_chars = min(hi_chars, body_chars)
             has_hi = True
 
-        prop_next = int(round(body_chars * (target_tokens / max(1, ptoks))))
+        prop_next = int(round(body_chars * (aim_tokens / max(1, ptoks))))
         if has_lo and has_hi and lo_chars + 1 < hi_chars:
             if lo_chars < prop_next < hi_chars:
                 margin = max(1, (hi_chars - lo_chars) // 20)
@@ -597,10 +640,12 @@ def calibrate_and_measure_context_tier(
             have_precalibrated = True
         else:
             if prop_next == body_chars:
-                prop_next = body_chars + (128 if ptoks < target_tokens else -128)
+                prop_next = body_chars + (128 if (under_cap and ptoks < aim_tokens) else -128)
             body_chars = max(32, min(corpus_limit, prop_next))
 
     if final_run is None:
+        if not probes_log and last_http_err is not None:
+            raise last_http_err
         prompt_text, nonce = build_context_prompt_for_chars(best_probe_chars)
         final_run = stream_chat_completion(
             v1_base=v1_base,
@@ -620,12 +665,13 @@ def calibrate_and_measure_context_tier(
     actual_ptoks = int(final_run["prompt_tokens"])
     final_err_pct = round(abs(actual_ptoks - target_tokens) / target_tokens * 100.0, 3)
     learned_cpt = len(final_prompt) / max(1, actual_ptoks)
+    final_under_cap = eff_max_prompt is None or actual_ptoks <= eff_max_prompt
 
     return {
         "target_tokens": target_tokens,
         "prompt_tokens": actual_ptoks,
         "error_pct": final_err_pct,
-        "within_tolerance": final_err_pct <= round(tolerance_ratio * 100.0, 3) + 1e-6,
+        "within_tolerance": final_under_cap and (final_err_pct <= round(tolerance_ratio * 100.0, 3) + 1e-6),
         "body_chars": best_probe_chars if final_err_pct > tolerance_ratio * 100.0 else len(final_prompt),
         "learned_chars_per_token": round(learned_cpt, 4),
         "probes_count": len(probes_log),
@@ -783,7 +829,7 @@ def run_llm_benchmark(
             if res["draft_accept_tokens"] is not None:
                 draft_accept_samples.append(float(res["draft_accept_tokens"]))
 
-            eval_text = res["content_text"] or res["full_text"]
+            eval_text = res["content_text"].strip() or res["full_text"]
             task_outputs.append(eval_text)
             loop_chk = detect_ngram_loop(eval_text)
             greedy_runs[task_id] = {
@@ -835,7 +881,7 @@ def run_llm_benchmark(
                 if not s_res["cold_cache_ok"]:
                     cold_cache_violations += 1
                 sampled_by_task[task_id] = s_res["tg_tok_s"]
-                task_outputs.append(s_res["content_text"] or s_res["full_text"])
+                task_outputs.append(s_res["content_text"].strip() or s_res["full_text"])
                 raw_events.append(
                     {
                         "phase": "tasks_sampled",
@@ -884,6 +930,11 @@ def run_llm_benchmark(
                 warm_target_ctx = max(le_16k) if le_16k else target_contexts[0]
 
         for ctx_target in target_contexts:
+            stage_a_max_prompt = (
+                max(1, eff_native_max_ctx - 128)
+                if (eff_native_max_ctx is not None and ctx_target >= eff_native_max_ctx)
+                else None
+            )
             cal = calibrate_and_measure_context_tier(
                 target_tokens=ctx_target,
                 v1_base=v1_base,
@@ -894,6 +945,7 @@ def run_llm_benchmark(
                 initial_chars_per_token=learned_cpt,
                 tolerance_ratio=0.02,
                 timeout=timeout,
+                max_prompt_tokens=stage_a_max_prompt,
             )
             learned_cpt = float(cal["learned_chars_per_token"])
             cold_cache_violations += int(cal["cold_cache_violations"])
@@ -925,7 +977,7 @@ def run_llm_benchmark(
             if norm_mode == "full" and warm_target_ctx == ctx_target:
                 t2_messages = build_turn2_followup_messages(
                     cal["prompt_text"],
-                    c_run["content_text"] or c_run["full_text"],
+                    c_run["content_text"].strip() or c_run["full_text"],
                 )
                 t2_run = stream_chat_completion(
                     v1_base=v1_base,
@@ -1016,7 +1068,7 @@ def run_llm_benchmark(
             )
             if not s_run["cold_cache_ok"]:
                 cold_cache_violations += 1
-            reply_txt = s_run["content_text"] or s_run["full_text"]
+            reply_txt = s_run["content_text"].strip() or s_run["full_text"]
             smoke_responses[chk["id"]] = reply_txt
             raw_events.append(
                 {
@@ -1170,6 +1222,7 @@ def run_llm_benchmark(
                             initial_chars_per_token=learned_cpt,
                             tolerance_ratio=0.02,
                             timeout=timeout,
+                            max_prompt_tokens=max(1, eff_native_max_ctx - 128),
                         )
                 except Exception as exc:
                     probe_err = f"{type(exc).__name__}: {exc}"
