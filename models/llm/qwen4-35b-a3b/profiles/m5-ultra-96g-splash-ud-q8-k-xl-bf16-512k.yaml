@@ -1,0 +1,138 @@
+profile_id: m5-ultra-96g-splash-ud-q8-k-xl-bf16-512k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 64
+macos: '27.2'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+precision_tier: 8bit
+max_zero_swap_ctx: 524288
+hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+hf_revision: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+engine: Splash 1.9.1 (Metal 4 + incoai DFlash2 + Lossless BF16 KV)
+quantization: GGUF UD-Q8_K_XL + incoai DFlash2 (512K, Lossless BF16 KV)
+disk_gb: 56.0
+mode: table-offload
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 0.55
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w1_qwen4_splash_ud_q8xl_bf16.sanitized.jsonl
+  evidence_sha256: ac41c2a37bb11471c6a0f0b1140692e5ef589980a0bb5e348e6bf22cf0004fa1
+metrics:
+  tg_avg_tok_s: 254.54
+  tg_median_tok_s: 238.82
+  tg_peak_tok_s: 362.35
+  peak_wired_gb: 73.3
+  speedup_vs_baseline: 1.17
+  speedup_vs_stock: 1.17
+  tg_by_task:
+    code_py: 238.82
+    code_rust: 213.25
+    math_reason: 362.35
+    structured_json: 290.06
+    prose_en: 168.24
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 9847.38
+  pp_4k_tok_s: 10347.92
+  pp_16k_tok_s: 10978.98
+  pp_32k_tok_s: 10769.38
+  pp_64k_tok_s: 10527.3
+  pp_128k_tok_s: 10212.21
+  pp_256k_tok_s: 9754.06
+  pp_512k_tok_s: 9023.89
+  tg_1k_tok_s: 379.62
+  tg_4k_tok_s: 280.28
+  tg_16k_tok_s: 272.13
+  tg_32k_tok_s: 284.85
+  tg_64k_tok_s: 278.13
+  tg_128k_tok_s: 235.2
+  tg_256k_tok_s: 284.24
+  tg_512k_tok_s: 245.71
+  ttft_1k_s: 0.1
+  ttft_4k_s: 0.4
+  ttft_16k_s: 1.5
+  ttft_32k_s: 3.06
+  ttft_64k_s: 6.25
+  ttft_128k_s: 12.86
+  ttft_256k_s: 26.98
+  ttft_512k_s: 58.31
+  tg_batch4_tok_s: 531.63
+  ttft_warm_reuse_ms: 80.5
+baselines:
+  stock:
+    tg_avg_tok_s: 217.62
+    pp_4k_tok_s: 9421.93
+    peak_wired_gb: 80.3
+    source: oMLX 0.8.8 oQ8h + DFlash2 Q8 baseline on same M5 Ultra 96GB (217.62 avg,
+      9,421.9 PP@4K, 80.30 GB Wired)
+baseline:
+  tg_tok_s: 217.62
+  pp_tok_s: 9421.93
+  pp_context: 4K
+  peak_wired_gb: 80.3
+  source: oMLX 0.8.8 oQ8h + DFlash2 Q8 baseline on same M5 Ultra 96GB (217.62 avg,
+    9,421.9 PP@4K, 80.30 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.8 oQ8h + DFlash2 Q8 baseline on same M5 Ultra 96GB (217.62 avg,
+    9,421.9 PP@4K, 80.30 GB Wired)
+  tg_avg_tok_s: 217.62
+  swapouts: 0
+  pp_4k_tok_s: 9421.93
+  peak_wired_gb: 80.3
+- step: 2. Model2Metal Optimal (m5-ultra-96g-splash-ud-q8-k-xl-bf16-512k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Splash 1.9.1 (Metal 4 + incoai DFlash2 + Lossless BF16 KV) · GGUF UD-Q8_K_XL
+    + incoai DFlash2 (512K, Lossless BF16 KV) (zero-swap verified)
+  tg_avg_tok_s: 254.54
+  swapouts: 0
+  pp_4k_tok_s: 10347.92
+  peak_wired_gb: 73.3
+  max_zero_swap_ctx: 524288
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, swapouts_delta=0
+    across 1K-512K ctx + C=4 in 73.30 GB Wired.
+notes: '8-Bit High-Precision 512K Companion: beats oMLX oQ8h by +17.0% and doubles
+  zero-swap context to 512K (254.54 avg / 362.35 peak / 245.71 TG@512K / 531.63 C=4)
+  in 73.30 GB Wired. Verified max zero-swap context: 524,288 tokens (native max 1,048,576;
+  1M exceeds 76 GiB zero-sudo ceiling).'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q8_K_XL --draft-model
+    incoai/Qwen4-35B-A3B-DFlash2 --kv-format bf16 --state-format fp32 --max-context
+    524288 --host 127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    kv_format: bf16
+    state_format: fp32
+    max_context: 524288
+bottleneck_audit:
+  roofline_pct: 58.0
+  engines_compared:
+  - Splash 1.9.1 (UD-Q4_K_XL BF16/NVFP4 KV, UD-Q8_K_XL BF16 KV)
+  - oMLX 0.8.8 (oQ4e/oQ4h/oQ8h + DFlash2 Q8)
+  root_cause: '96GB 8-bit 512K high-precision companion: 254.5 avg / 245.7 TG@512K
+    / 531.6 C=4 (+17.0% vs oMLX oQ8h) (kernel_bottleneck; measured DRAM BW 927.9 GB/s
+    / 1,228.0 GB/s theoretical on m5-ultra-96g).'

@@ -217,6 +217,9 @@ class _MockBenchState:
         warm_prefill_delay_s: float = 0.002,
         chunk_delay_s: float = 0.004,
         draft_accept_tokens: float | None = 3.2,
+        max_prompt_tokens_hard_limit: int | None = None,
+        trailing_newline_only_content: bool = False,
+        loop_in_reasoning: bool = False,
     ):
         self.chars_per_token = chars_per_token
         self.first_emit_tokens = first_emit_tokens
@@ -229,6 +232,9 @@ class _MockBenchState:
         self.warm_prefill_delay_s = warm_prefill_delay_s
         self.chunk_delay_s = chunk_delay_s
         self.draft_accept_tokens = draft_accept_tokens
+        self.max_prompt_tokens_hard_limit = max_prompt_tokens_hard_limit
+        self.trailing_newline_only_content = trailing_newline_only_content
+        self.loop_in_reasoning = loop_in_reasoning
 
         self.lock = threading.Lock()
         self.seen_prefixes: set[str] = set()
@@ -286,6 +292,13 @@ def _make_mock_sse_server(state: _MockBenchState) -> tuple[ThreadingHTTPServer, 
 
                 full_prompt = "\n".join(str(m.get("content") or "") for m in messages)
                 prompt_tokens = state.count_tokens(full_prompt)
+
+                if state.max_prompt_tokens_hard_limit is not None and prompt_tokens > state.max_prompt_tokens_hard_limit:
+                    self._send_json(
+                        400,
+                        {"error": f"prompt_tokens {prompt_tokens} exceeds hard limit {state.max_prompt_tokens_hard_limit}"},
+                    )
+                    return
 
                 # Simulate genuine prefix KV cache reuse across multi-turn requests sharing Turn-1 prefix
                 first_msg_prefix = str((messages[0].get("content") if messages else "") or "")[:512]
@@ -357,7 +370,17 @@ def _make_mock_sse_server(state: _MockBenchState) -> tuple[ThreadingHTTPServer, 
                         base += f"x{(len(base) + seed_idx) % 97}"
                     return base[:target_len]
 
-                if desired_comp <= state.first_emit_tokens or max_toks == 1:
+                if state.trailing_newline_only_content:
+                    if state.loop_in_reasoning and not ("137 * 249" in user_last or "Alice was 6" in user_last or "def fib(" in user_last):
+                        reason_txt = ("repeat_block_alpha beta gamma delta epsilon zeta eta theta " * 25).strip()
+                    else:
+                        reason_txt = target_reply
+                    reasoning_toks = state.count_tokens(reason_txt)
+                    _emit_sse({"choices": [{"index": 0, "delta": {"reasoning_content": reason_txt}}]})
+                    time.sleep(state.chunk_delay_s)
+                    _emit_sse({"choices": [{"index": 0, "delta": {"content": "\n"}}]})
+                    actual_comp = reasoning_toks + 1
+                elif desired_comp <= state.first_emit_tokens or max_toks == 1:
                     only_txt = target_reply if ("34196" in target_reply or "18" in target_reply) else _chunk_str_for_tokens(desired_comp, 0)
                     actual_comp = state.count_tokens(only_txt)
                     _emit_sse({"choices": [{"index": 0, "delta": {"content": only_txt}}]})
@@ -1542,6 +1565,190 @@ def test_phase_b_rejects_silent_prompt_truncation_without_polluting_stage_a() ->
         assert "pp_128k_tok_s" not in rep["metrics"]
         assert rep["max_ctx_probe"]["stopped_at_ctx"] == 131072
         assert "prompt_tolerance_exceeded" in rep["max_ctx_probe"]["stop_reason"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_whitespace_only_content_falls_back_to_reasoning_for_smoke_and_loop_audit() -> None:
+    """Trailing whitespace-only `content` (e.g. `\\n`) must not mask `reasoning_content` in smoke or loop audits."""
+    # Case 1: Smoke answers appear in reasoning_content while content only has trailing "\n"
+    state_ok = _MockBenchState(
+        chars_per_token=3.2,
+        first_emit_tokens=4,
+        tokens_per_chunk=4,
+        prefill_delay_s=0.001,
+        warm_prefill_delay_s=0.001,
+        chunk_delay_s=0.001,
+        trailing_newline_only_content=True,
+        loop_in_reasoning=False,
+    )
+    srv_ok, url_ok = _make_mock_sse_server(state_ok)
+    try:
+        sampler = WiredMemorySampler(
+            interval_s=0.05,
+            vm_stat_fn=lambda: {"valid": True, "wired_gb": 10.0, "swapouts": 0, "pageouts": 0},
+            rss_fn=lambda _p: 1.0,
+            therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+        )
+        rep = run_llm_benchmark(
+            url=url_ok,
+            slug="qwen3.6-35b-a3b",
+            mode="quick",
+            ctx_list="4096",
+            max_tokens=128,
+            sampler=sampler,
+            cooldown_on_throttle=False,
+        )
+        assert rep["quality_check"]["passed"] is True
+        assert rep["quality_check"]["smoke"]["passed"] is True
+        assert rep["bench_env"]["ngram_loop_rate"] == 0.0
+    finally:
+        srv_ok.shutdown()
+        srv_ok.server_close()
+
+    # Case 2: Degenerate n-gram loop in reasoning_content must NOT be hidden by a trailing "\n" in content
+    state_loop = _MockBenchState(
+        chars_per_token=3.2,
+        first_emit_tokens=4,
+        tokens_per_chunk=4,
+        prefill_delay_s=0.001,
+        warm_prefill_delay_s=0.001,
+        chunk_delay_s=0.001,
+        trailing_newline_only_content=True,
+        loop_in_reasoning=True,
+    )
+    srv_loop, url_loop = _make_mock_sse_server(state_loop)
+    try:
+        sampler2 = WiredMemorySampler(
+            interval_s=0.05,
+            vm_stat_fn=lambda: {"valid": True, "wired_gb": 10.0, "swapouts": 0, "pageouts": 0},
+            rss_fn=lambda _p: 1.0,
+            therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+        )
+        rep_loop = run_llm_benchmark(
+            url=url_loop,
+            slug="qwen3.6-35b-a3b",
+            mode="quick",
+            ctx_list="4096",
+            max_tokens=128,
+            sampler=sampler2,
+            cooldown_on_throttle=False,
+        )
+        assert rep_loop["bench_env"]["ngram_loop_rate"] > 0.0
+        assert rep_loop["quality_check"]["passed"] is False
+    finally:
+        srv_loop.shutdown()
+        srv_loop.server_close()
+
+
+def test_calibrate_max_prompt_tokens_prevents_native_ctx_overshoot_400() -> None:
+    """`max_prompt_tokens` guard prevents +0.4% overshoot HTTP 400 at `native_max_ctx` in Stage B and recovers from initial 400."""
+    # Server strictly enforces native_max_ctx = 131072 with NO /tokenize endpoint
+    state = _MockBenchState(
+        chars_per_token=3.2,
+        first_emit_tokens=12,
+        tokens_per_chunk=4,
+        enable_tokenize=False,
+        prefill_delay_s=0.001,
+        warm_prefill_delay_s=0.001,
+        chunk_delay_s=0.001,
+        max_prompt_tokens_hard_limit=131072,
+    )
+    srv, url = _make_mock_sse_server(state)
+    try:
+        v1_base = url
+        client = _opener(v1_base)
+        tok = _ServerTokenizer(v1_base, url[:-3], "qwen4-35b-a3b-mock", client, 10.0)
+
+        # Direct call with slight +0.5% chars-per-token drift (3.216 vs true 3.200) must succeed without HTTP 400
+        cal = calibrate_and_measure_context_tier(
+            target_tokens=131072,
+            v1_base=v1_base,
+            client=client,
+            tokenizer=tok,
+            model_id="qwen4-35b-a3b-mock",
+            decode_max_tokens=32,
+            initial_chars_per_token=3.216,
+            tolerance_ratio=0.02,
+            timeout=10.0,
+            max_prompt_tokens=131072 - 128,
+        )
+        assert cal["within_tolerance"] is True
+        assert cal["prompt_tokens"] <= 131072 - 128
+        assert cal["error_pct"] <= 2.0
+
+        # Direct call with severe +6% initial guess drift hits HTTP 400 on attempt 1 and backs off cleanly
+        cal_backoff = calibrate_and_measure_context_tier(
+            target_tokens=131072,
+            v1_base=v1_base,
+            client=client,
+            tokenizer=tok,
+            model_id="qwen4-35b-a3b-mock",
+            decode_max_tokens=32,
+            initial_chars_per_token=3.40,
+            tolerance_ratio=0.02,
+            timeout=10.0,
+            max_prompt_tokens=131072 - 128,
+        )
+        assert cal_backoff["within_tolerance"] is True
+        assert cal_backoff["prompt_tokens"] <= 131072 - 128
+
+        # End-to-end Stage B probe_max_ctx at native_max_ctx=131072 passes cleanly with zero HTTP 400 abort
+        gib = 1024 ** 3
+        s_a = WiredMemorySampler(
+            pid=9200,
+            interval_s=0.05,
+            vm_stat_fn=lambda: {"valid": True, "wired_gb": 12.0, "swapouts": 0, "pageouts": 0},
+            rss_fn=lambda _p: 1.0,
+            therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+            rusage_fn=lambda p: {
+                "valid": True,
+                "pid": p,
+                "ri_phys_footprint": int(11.0 * gib),
+                "ri_interval_max_phys_footprint": int(11.0 * gib),
+                "ri_lifetime_max_phys_footprint": int(11.0 * gib),
+                "ri_diskio_bytesread": 0,
+            },
+            tree_pids_fn=lambda r: [r],
+            reset_interval_fn=lambda _p: True,
+        )
+        rep = run_llm_benchmark(
+            url=url,
+            slug="qwen3.6-35b-a3b",
+            mode="quick",
+            ctx_list="4096,65536",
+            max_tokens=32,
+            target_pid=9200,
+            probe_max_ctx=True,
+            native_max_ctx=131072,
+            max_footprint_gib=20.0,
+            probe_sampler_factory=lambda: WiredMemorySampler(
+                pid=9200,
+                interval_s=0.05,
+                vm_stat_fn=lambda: {"valid": True, "wired_gb": 12.0, "swapouts": 0, "pageouts": 0},
+                rss_fn=lambda _p: 1.0,
+                therm_fn=lambda: {"valid": True, "thermal_state": "nominal", "cpu_speed_limit": 100},
+                rusage_fn=lambda p: {
+                    "valid": True,
+                    "pid": p,
+                    "ri_phys_footprint": int(11.0 * gib),
+                    "ri_interval_max_phys_footprint": int(11.0 * gib),
+                    "ri_lifetime_max_phys_footprint": int(11.0 * gib),
+                    "ri_diskio_bytesread": 0,
+                },
+                tree_pids_fn=lambda r: [r],
+                reset_interval_fn=lambda _p: True,
+            ),
+            sampler=s_a,
+            cooldown_on_throttle=False,
+        )
+        assert rep["quality_check"]["passed"] is True
+        assert rep["max_zero_swap_ctx"] == 131072
+        assert [t["target_tokens"] for t in rep["max_ctx_probe"]["passed_tiers"]] == [131072]
+        assert rep["max_ctx_probe"]["passed_tiers"][0]["prompt_tokens"] <= 131072 - 128
+        assert rep["max_ctx_probe"]["stopped_at_ctx"] is None
+        assert "pp_128k_tok_s" in rep["metrics"]
     finally:
         srv.shutdown()
         srv.server_close()

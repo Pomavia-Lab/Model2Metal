@@ -1,0 +1,101 @@
+profile_id: m5-ultra-96g-mlx8-3stage-int8qmm-720p-49f
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 48
+macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: 8bit
+timing_mode: cold_e2e
+hf_repo: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+hf_revision: 5be7df9619b54f4e2667b2755bc6a756675b5cd7
+engine: Native MLX 0.33.0 Video (M2M 3-Stage Isolated 8-bit, NAX INT8_QMM=1)
+quantization: MLX 8-bit Pre-Fused Dual-LoRA (4-step, 3-Stage Isolated, INT8_QMM=1)
+disk_gb: 31.6
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: low-ram
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w3_wan22_mlx8_3stage_int8_1_720p_49f_zs.sanitized.jsonl
+  evidence_sha256: 6bb13cc5394f172d65232ea54f3c1f102ae052cade8f155cc33f821e56437d26
+metrics:
+  resolution: 1280x720
+  steps: 4
+  gen_s: 164.73
+  cold_e2e_s: 164.73
+  warm_gen_s: 164.73
+  peak_wired_gb: 33.59
+  speedup_vs_baseline: 2.07
+  speedup_vs_stock: 2.07
+  total_s: 164.73
+  frames: 49
+  fps: 16.0
+  duration_s: 3.06
+baselines:
+  stock:
+    gen_s: 340.21
+    timing_mode: cold_e2e
+    peak_wired_gb: 98.5
+    source: Native MLX 0.33.0 Video Dual-Resident 8-bit 720p 81f on same M5 Ultra
+      96GB (340.21s, 98.50 GB Wired, 532,882 swaps; Dual 720p 49f breaches 76 GiB
+      cap at 85.30 GB)
+baseline:
+  gen_s: 340.21
+  peak_wired_gb: 98.5
+  source: Native MLX 0.33.0 Video Dual-Resident 8-bit 720p 81f on same M5 Ultra 96GB
+    (340.21s, 98.50 GB Wired, 532,882 swaps; Dual 720p 49f breaches 76 GiB cap at
+    85.30 GB)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Native MLX 0.33.0 Video Dual-Resident 8-bit 720p 81f on same M5 Ultra 96GB
+    (340.21s, 98.50 GB Wired, 532,882 swaps; Dual 720p 49f breaches 76 GiB cap at
+    85.30 GB)
+  gen_s: 340.21
+  swapouts: 532882
+  peak_wired_gb: 98.5
+- step: 2. Model2Metal Optimal (m5-ultra-96g-mlx8-3stage-int8qmm-720p-49f)
+  layer: m2m_opt
+  public_stage_key: two_stage_component_evict
+  summary: Native MLX 0.33.0 Video (M2M 3-Stage Isolated 8-bit, NAX INT8_QMM=1) ·
+    MLX 8-bit Pre-Fused Dual-LoRA (4-step, 3-Stage Isolated, INT8_QMM=1) (zero-swap
+    verified)
+  gen_s: 164.73
+  swapouts: 0
+  peak_wired_gb: 33.59
+quality_check:
+  passed: true
+  summary: Valid MP4 49f @ 1280x720 16fps (3.06s), motion_diff=85.00, strictly zero
+    swap in only 33.59 GB Wired.
+notes: 'Open-Source Python/MLX Native 720p 49f Smooth Unlock: while Dual-Resident
+  720p breaches the 76 GiB zero-sudo cap (85.30 GB), M2M 3-Stage subprocess isolation
+  cuts peak Wired by -51.71 GB to 33.59 GB and completes 1280x720 49f in 164.73s Smooth
+  zero-swap!'
+recipe:
+  launch_cmd: MLX_ENABLE_INT8_QMM=1 python3 models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py
+    --model ~/Models/Wan2.2-T2V-A14B-Diffusers --lora-dir ~/Models/Wan2.2-Distill-Loras
+    --cache-dir ~/Models/wan22_mlx_cache --bits 8 --dtype bf16 --steps 4 --width 1280
+    --height 720 --frames 49 --seed 42 --prompt '...' --output out.mp4
+  script: models/video/wan2.2-t2v-a14b/wan22_mlx_24gb.py
+bottleneck_audit:
+  roofline_pct: 47.6
+  engines_compared:
+  - Draw Things CLI v26.1128.0 (i8x + Lightning v1.1 448p/512p/704p)
+  - Native MLX 0.33.0 Video (Dual-Resident 8-bit INT8_QMM=1 vs 0 & M2M 3-Stage 720p)
+  root_cause: '96GB Open-Source MLX 3-Stage 720p 49f Smooth unlock: 164.73s in only
+    33.59 GB Wired (-51.7 GB vs Dual) (kernel_bottleneck; 119.8 BF16 / 138.0 peak
+    TFLOPS on m5-ultra-96g).'

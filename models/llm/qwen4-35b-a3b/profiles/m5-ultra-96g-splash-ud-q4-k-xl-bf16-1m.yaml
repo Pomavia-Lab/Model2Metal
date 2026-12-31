@@ -1,0 +1,155 @@
+profile_id: m5-ultra-96g-splash-ud-q4-k-xl-bf16-1m
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 48
+macos: '27.2'
+min_macos: '26.4'
+min_chip: m3
+requires_sudo: false
+precision_tier: 4bit
+max_zero_swap_ctx: 1048576
+hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+hf_revision: 3260a77d6f04ad2a5b227b1915b6a1d148140fad
+engine: Splash 1.9.1 (Metal 4 + incoai DFlash2 + Lossless BF16 KV)
+quantization: GGUF UD-Q4_K_XL + incoai DFlash2 (1M, Lossless BF16 KV)
+disk_gb: 37.4
+mode: table-offload
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 0.98
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w1_qwen4_splash_ud_q4xl_bf16.sanitized.jsonl
+  evidence_sha256: 69e5f2dd47a88842217feb42749c485ab3c93e2e3b5d724c39d144c4682834a7
+metrics:
+  tg_avg_tok_s: 393.07
+  tg_median_tok_s: 445.0
+  tg_peak_tok_s: 523.36
+  peak_wired_gb: 79.91
+  speedup_vs_baseline: 1.81
+  speedup_vs_stock: 1.81
+  tg_by_task:
+    code_py: 457.36
+    code_rust: 317.61
+    math_reason: 523.36
+    structured_json: 445.0
+    prose_en: 222.04
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 11505.44
+  pp_4k_tok_s: 11288.47
+  pp_16k_tok_s: 11992.87
+  pp_32k_tok_s: 11698.2
+  pp_64k_tok_s: 11398.78
+  pp_128k_tok_s: 11029.34
+  pp_256k_tok_s: 10493.03
+  pp_512k_tok_s: 9658.28
+  pp_1024k_tok_s: 8440.41
+  tg_1k_tok_s: 609.33
+  tg_4k_tok_s: 405.65
+  tg_16k_tok_s: 427.39
+  tg_32k_tok_s: 409.76
+  tg_64k_tok_s: 398.37
+  tg_128k_tok_s: 410.65
+  tg_256k_tok_s: 427.72
+  tg_512k_tok_s: 354.6
+  tg_1024k_tok_s: 316.82
+  ttft_1k_s: 0.09
+  ttft_4k_s: 0.36
+  ttft_16k_s: 1.37
+  ttft_32k_s: 2.82
+  ttft_64k_s: 5.77
+  ttft_128k_s: 11.9
+  ttft_256k_s: 25.08
+  ttft_512k_s: 54.48
+  ttft_1024k_s: 123.53
+  tg_batch4_tok_s: 873.06
+  ttft_warm_reuse_ms: 69.5
+  speedup_vs_controlled: 1.28
+baselines:
+  stock:
+    tg_avg_tok_s: 217.62
+    pp_4k_tok_s: 9421.93
+    peak_wired_gb: 80.3
+    source: oMLX 0.8.8 oQ8h + DFlash2 Q8 baseline on same M5 Ultra 96GB (217.62 avg,
+      9,421.9 PP@4K, 80.30 GB Wired)
+  controlled:
+    tg_avg_tok_s: 306.8
+    pp_4k_tok_s: 11667.91
+    peak_wired_gb: 70.12
+    source: oMLX 0.8.8 oQ4e-MTP + DFlash2 Q8 on same M5 Ultra 96GB (306.80 avg, 512K)
+baseline:
+  tg_tok_s: 217.62
+  pp_tok_s: 9421.93
+  pp_context: 4K
+  peak_wired_gb: 80.3
+  source: oMLX 0.8.8 oQ8h + DFlash2 Q8 baseline on same M5 Ultra 96GB (217.62 avg,
+    9,421.9 PP@4K, 80.30 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: oMLX 0.8.8 oQ8h + DFlash2 Q8 baseline on same M5 Ultra 96GB (217.62 avg,
+    9,421.9 PP@4K, 80.30 GB Wired)
+  tg_avg_tok_s: 217.62
+  swapouts: 0
+  pp_4k_tok_s: 9421.93
+  peak_wired_gb: 80.3
+- step: 2. Controlled Engine / Precision Baseline
+  layer: engine
+  public_stage_key: engine_switch
+  summary: oMLX 0.8.8 oQ4e-MTP + DFlash2 Q8 on same M5 Ultra 96GB (306.80 avg, 512K)
+  tg_avg_tok_s: 306.8
+  swapouts: 0
+  pp_4k_tok_s: 11667.91
+  peak_wired_gb: 70.12
+- step: 3. Model2Metal Optimal (m5-ultra-96g-splash-ud-q4-k-xl-bf16-1m)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: Splash 1.9.1 (Metal 4 + incoai DFlash2 + Lossless BF16 KV) · GGUF UD-Q4_K_XL
+    + incoai DFlash2 (1M, Lossless BF16 KV) (zero-swap verified)
+  tg_avg_tok_s: 393.07
+  swapouts: 0
+  pp_4k_tok_s: 11288.47
+  peak_wired_gb: 79.91
+  max_zero_swap_ctx: 1048576
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, cold_cache_violations=0,
+    swapouts_delta=0 across full 1K-1M ctx + C=4 in 79.91 GB Wired.
+notes: 'M5 Ultra 96GB Zero-Sudo Full-1M Lossless-KV Champion! Verified max zero-swap
+  context: 1,048,576 tokens (native max 1,048,576). Sustains 393.07 avg / 523.36 peak
+  / 11,288.5 PP@4K / 316.82 TG@1M / 873.06 C=4 (+28.1% vs oMLX oQ4e-MTP) with zero
+  swap.'
+recipe:
+  launch_cmd: splash serve --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL --draft-model
+    incoai/Qwen4-35B-A3B-DFlash2 --kv-format bf16 --state-format fp32 --max-context
+    1048576 --host 127.0.0.1 --port 8000
+  flags:
+    draft_model: incoai/Qwen4-35B-A3B-DFlash2
+    kv_format: bf16
+    state_format: fp32
+    max_context: 1048576
+bottleneck_audit:
+  roofline_pct: 58.2
+  engines_compared:
+  - Splash 1.9.1 (UD-Q4_K_XL BF16/NVFP4 KV, UD-Q8_K_XL BF16 KV)
+  - oMLX 0.8.8 (oQ4e/oQ4h/oQ8h + DFlash2 Q8)
+  root_cause: '96GB Qwen4 full-1M lossless BF16 KV champion: 393.1 avg / 316.8 TG@1M
+    / 873.1 C=4 zero-swap (kernel_bottleneck; measured DRAM BW 927.9 GB/s / 1,228.0
+    GB/s theoretical on m5-ultra-96g).'

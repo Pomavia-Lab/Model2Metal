@@ -1,0 +1,154 @@
+machine_id: m5-ultra-96g
+chassis: Mac Studio
+mac_slug: mac-studio-m5-ultra-96gb
+hw_model: Mac17,15
+chip: Apple M5 Ultra (80-core GPU)
+ram_gb: 96
+gpu_cores: 80
+macos_version: '27.2'
+calibrated_date: '2026-12-30'
+certified_date: '2026-12-30'
+experiment_ids:
+- E-016
+calibration:
+  dram_bw_gbs: 1228.0
+  measured_dram_bw_gbs: 927.9
+  fp16_tflops: 119.6
+  bf16_tflops: 119.8
+  peak_tflops: 138.0
+  nvme_seq_read_gbs: 11.18
+  zero_sudo_wired_limit_mb: 79626
+  sudo_wired_limit_mb: 88064
+  gpu_family: Apple10 (Metal 4 NAX, 80-core GPU, 32-core ANE, 36-core CPU, 1,228 GB/s
+    LPDDR5X, macOS 27.2)
+  engine_probes:
+    splash: v1.9.1 Metal 4 MPP + incoai DFlash2 (Qwen3.6 MLX 4-bit 676.9 avg / 20,034
+      PP@4K / 1,389 C=4; Qwen4 UD-Q4_K_XL 1M ctx 393.1 avg / 873 C=4; Qwen3.8-27B
+      MLX 4-bit 226.8 avg at 99.3% measured DRAM BW; Qwen3.8-Flash-Next 180B UD-IQ4_XS
+      218.8 avg / 128K zs & 256K sudo 223.5 avg, Gate 2 100%/100%)
+    omlx: 0.8.8 Native M5 Q4A8/Q8A8 + DFlash/DFlash2 + Lossless BF16 KV (Gemma-4 Grade-1
+      MLX 6-bit 242.8 avg, MLX 8-bit 219.2, 100% Lossless BF16 256K zero-sudo 142.9;
+      Inkling-2-Mini full 1M ctx zero-sudo 182.3 avg)
+    llamacpp: 'b13597 + AngelSlim HY4 Metal Patch (WORLD-FIRST 128GB->96GB zero-sudo
+      Smooth unlock of 288B HY4-Flash: IQ2_AH + Engram NVMe + MTP K=2 + --cache-ram
+      0 -> 64.58 avg / 128K zs & 256K sudo 65.94 avg, Gate 2 93.8%/100%; Gemma-4 -kvu
+      348.3 C=4 king in 36.6 GB)'
+    mflux: 0.25.0 + MLX 0.33.0 NAX INT8_QMM=1 Resident (FLUX.2-4B BF16 2.06s / Q8
+      1.87s; FLUX.2-9B Q8 3.22s SSIM 0.967; Z-Image Q8 4.87s SSIM 0.949; Qwen-Image-2.1
+      Q8 4.57s SSIM 0.990)
+    draw_things_cli: v26.1128.0 Metal FA (MiniMax-H3-Image i8x 2K 20.78s / 1K 13.81s;
+      Wan2.2 i8x 448p 49f 37.55s / 512p 81f 68.60s / 704p 49f 100.71s / 704p 81f 183.03s;
+      FastH3-Omni i8x 448p 73f 48.58s / 512p 124f 82.58s + 32 kHz stereo AAC)
+    mlx_video: Blaizzy/mlx-video + MLX 0.33.0 INT8_QMM=1 (Wan2.2 Dual 480p 49f 51.17s;
+      M2M 3-Stage 720p 49f 164.73s & 81f 353.88s in 33.6-39.6 GB Wired zero-swap)
+    pytorch_mps: '2.16.0 + diffusers 0.44.0 + M2M True 2-Stage Subprocess-Evict (WORLD-FIRST
+      96GB zero-sudo lossless BF16 unlocks: MiniMax-H3-Image 2K 61.68s bit-exact SSIM=1.0000;
+      MiniMax-H3 pi-H3 2-step 1344x768 124f + stereo AAC 130.75s Smooth & 4-step 210.15s
+      Usable)'
+models:
+  admitted:
+    flux2-klein-4b:
+      profiles:
+      - m5-ultra-96g-draw-things-i8x
+      - m5-ultra-96g-mflux-8bit-int8qmm
+      - m5-ultra-96g-mflux-bf16
+    flux2-klein-9b:
+      profiles:
+      - m5-ultra-96g-draw-things-i8x
+      - m5-ultra-96g-mflux-8bit-int8qmm
+      - m5-ultra-96g-mflux-bf16
+    gemma-4-26b-a4b:
+      profiles:
+      - m5-ultra-96g-llamacpp-ud-q4-k-xl-256k
+      - m5-ultra-96g-omlx-bf16-dflash-q4-256k
+      - m5-ultra-96g-omlx-mlx6-dflash-q4-256k
+      - m5-ultra-96g-omlx-mlx8-dflash-q4-256k
+    hy4-flash:
+      profiles:
+      - m5-ultra-96g-llamacpp-iq2-ah-mtp2-128k
+      - m5-ultra-96g-llamacpp-iq2-ah-mtp2-256k-sudo
+    inkling-2-mini:
+      profiles:
+      - m5-ultra-96g-omlx-oq4e-dflash2-1m
+      - m5-ultra-96g-splash-mlx-8bit-bf16-512k
+      - m5-ultra-96g-splash-ud-q4-k-xl-bf16-512k
+    minimax-h3:
+      profiles:
+      - m5-ultra-96g-draw-things-fasth3-i8x-448p-73f
+      - m5-ultra-96g-draw-things-fasth3-i8x-512p-124f
+      - m5-ultra-96g-pih3-2step-2stage-768p-5s
+      - m5-ultra-96g-pih3-4step-2stage-768p-5s
+    minimax-h3-image:
+      profiles:
+      - m5-ultra-96g-draw-things-i4x-2k
+      - m5-ultra-96g-draw-things-i8x-1k
+      - m5-ultra-96g-draw-things-i8x-2k
+      - m5-ultra-96g-mps-bf16-2stage-2k
+    qwen-image-2.1:
+      profiles:
+      - m5-ultra-96g-draw-things-i8x
+      - m5-ultra-96g-mflux-8bit-int8qmm
+      - m5-ultra-96g-mflux-bf16
+    qwen3.6-35b-a3b:
+      profiles:
+      - m5-ultra-96g-splash-mlx-4bit-noane-256k
+      - m5-ultra-96g-splash-mlx-8bit-ane-256k
+      - m5-ultra-96g-splash-ud-q4-k-xl-ane-256k
+    qwen3.8-27b:
+      profiles:
+      - m5-ultra-96g-splash-mlx-4bit-noane-256k
+      - m5-ultra-96g-splash-mlx-8bit-noane-256k
+      - m5-ultra-96g-splash-ud-q4-k-xl-noane-256k
+    qwen3.8-flash-next:
+      profiles:
+      - m5-ultra-96g-splash-ud-iq4-xs-bf16-128k
+      - m5-ultra-96g-splash-ud-iq4-xs-bf16-256k-sudo
+      - m5-ultra-96g-splash-ud-q2-k-xl-bf16-256k
+      - m5-ultra-96g-splash-ud-q3-k-xl-bf16-256k
+    qwen4-35b-a3b:
+      profiles:
+      - m5-ultra-96g-omlx-oq4e-dflash2-512k
+      - m5-ultra-96g-splash-ud-q4-k-xl-bf16-1m
+      - m5-ultra-96g-splash-ud-q4-k-xl-nvfp4-1m
+      - m5-ultra-96g-splash-ud-q8-k-xl-bf16-512k
+    wan2.2-t2v-a14b:
+      profiles:
+      - m5-ultra-96g-draw-things-i8x-448p-49f
+      - m5-ultra-96g-draw-things-i8x-512p-81f
+      - m5-ultra-96g-draw-things-i8x-704p-49f
+      - m5-ultra-96g-draw-things-i8x-704p-81f
+      - m5-ultra-96g-mlx8-3stage-int8qmm-720p-49f
+      - m5-ultra-96g-mlx8-3stage-int8qmm-720p-81f
+      - m5-ultra-96g-mlx8-dual-int8qmm-480p-49f
+    z-image-turbo:
+      profiles:
+      - m5-ultra-96g-draw-things-i8x
+      - m5-ultra-96g-mflux-8bit-int8qmm
+      - m5-ultra-96g-mflux-bf16
+  measured_rejected: {}
+  physically_infeasible:
+    deepseek-v4.1-flash:
+      min_required_gb: 168.0
+      byte_floor_formula: 552B MLA+Engram MoE @ oQ2.5e/2-bit + tiered Engram offload
+      reason: 552B MLA+Engram MoE requires >=168.00 GiB minimum working set (223.0
+        GB Wired @ oQ2.5e), exceeding 96 GB total physical RAM (86.0 GiB sudo / 77.76
+        GiB zero-sudo working set) by 1.95x.
+    glm-5.3:
+      min_required_gb: 204.0
+      byte_floor_formula: 753B MoE (40B active) @ ~2.1 bpw UD-IQ2_M + 78-layer MLA/NextN
+        runtime
+      reason: 753B MoE (40B active) requires >=204.00 GiB minimum working set, exceeding
+        96 GB total physical RAM (86.0 GiB sudo limit) by 2.37x.
+    glm-5.3-flash:
+      min_required_gb: 104.0
+      byte_floor_formula: 320B KDA MoE trunk @ ~2.3 bpw extreme quant + KDA/MTP runtime
+      reason: 320B KDA MoE trunk (18B active) requires >=104.00 GiB minimum working
+        set (114.2 GB verified Wired @ UD-Q2_K_XL), exceeding 96 GB total physical
+        RAM (86.0 GiB sudo limit) by 1.21x.
+    muse-spark-open-816b:
+      min_required_gb: 218.0
+      byte_floor_formula: 820B MoE (42B active) @ 2.06 bpw UD-IQ2_XXS + Metal gather
+        buffers
+      reason: 820B MoE (42B active) requires >=218.00 GiB minimum working set (226.0
+        GB Wired @ UD-IQ2_XXS), exceeding 96 GB total physical RAM (86.0 GiB sudo
+        limit) by 2.53x.

@@ -1,0 +1,140 @@
+profile_id: m5-ultra-96g-omlx-bf16-dflash-q4-256k
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 96
+macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: lossless
+max_zero_swap_ctx: 262144
+hf_repo: google/gemma-4-26B-A4B-it
+hf_revision: 4d7ae4984b7db7de8f8457170b3f1a419ee76d52
+engine: oMLX 0.8.8 (Native DFlash Q4 b=6 Adaptive, 100% Lossless BF16)
+quantization: BF16 100% Lossless + z-lab DFlash Q4 (256K, Lossless BF16 KV)
+disk_gb: 54.6
+mode: pure-ram
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: client_sse_usage
+  prompt_suite: m2m_v2_5task
+  sampling: temp=0.0 (greedy) + temp=0.7, top_p=0.95 verification
+  max_tokens: 2048
+  prompt_token_tolerance_pct: 1.85
+  cold_cache_violations: 0
+  swapouts_delta: 0
+  thermal_state: nominal
+  ngram_loop_rate: 0.0
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w1_gemma4_omlx_bf16_dflash.sanitized.jsonl
+  evidence_sha256: 88e0989e6817291e33ef2e76dcad117935c7db6d2860b378b8e4a58c3b086f55
+metrics:
+  tg_avg_tok_s: 142.87
+  tg_median_tok_s: 140.84
+  tg_peak_tok_s: 180.53
+  peak_wired_gb: 74.56
+  speedup_vs_baseline: 1.06
+  speedup_vs_stock: 1.06
+  tg_by_task:
+    code_py: 135.46
+    code_rust: 140.84
+    math_reason: 180.53
+    structured_json: 162.28
+    prose_en: 95.24
+  tg_peak_task: math_reason
+  pp_1k_tok_s: 4595.13
+  pp_4k_tok_s: 6927.14
+  pp_16k_tok_s: 7369.49
+  pp_32k_tok_s: 6778.68
+  pp_64k_tok_s: 5664.15
+  pp_128k_tok_s: 4202.52
+  pp_256k_tok_s: 2759.0
+  tg_1k_tok_s: 168.74
+  tg_4k_tok_s: 128.77
+  tg_16k_tok_s: 113.1
+  tg_32k_tok_s: 100.72
+  tg_64k_tok_s: 83.76
+  tg_128k_tok_s: 52.19
+  tg_256k_tok_s: 38.14
+  ttft_1k_s: 0.23
+  ttft_4k_s: 0.59
+  ttft_16k_s: 2.23
+  ttft_32k_s: 4.86
+  ttft_64k_s: 11.63
+  ttft_128k_s: 31.21
+  ttft_256k_s: 94.61
+  tg_batch4_tok_s: 184.58
+  ttft_warm_reuse_ms: 2839.3
+baselines:
+  stock:
+    tg_avg_tok_s: 135.11
+    pp_4k_tok_s: 4209.23
+    peak_wired_gb: 36.6
+    source: llama.cpp b13597 stock GGUF UD-Q4_K_XL (-kvu, F16 KV) on same M5 Ultra
+      96GB (135.11 avg, 4,209.2 PP@4K, 36.60 GB Wired)
+baseline:
+  tg_tok_s: 135.11
+  pp_tok_s: 4209.23
+  pp_context: 4K
+  peak_wired_gb: 36.6
+  source: llama.cpp b13597 stock GGUF UD-Q4_K_XL (-kvu, F16 KV) on same M5 Ultra 96GB
+    (135.11 avg, 4,209.2 PP@4K, 36.60 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: llama.cpp b13597 stock GGUF UD-Q4_K_XL (-kvu, F16 KV) on same M5 Ultra
+    96GB (135.11 avg, 4,209.2 PP@4K, 36.60 GB Wired)
+  tg_avg_tok_s: 135.11
+  swapouts: 0
+  pp_4k_tok_s: 4209.23
+  peak_wired_gb: 36.6
+- step: 2. Model2Metal Optimal (m5-ultra-96g-omlx-bf16-dflash-q4-256k)
+  layer: speculative
+  public_stage_key: speculative_and_longctx_kv_fix
+  summary: oMLX 0.8.8 (Native DFlash Q4 b=6 Adaptive, 100% Lossless BF16) · BF16 100%
+    Lossless + z-lab DFlash Q4 (256K, Lossless BF16 KV) (zero-swap verified)
+  tg_avg_tok_s: 142.87
+  swapouts: 0
+  pp_4k_tok_s: 6927.14
+  peak_wired_gb: 74.56
+  max_zero_swap_ctx: 262144
+quality_check:
+  passed: true
+  summary: 3/3 deterministic smoke pass, 10-task loop rate 0.0%, 100% lossless BF16
+    reference weights + lossless BF16 KV, swapouts_delta=0 across 1K-256K in 74.56
+    GB Wired.
+notes: '100% Lossless BF16 Full-256K Zero-Sudo Unlock! Fits official unquantized BF16
+  weights + full 256K lossless KV in 74.56 GB Wired zero-sudo while beating 4-bit
+  Stock llama.cpp (142.87 vs 135.11 avg, 6,927.1 PP@4K, 38.14 TG@256K!). Verified
+  max zero-swap context: 262,144 tokens (native max 262,144).'
+recipe:
+  launch_cmd: 'omlx serve --model-dir ~/Models/gemma-4-26B-A4B-it --host 127.0.0.1
+    --port 8000 # model_settings: max_context_window=262144, dflash_enabled=true,
+    dflash_draft_model=z-lab/gemma-4-26b-a4b-it-dflash, dflash_draft_quant_weight_bits=4,
+    dflash_block_size=6, dflash_verify_mode=adaptive, turboquant_kv_enabled=false'
+  flags:
+    max_context_window: 262144
+    dflash_enabled: true
+    dflash_draft_model: z-lab/gemma-4-26b-a4b-it-dflash
+    dflash_draft_quant_weight_bits: 4
+    dflash_block_size: 6
+    dflash_verify_mode: adaptive
+    turboquant_kv_enabled: false
+bottleneck_audit:
+  roofline_pct: 59.2
+  engines_compared:
+  - oMLX 0.8.8 (MLX 6-bit, MLX 8-bit, 100% Lossless BF16 + DFlash Q4)
+  - llama.cpp b13597 (UD-Q4_K_XL -kvu unified KV)
+  root_cause: '96GB Gemma-4 100% Lossless BF16 256K zero-sudo unlock: 142.9 avg (beats
+    4-bit Stock) in 74.56 GB Wired (kernel_bottleneck; measured DRAM BW 927.9 GB/s
+    / 1,228.0 GB/s theoretical on m5-ultra-96g).'

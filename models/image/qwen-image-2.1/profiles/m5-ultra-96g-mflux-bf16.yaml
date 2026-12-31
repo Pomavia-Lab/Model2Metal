@@ -1,0 +1,88 @@
+profile_id: m5-ultra-96g-mflux-bf16
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 64
+macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
+hf_repo: Qwen/Qwen-Image-2.1-Turbo
+hf_revision: fc13ba1986fcb905854dc8de2f52eee395f49b5b
+engine: mflux 0.25.0 (MLX 0.33.0 Resident Lossless BF16)
+quantization: BF16 100% Lossless Turbo (Resident)
+disk_gb: 56.0
+mode: distilled
+recommended: false
+tier_recommended: false
+role_tag: high-precision
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w3_qwen21_turbo_mflux_bf16_zs.sanitized.jsonl
+  evidence_sha256: c20f764f5c40d718187b64e33a9dac2d7c7923e1e857a5cb46433681dd21bd3a
+metrics:
+  resolution: 1024x1024
+  steps: 8
+  gen_s: 5.87
+  cold_e2e_s: 14.32
+  warm_gen_s: 5.87
+  peak_wired_gb: 77.55
+  speedup_vs_baseline: 1.56
+  speedup_vs_stock: 1.56
+  cold_total_s: 14.32
+baselines:
+  stock:
+    gen_s: 9.17
+    timing_mode: resident_warm
+    peak_wired_gb: 33.76
+    source: Draw Things CLI v26.1128.0 i8x Turbo on same M5 Ultra 96GB (9.17s warm,
+      33.76 GB Wired)
+baseline:
+  gen_s: 9.17
+  peak_wired_gb: 33.76
+  source: Draw Things CLI v26.1128.0 i8x Turbo on same M5 Ultra 96GB (9.17s warm,
+    33.76 GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Draw Things CLI v26.1128.0 i8x Turbo on same M5 Ultra 96GB (9.17s warm,
+    33.76 GB Wired)
+  gen_s: 9.17
+  swapouts: 0
+  peak_wired_gb: 33.76
+- step: 2. Model2Metal Optimal (m5-ultra-96g-mflux-bf16)
+  layer: m2m_opt
+  public_stage_key: engine_switch
+  summary: mflux 0.25.0 (MLX 0.33.0 Resident Lossless BF16) · BF16 100% Lossless Turbo
+    (Resident) (zero-swap verified)
+  gen_s: 5.87
+  swapouts: 0
+  peak_wired_gb: 77.55
+quality_check:
+  passed: true
+  summary: Valid 1024x1024 PNG (pixel_std=65.74), 100% lossless BF16 reference, strictly
+    zero swap in 77.55 GB Wired.
+notes: '100% Lossless BF16 Companion: 5.87s warm / 14.32s cold (1.56x Draw Things
+  i8x) in 77.55 GB Wired zero-sudo.'
+recipe:
+  launch_cmd: mflux-generate-qwen --model qwen-image-2.1-turbo --steps 8 --width 1024
+    --height 1024 --seed 42 --prompt '...' --output out.png
+bottleneck_audit:
+  roofline_pct: 65.2
+  engines_compared:
+  - mflux 0.25.0 + MLX 0.33.0 (Q8 Turbo INT8_QMM=1 vs INT8_QMM=0 vs Resident BF16)
+  - Draw Things CLI v26.1128.0 (i8x Turbo)
+  root_cause: '96GB Qwen-Image-2.1 lossless BF16 companion: 5.87s warm (65.2% Compute
+    Peak) zero-swap (near_roofline; 119.8 BF16 / 138.0 peak TFLOPS on m5-ultra-96g).'

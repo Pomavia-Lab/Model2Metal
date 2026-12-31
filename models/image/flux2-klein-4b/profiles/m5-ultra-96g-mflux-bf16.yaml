@@ -1,0 +1,89 @@
+profile_id: m5-ultra-96g-mflux-bf16
+bench_spec_version: '2.0'
+evidence_tier: lab-audited
+status: active
+chip: Apple M5 Ultra (80-core GPU)
+gpu_cores: 80
+ram_gb: 96
+min_ram_gb: 24
+macos: '27.2'
+min_macos: '15.0'
+min_chip: m1
+requires_sudo: false
+precision_tier: lossless
+timing_mode: resident_warm
+hf_repo: black-forest-labs/FLUX.2-klein-4B
+hf_revision: e7b7dc27f91deacad38e78976d1f2b499d76a294
+engine: mflux 0.25.0 (MLX 0.33.0 Resident Lossless BF16)
+quantization: BF16 100% Lossless (Resident)
+disk_gb: 15.8
+mode: distilled
+recommended: false
+tier_recommended: true
+role_tag: daily-best
+contributor: '@nnzbw'
+verified_by: Pomavia Lab
+verified_date: '2026-12-30'
+bench_env:
+  timing_source: subprocess_wallclock
+  swapouts_delta: 0
+  thermal_state: nominal
+  background_load: idle
+  evidence_ref: release:evidence-e016/e016_w3_flux2_4b_mflux_bf16_zs.sanitized.jsonl
+  evidence_sha256: 6585c65533e6fab8e0968b5dccc5db1db84bb4d1de5cbdd3678d04e770ff5017
+metrics:
+  resolution: 1024x1024
+  steps: 4
+  gen_s: 2.06
+  cold_e2e_s: 7.92
+  warm_gen_s: 2.06
+  peak_wired_gb: 30.13
+  speedup_vs_baseline: 2.34
+  speedup_vs_stock: 2.34
+  cold_total_s: 7.92
+baselines:
+  stock:
+    gen_s: 4.81
+    timing_mode: resident_warm
+    peak_wired_gb: 19.07
+    source: Draw Things CLI v26.1128.0 i8x on same M5 Ultra 96GB (4.81s warm, 19.07
+      GB Wired)
+baseline:
+  gen_s: 4.81
+  peak_wired_gb: 19.07
+  source: Draw Things CLI v26.1128.0 i8x on same M5 Ultra 96GB (4.81s warm, 19.07
+    GB Wired)
+ablation_steps:
+- step: 1. Stock / Reference Baseline
+  layer: stock
+  public_stage_key: stock_baseline
+  summary: Draw Things CLI v26.1128.0 i8x on same M5 Ultra 96GB (4.81s warm, 19.07
+    GB Wired)
+  gen_s: 4.81
+  swapouts: 0
+  peak_wired_gb: 19.07
+- step: 2. Model2Metal Optimal (m5-ultra-96g-mflux-bf16)
+  layer: m2m_opt
+  public_stage_key: engine_switch
+  summary: mflux 0.25.0 (MLX 0.33.0 Resident Lossless BF16) · BF16 100% Lossless (Resident)
+    (zero-swap verified)
+  gen_s: 2.06
+  swapouts: 0
+  peak_wired_gb: 30.13
+quality_check:
+  passed: true
+  summary: Valid 1024x1024 PNG (pixel_std=64.60, visually audited zero artifacts),
+    100% lossless BF16 reference, strictly zero swap in 30.13 GB Wired.
+notes: 'M5 Ultra 96GB Zero-Sudo Lossless Daily Champion: resident mflux BF16 generates
+  1024x1024 in 2.06s warm / 7.92s cold (2.33x faster than Draw Things i8x, zero quantization
+  loss!) in 30.13 GB Wired.'
+recipe:
+  launch_cmd: mflux-generate-flux2 --model flux2-klein-4b --steps 4 --width 1024 --height
+    1024 --seed 42 --prompt '...' --output out.png
+bottleneck_audit:
+  roofline_pct: 73.8
+  engines_compared:
+  - mflux 0.25.0 + MLX 0.33.0 (Resident BF16, Q8 INT8_QMM=1 vs INT8_QMM=0)
+  - Draw Things CLI v26.1128.0 (i8x)
+  root_cause: '96GB FLUX.2-4B lossless BF16 champion: 2.06s warm (2.33x DT i8x) zero-swap
+    (near_roofline; 119.8 BF16 / 138.0 peak TFLOPS on m5-ultra-96g).'
